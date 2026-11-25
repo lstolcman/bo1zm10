@@ -86,7 +86,7 @@ task4_shots()
 	SetDvar( "task4_probe", "armed t=" + GetTime() + " final=" + GetDvarInt( "task4_final" ) + " map=" + GetDvar( "mapname" ) );
 	if ( GetDvarInt( "task4_final" ) != 0 )
 	{
-		// FINAL: spawn pose, walk 200 units directly away from p1, turn 180 onto p1.
+		// FINAL: spawn pose, walk 100 units directly away from p1, turn 180 onto p1.
 		// Times are level time: on Nacht the round starts ~28 s (first actor), the
 		// zombie is still ~800 units away at 107 s, so the burst is 107-112 s.
 		while ( GetTime() < 100000 )
@@ -103,8 +103,8 @@ task4_shots()
 			lz = p0.origin[2] + 60;
 			if ( len > 1 )
 			{
-				wx = p0.origin[0] + dx / len * 200;
-				wy = p0.origin[1] + dy / len * 200;
+				wx = p0.origin[0] + dx / len * 100;
+				wy = p0.origin[1] + dy / len * 100;
 				SetDvar( "bo1_testclient_look", "" + wx + " " + wy + " " + lz );
 				SetDvar( "bo1_testclient_goto", "" + wx + " " + wy + " " + lz );
 			}
