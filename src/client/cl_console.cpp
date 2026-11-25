@@ -1455,12 +1455,56 @@ void __cdecl Con_CopyCurrentConsoleLineText(MessageWindow *msgwnd, MessageLine *
     {
         __debugbreak();
     }
+    // zombies: an empty print (con.lineOffset == 0) has no text to copy. A zero-length memcpy
+    // cannot fault even when the window's text pool pointer is garbage (a per-client window
+    // state that is not (re)initialized during a map-load remote screen update), but the
+    // terminator write below then AVs (0xC0000005 in this function). Skip the line's text.
+    if ( con.lineOffset == 0 )
+    {
+        msgLine->textBufPos = 0;
+        msgLine->textBufSize = 0;
+        return;
+    }
+    // zombies: a line longer than the whole pool overflows it: the wrap memcpy below writes
+    // lineOffset - poolRemaining bytes at pool[0], which runs past the pool end (and into the
+    // adjacent window struct, e.g. miniconText is followed by miniconWindow) when
+    // lineOffset > size. The corruption then makes a later print AV in this function.
+    // Cap the line to the pool; the console cannot represent a longer line anyway.
+    if ( con.lineOffset >= (int)msgwnd->textBufSize )
+        con.lineOffset = msgwnd->textBufSize - 1;
+    // zombies: every message window and its text pool lives inside the static `con` global.
+    // During a map-load remote screen update a print can reach a window struct whose pool
+    // pointer is not (re)initialized (a render-thread print path); the zero/short memcpy then
+    // succeeds and the terminator write below AVs (0xC0000005). Validate the pointers against
+    // the con global before touching the pool; drop the line's text if they are outside it.
+    if ( (unsigned char *)msgwnd < (unsigned char *)&con
+        || (unsigned char *)msgwnd > (unsigned char *)&con + sizeof(con)
+        || (unsigned char *)msgLine < (unsigned char *)&con
+        || (unsigned char *)msgLine > (unsigned char *)&con + sizeof(con) )
+    {
+        return;
+    }
+    {
+        unsigned char *poolStart = (unsigned char *)msgwnd->circularTextBuffer;
+        unsigned char *conStart = (unsigned char *)&con;
+        unsigned char *conEnd = conStart + sizeof(con);
+        if ( poolStart < conStart
+            || poolStart > conEnd
+            || (size_t)msgwnd->textBufSize > (size_t)(conEnd - poolStart) )
+        {
+            msgLine->textBufPos = 0;
+            msgLine->textBufSize = 0;
+            return;
+        }
+    }
     // zombies: a print can reach a window whose text pool is not (re)allocated yet (the pool is
     // freed during a map-load remote screen update). Retail's IsPowerOf2 assert below this point
     // passes non-fatally (bo1_assert_nonfatal) and the memcpy into the null pool then AVs
     // (0xC0000005 at this function). Drop the line's text instead.
     if ( !msgwnd->circularTextBuffer
-        || (msgwnd->textBufSize & (msgwnd->textBufSize - 1)) != 0 )
+        || msgwnd->textBufSize == 0
+        || (msgwnd->textBufSize & (msgwnd->textBufSize - 1)) != 0
+        || msgwnd->textBufPos >= msgwnd->textBufSize )
     {
         msgLine->textBufPos = 0;
         msgLine->textBufSize = 0;
