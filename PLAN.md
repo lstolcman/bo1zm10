@@ -24,12 +24,17 @@ scope and stays unmodified — it is used as a read-only reference.
 | `C:\Users\Dell\Downloads\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
 | `C:\dev\projects\github\gsc-tool` | do NOT edit: GSC decompiler, https://github.com/xensik/gsc-tool |
 | `C:\dev\projects\github\gsctool` | do NOT edit: GSC decompiler, https://github.com/lunar-sh/gsctool |
+| `C:\dev\projects\github\raw_pdb` | do NOT edit: PDB tool, https://github.com/MolecularMatters/raw_pdb |
+| `C:\dev\projects\github\DumpPDB` | do NOT edit: PDB tool, https://github.com/Baromir19/DumpPDB |
 
 ## Toolchain (build machine)
 
 - **REA MCP** — reverse-engineering MCP server is available in this environment
   (disassembly / PDB analysis). Use it for anything that needs the retail exe or the
   PDBs in `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server`.
+- **PDB tools** (cloned, do not edit) — for reading/dumping the retail PDBs:
+  - `C:\dev\projects\github\raw_pdb` — https://github.com/MolecularMatters/raw_pdb
+  - `C:\dev\projects\github\DumpPDB` — https://github.com/Baromir19/DumpPDB
 - **GSC decompilers** (cloned, do not edit) — for reading the retail zombie scripts
   in the install's zones (Task 3, step 5):
   - `C:\dev\projects\github\gsc-tool` — https://github.com/xensik/gsc-tool
