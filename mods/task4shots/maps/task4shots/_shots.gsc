@@ -65,6 +65,16 @@ task4_arm()
 	level thread task4_shots();
 }
 
+// Round-start watcher (fast final): records the "start_of_round" level notify
+// time, the earliest moment the harness may drive the player on Nacht. Runs as
+// a separate thread so task4_shots can use a timeout.
+task4_round_watch()
+{
+	level waittill( "start_of_round" );
+	level.task4_round_seen = true;
+	SetDvar( "task4_round", "start_of_round t=" + GetTime() );
+}
+
 task4_report()
 {
 	players = getplayers();
@@ -86,21 +96,16 @@ task4_shots()
 	SetDvar( "task4_probe", "armed t=" + GetTime() + " final=" + GetDvarInt( "task4_final" ) + " map=" + GetDvar( "mapname" ) );
 	if ( GetDvarInt( "task4_final" ) != 0 )
 	{
-		// FINAL: no round wait. Move as soon as BOTH players exist and are alive
-		// (the harness itself only applies usercmds while the client is CS_ACTIVE,
-		// the player exists, health > 0 and SESS_STATE_PLAYING). Poll every 100 ms,
-		// up to 45 s, then settle 0.5 s and run: walk 100 units directly away from
-		// p1, stop, turn 180.0 degrees onto p1. The bo1_shots burst in the cfg is
-		// wide enough to start before readiness and run past the turn, so the
-		// screenshot lands right after it; a report pair brackets the turn.
-		players = getplayers();
-		while ( GetTime() < 45000 )
-		{
-			players = getplayers();
-			if ( players.size >= 2 && players[0].health > 0 && players[1].health > 0 )
-				break;
+		// FINAL: no fixed round-time wait, but the harness only applies usercmds
+		// while the player's sessionState is SESS_STATE_PLAYING, and on Nacht the
+		// pre-round lobby (level 0-28 s) does NOT allow movement (tested: the
+		// 19.6-22 s sequence with both players at health 100 left p0 at its spawn
+		// and yaw -180, unchanged). The earliest usable moment is the round start,
+		// so watch the script's own "start_of_round" level notify and move right
+		// after it (fallback: 60 s in case a map never sends it).
+		level thread task4_round_watch();
+		while ( GetTime() < 60000 && !IsDefined( level.task4_round_seen ) )
 			wait 0.1;
-		}
 		wait 0.5;
 		task4_report();          // readiness time + both spawn poses
 		players = getplayers();
