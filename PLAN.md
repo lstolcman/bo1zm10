@@ -918,12 +918,16 @@ port, record it and continue with the next.
       then finish with `BCryptFinishHash`. Store/log only the digest, never the
       raw serials. The docs note the handle cannot be reused after
       `BCryptFinishHash` unless it was created with
-      `BCRYPT_HASH_REUSABLE_FLAG`. Link:
+      `BCRYPT_HASH_REUSABLE_FLAG` - that flag is fine on Win10/11 but **not
+      supported on Win7** (see the Win7 future-portability note), so a fresh
+      handle per hash is the portable choice. Link:
       https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthashdata
 
-    **Recommended combination:** concatenate and SHA-256 the **SMBIOS Type 2
-    baseboard serial + SMBIOS Type 1 system UUID + the system fixed disk's
-    serial**, in a fixed order and with a version/domain tag such as
+    **Recommended combination:** all sources below are available on Windows
+    10/11 (see **Portability**; Win7 is future research only). Concatenate and
+    SHA-256 the **SMBIOS Type 2 baseboard serial + SMBIOS Type 1 system UUID +
+    the system fixed disk's serial**, in a fixed order and with a
+    version/domain tag such as
     `bo1hwid:v1:` in front so that a later change of inputs cannot silently
     collide with old records. Normalize each component first: trim, uppercase,
     collapse inner whitespace, and treat as absent: empty, all spaces,
@@ -961,7 +965,8 @@ port, record it and continue with the next.
 
     **Acceptance additions (HWID):**
     - HWID is computed on this machine with **no admin prompt** and yields the
-      same value across two process starts.
+      same value across two process starts (see **Portability** for the
+      Win10/11 target and the Win7 future-portability note).
     - Same machine, disconnect + rejoin -> points restored (the main Task 18
       acceptance, now against the HWID key).
     - A new machine (or a different `bo1_hwid_override`) starts at the initial
@@ -973,7 +978,8 @@ port, record it and continue with the next.
     - The fallback path (no SMBIOS/disk serial) still produces a stable key and
       logs which fallback was used.
 
-    **References (fetched 2026-11-26; all confirm the shapes above):**
+    **References (fetched 2026-11-26; used for the current Win10/11 API set
+    and the Win7 future-portability research):**
     - `GetSystemFirmwareTable` - RSMB provider, `RawSMBIOSData`:
       https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable
     - `IOCTL_STORAGE_QUERY_PROPERTY`:
@@ -988,6 +994,140 @@ port, record it and continue with the next.
       https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-reggetvaluew
     - `BCryptHashData` - append-to-hash semantics:
       https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthashdata
+    - `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` - XP; system-disk resolution:
+      https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_volume_get_volume_disk_extents
+    - `BCryptOpenAlgorithmProvider` - Vista; notes
+      `BCRYPT_HASH_REUSABLE_FLAG` is not supported on Windows 7/Server 2008 R2:
+      https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptopenalgorithmprovider
+    - `BCryptCreateHash` / `BCryptFinishHash` - Vista:
+      https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptcreatehash
+      https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptfinishhash
+    - `CreateFileW` - `dwDesiredAccess = 0` queries metadata without read
+      access:
+      https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
+    - Win7 SP1 NVMe hotfix (KB2990941 + KB3087873) - no inbox NVMe driver:
+      https://support.microsoft.com/help/2990941
+    - WMI `Win32_BaseBoard` / `Win32_ComputerSystemProduct` - Win7 fallback for
+      baseboard serial / system UUID (Vista+):
+      https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-baseboard
+      https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-computersystemproduct
+
+    **Portability: Windows 10/11 target (user correction 2026-11-26; Win7
+    research kept for a future port):**
+    the current target is **Windows 10 and Windows 11**, and the HWID/GUID code
+    is implemented and accepted there. **Windows 7 is not a hard requirement
+    and must not be the acceptance bar.** The game is a 32-bit Win32 .exe, so
+    it runs as x86 on Win10 x86 and under WoW64 on Win10/11 x64; the HWID unit
+    must not require admin and must not assume a 64-bit process. Win10/11 APIs
+    are allowed - do not ban them and do **not** require
+    `_WIN32_WINNT=0x0601` as the build bar. If a Win10/11-only API is added
+    beyond the list below, name it explicitly here with its purpose. Win11
+    ARM64 is out of scope. The Win7 material is retained at the end as
+    **research only, not current acceptance**.
+
+    **Target matrix (current):**
+    - **Win10 x86** (native) and **Win10 x64** (WoW64 for the 32-bit exe).
+    - **Win11 x64** (WoW64). Win11 ARM64 out of scope.
+    - **Win7/8/8.1**: not supported now; see the future-portability note.
+
+    **Win10/11 API set (the implementation uses only these):**
+
+    | API | Header / lib | Win10/11 | Role / caveat |
+    |---|---|---|---|
+    | `GetSystemFirmwareTable('RSMB', 0, ...)` | `sysinfoapi.h`, kernel32 | Available | SMBIOS Type 1 UUID + Type 2 baseboard serial. Parse 2.0+ generically (next paragraph); Win10/11 often expose 3.x - no fixed offsets. User mode, no admin. |
+    | `CreateFileW` + `DeviceIoControl(IOCTL_STORAGE_QUERY_PROPERTY)` + `StorageDeviceProperty` / `STORAGE_DEVICE_DESCRIPTOR` | `fileapi.h`, `winioctl.h`, `ntddstor.h`; kernel32 | Available | System/physical disk serial. Open `\\.\PhysicalDriveN` with `dwDesiredAccess = 0`, `FILE_SHARE_READ + FILE_SHARE_WRITE`, `OPEN_EXISTING`; no elevation. If denied, skip the disk source - do not elevate. Check `Size`, `SerialNumberOffset` (0 = none, must be < `Size`, string NUL inside `Size`). `PhysicalDrive0` is not always the system disk - resolve it (next row) or hash sorted fixed-disk serials. |
+    | `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` | `winioctl.h`, kernel32 | Available | Resolve `\\.\C:` to its disk number; open with 0 access. If denied, do not elevate - hash the sorted serials of fixed, non-removable disks instead (skip `RemovableMedia`). |
+    | `GetCurrentHwProfileW` | `winbase.h` via Windows.h, **Advapi32.lib** | Available | Fallback only. Hardware-profile GUID; per profile, shared by all users, not unique hardware. **Correction:** current Learn and the local SDK list `winbase.h`/`Advapi32.lib`; the earlier `userenv.h`/`Userenv.lib` note was wrong. |
+    | `GetVolumeInformationW` | `fileapi.h`, kernel32 | Available | Fallback only. Volume serial is assigned at format; changes on reformat/reinstall. |
+    | `RegGetValueW` + `RRF_RT_REG_SZ` | `winreg.h`, advapi32 | Available | Fallback only. `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`; changes on OS reinstall. |
+    | `BCryptOpenAlgorithmProvider` / `BCryptCreateHash` / `BCryptHashData` / `BCryptFinishHash` | `bcrypt.h`, bcrypt.lib | Available | SHA-256 of the normalized components; store/log only the digest. A fresh hash handle per computation is the portable choice (see the Win7 note for the reusable-flag caveat). |
+
+    No other Win10/11-only API is required for the HWID path. If one is added
+    later (e.g. a WinRT helper or a Win10-only storage API), add it to this
+    table and say why; do not silently depend on it.
+
+    Build as **x86/Win32**; include `<windows.h>`, `<sysinfoapi.h>`,
+    `<winioctl.h>`, `<ntddstor.h>`, `<winreg.h>`, `<bcrypt.h>`; link
+    `bcrypt.lib` and `advapi32.lib` (kernel32 is default). No specific
+    `_WIN32_WINNT` value is required for the Win10/11 target.
+
+    **SMBIOS 2.x/3.x parsing rules (Win10/11):** the RSMB buffer starts with
+    `RawSMBIOSData` (`BYTE Used20CallingMethod`, `BYTE SMBIOSMajorVersion`,
+    `BYTE SMBIOSMinorVersion`, `BYTE DmiRevision`, `DWORD Length`, then
+    `SMBIOSTableData[]`). The function's return value is the total buffer
+    (header + table); reject the table if `8 + Length` exceeds that value, and
+    use `Length` to bound the table part. Walk structures by their
+    `type/length/handle` header; stop at type `0x7F`; bound every structure,
+    string and jump by `Length`, and treat a bad length/offset as "skip this
+    source", not a crash. Read the Type 1 UUID at `+0x08` only when the Type 1
+    structure length is at least `0x19`; read the Type 2 serial-number string
+    index at `+0x07` only when the length is at least `0x08`. String index 0
+    means absent; strings are null-terminated and the set ends with a double
+    NUL. Do not assume SMBIOS 3.0, a fixed table offset, a fixed string count,
+    or that Type 1/2 exist at all. The same walker handles 2.x and 3.x tables
+    (SMBIOS 2.0+ structure format, DMTF:
+    https://www.dmtf.org/standards/smbios).
+
+    **Win7 future portability: research only, not in the current acceptance.**
+    This section is kept so a later Win7 port has a starting point; it does not
+    constrain the Win10/11 implementation and no Win7 run/build is required
+    now. The 2026-11-26 findings:
+
+    | API / area | Win7 status | Win7-supported alternative or fallback (future) |
+    |---|---|---|
+    | `GetSystemFirmwareTable('RSMB')` | Vista+/Win7-compatible (no replacement needed) | If the firmware table is missing or blank on a particular Win7 box, WMI `Win32_BaseBoard` (serial) and `Win32_ComputerSystemProduct` (UUID) are the fallback. WMI is slower and depends on the WMI service; prefer raw SMBIOS when it works. |
+    | `IOCTL_STORAGE_QUERY_PROPERTY` + `STORAGE_DEVICE_DESCRIPTOR` | XP+/Win7-compatible (no replacement needed) | If a Win7 driver blocks the IOCTL or returns no serial, use `GetVolumeInformationW` volume serial or `GetCurrentHwProfileW`; no newer disk/storage API is required. Win7 SP1 has no inbox NVMe driver (KB2990941 + KB3087873); SATA/ATA disks normally report serials. |
+    | `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` | XP+/Win7-compatible | If the volume handle is denied, hash the sorted serials of fixed, non-removable disks, or use the volume serial fallback. Do not elevate. |
+    | `GetCurrentHwProfileW` | Windows 2000+ | Fallback only; per-profile GUID, shared by all users, not unique hardware. |
+    | `GetVolumeInformationW` | XP+ | Fallback only; volume serial changes on format/reinstall. |
+    | `RegGetValueW` + `RRF_RT_REG_SZ` (MachineGuid) | Vista+ (needs `_WIN32_WINNT >= 0x0600`) | Last resort; changes on reinstall and can be copied between machines. |
+    | BCrypt SHA-256 | Vista+ (no replacement needed) | On Win7, **`BCRYPT_HASH_REUSABLE_FLAG` is not supported** - create, finish and destroy a fresh hash handle per computation. `BCryptCreateHash(NULL, 0)` is documented as available beginning with Win7. |
+    | Win8+/Win10+-only helpers | Not available on Win7 | The current HWID path does not need them. For a future Win7 port, avoid `GetSystemTimePreciseAsFileTime` (Win8), `CreateFile2` (Win8), `PathCch*` (Win8), `RoOriginateError` (Win8), `SetThreadDescription` (Win10 1607), `GetDpiForWindow` (Win10 1607), `GetSystemCpuSetInformation` (Win10), and `wil` helpers that pull them in; use the Win7-era Win32 form. These are allowed on Win10/11 and are not banned now. |
+
+    If a Win7 port is ever funded, its acceptance would be: build with
+    `_WIN32_WINNT=0x0601` / `WINVER=0x0601`, `dumpbin /imports` clean of
+    Win8+/Win10+ imports, and a Win7 SP1 x86/x64 run. That is **future work**,
+    not part of the current Task 18 acceptance.
+
+    **Graceful degradation (required on Win10/11):** even on Win10/11, the
+    SMBIOS Type 1 UUID can be absent, the baseboard serial can be a placeholder
+    (`To Be Filled By O.E.M.`, `Default string`, `None`, `N/A`, blank), an
+    NVMe/RAID/virtual disk can report no serial, or policy can block the raw
+    disk IOCTL. Feature-test each source with `GetLastError`; treat
+    `ERROR_ACCESS_DENIED`, `ERROR_NOT_SUPPORTED`, `ERROR_INVALID_FUNCTION`,
+    `ERROR_FILE_NOT_FOUND`, `ERROR_INVALID_DATA`, `ERROR_NOT_ENOUGH_MEMORY` and
+    `ERROR_OUTOFMEMORY` as "source unavailable". Every source is optional: on
+    failure, blank or placeholder, log the skipped source name, continue down
+    the chain **SMBIOS serial + UUID + system-disk serial -> HW profile GUID ->
+    MachineGuid -> volume serial -> per-install local ID**, and never fail
+    startup, never show a UAC prompt, never block the game. For tests,
+    `bo1_hwid_override` takes precedence. In normal use, if every Windows
+    source fails, generate a random per-install ID once and persist it under
+    `fs_homepath` (document: survives restarts, not reinstall; all 10 local
+    clients on one install share it unless the override is set), or fall back
+    to the documented name key. Log only `source=` and `hash8=` - no raw
+    serial, UUID, `MachineGuid`, volume serial or full hash. The feature must
+    start and key on the fallback, not crash, when every source is missing.
+
+    **Acceptance additions (portability, current Win10/11 target):**
+    - Builds and runs on **Win10 x64 and Win11 x64** (and Win10 x86 if that
+      build exists), with **no admin prompt** for HWID.
+    - Same machine, two process starts -> the same `hash8`; the hash is
+      non-empty.
+    - Forced-failure tests for each source (`bo1_hwid_disable_smbios`,
+      `bo1_hwid_disable_disk`, `bo1_hwid_disable_hwprofile`,
+      `bo1_hwid_disable_machineguid`, `bo1_hwid_disable_volume`) fall through
+      to the next source and log it; with all disabled, the per-install
+      fallback/override still starts the game.
+    - `bo1_hwid_override` gives the 10 local headless test clients **distinct**
+      identities (`+set hwid test-player-N`), and each keeps its own points
+      across a rejoin.
+    - Logs show only `source=` and `hash8=` - no raw serials, UUID,
+      `MachineGuid`, volume serial or full hash.
+    - SMBIOS parser test with captured 2.x and 3.x buffers plus a
+      truncated/placeholder table; it skips bad data without crashing.
+    - The Win7 alternatives above are documented in code comments/PLAN as
+      future work; **no Win7 run is required for this task**.
 
     **Behaviour / acceptance:**
     - Disconnect a player with **N** points, reconnect -> the **same N** points
