@@ -183,8 +183,10 @@ scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
 `docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
 findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
-map loads cleanly in this port. Tasks 6-14 stay queued, and **Task 15 (sound
-device selection does not apply) is queued behind them**. Current version: last
+map loads cleanly in this port. Tasks 6-17 stay queued; **Task 15 (sound device
+selection does not apply)**, **Task 16 (stuck player / client-load `0xC0000005`
+crash)** and **Task 17 (final packaging + README, the LAST task)** are queued
+behind them, in that order. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
 Player 1 (headed host) + Player 2-6 (headless pure clients); **Player 2 and Player 3
@@ -563,6 +565,114 @@ port, record it and continue with the next.
     runs**; no deletion outside `%TEMP%\opencode`; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
     PDB folder or `pluto_t5_full_game`.
+13. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
+    instruction 2026-11-25): one client hangs while loading and never reaches
+    the game — the run is kept alive by Task 8's fallbacks, but the crash itself
+    remains.
+
+    **Symptom (observed during the Task 8 runs, 2026-11-25):** one client
+    (observed: **Player 5, slot 4 / num 4**) hangs in the load. The server log
+    shows `Going from CS_CONNECTED to CS_CLIENTLOADING`, then
+    `Timing out client #4(Player 5), state was 4` / `4:Player 5 EXE_TIMEDOUT`.
+    The client log stops inside the **graphics preload** (last lines around
+    `vertex stream 2: needs 150620 bytes`) and the process never reaches
+    `CA_ACTIVE` while staying alive. The Tab list then shows every player
+    except Player 5. With the old unconditional `all_players_connected` wait
+    this deadlocked the whole lobby (black screen); Task 8's spawn-timeout
+    fallback + launcher watchdog now keep the run alive, but the crash itself
+    is **not fixed**.
+
+    **Known history (pre-existing — NOT caused by the spawn/model GSC mod):**
+    Task 7 already documented the same `0xC0000005` access violation in
+    `VCRUNTIME140.dll+0xECE3` (memcpy) during `CL_InitCGame`, and the port has
+    been seen to produce it intermittently at 6/8/10 players (sometimes one
+    client short of the expected count; a retry passes).
+
+    **Goal:** find and fix the root cause so a client load does not crash/hang.
+    A failed client must at worst be **retried by the launcher**, never time
+    out silently and never deadlock the server.
+
+    **Method (suggested):** enable Windows Error Reporting LocalDumps (or the
+    port's crash handler) for `BO1Zombies.exe`; reproduce with repeated 6/8/10
+    player loads; get the faulting stack and the memcpy
+    source/destination/size with a debugger or the REA MCP against the PDBs in
+    `C:\dev\projects\github\Call of Duty - Black Ops PC Server` (**READ-ONLY —
+    never edit the PDB folder**); inspect the port's `CL_InitCGame` /
+    `CL_ParseServerData` / baseline + config-string parse path
+    (`client_mp/cl_main_mp.cpp`) and cgame init; compare with the retail
+    binary/PDB to see what the decompiled path does differently (uninitialised
+    pointer, size taken from a config string, race with the first snapshot,
+    missing null check). Check whether the **hang** and the `0xC0000005` are the
+    same bug (crash before the log line) or two failure modes.
+
+    **Acceptance:** a stress test of at least **10 consecutive 10-player client
+    loads** (and 6/8-player loads) with **ZERO client-load crashes/hangs** and
+    zero `Timing out client` lines; if a client is deliberately killed, the
+    launcher watchdog still recovers it and the lobby never deadlocks; late
+    join still works. No `0xC0000005` in any log.
+
+    **JPG evidence (global rule: every task from 5 on commits at least one
+    JPG):** logs of the stress runs before/after plus at least one committed
+    800x600 JPG `docs/shots/task16-<what>.jpg` showing the fixed state (e.g.
+    the full 10-player Tab scoreboard after a load that previously failed, or
+    the crash dump alongside the fixed run), linked from `handoff.md` /
+    `PROGRESS.md`.
+
+    **Order/process:** own fresh subagent **after Task 15** unless the user
+    reorders; may be pulled forward if the flake blocks the Task 8 sign-off.
+    Strictly sequential — **no parallel game runs**; no deletion outside
+    `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`.
+14. **Task 17 — final packaging + README** (LAST task, user instruction
+    2026-11-25): the final deliverable/consolidation. It extends the
+    distribution part of Task 10 — Task 10 = lobby menu with 10 visible players;
+    Task 17 = the **actual distributable package + README**.
+
+    **Goal:** a detailed README and an easy copy+paste distribution for other
+    gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
+    GSC files (prefer **only new `.iwd` files** that override the stock GSC —
+    the "mod" approach — plus the GSC mod folder where needed), the asset
+    `.iwd`-s, and a launcher `.bat`/`.ps1`.
+
+    **Requirement — RELATIVE PATHS ONLY:** no absolute paths anywhere, because
+    every gamer has a different install layout. Evaluate and pick the best path
+    approach (`fs_homepath` / `fs_basepath` / `fs_cdpath` / `fs_mods`), document
+    it, and make the launcher derive its own directory (e.g. `%~dp0` in batch,
+    `$PSScriptRoot` in PowerShell) instead of hardcoding anything.
+
+    **Install/uninstall:** copy the package into/next to the game install; what
+    files may be overwritten (exe/DLLs) vs only added (iwd/mod); how to revert;
+    and which game files are required (from the user's own install — **do not
+    redistribute game data**).
+
+    **Usage:** how to host and join (`devmap` + `connect`, LAN/IP, ports/
+    firewall), the 10-player setup, `name` dvars, the sound-device workaround
+    (Task 15) until it is fixed, infinite life/`devmap` for the Task 8 soak,
+    and late join.
+
+    **Troubleshooting:** black screen/loading waits (Task 14), client load
+    crash/timeouts (Task 16), sound device (Task 15), firewall/port, missing
+    assets, wrong working directory, 800x600 rendering.
+
+    **Testing:** prove the package works from a **clean directory with a
+    different absolute path/drive letter**, with no absolute paths anywhere in
+    the scripts/README; run a 10-player game from the package (or as close as
+    possible) and record it. Distribution must **not** require editing
+    `pluto_t5_full_game` in place.
+
+    **JPG evidence (global rule: every task from 5 on commits at least one
+    JPG):** at least one committed 800x600 JPG
+    `docs/shots/task17-<what>.jpg` showing the packaged folder layout / launcher
+    and the game running from the package with 10 players, referenced from
+    `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
+    (record its path).
+
+    **Order/process:** **LAST task, after Task 16**, own fresh subagent,
+    strictly sequential — **no parallel game runs**; no deletion outside
+    `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 
