@@ -343,6 +343,43 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
     delayed shownet/verbosity) + c1..c8 + c9 late (~4 min in); verify the pass bar;
     if the attachedVehEntNum assert fires non-fatally, extract the shownet context
     (task3-extract-diag.ps1) to see the frame's unchanged/delta/baseline decode.
+    **Startup console AV ROOT CAUSE FOUND + FIXED (d014920)**: the faulting
+    instruction was the terminator write `circularTextBuffer[pos] = 10` in
+    Con_CopyCurrentConsoleLineText. A state-dump diagnostic (per-write log to
+    main\bo1_console_diag.log, later removed) caught it: the minicon window's
+    `circularTextBuffer`/`textBufSize` fields had been overwritten with ASCII
+    text ("876:" / "777 "). Cause: a 4289-char print line (the com_verbosity 15
+    server-command queue dump, the `22542: #0  22563: #0 ...` log line) against
+    the 4096-byte minicon pool: the wrap memcpy writes lineOffset - poolRemaining
+    bytes at pool[0], which runs 54 bytes past the pool end - and miniconText is
+    immediately followed by the miniconWindow struct in `con`. The clobbered
+    struct then made the next print to that window AV. Fix: cap con.lineOffset
+    to textBufSize - 1 at the top of the function (plus the earlier safety nets:
+    zero-length early return, window/pool range check against the con global).
+    Verified: host survived map load + 700k diagnostic lines, all in-range.
+    **GSC 4-player check DONE (no cap)**: xensik gsc-tool has no T5 support;
+    lunar-sh gsctool is an in-game DLL dumper (retail offsets, needs injection).
+    Instead: OpenAssetTools v0.34.1 prebuilt (C:\Users\Dell\AppData\Local\Temp\
+    opencode\oat\Unlinker.exe) dumped the retail zone rawfiles to
+    C:\Users\Dell\AppData\Local\Temp\opencode\zdump (common_zombie.ff) and
+    zdump2 (zombie_pentagon.ff) - GSCs come out as SOURCE text. _zombiemode.gsc
+    (155 KB), _zombiemode_spawner.gsc (136 KB), zombie_pentagon.gsc and the
+    kbcoop mod GSCs all use dynamic get_players()/players.size; no 4-player cap
+    (score tables are keyed by player count with set_zombie_var fallbacks).
+    10-player run started 10:46 (host) / 10:47-10:48 (c1..c8); c9 late ~4 min
+    in; round 1->2 transition (reconnect flood, former crash window) ~11:00.
+    **Run 10:46-11:11 RESULT (console fix verified)**: host survived the full
+    25 min with 10 players, NO crash, NO assert (attachedVehEntNum never fired).
+    c1..c8 all reached connection state 10 (client timeline lines); c9 (late,
+    11:01:30) also reached state 10 by ~11:02 (late join OK). c1..c8 auto-quit
+    at 11:00:36-11:01:33 (700 s AutoQuitMs - too short) as clean CS_ZOMBIE
+    disconnects; c9 was killed by an OpenCode server restart at ~11:06 (not a
+    game issue); host ran to its 25 min timeout. The round 1->2 transition
+    (reconnect flood) did NOT occur with 10 players present: with only host +
+    c9 left after the auto-quits the round was still in progress. Remaining
+    pass bar: round restart with 10 present (reconnect flood window),
+    bo1_death: enter last stand for num >= 5, host-disconnect graceful.
+    Next: extended run, clients AutoQuitMs 1800000 / host TimeoutSec 1800.
 
 ## Key code locations (from the code walk)
 
