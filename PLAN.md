@@ -256,10 +256,10 @@ scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
 `docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
 findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
-map loads cleanly in this port. Tasks 6-19 stay queued, with **Task 15 (sound
+map loads cleanly in this port. Tasks 6-20 stay queued, with **Task 15 (sound
 device selection does not apply)**, **Task 16 (stuck player / client-load
 `0xC0000005` crash)**, **Task 17 (player colours)**, **Task 18 (points
-persistence)** and **Task 19 (packaging, the LAST task)** named behind them in
+persistence)** and **Task 20 (packaging, the LAST task)** named behind them in
 order. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
@@ -471,7 +471,7 @@ port, record it and continue with the next.
      probe, apply the `corpseFields[68]` un3 hint fix + rebuild, run one short
      10p reconnect to capture the corrected JPG, and runtime-check Space jump.
      Task 18 plan is now Win10/11-first with Win7 alternatives as research
-     (`85cef5d`); packaging is Task 19.
+     (`85cef5d`); packaging is Task 20.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -797,10 +797,11 @@ port, record it and continue with the next.
     log/notes line of the chosen palette and the clientNum -> colour table.
 
     **Order/process:** own fresh subagent **after Task 16** and **before
-    Task 18 (points persistence)** and Task 19 (packaging), strictly sequential
-    - **no parallel game runs**; no deletion outside `%TEMP%\opencode` without
-    explicit user confirmation; all edits/commits in `bo1zm10`; never edit
-    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    Task 18 (points persistence)**, Task 19 (ping column) and Task 20
+    (packaging), strictly sequential - **no parallel game runs**; no deletion
+    outside `%TEMP%\opencode` without explicit user confirmation; all
+    edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
 15. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
     cvar-controlled)** (user instruction 2026-11-25). User request:
@@ -1163,11 +1164,11 @@ port, record it and continue with the next.
       lines; linked from `handoff.md` / `PROGRESS.md`.
 
     **Order/process:** own fresh subagent **after Task 17 (player colours)** and
-    **before Task 19 (packaging, LAST)**, strictly sequential - **no parallel
-    game runs**; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
-    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
-    `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode` without explicit
-    user confirmation.
+    **before Task 19 (ping column) and Task 20 (packaging, LAST)**, strictly
+    sequential - **no parallel game runs**; all edits/commits in `bo1zm10`;
+    never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB
+    folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
+    without explicit user confirmation.
 
     **Cross-references:** Task 11 (late join - a returning late joiner must get
     their saved points, not a fresh initial grant), Task 16 (watchdog/client-load
@@ -1176,10 +1177,80 @@ port, record it and continue with the next.
     the same player after the rejoin), Task 13 (scoreboard fields/columns). The
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
-16. **Task 19 - final packaging + README** (LAST task, user instruction
+16. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
+    instruction 2026-11-26). User request:
+
+    > "add task to add Ping of each player to scoreboard in zombie mode (you can
+    > shring a place reserved for a name a little, and put ping on the most right
+    > side)"
+
+    **Goal:** the SP/zombie Tab scoreboard shows each player's current ping in
+    **ms** as the **rightmost column**, header `Ping`, right-aligned. The
+    local/host player may show `0` or its real ping; every remote player must
+    show its own ping.
+
+    **Layout:** shrink the name column a little to make room; keep the existing
+    Points, Kills and Headshots columns and the Task 17 row colours. Names may
+    be truncated with an ellipsis if needed; the ping column must not overlap
+    the other columns or clip at 800x600, and the 10-row board must still fit
+    (`cg_scoreboardItemHeight` 18 / `cg_scoreboardHeight` 330 at the defaults).
+
+    **Data path — investigate before changing anything:**
+    - `src/cgame/cg_sp_hud.cpp` is the SP/zombie scoreboard row and column
+      drawing. `CG_SP_GetScoreboardInfo` (around line 683) picks
+      `s_sbColumnsZombieSolo` (4 columns: name/points/kills/headshots) for the
+      LAN/`devmap` zombie game; `s_sbColumnsZombieOnline` (8 columns, used only
+      when `onlinegame`/`systemlink` is set) already carries a right-aligned
+      ping column `{ 3, 0.1f, "CGAME_SB_PING", 2 }`, and `CG_SP_DrawClientScore`
+      case 3 already prints `va("%i", score->ping)`. So this is most likely a
+      column-table/layout change, not a new column type - confirm which table is
+      active at runtime.
+    - The value likely already reaches cgame: `clientInfo_t.score.ping`
+      (`cgame_mp/cg_scoreboard_mp.h:43`) is filled by
+      `CG_CopyScoreFromClientState` (`cgame_mp/cg_snapshot_mp.cpp:1536`) from
+      the networked `clientState_s.score.ping`; the server writes it at
+      `game_mp/g_active_mp.cpp:2422` as
+      `SV_GetClientPing(clientNum) / g_ScoresPing_Interval` (field `score.ping`,
+      `qcommon/msg_mp.cpp:1991`), and cgame multiplies it back by
+      `cg_ScoresPing_Interval`. Check the host/local value (`SV_GetClientPing`
+      for the host) and the refresh rate (`CG_UpdateScoreData`).
+    - Prefer that existing field; **do not add a network field unless none
+      exists**. If a new scoreboard column is needed, add it to the column table
+      with the correct type/width/alignment and the server fill. Check
+      `src/cgame/cg_drawtools.cpp` for the colour/name width helpers (the
+      scoreboard code also uses `UI_TextWidth`/`UI_DrawText` directly).
+      Relevant headers: `cgame_mp/cg_scoreboard_mp.h`, `cgame_mp/cg_local_mp.h`.
+    - A one-line dvar toggle for the ping column is optional, not required.
+
+    **Acceptance:** at **6, 8 and 10 players** the Tab board shows a `Ping`
+    column at the far right with a plausible value on every row (header plus
+    Player 1..N); values update, or refresh at the normal scoreboard/snapshot
+    rate; no overlap or clipping at 800x600 and the 10-row board still fits; the
+    existing Points/Kills/Headshots values and the Task 17 colours are unchanged;
+    the host/local value is sane (0 or real).
+
+    **JPG evidence (global rule: every task from 5 on commits at least one
+    JPG):** a committed 800x600 JPG `docs/shots/task19-ping-scoreboard.jpg` with
+    all 10 rows and the `Ping` column (optionally 6/8-player shots too), linked
+    from `handoff.md` / `PROGRESS.md` when the task runs; plus a short log line
+    of the value source and refresh rate.
+
+    **Order/process:** own fresh subagent **after Task 18 (points persistence)**
+    and **before Task 20 (packaging, LAST)**, strictly sequential - **no
+    parallel game runs**; no deletion outside `%TEMP%\opencode` without explicit
+    user confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`.
+
+    **Cross-references:** Task 13 (scoreboard columns/visibility and the
+    bandwidth checks, which still apply if a new field is added), Task 17 (the
+    row colours must stay as specified there), Task 18 (restored points must
+    still show correctly next to the ping column), Task 7 (the 10-row fit at
+    800x600).
+17. **Task 20 - final packaging + README** (LAST task, user instruction
     2026-11-25): the final deliverable/consolidation. It extends the
     distribution part of Task 10 — Task 10 = lobby menu with 10 visible players;
-    Task 19 = the **actual distributable package + README**.
+    Task 20 = the **actual distributable package + README**.
 
     **Goal:** a detailed README and an easy copy+paste distribution for other
     gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
@@ -1215,15 +1286,15 @@ port, record it and continue with the next.
 
     **JPG evidence (global rule: every task from 5 on commits at least one
     JPG):** at least one committed 800x600 JPG
-    `docs/shots/task19-<what>.jpg` showing the packaged folder layout / launcher
+    `docs/shots/task20-<what>.jpg` showing the packaged folder layout / launcher
     and the game running from the package with 10 players, referenced from
     `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
     (record its path).
 
-    **Order/process:** **LAST task, after Task 18**, own fresh subagent,
-    strictly sequential — **no parallel game runs**; no deletion outside
-    `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
-    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    **Order/process:** **LAST task, after Task 19 (ping column)**, own fresh
+    subagent, strictly sequential — **no parallel game runs**; no deletion
+    outside `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit
+    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
