@@ -4491,11 +4491,11 @@ double __cdecl MSG_ReadOriginFloat(int bits, msg_t *msg, float oldValue)
         // the map name at level load (Com_LoadLevelFastFiles).
         if ( zombiemode && zombiemode->current.enabled )
             return (float)(roundedCenter
-                                     + ((MSG_RoundFloatToInt(oldValue) + 0x20000 - roundedCenter) ^ MSG_ReadBits(msg, 18u))
-                                     - 0x20000);
+                                      + ((MSG_RoundFloatToInt(oldValue) + 0x20000 - roundedCenter) ^ MSG_ReadBits(msg, 18u))
+                                      - 0x20000);
         return (float)(roundedCenter
-                                 + ((MSG_RoundFloatToInt(oldValue) + 0x8000 - roundedCenter) ^ MSG_ReadBits(msg, 0x10u))
-                                 - 0x8000);
+                                    + ((MSG_RoundFloatToInt(oldValue) + 0x8000 - roundedCenter) ^ MSG_ReadBits(msg, 0x10u))
+                                    - 0x8000);
     }
     else
     {
