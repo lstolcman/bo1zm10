@@ -158,6 +158,15 @@ Run the exe against the game data in place:
     fires earlier than auto-compaction.
   - Applies to main sessions and subagents. A subagent that crosses 450k reports it in
     its result/notice; the spawning/main agent decides when to compact.
+- **Unattended headed runs (user instruction 2026-11-26)** — the user may be off. A
+  headed run must never require the user to move, aim, fire, press keys, hold Tab,
+  take screenshots or confirm anything.
+  - Automate the input (SendInput + AppActivate/AttachThreadInput; the local helper
+    is `%TEMP%\opencode\task8-input.ps1`) or use a headless/log-only run.
+  - If focused input or a screenshot cannot be automated after sensible retries,
+    record the limitation and continue; do not wait for the user or block the task.
+  - Do not use `bo1_testclient_*` or `bo1_clientCommands` on the playable headed
+    host; a headless client is acceptable for a log-only check.
 - **After every git commit: push to origin** (remote added 2026-11-25:
   `git@github.com:lstolcman/bo1zm.git`).
 - `handoff.md` carries state to the next session.
