@@ -77,29 +77,28 @@ task4_shots()
 	SetDvar( "task4_probe", "armed t=" + GetTime() + " final=" + GetDvarInt( "task4_final" ) + " map=" + GetDvar( "mapname" ) );
 	if ( GetDvarInt( "task4_final" ) != 0 )
 	{
-		// FINAL: spawn pose, turn away from p1, walk 150 units, turn 180 onto p1.
-		// The probes show p1 alive at h=100 from 92 s to 120 s; a zombie reaches its
-		// podium around 105 s, so the screenshots are at level time 100/102 s.
+		// FINAL: spawn pose, turn away from p1, walk ~80-150 units, turn 180 onto p1.
+		// The probes show p1 alive at h=100 from 92 s to 120 s, but a zombie can reach its
+		// podium around 100-105 s, so the screenshot burst starts right after the turn
+		// (level time 97.2-102.2 s; a burst token "A-B/S" is one shot every S ms).
 		while ( GetTime() < 92000 )
 			wait 0.05;
 		task4_report();
-		while ( GetTime() < 93000 )
+		while ( GetTime() < 92500 )
 			wait 0.05;
 		SetDvar( "bo1_testclient_look", "-366.83 2655.15 76" );
-		while ( GetTime() < 94000 )
+		while ( GetTime() < 93000 )
 			wait 0.05;
 		SetDvar( "bo1_testclient_goto", "-366.83 2655.15 76" );
-		while ( GetTime() < 98000 )
+		while ( GetTime() < 96000 )
 			wait 0.05;
 		SetDvar( "bo1_testclient_goto", "" );
-		// Settle after the walk, then compute the pre-turn pose from the players' CURRENT
-		// positions: the point 2*p0 - p1 is exactly opposite p1 as seen from p0, so the
-		// turn at 99.5 s is exactly 180.0 degrees (a fixed world point would not be, once
-		// p0 has walked; the reported pair is 0.05 s before / 0.45 s after the turn).
+		// Settle, then compute the pre-turn pose from the players' CURRENT positions:
+		// the point 2*p0 - p1 is exactly opposite p1 as seen from p0, so the turn at
+		// 96.5 s is exactly 180.0 degrees (a fixed world point would not be, once p0
+		// has walked; the reported pair is 0.05 s before / 0.45 s after the turn).
 		// The whole two-step sequence sits inside the players check: a GSC variable
 		// read before its first assignment is a compile error ("uninitialised variable").
-		while ( GetTime() < 99000 )
-			wait 0.05;
 		players = getplayers();
 		if ( players.size >= 2 )
 		{
@@ -108,14 +107,14 @@ task4_shots()
 			ax = p0.origin[0] * 2 - p1.origin[0];
 			ay = p0.origin[1] * 2 - p1.origin[1];
 			SetDvar( "bo1_testclient_look", "" + ax + " " + ay + " 76" );
-			while ( GetTime() < 99450 )
+			while ( GetTime() < 96450 )
 				wait 0.05;
 			task4_report();
-			while ( GetTime() < 99500 )
+			while ( GetTime() < 96500 )
 				wait 0.05;
 			SetDvar( "bo1_testclient_look", "" + p1.origin[0] + " " + p1.origin[1] + " 76" );
 		}
-		while ( GetTime() < 99950 )
+		while ( GetTime() < 96950 )
 			wait 0.05;
 		task4_report();
 		return;
