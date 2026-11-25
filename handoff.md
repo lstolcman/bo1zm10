@@ -288,9 +288,61 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    host14 (3 players) + host15 (4 players, late join, 3 round restarts,
    host-disconnect behavior, no crashes). See "What is NOT done" for
    the evidence lines.
-3. **Task 3 — 10 players**: the ordered change list is in `PLAN.md`
-   (`sv_maxclients`/`com_maxclients`, party-count port, `snapshotacknowledged` fix,
-   HUD scorebars, GSC mods incl. `kbcoop` copied from `bo1z-mp`). Commit.
+3. **Task 3 — 10 players** (IN PROGRESS, 2026-11-25):
+   Engine fixes implemented + committed (3a5c6b7):
+   - `bo1_expectedplayers` dvar (common.cpp, default 4, 1..32): `G_f_getnumexpectedplayers`
+     returns it when set (the party count retail reads from Party_CountMembers);
+     `G_f_numremoteclients` returns expected-1.
+   - `G_f_snapshotacknowledged` (g_scr_sp_entity.cpp): the time entry is now the
+     array's LAST element (was hardcoded index >= 4 = 4 client slots).
+   - `CG_ScoreBarZombieColor` (cg_sp_hud.cpp): clientNum >= 4 cycles the four
+     colour dvars (was uninitialised buffer / white). Scorebar materials already
+     reuse `scorebar_zom_4` / `scorebar_zom_long_4` for clientNum >= 3.
+   - `mods/kbcoop` copied from `bo1z-mp/mp/mods/kbcoop` (late join); host + clients
+     start with `+set fs_mods kbcoop` (mods/_stack auto-added by FS_Startup).
+   Baseline 10-player run started 07:19 (host slot 0 port 29060, `+set sv_maxclients 10
+   +set com_maxclients 10 +set bo1_expectedplayers 10 +set fs_mods kbcoop +devmap
+   zombie_pentagon`; c1..c8 early from 07:20, c9 late ~07:24; -ClientMaxFps 15 clients
+   / 30 host; AutoQuitMs 700000). gsc-tool (xensik) building in
+   C:\Users\Dell\AppData\Local\Temp\opencode\gsc-tool-build for retail _zombiemode.gsc
+   inspection.
+    **Baseline host CRASHED at 07:31:42 (733 s, ~2 s into round 2)**: `BO1_HEADLESS
+    ASSERT: cg_snapshot_mp.cpp(1210): ci->attachedVehEntNum != 0` (our source
+    cg_snapshot_mp.cpp:568-577), fatal because the host had no `bo1_assert_nonfatal`.
+    Symbolized (llvm-symbolizer, exe + `%%%BO1Zombies.pdb%%%` staged in temp, add
+    0x400000 image base to the RVAs): WinMain -> Com_Frame -> SCR_UpdateScreen ->
+    CL_CGameRendering -> CG_DrawActiveFrame -> CG_ProcessSnapshots -> CG_SetNextSnap ->
+    Assert_MyHandler. The server writes 1023 (ENTITYNUM_NONE) for attachedVehEntNum
+    (g_active_mp.cpp:2401); the delta codec default is 0 (msg_mp.cpp:1958), so 0 = a
+    field that was not on the wire because the RECEIVER's old state differed from the
+    server's old state. Remote clients (bo1_assert_nonfatal) logged NO asserts, so the
+    desync is host-cgame specific.
+    **Reconnect storm**: in the seconds before the crash ALL 9 clients cycled
+    CS_FREE -> CS_CONNECTED -> CS_CLIENTLOADING repeatedly (log lines 20107-20689).
+    Cause: SP-derived `SV_MapRestart` (sv_ccmds_mp.cpp:78-79) clears every client's
+    connectState and `SV_ReconnectClients` (:41-59) runs a full `ClientConnect` per
+    client on EVERY round transition - inherent to the SP decompile (retail MP keeps
+    players connected through round restarts). 10 players = 2.5x the 4-player storm.
+    Delta-chain audit (all guards verified sound): client delta request requires
+    `cl->snap.valid && serverMessageSequence == snap.messageNum` (cl_input_mp.cpp:321),
+    else baseline; cgame rejects a frame with a missing base (cl_parse_mp.cpp:713-736);
+    server per-client `frames[32]` ring + entity-ring staleness fallback
+    (sv_snapshot_mp.cpp:129-176); archive rings sized for maxClients (sv_init_mp.cpp:
+    864-899: numSnapshotClients = 32*maxClients*maxClients = 3200 at 10).
+    **Second crash found while diagnosing** (both diagnostic runs, at map load):
+    leftover debug print `Com_Printf(0, "cs[%u]=...")` (cl_parse_mp.cpp:458) dumps
+    ~906 configstring lines per gamestate; the console flood hit
+    `Con_CopyCurrentConsoleLineText` (cl_console.cpp:1449) with a NULL/0
+    `circularTextBuffer` - the `IsPowerOf2(msgwnd->textBufSize)` assert
+    (cl_console.cpp:925) had fired first and `bo1_assert_nonfatal` swallowed it, then
+    the memcpy AV'd (0xC0000005 at +0x22CB03). Print REMOVED (this session); rebuild
+    done. Diagnostic settings that are safe: `bo1_assert_nonfatal 1` on the host,
+    `cl_shownet 3` + `com_verbosity 15` only AFTER `+wait 3000` (console is fragile
+    during the initial gamestate parse).
+    Next: 10-player run on the rebuilt exe - host (slot 0, +bo1_assert_nonfatal 1,
+    delayed shownet/verbosity) + c1..c8 + c9 late (~4 min in); verify the pass bar;
+    if the attachedVehEntNum assert fires non-fatally, extract the shownet context
+    (task3-extract-diag.ps1) to see the frame's unchanged/delta/baseline decode.
 
 ## Key code locations (from the code walk)
 

@@ -455,10 +455,6 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
                     memcpy((unsigned __int8 *)&cls.gameState.stringData[cls.gameState.dataCount], (unsigned __int8 *)s, v5 + 1);
                     cls.gameState.dataCount += v5 + 1;
                     lastStringIndex = configStringIndex;
-                    Com_Printf(0, "cs[%u]=%u offset=%u (remaining=%i)\n",
-                        configStringIndex, lastStringIndex,
-                        cls.gameState.stringOffsets[configStringIndex],
-                        numConfigStrings);
                     --numConfigStrings;
                 }
                 while ( nextConstConfigStringNumber )
