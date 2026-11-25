@@ -1455,6 +1455,17 @@ void __cdecl Con_CopyCurrentConsoleLineText(MessageWindow *msgwnd, MessageLine *
     {
         __debugbreak();
     }
+    // zombies: a print can reach a window whose text pool is not (re)allocated yet (the pool is
+    // freed during a map-load remote screen update). Retail's IsPowerOf2 assert below this point
+    // passes non-fatally (bo1_assert_nonfatal) and the memcpy into the null pool then AVs
+    // (0xC0000005 at this function). Drop the line's text instead.
+    if ( !msgwnd->circularTextBuffer
+        || (msgwnd->textBufSize & (msgwnd->textBufSize - 1)) != 0 )
+    {
+        msgLine->textBufPos = 0;
+        msgLine->textBufSize = 0;
+        return;
+    }
     while ( Con_NeedToFreeMessageWindowLine(msgwnd, con.lineOffset + 1) )
         Con_FreeFirstMessageWindowLine(msgwnd);
     poolRemaining = msgwnd->textBufSize - msgwnd->textBufPos;
