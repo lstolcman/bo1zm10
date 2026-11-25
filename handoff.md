@@ -1,7 +1,7 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md`
-(requirements, build/run steps) first.
+Updated: 2026-11-25 (Task 5 done; next = Task 6). Read `PLAN.md` (goals, tasks,
+code locations) and `COMPILING.md` (requirements, build/run steps) first.
 
 ## What is done
 
@@ -412,14 +412,17 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    one client per test runs **headed** (visible on the user's screen, 800x600,
    all effects off, minimal) and takes screenshots (`+screenshotJpeg name`);
    **Task 4 — 2 players, visible + screenshot — DONE (2026-11-25, Nacht der
-   Untoten, fast final run "task4-fast3")**. Tasks 5-14 stay queued (the user's
-   STOP AFTER TASK 4 note below: no Task 5 dispatch). Evidence and the exact
-   recipe follow; the mechanism notes from the paused session are kept because
-   Tasks 5-8 reuse them. Task 14 (new, 2026-11-25) = keep the loading screen
-   up until the first real world frame, show what is loading/loaded/left, no
-   black screen after the progress bar reaches 100%. The Task 4 JPG is
-   committed as `docs/shots/task4-2players-nacht.jpg` (first file under the new
-   screenshot-evidence rule).
+   Untoten, fast final run "task4-fast3")**; **Task 5 — 4 players, visible +
+   screenshot — DONE (2026-11-25, fast final run "task5-final")**. Tasks 6-14
+   stay queued. Evidence and the exact recipes follow; the mechanism notes from
+   the paused session are kept because Tasks 6-9 reuse them. Task 14 (new,
+   2026-11-25) = keep the loading screen up until the first real world frame,
+   show what is loading/loaded/left, no black screen after the progress bar
+   reaches 100%. The Task 4 JPG is committed as
+   `docs/shots/task4-2players-nacht.jpg` (first file under the new
+   screenshot-evidence rule); Task 5 has
+   `docs/shots/task5-4players-nacht.jpg` and
+   `docs/shots/task5-4players-scoreboard.jpg`.
 
    **Task 4 result — DONE (2026-11-25, Nacht der Untoten, fast run
    "task4-fast3")**
@@ -584,6 +587,99 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
      `task4-nacht-final2-*` (the slow variant), and the Pentagon runs kept for
      reference: `task4-final7-*`, `task4-probe7-host.log`.
 
+   **Task 5 result - DONE (2026-11-25, Nacht der Untoten, fast run
+   "task5-final")**
+   - **Deliverable JPGs (committed, 800x600)**:
+     - `docs/shots/task5-4players-nacht.jpg` = `bo1_38000.jpg` (level time
+       36750, 38010 ms after init). The visible client (Player 1) stands at
+       `(-71.32, 461.84)` in the Nacht spawn room: Player 2 on the left (in the
+       HELP doorway), Player 4 centre-right, Player 3 on the right - all three
+       full-body models and green name tags readable, own pistol + HUD (500
+       points, 8/24) at the bottom right.
+     - `docs/shots/task5-4players-scoreboard.jpg` = `bo1_44000.jpg` (level time
+       42750, 44015 ms after init): the zombie scoreboard with **Player 1,
+       Player 2, Player 3, Player 4**, 500 points each, 0 kills, 0 headshots.
+     - Copies in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`
+       (`task5-4players-nacht.jpg`, `task5-4players-scoreboard.jpg`).
+   - **Slot -> name table (naming rule)**: server slot 0 = **Player 1** (headed
+     host), slot 1 = **Player 2**, slot 2 = **Player 3**, slot 3 = **Player 4**
+     (ascending join order). Host log: `CS_FREE -> CS_CONNECTED (num 1/2/3)`
+     then `CS_CONNECTED -> CS_CLIENTLOADING for Player 2/Player 3/Player 4`;
+     the GSC probe prints `p1 name=Player 2 ... p3 name=Player 4`. Names come
+     from `+set name Player N` on every command line.
+   - **Probe run (headless, task5-probe, 18:20)**: `task5_probe t=15000 n=4`,
+     all four spawned. Nacht spawns: p0 `(0,424,1.125)`, p1 `(72,496)`, p2
+     `(0,304)`, p3 `(72,240)` (72 x 256 unit rectangle). All clients exit 0.
+   - **Final run (headed, task5-final, 18:39)**: `task5_ready t=24950 n=4`
+     (start_of_round + 4 players). Camera tour, four stops; each stop = walk,
+     settle 0.6 s, face exactly away, turn exactly 180.0 degrees onto the
+     group's angular bisector, hold 2.6 s. Report pairs (all exactly 180.000):
+     k=0 `169.838 -> -10.162`, k=1 `153.858 -> -26.142`, k=2 `171.271 ->
+     -8.729`, k=3 `-158.137 -> 21.863`. The chosen shot is stop k=1 (2.45 s
+     after the post-turn report).
+   - **MOVES**: p0 walked from its spawn `(0,424)` through `(-9.7,357.7)` ->
+     `(-71.3,461.8)` -> `(-68.5,395.2)` -> `(-64.5,275.4)`, ~375 units of path.
+     At the chosen stop it is 166 units from the group centroid (91 at spawn).
+   - **ROTATES 180 DEGREES**: pre-turn yaw 153.858 -> post-turn -26.142 =
+     **180.000 degrees** (stop k=1); all four stops exactly 180.000.
+   - **4 players**: `n=4` in every probe report; three other players + tags in
+     the JPG; the scoreboard lists Player 1-4.
+   - **No crash**: host exit 0 after 80 s (`bo1_autoquit: 70019 ms after init;
+     sv_running 1, mapname 'zombie_cod5_prototype', level.time 68750`), each
+     client exit 0 after 66 s; zero BO1_HEADLESS ASSERT, zero Com_ERROR, zero
+     WerFault, zero Application Error events; game install untouched. The
+     headed window was on the user's desktop at 525 ms (`hwnd=0x2008A0`,
+     `class='CoDBlackOps'`).
+   - **Exact command lines** (from the repo root):
+     - Host (visible, Player 1):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set name Player 1 +set fs_mods kbcoop,task5shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task5fast" -TimeoutSec 110 -SaveLog C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task5-final-host.log`
+     - Clients (headless, Player 2/3/4):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headless.ps1 -Zombies -Client -MaxSlots 10 -RunDir build\run\c1 -Commands "+set name Player 2 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074" -AutoQuitMs 60000 -TimeoutSec 80 -TailLines 25 -SaveLog C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task5-final-c1.log`
+       (c2 = Player 3, c3 = Player 4, same line with `build\run\c2` / `c3`).
+       The clients took headless slots 0/1/2 (ports 29060/29160/29260) because
+       the headed host does not hold a headless slot.
+     - `build\Release\main\task5fast.cfg` (build output, not committed):
+       `sv_maxclients 4`, `bo1_expectedplayers 4`, `bo1_assert_nonfatal 1`,
+       `net_port 3074`, `task5_final 1`, `bo1_mod_fov 100`,
+       `bo1_testclient_realwindow 1`, `bo1_testclient 1`,
+       `bo1_testclient_god 1`, `bo1_testclient_passive 500`,
+       `bo1_shots "27000-62000/500"`,
+       `bo1_clientCommands "38000:+scores;39500:screenshotJpeg task5_scores;41500:-scores"`,
+       the Task 4 effect cvars, `bo1_autoquit 70000`, `devmap
+       zombie_cod5_prototype`.
+   - **mods/task5shots** (new, committed): the task4shots hook pattern plus
+     PROBE mode (`task5_final 0`, every player at 10-60 s) and FINAL mode (the
+     camera tour, `task5_ready` / `task5_stop` / `task5_aimline` dvars). The aim
+     is the angular bisector of the two extreme players (`vectortoangles` +
+     normalized sum, from the live origins), so all three fit the frame.
+   - **Findings for Tasks 6-9**:
+     - The Nacht spawn room has a wall/pillar west of the spawns around
+       (-100..-40, 300..400): the -102,347 camera target was unreachable (walk
+       stuck at (-10,358)), and the -42,347 target ended at (-71,462). Stops
+       south/west of the group work.
+     - The test-client walk uses the actor path graph (`Path_FindPath`), not a
+       straight line: the reached position can differ a lot from the target.
+       Always read the reported positions.
+     - Momentum: the player slides ~0.5 s after `bo1_testclient_goto` is
+       cleared; reports taken at once gave 131-196 degree "turns". A 0.6 s
+       settle before reading the position makes every turn exactly 180.000.
+     - The zombie scoreboard works in the real window: `+scores` via
+       `bo1_clientCommands` shows all four names. The dedicated
+       `screenshotJpeg` file can be dropped if a `bo1_shots` frame lands in the
+       same frame (single-slot resource callback) - the committed scoreboard
+       JPG is a bo1_shots frame (bo1_44000).
+     - Slot order is not deterministic: the headless probe (headless host)
+       completed the handshakes in reverse launch order, the headed final run
+       in launch order. Launch with the intended names and check the host log's
+       slot table; rerun with a permutation if it is not ascending.
+     - Benign: `Error: Could not load rawfile
+       "clientscripts/_destructible.csc"` + `bo1_headless: main thread waits
+       for rawfile ...` on every participant (same class as the missing
+       `en_dev_mp.ff` dev assets; not fatal).
+   - **Logs**: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`
+     `task5-probe-{host,c1,c2,c3}.log`, `task5-final-{host,c1,c2,c3}.log`,
+     helper stdout `task5-{probe,final}-*.out.txt`.
+
 ## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 
 - The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved.
@@ -608,19 +704,21 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   slow at level 107 s), fast run 1 (pre-round, no movement - finding), fast run
   2 (round-start crash, dobj finding), fast run 3 = the evidence run.
   All game processes were stopped at the end; no busy headless slots.
-- All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-13 in `PLAN.md`;
-  sequential-subagent rule; commit+push rule.
+- All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-14 in `PLAN.md`
+  (Tasks 4-5 DONE, Tasks 6-14 queued); sequential-subagent rule; commit+push
+  rule.
 
-## STOP AFTER TASK 4 (user instruction 2026-11-25)
+## Task 4 STOP note (user instruction 2026-11-25, superseded by Task 5)
 
 - **Task 4 is finished (2026-11-25, Nacht der Untoten, fast run
-  "task4-fast3")**: Task 5 is NOT dispatched. This file and `PLAN.md`
-  record the Task 4 result + current status; the commit is pushed; all
-  BO1Zombies processes are stopped; there are no busy headless slots. Tasks
-  5-13 stay queued for a later session; resume by re-reading this file +
-  `PLAN.md`.
+  "task4-fast3")**. The "no Task 5 dispatch" part of this note was superseded:
+  the user later dispatched Task 5, which is also **DONE** (2026-11-25, fast run
+  "task5-final", evidence above). Tasks 6-14 stay queued for later sessions;
+  resume by re-reading this file + `PLAN.md`. All BO1Zombies processes are
+  stopped; there are no busy headless slots.
 - Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
-  the pause; Nachprobe + Nacht final, evidence above).
+  the pause; Nachprobe + Nacht final, evidence above). Task 5 ran in its own
+  subagent later the same day.
 - **Screenshot evidence rule (user instruction 2026-11-25, also in
   `PLAN.md`):** every task from 5 on must deliver at least one **JPG committed
   to the repo** that confirms success (`docs/shots/task<N>-<what>.jpg`,

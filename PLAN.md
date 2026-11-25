@@ -174,14 +174,21 @@ headless client); one visible 800x600 client on the user's desktop that walked
 wait (the sequence starts on `start_of_round` at ~29.4 s; the screenshot is at
 level 34.4 s, ~52 s wall clock from the launcher start). Evidence, exact
 command lines and the screenshot path are in `handoff.md` "Task 4 result".
-Pre-round movement does NOT work (usercmds are ignored until SESS_STATE_PLAYING
-at round 1). The map loads cleanly in this port. Tasks 5-14 stay queued (see
-STOP AFTER TASK 4 below; Task 5 was not dispatched). Current version: last
+**Task 5 DONE** (2026-11-25, fast final run "task5-final", Nacht der Untoten):
+4 players - **Player 1** (slot 0, headed host) + **Player 2/3/4** (headless pure
+clients, ascending join order); the visible client walked ~375 units through four
+camera stops, turned exactly 180.0 degrees onto the group at every stop, and the
+committed JPGs show the other three players with green name tags plus the zombie
+scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
+`docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
+findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
+does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
+map loads cleanly in this port. Tasks 6-14 stay queued. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 
-**STOP AFTER TASK 4 (user instruction 2026-11-25):** Task 4 is finished and
-this session stops here. Do NOT dispatch Task 5. Tasks 5-14 stay queued for a
-later session.
+**Task 5 dispatched and done (2026-11-25):** the earlier "STOP AFTER TASK 4"
+instruction was superseded; Task 5 ran in its own subagent and is complete.
+Tasks 6-14 stay queued for later sessions, in order.
 
 **Global testing rule:** in every test run, ONE client runs in **headed** mode —
 visible window on the user's screen, **800x600**, all effects disabled, minimal
@@ -240,7 +247,10 @@ port, record it and continue with the next.
    that shows the other player.
 2. **Task 5 — 4 players, visible + screenshot**: same as Task 4 with 4 players
    (Nacht der Untoten). **JPG evidence:** all 4 players visible / named
-   scoreboard shot.
+   scoreboard shot. **DONE (2026-11-25)** - Player 1 headed host + Player 2/3/4
+   headless pure clients, four camera stops with exactly 180.0 degree turns,
+   `docs/shots/task5-4players-nacht.jpg` + `task5-4players-scoreboard.jpg`;
+   evidence in `handoff.md` "Task 5 result".
 3. **Task 6 — 6 players, spawn-point conflict** ("two gamers on one spawn
    point", Nacht der Untoten): two players start on the SAME spawn point — at
    spawning they must be able to start from one position despite the body-vs-body

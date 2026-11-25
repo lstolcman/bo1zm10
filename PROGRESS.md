@@ -336,3 +336,105 @@ init = ~52 s wall clock from the launcher start (the previous slow run took
 
 Task 4 = **done** on Nacht der Untoten. Task 5 was NOT started (user
 instruction); Tasks 5-13 stay queued.
+
+## 2026-11-25 - iteration 2, Task 5 (4 players, visible + screenshot) - DONE
+
+Task 5 = 4 players on Nacht der Untoten (`zombie_cod5_prototype`): Player 1 = headed
+host (server slot 0, port 3074), Player 2/3/4 = headless pure clients
+(`+connect 127.0.0.1:3074`). The visible client walks away from the group, turns
+exactly 180.0 degrees onto it, and the screenshot shows all three other players with
+their green name tags.
+
+**Deliverables (committed, 800x600 JPEG):**
+- `docs/shots/task5-4players-nacht.jpg` - from
+  `build\Release\main\screenshots\bo1_38000.jpg` (level time 36750, 38010 ms after
+  init). The visible client (Player 1) stands at (-71.32, 461.84) in the Nacht spawn
+  room: **Player 2** on the left (in the HELP doorway), **Player 4** centre-right,
+  **Player 3** on the right - all three full-body models and green name tags
+  readable, own pistol + HUD (500 points, 8/24) at the bottom right.
+- `docs/shots/task5-4players-scoreboard.jpg` - from `bo1_44000.jpg` (level 42750,
+  44015 ms after init): the zombie scoreboard over the 4-player scene with all four
+  names **Player 1 / Player 2 / Player 3 / Player 4**, 500 points each, 0 kills,
+  0 headshots.
+- Working copies in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`
+  (`task5-4players-nacht.jpg`, `task5-4players-scoreboard.jpg`).
+
+**Slot -> name table (player naming rule):** server slot 0 = Player 1 (headed host),
+slot 1 = Player 2, slot 2 = Player 3, slot 3 = Player 4 - ascending join order. Host
+log: `CS_FREE -> CS_CONNECTED (num 1/2/3)` then `CS_CONNECTED -> CS_CLIENTLOADING for
+Player 2` / `Player 3` / `Player 4`, and the GSC probe prints `p1 name=Player 2 ...
+p3 name=Player 4`. Every name is set on its command line with `+set name Player N`.
+
+**Probe run (headless, task5-probe, 18:20):** `task5_probe t=15000 n=4` with all four
+spawned; the Nacht spawns are p0 (0,424,1.125), p1 (72,496), p2 (0,304), p3 (72,240)
+- a 72 x 256 unit rectangle. All four clients exited 0. This measurement drove the
+camera design: the group is 60-80 degrees wide seen from inside the spawn room.
+
+**Final run (headed, task5-final, 18:39):**
+- Host: `tools\headed.ps1` + `+set bo1_zombies 1 +set name Player 1 +set fs_mods
+  kbcoop,task5shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0
+  +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task5fast`; window on the
+  user's desktop at 525 ms (hwnd=0x2008A0, class='CoDBlackOps'); exit 0 after 80 s;
+  `bo1_autoquit: 70019 ms after init; sv_running 1, mapname
+  'zombie_cod5_prototype', level.time 68750`.
+- Clients: headless pure clients (headless slots 0/1/2, ports 29060/29160/29260):
+  `+set name Player 2/3/4 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300
+  +connect 127.0.0.1:3074`; each exit 0 after 66 s.
+- `task5_ready t=24950 n=4` (start_of_round + all four in getplayers()).
+- Camera tour (mods/task5shots `task5_final 1`): four stops west of the group; each
+  stop = walk, settle 0.6 s, face exactly away, turn exactly 180.0 degrees onto the
+  group's angular bisector (`vectortoangles` + normalized sum, so all three fit),
+  hold 2.6 s for the engine shot burst. Reports:
+  - k=0 stop (-9.70, 357.65) yaw 169.838 -> -10.162 = 180.000
+  - k=1 stop (-71.32, 461.84) yaw 153.858 -> -26.142 = 180.000
+  - k=2 stop (-68.50, 395.23) yaw 171.271 -> -8.729 = 180.000
+  - k=3 stop (-64.46, 275.37) yaw -158.137 -> 21.863 = 180.000
+  The chosen shot is stop k=1 (the second stop, 2.45 s after its post-turn report).
+- **MOVES**: p0 walked from its spawn (0,424) through (-9.7,357.7) ->
+  (-71.3,461.8) -> (-68.5,395.2) -> (-64.5,275.4), ~375 units of path. At the
+  chosen stop it stands 166 units from the group centroid (91 units at spawn), i.e.
+  it is clearly away from the group before the turn.
+- **ROTATES 180 DEGREES**: pre-turn yaw 153.858 -> post-turn -26.142 = **180.000
+  degrees** (stop k=1). All four stops measured exactly 180.000 degrees.
+- **4 players**: `n=4` in every probe report; the three other players and their name
+  tags are in the JPG, and the scoreboard JPG lists Player 1-4.
+
+**mods/task5shots (new, committed):** hooks `_zombiemode_ffotd::main_start/end` like
+task4shots (plus the Five `zombie_pentagon_ffotd` hooks). PROBE mode (`task5_final 0`)
+logs every player at 10-60 s. FINAL mode runs the camera tour and reports through
+`task5_ready`, `task5_stop` and `task5_aimline` (Dvar_Set logs them). The cfg
+`build\Release\main\task5fast.cfg` (build output, not committed) sets
+`sv_maxclients 4`, `bo1_expectedplayers 4`, `task5_final 1`, `bo1_mod_fov 100`
+(the 4-player group is 256 units wide; 65 degrees only fits ~2 of them),
+`bo1_shots "27000-62000/500"`, `bo1_clientCommands
+"38000:+scores;39500:screenshotJpeg task5_scores;41500:-scores"`, the Task 4 effect
+cvars and `bo1_autoquit 70000`.
+
+**Findings (for Tasks 6-9):**
+- The Nacht spawn room has a wall/pillar west of the spawns around (-100..-40,
+  300..400): the first camera target (-102,347) was unreachable (the walk got stuck
+  at (-10,358)) and the (-42,347) target ended at (-71,462). Stops south/west of the
+  group work.
+- The test-client walk follows the actor path graph (`Path_FindPath`), not a straight
+  line: the reached position can differ a lot from the requested target. Always use
+  the reported positions; do not assume the target was reached.
+- Momentum: after clearing `bo1_testclient_goto` the player slides for ~0.5 s;
+  reports taken immediately gave 131-196 degree "turns". A 0.6 s settle before
+  reading the position makes every turn exactly 180.000 degrees.
+- The scoreboard works in the real window: `+scores` via `bo1_clientCommands` shows
+  the zombie scoreboard with all four names. The dedicated `screenshotJpeg` file can
+  be dropped if a `bo1_shots` frame lands in the same frame (single-slot resource
+  callback), so the committed scoreboard JPG is a bo1_shots frame (bo1_44000).
+- Slot order is not deterministic: the headless probe (headless host) completed the
+  client handshakes in reverse launch order, the headed final run in launch order
+  (slot 1/2/3 = Player 2/3/4). Launch with the intended names and check the host
+  log's slot table; rerun with a permutation if it is not ascending.
+- Benign: `Error: Could not load rawfile "clientscripts/_destructible.csc"` +
+  `bo1_headless: main thread waits for rawfile ...` on every participant (same class
+  as the missing `en_dev_mp.ff` dev assets; not fatal).
+- No crash: host + all three clients exit 0; zero BO1_HEADLESS ASSERT, zero
+  Com_ERROR; zero WerFault; zero Application Error events; game install untouched.
+- Logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task5-probe-{host,c1,c2,c3}.log`
+  and `task5-final-{host,c1,c2,c3}.log` (helper stdout in `task5-{probe,final}-*.out.txt`).
+
+Task 5 = **done**. Next: Task 6 (6 players, spawn-point conflict, Nacht der Untoten).
