@@ -442,8 +442,8 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    - **Two players**: host log `Client 0 connecting with 0 challenge ping from
      127.0.0.1:29060` -> `Going from CS_FREE to CS_CONNECTED (num 1)` for
      Player 2; the task4shots probe reported `n=2` (entity 0 and entity 1);
-     host quit cleanly (`bo1_autoquit: 50007 ms after init; sv_running 1,
-     mapname 'zombie_cod5_prototype', level.time 46500`).
+     host quit cleanly (`bo1_autoquit: 50011 ms after init; sv_running 1,
+     mapname 'zombie_cod5_prototype', level.time 48500`).
    - **Map load check (Nacht)**: `Server: zombie_cod5_prototype`; the only
      warnings are benign dev assets (`WARNING: Could not find zone
      .../en_dev_mp.ff`, `Could not load fx "misc/fx_fire_*"`, missing

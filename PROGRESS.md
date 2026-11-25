@@ -294,3 +294,45 @@ own pistol + HUD (500 points, 8/24) at the bottom right.
 
 Task 4 = **done**. Per the user instruction, Task 5 was not started; Tasks 5-13
 stay queued.
+
+## 2026-11-25 - Task 4 FAST run + player names (final evidence)
+
+Per the user's instruction the Task 4 evidence moved to the FAST test (no ~88 s
+round wait) and the players are now named: **Player 1** = slot 0 (headed host),
+**Player 2** = slot 1 (headless pure client), set on each participant's command
+line with `+set name Player 1` / `+set name Player 2`. Verified at the server
+(`CS_CLIENTLOADING for Player 1` / `for Player 2`) and in the GSC probe
+(`name=Player 1` / `name=Player 2`; `player.playername` is readable from GSC).
+
+**Deliverable**: `build\Release\main\screenshots\bo1_35400.jpg` (800x600,
+level time 34400), copied to
+`C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`. Player 2 stands in a
+doorway in the centre of the frame with the green overhead tag "Player 2";
+Player 1's pistol + HUD (500 points, 8/24) at the bottom right.
+
+**Fast timing**: the sequence waits for the script's `start_of_round` level
+notify (measured ~29.4 s on Nacht), settles 0.5 s, walks 100 units (p0 moves
+106.6 units), turns exactly 180.0 degrees (yaw -135.582 -> 44.4177) and the
+burst screenshots cover level 25-45 s. Chosen shot: level 34.4 s = 35.4 s after
+init = ~52 s wall clock from the launcher start (the previous slow run took
+~2 min and shot at level 107 s).
+
+**Findings**:
+- **Pre-round movement does NOT work**: with `bo1_testclient_passive 500` at
+  level 19.6-22 s (both players health 100, client CS_ACTIVE) the look/walk/turn
+  sequence left p0 exactly at spawn `(0, 424)` yaw -180 - the harness's usercmds
+  are ignored until the player's sessionState is SESS_STATE_PLAYING, which on
+  Nacht starts with round 1 (`start_of_round`, ~29.4 s). This is the earliest
+  usable moment for Tasks 5-7 and 9 (no 88 s wait needed).
+- **Engine fix (b6ad95f)**: aiming at Player 2 ~0.6 s after the round start hit
+  `Com_ERROR: CachedTag_UpdateTagInternal: Cannot find dobj on entity` - the
+  cgame nameplate draw requests the j_head tag before the remote player's client
+  DObj exists. `CachedTag_UpdateTagInternal` now returns "no tag" for a missing
+  DObj; callers already fall back to the entity origin. Without it the fast
+  start would crash the host on every run.
+- The `+set name` on the command line reaches the userinfo (server log confirms
+  the names), provided it is applied before the client's userinfo is built at
+  connect (it is in -Commands before +wait/+connect).
+
+Task 4 = **done** on Nacht der Untoten. Task 5 was NOT started (user
+instruction); Tasks 5-13 stay queued.
