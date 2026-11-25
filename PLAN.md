@@ -185,6 +185,18 @@ findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
 map loads cleanly in this port. Tasks 6-14 stay queued. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
+**Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
+Player 1 (headed host) + Player 2-6 (headless pure clients); **Player 2 and Player 3
+started on the SAME spawn point (origin distance 0.000 logged), the engine's player
+push separated them to body contact (33.59 units) in 0.6 s, Player 3 walked out of
+the shared point (185.7 units away), Player 1 walked INTO Player 2 and was stopped
+at 31.125 units (never 0), turned exactly 180.0 degrees (-74.9323 -> 105.068) and
+screenshotted both states (`docs/shots/task6-same-spawn-nacht.jpg`,
+`docs/shots/task6-no-overlap-nacht.jpg`, `docs/shots/task6-6players-scoreboard.jpg`).
+The retail spawn function (4 structs, players indexed 1:1) is replaced through
+level.Player_Spawn_func by `mods/task6shots` with a safe wrap assignment. Evidence,
+the command lines and the findings for Task 7 are in `handoff.md` "Task 6 result".
+**Task 7 is next.**
 
 **Task 5 dispatched and done (2026-11-25):** the earlier "STOP AFTER TASK 4"
 instruction was superseded; Task 5 ran in its own subagent and is complete.
@@ -258,6 +270,14 @@ port, record it and continue with the next.
    must NOT be able to enter inside each other's bodies. Visible client +
    screenshot after moving and rotating 180°. **JPG evidence:** the two players
    on the same spawn at start, and the no-overlap state later in the game.
+   **DONE (2026-11-25)** — Player 2 + Player 3 at origin distance 0.000 at the
+   spawn, engine push to body contact (33.59) in 0.6 s, Player 3 walks 185.7 units
+   off the spawn point, Player 1 stopped at 31.125 units from Player 2 (min over
+   the run, never 0), exactly 180.0 degree turn (-74.9323 -> 105.068);
+   `docs/shots/task6-same-spawn-nacht.jpg`,
+   `docs/shots/task6-no-overlap-nacht.jpg`,
+   `docs/shots/task6-6players-scoreboard.jpg`; evidence in `handoff.md`
+   "Task 6 result".
 4. **Task 7 — 10 players, spawn-point conflict** ("two or three gamers on one
    spawn point", Nacht der Untoten): same checks as Task 6 at 10 players.
    Visible client + screenshot. **JPG evidence:** 10 players, the 2-3 on one

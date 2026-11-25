@@ -438,3 +438,131 @@ cvars and `bo1_autoquit 70000`.
   and `task5-final-{host,c1,c2,c3}.log` (helper stdout in `task5-{probe,final}-*.out.txt`).
 
 Task 5 = **done**. Next: Task 6 (6 players, spawn-point conflict, Nacht der Untoten).
+
+## 2026-11-25 - iteration 2, Task 6 (6 players, spawn-point conflict) - DONE
+
+Task 6 = 6 players on **Nacht der Untoten** (`zombie_cod5_prototype`): **Player 2 and
+Player 3 START on the SAME spawn point** (the retail spawn function only has 4 spawn
+structs and iterates players by index, so 6 players index structs[4]/[5] out of
+range). Player 1 = headed host (slot 0), Player 2/3/4/5/6 = headless pure clients
+(slots 1-5, ascending launch order this run).
+
+**Deliverables (committed, 800x600 JPEG):**
+- `docs/shots/task6-same-spawn-nacht.jpg` - `bo1_37050.jpg` (level time 35.75 s, the
+  portrait after the round start): the visible client (Player 1) stands 55 units
+  south of the shared spawn point and looks at it. **Player 2 and Player 3 stand
+  body to body on that one spawn point** - both full-body models, both green name
+  tags readable, the HELP door on the right, own pistol + HUD (3000 points, 8/24) in
+  the foreground. The 1.0 s earlier/later frames of the burst are the same view.
+- `docs/shots/task6-no-overlap-nacht.jpg` - `bo1_46350.jpg` (level time 45.05 s):
+  Player 1 has walked INTO Player 2 and is stopped by the body collision at
+  **31.125 units** (arm's length, both bodies separate, Player 2's tag + model in
+  the centre, Player 4's tag in the background left). This is the "players must NOT
+  be able to enter inside each other's bodies" state.
+- `docs/shots/task6-6players-scoreboard.jpg` - `task6_scores.jpg` (level ~51 s): the
+  zombie scoreboard with **Player 1, Player 2, Player 3, Player 4, Player 5,
+  Player 6** (3000 points each) over the spawn room, Player 2 + Player 3 visible
+  behind it.
+- Working copies in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`
+  (`task6-same-spawn-nacht.jpg`, `task6-no-overlap-nacht.jpg`,
+  `task6-6players-scoreboard.jpg`).
+
+**Slot -> name table (this run, ascending):** slot 0 = Player 1 (headed host),
+slot 1 = Player 2 (c1, stands - the collision body), slot 2 = Player 3 (c2, walks
+out of the shared spawn point), slot 3 = Player 4 (c3), slot 4 = Player 5 (c4),
+slot 5 = Player 6 (c5). Names from `+set name Player N` on every command line.
+
+**The spawn function fix (mods/task6shots, committed).** The retail
+`maps\_zombiemode::coop_player_spawn_placement()` takes the map's
+`initial_spawn_points` structs (Nacht has exactly FOUR: (0,424), (72,496), (0,304),
+(72,240), all angles 0 180 0) and does `players[i] setorigin( structs[i].origin )`
+for every player, so with 6 players the last two index out of range. The mod
+replaces it through `level.Player_Spawn_func`:
+- the mod's `main_start` hook (mods/_stack's `_zombiemode_ffotd.gsc` main_start is
+  threaded at the TOP of `_zombiemode.gsc` main(), before
+  `init_function_overrides()` at :125, and that function only installs the retail
+  function `if( !IsDefined( level.Player_Spawn_func ) )`) - verified: the retail
+  function never runs, `task6_spawnfix installed` + `task6_spawn` are in the log;
+- the assignment is a SAFE WRAP (`i mod structs.size`, task6_wraponly 1 = the crash
+  fix alone), default layout for the test: slots 1+2 share struct 1 (the pair),
+  slot 3 -> struct 2, slot 4 -> struct 3, slot 5 -> struct 2 (a second pair);
+  Player 1 is turned to look at the pair;
+- everything is logged: `task6_points` (the 4 structs after placeSpawnpoint),
+  `task6_slots` (slot -> name -> entity number), `task6_spawn` (all six players with
+  origin/angles/health/alive + the DISTANCES at the SetOrigin frame), and a 100 ms
+  `task6_dist` timeline (P1-P2 and P2-P3 distances) for the rest of the run.
+
+**Measurements (final run, level time):**
+- spawn placement t=20250: 6 players, **P2-P3 distance = 0.000** (both at
+  `(72, 496, 1.125)`, the identical origin), P1-P2 = 101.823, P1-P3 = 101.823; all
+  alive (Player 6 was still loading: h=0, alive=0 - it spawns a moment later).
+- the engine's GJK player push separates the pair within 0.6 s:
+  t=20350 1.45 -> 20450 10.93 -> 20550 20.41 -> 20650 29.92 -> t=20750 **33.5908**,
+  then stable for 16 s (body contact, nobody stuck, nobody damaged).
+- round start t=30500 (the script's `start_of_round`; the intro black screen fades
+  out there, so the pre-round screen is black - see findings).
+- Player 3 (the walker) leaves the spawn point: t=37050 P2-P3 = 174.7,
+  t=49900 = 185.664 units (its origin `(86.86, 341.3)` vs the spawn `(72,496)`).
+- Player 1 walks into Player 2 and is stopped by body collision:
+  `task6_block end t=44400 ... d12=31.125 min12=31.125` - the minimum P1-P2
+  distance over the whole run is **31.125 units, never 0**; the settled pose is
+  31.125 for the rest of the run (Player 1 is not inside Player 2).
+- 180 degree turn: `task6_turn pre t=46900 yaw=-74.9323` -> `post t=47400
+  yaw=105.068` = **exactly 180.0 degrees**; the position does not drift
+  (64.3428,466.992) before/after, and the turned view is held 2.5 s (the JPGs).
+- all six players `h=100 alive=1 ss=playing rn=1` at the end (t=49900).
+- no crash: host exit 0 after 89 s (`bo1_autoquit: 80020 ms after init; sv_running 1,
+  mapname 'zombie_cod5_prototype', level.time 78700`), all five clients exit 0x0, no
+  BO1_HEADLESS ASSERT, no Com_ERROR, zero WerFault, zero Application Error events,
+  game install untouched, no visible client window.
+
+**Runs:** probe (headless host, ~1.5 min), dry (final mode on a headless host, twice)
+and the final headed run; one headed attempt failed because Player 6 (c5) hung in
+the map load (the known client boot flake) - `task6_ready ... n=5` + a script error
+reading the undefined `level.task6_spawn_t`; the mod now aborts cleanly with
+`task6_probe ABORT ... reason=no_spawn`, and the retry passed.
+
+**New findings (for Task 7 - 10 players):**
+- **The retail spawn function is the only 4-player cap on Nacht**: with 6 players it
+  writes players 5/6 to the map origin. The wrap fix in `task6_spawn` covers any
+  player count; keep the `task6_layout` idea (index -> struct) and expect 10 players
+  to give a 2/2/3/2 split over the 4 structs.
+- **A remote client stays FROZEN after it spawns**: `FreezeControls(true)` (on
+  connect and again on the first spawn) mirrors into `ps.pm_flags 0x800`, and
+  PM_PlayerMove zeroes forwardmove/rightmove AND velocity for it
+  (bg_pmove.cpp:1720), so the player can never move. The only retail unfreeze is
+  `maps\_zombiemode_utility::fade_in()`, which runs ONCE over the players in
+  `get_players()` at that moment; clients that spawn later (or are not in the list
+  yet) keep the freeze forever. The host's local player is always unfrozen, which is
+  why Player 1 could walk in Tasks 4-5. The mod unfreezes every player at
+  `start_of_round` (`task6_round_watch`).
+- **Keys from the command line do not work**: `Com_ParseCommandLine` splits the
+  process command line at every `+`, so `+forward` becomes the unknown command
+  `forward` (client log line 9447), and a cfg line `+forward` sets the key but the
+  map's client script calls `ForceGameModeMappings()` -> `CL_ClearKeys` on load and
+  wipes it. Working recipe: `set bo1_clientCommands "17000:+forward;17100:+left"` in
+  a cfg the client execs - the engine runs the command after CA_ACTIVE, Cbuf keeps
+  the leading `+`, and the key stays held (`IN_ForwardDown`). That is how Player 3
+  walks out of the shared spawn point.
+- **Pre-round frames are BLACK**: the zombie `introblack` HUD covers the screen until
+  `fade_in()` at the round start, so a screenshot of the spawn state before round 1
+  is impossible; the first visible frame is the round start (level ~30.5 s here).
+  Plan the Task 7 shots for the round start + 1-2 s (the players still stand on
+  their spawn points until their keys fire).
+- **The engine pushes overlapping players apart within ~0.5 s** (0 -> 33.6 units on
+  this spawn point, 31.125 on the same pair in the dry run - the push direction is
+  geometry-dependent), both stay alive and are not stuck. 31.125 = the two player
+  collision cylinders touching (radius ~15 each), 33.6 = the same contact along a
+  different axis.
+- The zombie HUD's "revive player" prompts/scoreboard can appear for players that are
+  alive (h=100) - cosmetic, pre-existing, not a Task 6 regression.
+- The scoreboard shows all six names; `bo1_clientCommands "...;screenshotJpeg
+  task6_scores;..."` works in the real window (800x600).
+- `bo1_shots` can be set FROM GSC (SetDvar) but the string MUST be only numbers -
+  win_main's parser does `strtol` and bails out on the first non-number token. The
+  shot counter is cumulative, so schedule the whole run once (the mod does it in
+  `task6_spawn`).
+- A client hang in the level load (1 in ~6 launches here) leaves the server at
+  n=5 and `all_players_connected` never fires; retry the run.
+
+Task 6 = **done**. Next: Task 7 (10 players, 2-3 on one spawn point, Nacht).
