@@ -53,6 +53,17 @@ trigger. A configure-only test already succeeded (see `handoff.md`).
 
 Run: `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"`, then `Play.bat`.
 
+**Do not copy the game files** into the project or the build dir — the set is too big.
+Run the exe against the game data in place:
+- `+set fs_cdpath "C:\Users\Dell\Downloads\pluto_t5_full_game"` — `main\` (iwds),
+  `zone\` (fastfiles), `main\video` are read from there
+- `+set fs_basepath` / `+set fs_homepath` — the build dir (`build\Release`), where
+  only the small per-run files live (exe, engine DLLs, `localization.txt`,
+  `codlogo.bmp`, logs)
+
+`setup.ps1` + `Play.bat` already do exactly this (they record the game dir in
+`gamedir.txt` and pass `fs_cdpath`; nothing from the install is copied).
+
 ## Rules
 
 - Initialize the project dir with the necessary files (done: engine copied from
