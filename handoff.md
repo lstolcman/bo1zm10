@@ -406,6 +406,14 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
     - no WerFault/Application Error: YES
     - no visible windows: YES
 
+4. **Iteration 2 (added 2026-11-25 by the user)** — Tasks 4-12 in `PLAN.md`
+   section "Iteration 2 tasks", in order, each in its own subagent, strictly
+   sequential (no parallel runs — not enough resources). Global testing rule:
+   one client per test runs **headed** (visible on the user's screen, 800x600,
+   all effects off, minimal) and takes screenshots (`+screenshotJpeg name`);
+   the rest run headless. Current: **Task 4 — 2 players, visible +
+   screenshot**.
+
 ## Key code locations (from the code walk)
 
 - `game_sp/g_scr_sp_players.cpp:138` — `G_f_getnumexpectedplayers`: counts connected

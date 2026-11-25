@@ -161,7 +161,55 @@ In `bo1zm10`, in order:
    needs no real friends; then LAN + dedi.
 7. Commit.
 
-## Dedicated server (iteration 2 of the earlier plan)
+## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
+subagent, strictly sequential; no parallel runs, not enough resources)
+
+**Global testing rule:** in every test run, ONE client runs in **headed** mode —
+visible window on the user's screen, **800x600**, all effects disabled, minimal
+low-resource settings — its job is to observe and take screenshots (engine
+command `+screenshotJpeg name`, lands in `main\screenshots\`). The other players
+run headless as before.
+
+1. **Task 4 — 2 players, visible + screenshot**: create a game, 2 players join,
+   one game visible on screen. The visible client moves and rotates 180°, then
+   a screenshot is taken that shows the other player.
+2. **Task 5 — 4 players, visible + screenshot**: same as Task 4 with 4 players.
+3. **Task 6 — 6 players, spawn-point conflict** ("two gamers on one spawn
+   point"): two players start on the SAME spawn point — at spawning they must be
+   able to start from one position despite the body-vs-body conflict, players
+   can move, the game does not crash. Later in the game players must NOT be able
+   to enter inside each other's bodies. Visible client + screenshot after moving
+   and rotating 180°.
+4. **Task 7 — 10 players, spawn-point conflict** ("two or three gamers on one
+   spawn point"): same checks as Task 6 at 10 players. Visible client +
+   screenshot.
+5. **Task 8 — devmap + infinite life**: examine `devmap` and the development
+   infinite-life command; check whether they are useful so that in the relevant
+   tests players are not killed by zombies.
+6. **Task 9 — SP front-end lobby menu, 10 players**: 10 players must be able to
+   join the lobby and all 10 must be visible in the lobby list. Edit the menu
+   data; the client needs additional patched GSC files for that. Create a
+   detailed README of what the user needs — best if it is **only adding new
+   .iwd files** that override the stock GSC (the "mod" approach). Easy
+   copy+paste distribution: copy the .exe, copy the modded files, the asset
+   .iwd-s, a launcher .bat or .ps1 — and the gamers can play. **Relative paths
+   only** (no absolute paths: every gamer has a different layout). Pick the best
+   path approach (fs_homepath / fs_basepath / fs_cdpath / fs_mods).
+7. **Task 10 — dedicated server (Windows)**: build a separate dedicated server;
+   clients join it and play together with the zombies. Must be in line with the
+   SP-lobby model — gather in the lobby, start the game together. PLUS the
+   option to **join a game that is already running**: an additionally joined
+   gamer is spawned **once the current round finishes** (all zombies killed).
+8. **Task 11 — known risks + GSC check**: go through the "Known risks" section
+   and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
+   have full access).
+9. **Task 12 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
+   assumptions; zombie scaling per number of players must work (10 players =>
+   lots more zombies than the 4-player scenario); observe the max-value
+   assumptions in the scripts; the game must not fail when 10 players are in
+   game with the scaled zombie count.
+
+## Dedicated server (earlier plan — superseded by Task 10)
 
 Server box runs the exe in `bo1_headless` **dedicated** mode (no player on the server
 machine) with the same `+set` line — pattern from `tools/headless.ps1` without
