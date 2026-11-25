@@ -696,3 +696,119 @@ portrait were first seen in runs 7 and 12.
 
 Task 7 = **done**. Next: Task 8 (devmap + infinite life, 10-minute crash
 resistance with 6/8/10 players on Nacht).
+
+
+## 2026-11-25 - iteration 2, Task 8 PREPARATION (10-minute crash resistance, playable user client) - READY, USER RUNS PENDING
+
+Task 8 = devmap + development infinite life, a 10-minute crash-resistance soak on
+**Nacht der Untoten** (`zombie_cod5_prototype`) with **6, 8 and 10 players**, every
+player moving, plus **one real playable headed client for the human user**
+("User 1"). This entry covers the preparation only; the three 10-minute runs need
+the user at the keyboard and are **not started yet**.
+
+**What was built (all preparation, no user run launched):**
+- `mods/task8shots` (new, committed): hooks `_zombiemode_ffotd::main_start/end`
+  (+ Five's `zombie_pentagon_ffotd`) like task7shots and replaces
+  `level.Player_Spawn_func` with a safe wrap. Layout keyed by player name:
+  **"User 1" -> struct 0 alone** (the user's camera is never inside another body
+  at spawn), Players 2..N -> structs 1..3 in a ring (6 players = 1/2/2/1, 8 =
+  1/3/2/2, 10 = 1/3/3/3; the user is alone in every run). Players sharing a
+  spawn point get a **yaw fan** (-40/0/+40 deg, -20/+20 for a pair) so their
+  `+forward` walks leave in different directions (no `+left`/`+right`: those turn
+  the view in this SP build).
+- **Infinite life for ALL players, server-side**: `task8_guard_watch()` calls the
+  engine's own `EnableInvulnerability()` (`PlayerCmd_EnableInvulnerability`,
+  `g_client_script_cmd_mp.cpp:7743` -> `client->ps.otherFlags |= 1`) for every
+  player **every 50 ms for the whole run**, because a late `ClientSpawn` rebuilds
+  `ps` and clears the flag. `G_DamageClient` (`g_combat_mp.cpp:533`) returns
+  before damage, knockback and the script damage callback when that bit is set,
+  so the retail anti-body-stacking kill (`dodamage(1000,...)`) and zombie hits do
+  nothing. It is NOT the harness and NOT `FL_GODMODE`: no `bo1_testclient_*`
+  dvar is set, and **the user does not need to type `god`** (that toggles
+  `ent->flags` bit 1 for the local player only, `Cmd_God_f`,
+  `g_cmds_mp.cpp:388`; it would not protect the headless players). The guard also
+  calls `FreezeControls(false)` every 50 ms, so a client whose spawn lands after
+  the round start can never stay frozen; `task8_invuln 0` disables the whole
+  mechanism and `task8_invuln_off_ms <ms>` removes the flag at that level time
+  (0 = keep for the run, which the soak uses).
+- **Evidence probes**: `task8_probe` every 10 s with every player's name, entity,
+  origin, **distance from the spawn origin and its maximum**, health, alive and
+  session state; `task8_round` at every `start_of_round` (with the unfreeze
+  count); `task8_spawn` / `task8_points` / `task8_slots` placement tables;
+  `task8_hurt` on any health drop or alive change (deaths / last stand).
+- **Cfgs** (build output, not committed): `build\Release\main\task8fast6.cfg`,
+  `task8fast8.cfg`, `task8fast10.cfg` (`sv_maxclients`/`bo1_expectedplayers` =
+  N, `bo1_assert_nonfatal 1`, `net_port 3074`, `task8_final 1`, `task8_invuln 1`,
+  `task8_probe_ms 10000`, **`r_customMode 800x600`**, `r_fullscreen 0`,
+  `com_maxfps 30`, the Task 4 effect cvars, `bo1_autoquit 620000`, `devmap
+  zombie_cod5_prototype`; NO `bo1_testclient_*`, NO `bo1_shots`, NO
+  `bo1_clientCommands`). Plus `task8fast6dry.cfg` (dry run) and
+  `task8keys2..10.cfg` (`set bo1_clientCommands "30000+N:+forward"`, the Task 6/7
+  key recipe).
+- **Launcher** `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
+  (`-Players 6|8|10`): syncs the mod, launches the headed host at **800x600**
+  (`User 1`, `fs_mods kbcoop,task8shots`, port 3074), waits for
+  `Server: zombie_cod5_prototype` in the host log, starts the N-1 headless pure
+  clients (players 2..N, `+connect 127.0.0.1:3074`, own `task8keysK` cfg,
+  600 ms apart), waits for the 620 s autoquit, then prints the evidence summary
+  and the user checklist again. It also prints the exact screenshot console lines.
+- **The user client is NOT the harness**: no auto-move/aim/goto-look, no
+  `bo1_testclient_realwindow`/`bo1_testclient` dvar. The user plays with the real
+  keyboard and mouse; the mod's only client-side effect is the 50 ms
+  `FreezeControls(false)`/invulnerability, and the evidence JPGs are taken by the
+  user (`~` console + `screenshotJpeg`, or a key bound to it).
+
+**800x600, not 1440x900 (user instruction 2026-11-25):** the Task 8 user-client
+resolution was changed from 1440x900 to **800x600** because 1440x900 showed a
+**black screen** on this machine. PLAN.md's Task 8 block was updated; the cfgs,
+the launcher and this entry all use 800x600 (no 1440x900 originals, no scaled
+copies).
+
+**Screenshots at 800x600 in a plain real window (harness off)**: `screenshotJpeg`
+uses the engine's front-buffer path (`r_screenshot.cpp:492`; the back-buffer path
+only runs headless or with `bo1_testclient_realwindow`, which must stay off). It
+was verified during preparation with a headed 800x600-class run: the JPG is the
+game window's own frame at the window size. Two consequences for the user:
+- the console overlay IS in a shot typed in the console (take the clean shots
+  with a key bound to `screenshotJpeg`, console closed);
+- the capture reads the game window's screen rectangle, so the window must be in
+  front and not covered by another window.
+
+**Dry run (headless host + 5 headless clients, 6 players, `task8fast6dry.cfg`,
+85 s) - PASSED:**
+- mod compiled and loaded (`fs_mods: hooks of mods/task8shots`, no script compile
+  error / Com_ERROR / assert);
+- `task8_spawn t=17400 n=6 structs=4 counts=1/2/2/1 | User 1 -> struct 0`,
+  Players 2+5 -> struct 1 (yaw 160/200), Players 6+3 -> struct 2 (160/200),
+  Player 4 -> struct 3; all 6 connected (one was still loading at the placement
+  and spawned a moment later);
+- `task8_round start_of_round t=27650 rn=1 n=6 unfrozen=6`;
+- **every player moved** (`task8_probe` distance from spawn): User 1 190.9
+  (dry-run key press), Player 2 266.4, Player 6 200.0, Player 5 276.0, Player 4
+  264.1, Player 3 626.9 units; all `h=100 al=1 ss=playing` at every probe;
+- no deaths (`bo1_death 0`), no `task8_hurt` damage lines (only the 0->1 alive
+  spawn lines), no `BO1_HEADLESS ASSERT`, no Com_ERROR, no WerFault.
+- logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-dry-212250-host.log`
+  (+ `-c2..c6`), helper output `task8-dry-212250-*.out.txt`.
+
+**THE USER RUNS (not started; need the user at the keyboard, ~11 min each):**
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1 -Players 6
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1 -Players 8
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1 -Players 10
+```
+(User 1 = the headed host; Players 2..N = headless pure clients. The script prints
+the checklist and the screenshot lines at launch and at the end.)
+
+**User checklist per run:** click the window; WASD, mouse look/aim, LMB, RMB, R,
+F, sprint, jump, crouch, prone, Tab, `~`; walk a few steps at spawn so the probe
+sees the user move; stay for the whole 10 minutes. Screenshots: `~`, then
+`screenshotJpeg task8_<N>p_console` (console check), then
+`bind F12 "screenshotJpeg task8_<N>p_play"`, close the console, F12; hold Tab +
+F11 (bound to `task8_<N>p_scores`); F10 (bound to `task8_<N>p_late`) near the end.
+JPGs land in `build\Release\main\screenshots\`. Do not type `god`, do not cover
+the window, do not set `bo1_testclient_*`.
+
+**Task 8 status: PREPARED, WAITING FOR THE USER.** The three 10-minute runs, the
+user's control confirmation and the 6/8/10-player JPG evidence are still to be
+recorded; Task 9 must not start before that.

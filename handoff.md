@@ -1,6 +1,6 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-25 (Task 7 done; next = Task 8). Read `PLAN.md` (goals, tasks,
+Updated: 2026-11-25 (Task 8 prepared; user runs pending). Read `PLAN.md` (goals, tasks,
 code locations) and `COMPILING.md` (requirements, build/run steps) first.
 
 ## What is done
@@ -962,6 +962,28 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
      (headless probe), `task7-dry-host.log` (final mode on a headless host), and
      the failed-load runs' logs (the same names were overwritten each run; the
      helper stdout files `task7-*-launch.out.txt` record the exit codes).
+
+   **Task 8 preparation — READY, WAITING FOR THE USER (2026-11-25, no user run
+   started).** `mods/task8shots` (committed) replaces the spawn function via
+   `level.Player_Spawn_func` with **User 1 alone on struct 0** and Players 2..N
+   ringed over structs 1..3 (6 = 1/2/2/1, 8 = 1/3/2/2, 10 = 1/3/3/3) plus a yaw
+   fan for distinct `+forward` directions; **infinite life for all players**
+   = `EnableInvulnerability()` (ps.otherFlags bit 1) re-applied every 50 ms for
+   the whole run (a late ClientSpawn clears ps) — server-side, no
+   `bo1_testclient_*` dvar, the user does **not** type `god`; every
+   `start_of_round` unfreezes all players; `task8_probe` every 10 s logs every
+   player's origin, distance-from-spawn/max, health, alive, session. The user
+   client is the **headed host at 800x600** (user instruction 2026-11-25:
+   **1440x900 showed a black screen**, PLAN.md updated), name `User 1`, real
+   keyboard+mouse, no harness dvar. Cfgs `build\Release\main\task8fast{6,8,10}.cfg`
+   (+ `task8keys2..10.cfg`), launcher
+   `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1 -Players 6|8|10`.
+   **Dry run (6 players, headless host, 85 s) PASSED**: mod compiled,
+   `task8_spawn t=17400 n=6 counts=1/2/2/1`, `start_of_round t=27650 unfrozen=6`,
+   every player moved (190.9 / 266.4 / 200.0 / 276.0 / 264.1 / 626.9 units), no
+   deaths/hurt/assert/Com_ERROR. Logs `task8-dry-212250-*`. The three 10-minute
+   runs, the user's control confirmation and the 6/8/10 JPGs are pending; full
+   details in `PROGRESS.md` "Task 8 PREPARATION".
 
 ## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 

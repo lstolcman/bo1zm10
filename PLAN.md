@@ -322,11 +322,12 @@ port, record it and continue with the next.
      the real **keyboard and mouse**. It is NOT the `bo1_testclient`
      auto-harness: no auto-move / auto-aim / goto-look, the normal input path
      only. The user actually plays the character during the 10-minute run.
-   - **Resolution 1440x900** (`r_customMode 1440x900`, `r_fullscreen 0`, e.g.
-     `tools\headed.ps1 -Mode 1440x900 ...`). This replaces the 800x600 rule FOR
-     THIS CLIENT ONLY; headless evidence still uses 800x600. Committed evidence
-     JPGs may be 1440x900 originals or 800x600 scaled copies — keep the repo
-     copies small and record the original path.
+   - **Resolution 800x600** (`r_customMode 800x600`, `r_fullscreen 0`, e.g.
+     `tools\headed.ps1 -Mode 800x600 ...`). **Changed by user instruction
+     2026-11-25:** the earlier 1440x900 requirement was replaced with 800x600
+     because 1440x900 showed a **black screen** on this machine. This also
+     matches the global 800x600 screenshot-evidence rule; the playable client's
+     JPGs are 800x600 (no 1440x900 originals, no scaled copies).
    - **Player name `User 1`** (`+set name User 1` on that client's command
      line). The other participants keep the Player 2..N naming rule; record the
      slot -> name table.
@@ -357,7 +358,7 @@ port, record it and continue with the next.
      the normal input path.
    - The 10-minute crash-resistance run needs the user present at the machine
      for its duration — no unattended run for this one.
-   - Task 8 JPG evidence must include the user's playable client at 1440x900:
+   - Task 8 JPG evidence must include the user's playable client at 800x600:
      the user playing among the other players, the HUD/scoreboard at 6/8/10
      players, plus the usual logs.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
