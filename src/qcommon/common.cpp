@@ -164,6 +164,7 @@ const dvar_t *zombiemode;
 const dvar_t *bo1_zombies; // zombies: boot with the SP code zones
 const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = retail cg_fov handling)
 const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes the player config (restart test)
+const dvar_t *bo1_pureclient; // zombies: headless client without a local (listen) server; joins a remote server via +connect
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
 const dvar_t *zombietron;
@@ -2311,6 +2312,10 @@ void Com_InitDvars()
     // Read once, at boot, by DB_LoadGraphicsAssetsForPC / DB_LoadFastFilesForPC / Load_SndDriverGlobalsAsset.
     bo1_zombies = _Dvar_RegisterBool("bo1_zombies", 0, 0x10u, "Boot with the SP code zones (zombies); set on the command line");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
+    // zombies: with bo1_pureclient a headless -Client run is a client only - no local (listen) server, so no
+    // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to
+    // "localhost" after a +connect to a remote server. The client joins the remote server it is told to.
+    bo1_pureclient = _Dvar_RegisterBool("bo1_pureclient", 0, 0x10u, "zombies: headless client without a local server (joins a remote one via +connect)");
     legacy_zombiemode = _Dvar_RegisterBool("legacy_zombiemode", 0, 0x40u, "Current game is a legacy zombie game");
     zombieStopSplitScreen = _Dvar_RegisterBool(
                                                         "zombieStopSplitScreen",
@@ -3271,7 +3276,12 @@ void __cdecl Com_LoadFrontEnd()
     {
         CL_SetupClientsForFrontend();
         if ( bo1_zombies && bo1_zombies->current.enabled ) // zombies
-            Com_LoadFrontEnd_SP();
+        {
+            if ( bo1_pureclient && bo1_pureclient->current.enabled )
+                Com_Printf(16, "bo1_pureclient: no local server at boot (the client joins a remote server via +connect)\n");
+            else
+                Com_LoadFrontEnd_SP();
+        }
     }
 }
 
