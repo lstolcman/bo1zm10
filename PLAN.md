@@ -22,8 +22,8 @@ scope and stays unmodified — it is used as a read-only reference.
 | `C:\dev\projects\github\KisakBlack` | do NOT edit: MP sibling, reference only |
 | `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server` | do NOT edit: PDB files |
 | `C:\Users\Dell\Downloads\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
-| `C:\dev\projects\github\gsc-tool` | do NOT edit: GSC decompiler, https://github.com/xensik/gsc-tool |
-| `C:\dev\projects\github\gsctool` | do NOT edit: GSC decompiler, https://github.com/lunar-sh/gsctool — README: supports **T5** (BO1) |
+| `C:\dev\projects\github\gsc-tool` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): GSC decompiler, https://github.com/xensik/gsc-tool |
+| `C:\dev\projects\github\gsctool` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): GSC decompiler, https://github.com/lunar-sh/gsctool — README: supports **T5** (BO1) |
 | `C:\dev\projects\github\OpenAssetTools` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): CoD WAD/fastfile modding tools, https://github.com/Laupetin/OpenAssetTools — supports **T5** as well; T5-related PRs at https://github.com/Laupetin/OpenAssetTools/pulls — use once needed |
 | `C:\dev\projects\github\raw_pdb` | do NOT edit: PDB tool, https://github.com/MolecularMatters/raw_pdb |
 | `C:\dev\projects\github\DumpPDB` | do NOT edit: PDB tool, https://github.com/Baromir19/DumpPDB |
@@ -36,8 +36,9 @@ scope and stays unmodified — it is used as a read-only reference.
 - **PDB tools** (cloned, do not edit) — for reading/dumping the retail PDBs:
   - `C:\dev\projects\github\raw_pdb` — https://github.com/MolecularMatters/raw_pdb
   - `C:\dev\projects\github\DumpPDB` — https://github.com/Baromir19/DumpPDB
-- **GSC decompilers** (cloned, do not edit) — for reading the retail zombie scripts
-  in the install's zones (Task 3, step 5):
+- **GSC decompilers** (cloned; **full access rights granted by the user**, 2026-11-25:
+  read, write, modify, merge PRs, compile — use upstream GitHub PRs to fix bugs) —
+  for reading the retail zombie scripts in the install's zones (Task 3, step 5):
   - `C:\dev\projects\github\gsc-tool` — https://github.com/xensik/gsc-tool
   - `C:\dev\projects\github\gsctool` — https://github.com/lunar-sh/gsctool — README:
     supports **T5** (BO1), so prefer it for the retail zombie scripts
