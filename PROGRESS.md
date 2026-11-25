@@ -566,3 +566,133 @@ reading the undefined `level.task6_spawn_t`; the mod now aborts cleanly with
   n=5 and `all_players_connected` never fires; retry the run.
 
 Task 6 = **done**. Next: Task 7 (10 players, 2-3 on one spawn point, Nacht).
+
+## 2026-11-25 - iteration 2, Task 7 (10 players, 3 on one spawn point) - DONE
+
+Task 7 = 10 players on **Nacht der Untoten** (`zombie_cod5_prototype`): **Players 2,
+3 and 4 START on the SAME spawn point** (origin distance 0.000 at the SetOrigin
+frame). Player 1 = headed host (slot 0), Players 2-10 = headless pure clients.
+The layout is 1/3/3/3 over the map's four `initial_spawn_points`, assigned by
+PLAYER NUMBER (the name) because the connect order is not the player order; the
+mod replaces the retail spawn function through `level.Player_Spawn_func`
+(`mods/task7shots`, safe wrap + name-keyed layout).
+
+**Deliverables (committed, 800x600 JPEG):**
+- `docs/shots/task7-same-spawn-nacht.jpg` - `bo1_48950.jpg` (level time 47.7 s):
+  the visible client (Player 1) stands ~95 units from the 3-stack and looks at it:
+  **Players 2, 3 and 4 body to body on the one spawn point**, all three green name
+  tags readable, the HELP door on the right, own pistol + HUD (3000, 8/24).
+- `docs/shots/task7-no-overlap-nacht.jpg` - `bo1_64250.jpg` (level 63.0 s):
+  Player 1 walked INTO Player 2 and is stopped by the body collision at **31.125
+  units** (arm's length, Player 2's tag + body clearly separate from Player 1).
+- `docs/shots/task7-180turn-nacht.jpg` - `bo1_66350.jpg` (level 65.4 s): the view
+  after the calibrated **exactly 180.0 degree** turn back onto Player 2.
+- `docs/shots/task7-10players-scoreboard.jpg` - `task7_scores.jpg` (level ~78.5 s):
+  the zombie Tab scoreboard with **Player 1-10, all 10 rows visible**, 3000 points
+  each, 0 kills / 0 headshots, colours cycling white/yellow/green/blue (see the
+  Task 13 row-count finding below).
+- Working copies in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task7-*.jpg`.
+
+**Slot -> name table (this run, ascending):** slot 0 = Player 1 (headed host),
+slot 1 = Player 2 (c1, stands = the collision body), slot 2 = Player 3 (c2,
++forward walker), slot 3 = Player 4 (c3, +forward walker), slots 4-9 = Players
+5-10. Names from `+set name Player N`; the host log has
+`CS_FREE -> CS_CONNECTED (num 0..9)` and `CS_CONNECTED -> CS_CLIENTLOADING for
+Player 1..10` in order. Earlier probe runs had permutations
+(1,5,2,6,7,4,3,9,8,10) - hence the name-keyed layout.
+
+**Measurements (evidence run "task7-final" = final13, level time):**
+- `task7_spawn t=32600 n=10`: Player 1 alone at `(0,424,1.125)`; **Players 2, 3, 4
+  all at `(72,496,1.125)`** with `stack d23=0 d24=0 d34=0`; Players 5/6/7 at
+  `(0,304)`, Players 8/9/10 at `(72,240)`; 9 alive immediately, Player 10 h=0
+  (spawns a moment later, covered by the invulnerability guard).
+- engine push: stack distances 0 -> 5.3/6.3/6.1 (0.3 s) -> 7.9/11.0/8.0 (0.4 s)
+  -> 18.2/18.5/14.6 (0.5 s) -> stable **31.1-31.9** (body contact) from ~0.9 s;
+  nobody stuck, nobody damaged (see the anti-stack finding below).
+- `start_of_round t=42850` (unfrozen=10, invuln_off=10).
+- the stacked players move: at `t=55500` Player 3 is **197.3 units** from the
+  stack's spawn point and Player 4 **49.2** (the third, Player 2, stands - the
+  walkers' `+forward` keys fire at CA_ACTIVE + 30 s); both reach
+  `(-185.9, 483.6)` / `(-189.9, 445.8)` at the far west wall.
+- Player 1 walks INTO Player 2: `task7_block end t=62950 ... d=31.125
+  min=31.1249` - the minimum P1-P2 distance of the whole run is **31.125**
+  (never 0): Player 1 cannot enter Player 2's body.
+- 180 degree turn, calibrated: `try0 diff=179.995` (one 16-bit angle step short)
+  -> `try1 pre=-105.04 post=74.9597 diff=180` = **exactly 180.0 degrees**,
+  position unchanged, view held 2.5 s (`task7_turn hold`).
+- all 10 players `h=100 alive=1 ss=playing` at the end.
+- no crash: host exit 0 after 122 s (`bo1_autoquit: 112016 ms after init;
+  sv_running 1, mapname 'zombie_cod5_prototype', level.time 110750`), all nine
+  clients exit 0x0, zero BO1_HEADLESS ASSERT, zero Com_ERROR, zero script compile
+  error, zero WerFault, zero Application Error events, install untouched, window on
+  the user's desktop at 520 ms (800x600).
+
+**mods/task7shots (new, committed):** the task6shots pattern plus
+- name-keyed 1/3/3/3 layout (`GetSubStr(name,0,7) == "Player "` +
+  `int(GetSubStr(name,7))`; fallback = slot index), safe wrap;
+- **spawn-window invulnerability** (`EnableInvulnerability`, re-applied every
+  50 ms until the round start, removed at `start_of_round`) against the retail
+  anti-body-stacking kill (see findings);
+- `task7_dist` 100 ms timeline (d12/d13/d14 = Player 1 vs Players 2/3/4,
+  s23/s24/s34 inside the stack, e1/e2/e3 = each stack member's distance from the
+  spawn point, minima);
+- FINAL mode: portrait walk (35 west of straight south, because due south hides
+  Player 2 behind Player 3), sep wait, staging walk + walk into the standing
+  stack member, calibrated 180 turn, shots scheduled from the round start;
+- the Tab scoreboard is scheduled FROM GSC (`SetDvar("bo1_clientCommands", ...)`
+  at the round start), so it follows the load instead of the host's init clock.
+
+**New findings (for Task 8 and later):**
+- **Retail anti-body-stacking kill**: `maps\_zombiemode_spawner::
+  track_players_intersection_tracker()` runs every 0.5 s and does
+  `dodamage(1000,(0,0,0))` to BOTH players of any pair within 18 units (2D,
+  |dz|<=60) - they enter last stand (`bo1_death ... damage 363`, MOD 0). With 3
+  players on one spawn point the engine push needs ~1.2 s, so the tracker downed
+  8 of 10 players in the first probe. `EnableInvulnerability()` (ps.otherFlags
+  bit 1, the engine's own "infinite life" flag) for the spawn window fixes it;
+  it must be re-applied for clients that spawn after the placement (ClientSpawn
+  resets ps). For Task 8 this is also the flag to use for the infinite-life run.
+- **`+left`/`+right` turn the VIEW in this SP build** (SP keyboard controls turn,
+  they do not strafe): a client holding `+forward;+left` walks in a ~25-40 unit
+  circle around the spawn (the reported view yaw drifts and the movement follows
+  it). Use `+forward` only for a straight walk (spawn yaw 180 = west).
+- **Name-keyed layout**: `getplayers()` is in ENTITY order = connect order, not
+  player-number order; parse `player.playername` (`GetSubStr`'s third arg is the
+  END index) to place Players 2/3/4 on the shared point regardless of join order.
+- **Round-relative client commands**: `SetDvar("bo1_clientCommands", ...)` from
+  GSC at `start_of_round` starts win_main.cpp's timer then (first frame with a
+  non-empty string while CA_ACTIVE), so the Tab scoreboard shot no longer depends
+  on how long the clients took to load.
+- **Tab scoreboard at 10 players (Task 13 evidence)**: all **10 rows** are drawn
+  at 800x600 - Player 1..10, correct names, 3000 points, 0 kills/0 headshots,
+  colours cycle white/yellow/green/blue (4 dvars, repeats as expected), no blank
+  or clipped rows, the last row sits just above the backdrop's bottom edge. The
+  red zombie HUD score column still overlaps the board backdrop's right edge
+  (cosmetic, same as the Task 6 shot); no row text is covered.
+- **Client load flakes are common with 10 players**: (a) a client hangs in the
+  map load (autoquit never fires; the helper kills it at the timeout), (b) a
+  client crashes with `0xC0000005` in `VCRUNTIME140.dll+0xECE3` (memcpy) during
+  `CL_InitCGame`'s asset preload, right after the `headicon_american` material
+  line (pre-existing, load-time, not gameplay; seen intermittently since Task 3),
+  (c) a client that has to render the "Server Disconnected" notice dies with
+  `Com_ERROR: Exceeded limit of 16 'font' assets` (pre-existing font-pool
+  limit). Keep the host autoquit AFTER the clients' (clients 90 s, host 112 s)
+  so the clients leave first. Retry the run.
+- **180 turn precision**: the view yaw is a 16-bit angle (step 0.005493 deg);
+  a requested 180 turn printed 180.0055/180.0057 in two runs. The mod now
+  calibrates the post look point by (180 - measured) degrees (<= 0.006 deg,
+  invisible) until the printed pair is 180.000.
+- **The actor path graph can route backwards**: from a west camera spot the
+  walk-into-target goto picked a path node far west and Player 1 wandered 188
+  units away. A 2 s staging walk to a point 55 units south of the target first
+  makes the approach land on the body at 31.125.
+
+**Runs:** two probe runs (headless, `task7_final 0`), one dry run (headless host,
+`task7_final 1`), then final runs (headed). Runs 8-11 failed on the client load
+flakes described above (one hung/one crashed client -> n<10, no spawn); the
+evidence run is **final13** (`task7-final-*` logs in
+`C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`), the row-count/scoreboard and
+portrait were first seen in runs 7 and 12.
+
+Task 7 = **done**. Next: Task 8 (devmap + infinite life, 10-minute crash
+resistance with 6/8/10 players on Nacht).

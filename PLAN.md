@@ -196,7 +196,22 @@ screenshotted both states (`docs/shots/task6-same-spawn-nacht.jpg`,
 The retail spawn function (4 structs, players indexed 1:1) is replaced through
 level.Player_Spawn_func by `mods/task6shots` with a safe wrap assignment. Evidence,
 the command lines and the findings for Task 7 are in `handoff.md` "Task 6 result".
-**Task 7 is next.**
+**Task 7 DONE** (2026-11-25, run "task7-final" = final13, Nacht der Untoten):
+10 players - Player 1 (headed host) + Players 2-10 (headless pure clients);
+**Players 2, 3 AND 4 started on the SAME spawn point (stack d23=d24=d34=0.000
+logged)**, the engine push separated them to body contact (31.1-31.9 units) in
+~0.9 s, Players 3 and 4 walked out of the stack (197.3 and 49.2 units from the
+spawn point, then to the west wall), Player 1 walked INTO Player 2 and was stopped
+at **31.125 units (minimum of the whole run, never 0)**, turned **exactly 180.0
+degrees** (-105.04 -> 74.9597) and the 10-row Tab scoreboard rendered completely
+(`docs/shots/task7-same-spawn-nacht.jpg`,
+`docs/shots/task7-no-overlap-nacht.jpg`, `docs/shots/task7-180turn-nacht.jpg`,
+`docs/shots/task7-10players-scoreboard.jpg`). `mods/task7shots` replaces the retail
+spawn function with a name-keyed 1/3/3/3 layout and neutralises the retail
+anti-body-stacking kill (`track_players_intersection_tracker`) with an
+invulnerability window. Evidence and the findings for Task 8 are in `handoff.md`
+"Task 7 result".
+**Task 8 is next.**
 
 **Task 5 dispatched and done (2026-11-25):** the earlier "STOP AFTER TASK 4"
 instruction was superseded; Task 5 ran in its own subagent and is complete.
@@ -281,7 +296,17 @@ port, record it and continue with the next.
 4. **Task 7 — 10 players, spawn-point conflict** ("two or three gamers on one
    spawn point", Nacht der Untoten): same checks as Task 6 at 10 players.
    Visible client + screenshot. **JPG evidence:** 10 players, the 2-3 on one
-   spawn point at start, and the no-overlap state later.
+   spawn point at start, and the no-overlap state later. **DONE (2026-11-25)** —
+   Players 2 + 3 + 4 at the identical origin `(72, 496, 1.125)` at the spawn
+   (stack d23=d24=d34 = 0.000), engine push to body contact (31.1-31.9) in ~0.9 s,
+   Players 3 and 4 walk out of the stack (197.3 / 49.2 units from the spawn point),
+   Player 1 stopped at **31.125 units** from Player 2 (min over the run, never 0),
+   exactly 180.0 degree turn (-105.04 -> 74.9597), all 10 Tab scoreboard rows
+   rendered; `docs/shots/task7-same-spawn-nacht.jpg`,
+   `docs/shots/task7-no-overlap-nacht.jpg`,
+   `docs/shots/task7-180turn-nacht.jpg`,
+   `docs/shots/task7-10players-scoreboard.jpg`; evidence in `handoff.md`
+   "Task 7 result".
 5. **Task 8 — devmap + infinite life, 10-minute crash resistance**: examine
    `devmap` and the development infinite-life command, then USE infinite life
    to test **10-minute crash resistance** on **Nacht der Untoten** with **6, 8
@@ -397,8 +422,14 @@ port, record it and continue with the next.
       `clientNum >= 3`. The Task 5 JPG
       `docs/shots/task5-4players-scoreboard.jpg` proves the Tab list renders
       Player 1-4 correctly.
-    - **STILL UNVERIFIED:** whether the Tab list actually lays out and shows
-      ALL 6/10 rows in the real window. In this source the zombie list is not
+    - **STILL UNVERIFIED (for 6/8 players):** whether the Tab list actually lays
+      out and shows ALL 6/8 rows in the real window. **Task 7 verified the 10-row
+      case** (10-player run, `docs/shots/task7-10players-scoreboard.jpg`): all 10
+      rows Player 1-10 render at 800x600, correct names/points, colours cycle
+      white/yellow/green/blue, no blank or clipped rows (Player 10 sits just above
+      the backdrop's bottom edge); the red zombie HUD score column overlaps the
+      board backdrop's right edge but no row text. Task 13 still has to check 6
+      and 8. In this source the zombie list is not
       capped at 4: `CG_SP_DrawTeamOfClientScore` walks `com_maxclients`
       clientinfo slots into `s_scoreBarRows[32]` and draws `cgameGlob->numScores`
       rows (`CG_UpdateScoreData`, `cgame_mp/cg_snapshot_mp.cpp`, `scoreOrder` up

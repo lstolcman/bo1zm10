@@ -1,6 +1,6 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-25 (Task 6 done; next = Task 7). Read `PLAN.md` (goals, tasks,
+Updated: 2026-11-25 (Task 7 done; next = Task 8). Read `PLAN.md` (goals, tasks,
 code locations) and `COMPILING.md` (requirements, build/run steps) first.
 
 ## What is done
@@ -813,6 +813,156 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
      `task6-solo3-host.log` (the key recipe test), helper stdout
      `task6-{probe,dry,final}-*.out.txt`.
 
+
+   **Task 7 result - DONE (2026-11-25, Nacht der Untoten, run "task7-final" = final13)**
+   - **Deliverable JPGs (committed, 800x600)**:
+     - `docs/shots/task7-same-spawn-nacht.jpg` = `bo1_48950.jpg` (level 47.7 s):
+       the visible client (Player 1) stands ~95 units from the 3-stack and looks at
+       it: **Players 2, 3 and 4 body to body on the one spawn point**, all three
+       green name tags readable, HELP door right, own pistol + HUD (3000, 8/24).
+     - `docs/shots/task7-no-overlap-nacht.jpg` = `bo1_64250.jpg` (level 63.0 s):
+       Player 1 walked INTO Player 2 and is stopped by the body collision at
+       **31.125 units** - Player 2's tag + body clearly outside Player 1's.
+     - `docs/shots/task7-180turn-nacht.jpg` = `bo1_66350.jpg` (level 65.4 s): the
+       view after the calibrated **exactly 180.0 degree** turn back onto Player 2.
+     - `docs/shots/task7-10players-scoreboard.jpg` = `task7_scores.jpg` (level
+       ~78.5 s): the zombie Tab scoreboard with **Player 1-10, all 10 rows**, 3000
+       points each, 0 kills / 0 headshots (the Task 13 row-count evidence).
+     - Copies in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task7-*.jpg`.
+   - **Slot -> name table (this run, ascending)**: slot 0 = Player 1 (headed host),
+     slot 1 = Player 2 (c1, stands = the collision body), slot 2 = Player 3 (c2,
+     `+forward`), slot 3 = Player 4 (c3, `+forward`), slot 4 = Player 5, slot 5 =
+     Player 6, slot 6 = Player 7, slot 7 = Player 8, slot 8 = Player 9, slot 9 =
+     Player 10. Host log: `CS_FREE -> CS_CONNECTED (num 0..9)` and
+     `CS_CONNECTED -> CS_CLIENTLOADING for Player 1..10` in order. Probe runs had
+     permutations (1,5,2,6,7,4,3,9,8,10), so the mod places by player NUMBER, not
+     by slot.
+   - **The spawn conflict (numbers from the log, level time)**:
+     - `task7_spawn t=32600 n=10 structs=4 wraponly=0 | s0=Player 1 ... o=(0,424) |
+       s1=Player 2 o=(72,496) | s2=Player 3 o=(72,496) | s3=Player 4 o=(72,496) |
+       ... | d12=101.823 | stack d23=0 d24=0 d34=0`: **three identical origins
+       (distance 0.000)**, all 10 placed, Player 10 still loading (h=0, spawns a
+       moment later).
+     - the engine's player push separates the 3-stack: 0 -> 5.3/6.3/6.1 (0.3 s) ->
+       18.2/18.5/14.6 (0.5 s) -> **31.1-31.9** (body contact) from ~0.9 s; stable
+       for the rest, nobody stuck or damaged.
+     - `start_of_round t=42850` (unfrozen=10, invuln_off=10).
+     - the stacked players MOVE: at `t=55500` Player 3 is **197.3 units** and
+       Player 4 **49.2** from the stack's spawn point (Player 2 stands); both end
+       at the far west wall `(-185.9,483.6)` / `(-189.9,445.8)`.
+     - Player 1 walks INTO Player 2: `task7_block end t=62950 target=Player 2
+       d=31.125 min=31.1249` - the minimum P1-P2 distance of the WHOLE run is
+       **31.125** (never 0): players cannot enter each other's bodies.
+     - 180 degree turn: `task7_turn try0 diff=179.995` (one 16-bit angle step
+       short) -> `try1 pre=-105.04 post=74.9597 diff=180` = **exactly 180.0
+       degrees**, position unchanged `(56.4776,484.887)`, view held 2.5 s.
+     - all 10 `h=100 alive=1 ss=playing` at the end.
+   - **No crash**: host exit 0 after 122 s (`bo1_autoquit: 112016 ms after init;
+     sv_running 1, mapname 'zombie_cod5_prototype', level.time 110750`), all nine
+     clients exit 0x0, zero BO1_HEADLESS ASSERT, zero Com_ERROR, zero script
+     compile error, zero WerFault, zero Application Error events, install
+     untouched, window on the user's desktop at 520 ms (800x600).
+   - **Exact command lines** (from the repo root):
+     - Host (visible, Player 1):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set name Player 1 +set fs_mods kbcoop,task7shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task7fast" -TimeoutSec 135 -SaveLog C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task7-final-host.log`
+     - Clients (headless, Players 2-10, one per `-RunDir build\run\cN`):
+       `tools\headless.ps1 -Zombies -Client -MaxSlots 10 -ClientMode 640x480 -ClientMaxFps 10 -RunDir build\run\cN -Commands "+set name Player N +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074 +exec task7keysM" -AutoQuitMs 90000 -TimeoutSec 130 -TailLines 25`
+       (c1 = Player 2 + task7keys1 = stands; c2 = Player 3 + task7keys2 =
+       `set bo1_clientCommands "30000:+forward"`; c3 = Player 4 + task7keys3 = the
+       same; c4-c9 = Players 5-10, no cfg. c1 launched 3 s before the rest, then
+       900 ms apart, right after the host prints `Server: zombie_cod5_prototype`.)
+     - `build\Release\main\task7fast.cfg` (build output, not committed):
+       `sv_maxclients 10`, `bo1_expectedplayers 10`, `bo1_assert_nonfatal 1`,
+       `net_port 3074`, `task7_final 1`, `task7_wraponly 0`, `bo1_mod_fov 100`,
+       `bo1_testclient_realwindow 1`, `bo1_testclient 1`, `bo1_testclient_god 1`,
+       `bo1_testclient_passive 500`, `r_customMode 800x600`, `r_fullscreen 0`,
+       `r_aaSamples 1`, `com_maxfps 30`, the Task 4 effect cvars,
+       `bo1_autoquit 112000`, `devmap zombie_cod5_prototype`.
+       NOTE: `bo1_shots` AND `bo1_clientCommands` are NOT in the cfg - the mod
+       schedules both from `start_of_round` (round-relative, so a slow client load
+       does not break the timing). The scoreboard is
+       `"34000:+scores;35500:screenshotJpeg task7_scores;37500:-scores"`.
+     - `build\Release\main\task7keys{1,2,3}.cfg` (build output, not committed):
+       keys1 = only comments; keys2/keys3 = `set bo1_clientCommands
+       "30000:+forward"`.
+   - **mods/task7shots (new, committed)**: hooks `_zombiemode_ffotd::main_start/
+     end` (+ Five's `zombie_pentagon_ffotd`) like task6shots and replaces
+     `maps\_zombiemode::coop_player_spawn_placement()` via `level.Player_Spawn_func`:
+     - name-keyed 1/3/3/3 layout: Player 1 -> struct 0 alone, Players 2/3/4 ->
+       struct 1 (the 3-stack), Players 5/6/7 -> struct 2, Players 8/9/10 ->
+       struct 3; safe wrap `i mod structs.size`; fallback to the slot index when a
+       name is not `Player N`. `GetSubStr(name,0,7) == "Player "` +
+       `int(GetSubStr(name,7))` (the third GetSubStr arg is the END index).
+     - **spawn-window invulnerability** (`EnableInvulnerability`, re-applied every
+       50 ms until the round start, `DisableInvulnerability` at `start_of_round`):
+       the retail anti-body-stacking kill (below) downed 8 of 10 players in the
+       first probe; the flag is the engine's own (ps.otherFlags bit 1).
+     - `task7_dist` 100 ms timeline (d12/d13/d14, s23/s24/s34, e1/e2/e3, minima);
+       `task7_spawn` has the full origin/health table and the stack distances.
+     - FINAL mode (all from `start_of_round`): +1.6 s walk Player 1 to 35 west of
+       55 south of the live stack midpoint (due south hides Player 2 behind
+       Player 3) and look at it (JPG a); wait until at most one stack member is
+       within 40 units; staging walk 55 units south of the standing member, then
+       walk INTO it (goto re-issued at its live origin); settle 0.6 s, report
+       distance/minimum (JPG b); calibrated exact-180 turn (JPG d).
+     - the shot burst is 100 tokens from round+1.0 s every 300 ms; the scoreboard
+       commands are set with `SetDvar("bo1_clientCommands", ...)` at the round
+       start (win_main.cpp's timer starts on the first frame with a non-empty
+       string while CA_ACTIVE).
+   - **Findings for Task 8 (10-minute crash resistance; all verified here)**:
+     - **Retail anti-body-stacking kill**:
+       `maps\_zombiemode_spawner::track_players_intersection_tracker()` (started
+       from spawner `init()`, waits 5 s, then every 0.5 s) does
+       `dodamage(1000,(0,0,0))` to BOTH players of any pair within 18 units (2D,
+       |dz| <= 60). They enter last stand (`bo1_death ... enter last stand client
+       N mod 0 damage 363 health -263`, plus `playerNdowns 1`). With 3 players on
+       one spawn point the engine push needs ~1.2 s, so the tracker downed the
+       whole stack. `EnableInvulnerability()` prevents it; it must be re-applied
+       after a late ClientSpawn (its ps reset clears the flag). For Task 8 this is
+       the infinite-life mechanism to use (ps.otherFlags bit 1).
+     - **`+left`/`+right` turn the VIEW in this SP build** (SP keyboard controls
+       turn instead of strafing): a client holding `+forward;+left` walks in a
+       ~25-40 unit circle around the spawn (the reported view yaw drifts 180 ->
+       203 -> ... and the movement follows it). `+forward` only walks a straight
+       line (spawn yaw 180 = west, into the room), so the walkers leave the stack
+       and reach the west wall ~200 units away.
+     - **Slot order vs name**: `getplayers()` is in ENTITY order = connect order
+       (this run ascending, earlier probes 1,5,2,6,7,4,3,9,8,10). Place by
+       player name/number if a layout matters.
+     - **Tab scoreboard at 10 players (Task 13 evidence)**: all **10 rows** are
+       drawn at 800x600 - Player 1..10, correct names/points (3000), 0 kills /
+       0 headshots, colours cycle white/yellow/green/blue (4 dvars, repeats are
+       expected), no blank/clipped rows; Player 10 sits just above the backdrop's
+       bottom edge. The red zombie HUD score column overlaps the board backdrop's
+       right edge (cosmetic, same as the Task 6 shot); no row text is covered.
+       => the Tab list is NOT capped at 4 or 8 rows; it grows to 10 with the
+       defaults.
+     - **Client load flakes are common with 10 players on this machine**: (a) a
+       client hangs in the map load (autoquit never fires; the helper kills it at
+       the timeout), (b) a client crashes `0xC0000005` in
+       `VCRUNTIME140.dll+0xECE3` (memcpy) during `CL_InitCGame`'s asset preload,
+       right after the `headicon_american` material line (pre-existing, load-time;
+       not gameplay), (c) a client that must render the "Server Disconnected"
+       notice dies with `Com_ERROR: Exceeded limit of 16 'font' assets`
+       (pre-existing font-pool limit). Keep the host autoquit AFTER the clients'
+       (clients 90 s, host 112 s) so the clients quit first; retry the run.
+       Runs 8-11 failed this way (n<10, no spawn, the mod ABORTs cleanly).
+     - **180 turn precision**: the view yaw is a 16-bit angle (step 0.005493 deg),
+       so a requested 180 turn printed 180.0055/180.0057 when it landed off the
+       grid. Calibrate the post look point by (180 - measured) until the pair
+       reads 180.000 (<= 0.006 deg, invisible).
+     - **The actor path graph can route backwards**: from a west camera spot the
+       walk-into-target goto picked a path node far west and Player 1 wandered 188
+       units away (run 12). A 2 s staging walk to a point 55 units south of the
+       target first makes the approach land on the body at 31.125.
+     - The zombie HUD can show "press F to revive"/downs for players that are
+       alive - cosmetic, pre-existing (Task 6 finding).
+   - **Logs**: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`
+     `task7-final-{host,c1..c9}.log` (evidence run), `task7-probe-host.log`
+     (headless probe), `task7-dry-host.log` (final mode on a headless host), and
+     the failed-load runs' logs (the same names were overwritten each run; the
+     helper stdout files `task7-*-launch.out.txt` record the exit codes).
+
 ## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 
 - The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved.
@@ -838,7 +988,7 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
   2 (round-start crash, dobj finding), fast run 3 = the evidence run.
   All game processes were stopped at the end; no busy headless slots.
 - All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-14 in `PLAN.md`
-  (Tasks 4-5 DONE, Tasks 6-14 queued); sequential-subagent rule; commit+push
+  (Tasks 4-7 DONE, Tasks 8-14 queued); sequential-subagent rule; commit+push
   rule.
 
 ## Task 4 STOP note (user instruction 2026-11-25, superseded by Task 5)
@@ -851,7 +1001,8 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
   stopped; there are no busy headless slots.
 - Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
   the pause; Nachprobe + Nacht final, evidence above). Task 5 ran in its own
-  subagent later the same day.
+  subagent later the same day. **Tasks 6 and 7 are also DONE** (2026-11-25, see
+  the Task 6/Task 7 result blocks above); Tasks 8-14 stay queued.
 - **Screenshot evidence rule (user instruction 2026-11-25, also in
   `PLAN.md`):** every task from 5 on must deliver at least one **JPG committed
   to the repo** that confirms success (`docs/shots/task<N>-<what>.jpg`,
