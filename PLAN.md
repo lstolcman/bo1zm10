@@ -321,6 +321,40 @@ port, record it and continue with the next.
    assumptions in the scripts; the game must not fail when 10 players are in
    game with the scaled zombie count. **JPG evidence:** a 10-player scene/HUD
    with the scaled zombie count (and the bandwidth numbers alongside).
+
+    **Tab player list with more than 4 players (scoreboard checks):**
+    - The client-side scorebar colours were fixed in Task 3:
+      `CG_ScoreBarZombieColor` (`cgame/cg_sp_hud.cpp`) cycles the four colour
+      dvars for `clientNum >= 4` (was uninitialised / white), and the scorebar
+      materials reuse `scorebar_zom_4` / `scorebar_zom_long_4` for
+      `clientNum >= 3`. The Task 5 JPG
+      `docs/shots/task5-4players-scoreboard.jpg` proves the Tab list renders
+      Player 1-4 correctly.
+    - **STILL UNVERIFIED:** whether the Tab list actually lays out and shows
+      ALL 6/10 rows in the real window. In this source the zombie list is not
+      capped at 4: `CG_SP_DrawTeamOfClientScore` walks `com_maxclients`
+      clientinfo slots into `s_scoreBarRows[32]` and draws `cgameGlob->numScores`
+      rows (`CG_UpdateScoreData`, `cgame_mp/cg_snapshot_mp.cpp`, `scoreOrder` up
+      to 32); the board is a fixed 330-unit backdrop (`cg_scoreboardHeight`) and
+      the rows stack down until the clip line (`scoresOffBottom`,
+      `cg_scoreboardItemHeight` 18 => 10 rows fit at the defaults). The
+      install's menu/UI data and the clip can still cut rows 5-10. Task 7
+      (10 players) and especially Task 10 (lobby list with all 10 visible) will
+      expose it; Task 13's scoreboard/HUD shots are the evidence point.
+    - Task 13 must therefore verify with 6, 8 and 10 players: press Tab
+      (`+scores`) and confirm every row Player 1..N is visible - correct name,
+      colour, points, kills/headshots, no clipping or missing/blank rows, no
+      overlap with the HUD; and record whether the layout is a fixed 4-row
+      stack or grows with the player count (row count and row height; the four
+      colours repeat every 4 players, so do not expect 10 distinct colours).
+    - If rows 5-10 are missing, clipped or mis-coloured, the fix is the
+      menu/scoreboard data from the install or the cgame score bar layout
+      (`CG_ScoreBarZombieColor` / `CG_SP_DrawTeamOfClientScore`,
+      `cgame/cg_sp_hud.cpp`) - not yet done; record exactly what breaks.
+    - JPG evidence: at least one Tab scoreboard shot at 10 players showing all
+      10 rows (plus 6/8 if cheap), alongside the existing Task 13 HUD/scaling
+      shots.
+
 11. **Task 14 — loading screen hand-off (no black screen)** (user instruction
     2026-11-25): the loading progress bar tracks only the front-end/fastfile
     part of the load. At 100% the assets are in memory, but the game world does
