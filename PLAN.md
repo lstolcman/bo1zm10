@@ -187,6 +187,14 @@ low-resource settings — its job is to observe and take screenshots (engine
 command `+screenshotJpeg name`, lands in `main\screenshots\`). The other players
 run headless as before.
 
+**Player naming rule (user instruction 2026-11-25):** every test names its
+players **Player 1, Player 2, Player 3, ...** — host = Player 1, the joining
+clients get the next numbers in join order. Set the engine dvar on the command
+line: `+set name "Player 2"` (the `name` dvar is userinfo, default "Unknown
+Soldier"; without it every client is indistinguishable in logs/screenshots).
+The test evidence records the slot -> name table, the probe prints names where
+GSC allows it, and a scoreboard screenshot (`+scores`) can show them.
+
 **Fast test rule (user instruction 2026-11-25):** do NOT wait for the zombie
 round / the ~88 s lobby countdown in tests that only need players visible and
 moving. Drive the visible client as soon as all players are loaded and

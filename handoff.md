@@ -584,6 +584,12 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   `PLAN.md`.
 - Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
   the pause; Nachprobe + Nacht final, evidence above).
+- **Player naming rule (user instruction 2026-11-25, also in `PLAN.md`):**
+  every test names its players **Player 1, Player 2, ...** — host = Player 1,
+  joining clients next in join order — via `+set name "Player N"` (the `name`
+  dvar is userinfo; the default is "Unknown Soldier"). Evidence uses the
+  slot -> name table; probe prints names where GSC allows; a `+scores`
+  screenshot can show them.
 - **Fast test rule (user instruction 2026-11-25, also in `PLAN.md`):** do not
   wait for the zombie round (~88 s lobby countdown) in visibility/movement
   tests. `bo1_testclient_passive` is a floor: the harness only drives usercmds
