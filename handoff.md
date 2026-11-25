@@ -411,61 +411,81 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    sequential (no parallel runs — not enough resources). Global testing rule:
    one client per test runs **headed** (visible on the user's screen, 800x600,
    all effects off, minimal) and takes screenshots (`+screenshotJpeg name`);
-   **Task 4 — 2 players, visible + screenshot — DONE (2026-11-25, final run
-   "final7")**. Tasks 5-13 stay queued (the user's STOP AFTER TASK 4 note below:
-   no Task 5 dispatch). Evidence and the exact recipe follow; the mechanism notes
-   from the paused session are kept because Tasks 5-7 reuse them.
+   **Task 4 — 2 players, visible + screenshot — DONE (2026-11-25, Nacht der
+   Untoten, final run "task4-nacht-final2")**. Tasks 5-13 stay queued (the
+   user's STOP AFTER TASK 4 note below: no Task 5 dispatch). Evidence and the
+   exact recipe follow; the mechanism notes from the paused session are kept
+   because Tasks 5-8 reuse them.
 
-   **Task 4 result — DONE (2026-11-25, final run tag "final7")**
-   - **Deliverable screenshot**: `build\Release\main\screenshots\bo1_99600.jpg`
-     (800x600 JPEG, level time 97150 = 0.6 s after the 180 turn), copied to
-     `C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`. It shows the Five
-     war room from the visible client's eyes: conference table + the six screens,
-     pistol + HUD (500 points, 8/24), and **the other player** - server client 1,
-     entity 1, name "Player" - standing behind the president's desk at the far
-     wall with its green overhead name tag "Player"; a zombie stands next to it
-     (round 1). Other frames of the same burst: bo1_100100/uploads 97.6-102.2 s.
-   - **Two players**: host log `Client 0 connecting with 0 challenge ping from
+   **Task 4 result — DONE (2026-11-25, Nacht der Untoten, final run tag
+   "task4-nacht-final2")**
+   - **Deliverable screenshot**: `build\Release\main\screenshots\bo1_109400.jpg`
+     (800x600 JPEG, map zombie_cod5_prototype, level time 107250 = 0.4 s after
+     the 180 turn), copied to
+     `C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`. It shows the
+     Nacht der Untoten room from the visible client's eyes: the other player
+     (server client 1, entity 1, name "Player") in the centre of the frame,
+     standing in a doorway with the green overhead name tag "Player", pistol in
+     a two-handed aim stance; the visible client's own pistol + HUD (500 points,
+     8/24) at the bottom right. The same burst wrote bo1_109900 ... bo1_114400
+     (level 107.75-112.25 s), all with the same clear view.
+   - **Two players**: host log `Client 0 connecting with 50 challenge ping from
      127.0.0.1:29060` -> `Going from CS_FREE to CS_CONNECTED (num 1)` for
      `Unknown Soldier 1`; the task4shots probe reported `n=2` (entity 0 and
-     entity 1) at every sample; host quit cleanly: `bo1_autoquit: 112007 ms after
-     init; sv_running 1, mapname 'zombie_pentagon', level.time 109750`.
-   - **MOVES**: p0 origin `(-498.462, 2585.24, 16.125)` -> `(-448.839, 2644.76)`
-     = 77.5 units of walking (harness goto; the east wall stopped it short).
-   - **ROTATES 180 DEGREES**: p0 yaw `31.9195` -> `-148.075` = **180.0 degrees**
-     (exactly by construction: the pre-turn look point is `2*p0 - p1` computed
-     from the players' current origins, the post-turn look point is p1's origin;
-     p0 did not drift between the 0.05-s-before / 0.10-s-after reports).
-     The full visible sequence: spawn yaw -171.8 -> turn left 203.7 deg to face
-     exactly away from p1 -> walk -> turn 180.0 deg onto p1 (the reported turn).
-   - **p1 (headless pure client)**: `(-932.0, 2343.7, 16.125)`, yaw 16.2,
-     health 100, alive 1 at 92.0 / 96.5 / 96.65 s. Its run exited 0x0, window on
-     the private desktop only, no WerFault.
+     entity 1) at every sample; host quit cleanly:
+     `bo1_autoquit: 120019 ms after init; sv_running 1, mapname
+     'zombie_cod5_prototype', level.time 117850`.
+   - **Map load check (Nacht)**: `Server: zombie_cod5_prototype` at log line
+     9441; the only warnings are benign dev assets (`WARNING: Could not find zone
+     .../en_dev_mp.ff`, `Could not load fx "misc/fx_fire_*"`, missing
+     TECHNIQUE_DEPTH_PREPASS on two materials); no Com_ERROR, no script compile
+     error, no missing zone for the map itself. The map loads fine in this port.
+   - **MOVES**: p0 origin `(0, 424, 1.125)` -> `(-78.2335, 351.124)` = 106.9
+     units of walking (harness goto; the walk target is computed from the live
+     p0/p1 origins as 100 units directly away from p1).
+   - **ROTATES 180 DEGREES**: p0 yaw `-136.044` -> `43.9563` = **180.0 degrees**
+     (exactly by construction: the pre-turn look point is `2*p0 - p1` from the
+     players' current origins, the post-turn look point is p1's origin; p0 did
+     not drift between the 0.05-s-before / 0.10-s-after reports).
+     The full visible sequence: spawn yaw 180 -> walk 100 units away -> turn
+     180.0 deg onto p1 (the reported turn).
+   - **p1 (headless pure client)**: `(72, 496, 1.125)`, yaw 180, health 100,
+     alive 1 at 20/40/60/80/100/106.5/106.65 s (and to 120 s in the probe).
+     Its run exited 0x0, window on the private desktop only, no WerFault.
+   - **Nacht pacing (for Tasks 5-8)**: players spawn at level time 0 and stand
+     at the map's spawn points from the first seconds; the round starts ~28 s
+     (first actor, 2056 units away) and the first zombie walks in at ~14 units/s
+     (still ~800 units away at 107 s, reaches the players ~145 s). Unlike Five
+     (round at ~88 s), a Nacht screenshot can be taken any time in 30-140 s.
    - **Visible client / window**: `tools\headed.ps1` printed
-     `game window (user's desktop) at 534 ms: hwnd=0x4B008C class='CoDBlackOps'
-     title='Call of Duty'`; exit code 0 after 132 s; no WerFault, no Application
+     `game window (user's desktop) at 540 ms: hwnd=0x380E52 class='CoDBlackOps'
+     title='Call of Duty'`; exit code 0 after 137 s; no WerFault, no Application
      Error events, game install untouched. The 800x600 back buffer was saved as
      800x600 (`bo1_backbuffer: back buffer 800x600 saved to ...`).
    - **Infinite life (finding for Task 8)**: `bo1_testclient_god 1` (with
      `bo1_testclient_passive 5000`, real window + `bo1_testclient_realwindow 1`)
-     held p0 at script health 100 / alive 1 for the whole run while zombies were
-     in the room; the harness sets FL_GODMODE every frame, so G_Damage returns
-     before the damage callbacks. It does NOT protect the other (remote) player:
-     p1 is a passive pure client and round-1 zombies can down it at its podium
-     from ~98-100 s in some runs - hence the 14-shot burst (below).
+     held p0 at script health 100 / alive 1 for the whole run; the harness sets
+     FL_GODMODE every frame, so G_Damage returns before the damage callbacks.
+     It does NOT protect the other (remote) player: p1 is a passive pure client
+     (on Five a round-1 zombie could down it at its podium ~98-100 s in some
+     runs). The burst covers ~5 s so one frame always lands with p1 alive.
    - **Exact final command lines** (both use `tools\`, from the repo root):
      - Host (visible):
-       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set fs_mods kbcoop,task4shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task4final2" -TimeoutSec 200 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-final7-host.log`
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set fs_mods kbcoop,task4shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task4final_nacht" -TimeoutSec 180 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-nacht-final2-host.log`
      - Client (headless):
-       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headless.ps1 -Zombies -Client -MaxSlots 10 -RunDir build\run\c1 -Commands "+set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074" -AutoQuitMs 140000 -TimeoutSec 170 -TailLines 25 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-final7-c1.log`
-     - `build\Release\main\task4final2.cfg` (build output, not committed):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headless.ps1 -Zombies -Client -MaxSlots 10 -RunDir build\run\c1 -Commands "+set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074" -AutoQuitMs 130000 -TimeoutSec 160 -TailLines 25 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-nacht-final2-c1.log`
+     - `build\Release\main\task4final_nacht.cfg` (build output, not committed):
        `sv_maxclients 2`, `bo1_expectedplayers 2`, `bo1_assert_nonfatal 1`,
        `net_port 3074`, `task4_final 1`, `bo1_testclient_realwindow 1`,
        `bo1_testclient 1`, `bo1_testclient_god 1`, `bo1_testclient_passive 5000`,
-       `bo1_shots "99600-104600/500"` (burst: 14 shots, level 97.2-102.2 s),
+       `bo1_shots "109400-114400/500"` (burst: 11 shots, level 107.0-112.0 s),
        `r_customMode 800x600`, `r_fullscreen 0`, `r_aaSamples 1`, `com_maxfps 30`,
-       the effect cvars below, `bo1_autoquit 112000`, `devmap zombie_pentagon`.
+       the effect cvars below, `bo1_autoquit 120000`,
+       `devmap zombie_cod5_prototype`.
        `fs_mods` MUST stay on the command line (FS_Startup reads it before +exec).
+     - Startup timing: the client must be launched as soon as `Server:
+       zombie_cod5_prototype` appears (the map loads ~3 s with a warm cache);
+       it connects during the first minute and the probe sees both players.
    - **Effects off / minimal (verified names in src, all set on the visible
      client)**: r_aaSamples 1, r_picmip_manual 1, r_picmip 3, r_lodBiasRigid 4,
      r_lodBiasSkinned 4, r_normalMap Flat (it is an ENUM: "Flat"=0,
@@ -495,15 +515,17 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
        window when `bo1_testclient_realwindow` is set.
      - `tools\headed.ps1`: launches the real window, 800x600 ('x' form), 30 fps,
        effects off, and reports window/WerFault/log/screenshots/exit code.
-   - **`mods/task4shots`** (committed, kept for Tasks 5-7): hooks Five's own
-     fix-for-the-day script `zombie_pentagon_ffotd::main_start/main_end` (plus
-     `_zombiemode_ffotd::*` for the other maps), starts one probe thread per
-     level, and at fixed level times reports every player's name, entity number,
-     origin, angles, health and alive flag via `SetDvar("task4_probe", ...)`; in
-     `task4_final 1` mode it also drives the walk + 180 turn through
-     `SetDvar("bo1_testclient_goto/look", ...)`. `println()` is useless for log
-     evidence (SP channel 25 is not logged); Dvar_Set logs
-     `dvar set task4_probe ...`.
+   - **`mods/task4shots`** (committed, kept for Tasks 5-8): hooks the map's
+     fix-for-the-day script - on Nacht/Five-as-WAW maps the shared
+     `_zombiemode_ffotd::main_start/main_end` fires (on Five it is
+     `zombie_pentagon_ffotd::*`, both are registered) - starts one probe thread
+     per level, and at fixed level times reports every player's name, entity
+     number, origin, angles, health and alive flag via
+     `SetDvar("task4_probe", ...)`; in `task4_final 1` mode it computes the walk
+     target, the anti-p1 pose (`2*p0 - p1`) and the aim from the players' live
+     origins and drives them through `SetDvar("bo1_testclient_goto/look", ...)`.
+     `println()` is useless for log evidence (SP channel 25 is not logged);
+     Dvar_Set logs `dvar set task4_probe ...`.
    - **BO1 SP GSC gotchas (each was a fatal `Com_ERROR: Server script compile
      error`; documented in `_shots.gsc`)**:
      1. no `local` keyword - declare by assignment;
@@ -527,44 +549,62 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
      `_modstack` hooks never fire. `FS_ModStackParse` accepts space/comma/
      semicolon separators, so the comma form avoids quoting.
    - **Other logs**: `C:\Users\Dell\AppData\Local\Temp\opencode\`
-     `task4-final7-host.log`, `task4-final7-c1.log`, `task4-probe7-host.log`
-     (the probe run that measured the spawns: p0 `(-498.1, 2582.6)` yaw -171.8,
-     p1 `(-931.8, 2342.9)` yaw 16.2, both alive to 120 s).
+     `task4-nacht-final2-host.log`, `task4-nacht-final2-c1.log`,
+     `task4-nacht-probe2-host.log` (the Nacht probe: p0 `(0, 424)` yaw 180,
+     p1 `(72, 496)` yaw 180, both alive 20-160 s, round at ~28 s),
+     `task4-nacht-final-host.log` (the 200-unit walk that hit the room corner),
+     and the Pentagon runs kept for reference: `task4-final7-*`,
+     `task4-probe7-host.log`.
 
-## Session 2026-11-25 ~14:3x-16:0x (Task 4 completion, resumed after the pause)
+## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 
-- The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved. The only
-  remaining piece was the probe (spawn positions) + final run; both are done and
-  Task 4 is DONE (evidence above).
+- The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved.
+- First the Task 4 evidence was captured on Five (Pentagon) - probe7 + final7.
+  Then the user changed the map policy (Tasks 4-8 = Nacht der Untoten,
+  `zombie_cod5_prototype`), so the probe and the final run were repeated on
+  Nacht and **the Nacht evidence above replaces the Pentagon one**:
+  `task4-nacht-probe2` measured both spawns, `task4-nacht-final2` produced
+  bo1_109400.jpg (800x600, p1 clearly visible), moved p0 106.9 units and turned
+  it exactly 180.0 degrees.
 - Runs this session: probe4/probe5 (GSC compile failures fixed step by step),
-  probe6/probe7 (working probe: spawns measured), final runs 1-7 (screenshot
-  path fixed, 800x600 fixed, walk/turn sequence tightened, final7 = the
-  evidence run). All game processes were stopped at the end; no busy headless
-  slots.
+  probe6/probe7 (Pentagon probe), final runs 1-7 (Pentagon: screenshot path,
+  800x600, walk/turn), then on Nacht: probe (20-160 s), final with a 200-unit
+  walk (blocked by a wall), final2 with a 100-unit walk = the evidence run.
+  All game processes were stopped at the end; no busy headless slots.
 - All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-13 in `PLAN.md`;
   sequential-subagent rule; commit+push rule.
 
 ## STOP AFTER TASK 4 (user instruction 2026-11-25)
 
-- **Task 4 is finished (2026-11-25, final7)**: Task 5 is NOT dispatched. This
-  file and `PLAN.md` record the Task 4 result + current status; the commit is
-  pushed; all BO1Zombies processes are stopped; there are no busy headless
-  slots. Tasks 5-13 stay queued for a later session; resume by re-reading this
-  file + `PLAN.md`.
+- **Task 4 is finished (2026-11-25, Nacht der Untoten, tag
+  "task4-nacht-final2")**: Task 5 is NOT dispatched. This file and `PLAN.md`
+  record the Task 4 result + current status; the commit is pushed; all
+  BO1Zombies processes are stopped; there are no busy headless slots. Tasks
+  5-13 stay queued for a later session; resume by re-reading this file +
+  `PLAN.md`.
 - Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
-  the pause; final run tag "final7", evidence above).
+  the pause; Nachprobe + Nacht final, evidence above).
+- **Fast test rule (user instruction 2026-11-25, also in `PLAN.md`):** do not
+  wait for the zombie round (~88 s lobby countdown) in visibility/movement
+  tests. `bo1_testclient_passive` is a floor: the harness only drives usercmds
+  when `CS_ACTIVE` + player + `health > 0` + `SESS_STATE_PLAYING`, so use
+  0-1000 ms, not 88000+. Take the move + 180-degree-turn + screenshot evidence
+  in the pre-round phase. Tasks 4-7 and 9 use this rule; Task 8 (10-min crash
+  resistance) and Task 13 (zombie scaling) still need real rounds. If a map's
+  scripts block movement before round start, record the earliest moment that
+  movement works.
 - **Map policy (user instruction 2026-11-25, also in `PLAN.md`):** Tasks 4-8
   run on **Nacht der Untoten** (`+devmap zombie_cod5_prototype`, the smallest
-  zombie map in the install: 585 KB English asset file). If the Task 4
-  evidence above was captured on Pentagon before this instruction, it is being
-  re-run on Nacht (subagent follow-up sent). Task 9 order: the four classic
-  maps first — `zombie_cod5_prototype` (Nacht), `zombie_cod5_asylum`
-  (Verrueckt), `zombie_cod5_sumpf` (Shi No Numa), `zombie_cod5_factory`
-  (Der Riese) — then all remaining maps sorted by `zone\Common\<zone>.ff`
-  size, smallest first: `zombie_pentagon` (Five, 45.99 MB), `zombie_theater`
-  (Kino, 46.58), `zombie_moon` (Moon, 49.17), `zombie_cosmodrome`
-  (Ascension, 50.64), `zombie_coast` (Call of the Dead, 51.05),
-  `zombie_temple` (Shangri-La, 54.29), `zombietron` (Dead Ops Arcade, 87.49).
+  zombie map in the install: 585 KB English asset file). **The Task 4 evidence
+  above is the Nacht run** (the earlier Pentagon runs are kept only as
+  reference). Task 9 order: the four classic maps first -
+  `zombie_cod5_prototype` (Nacht), `zombie_cod5_asylum` (Verrueckt),
+  `zombie_cod5_sumpf` (Shi No Numa), `zombie_cod5_factory` (Der Riese) - then
+  all remaining maps sorted by `zone\Common\<zone>.ff` size, smallest first:
+  `zombie_pentagon` (Five, 45.99 MB), `zombie_theater` (Kino, 46.58),
+  `zombie_moon` (Moon, 49.17), `zombie_cosmodrome` (Ascension, 50.64),
+  `zombie_coast` (Call of the Dead, 51.05), `zombie_temple` (Shangri-La, 54.29),
+  `zombietron` (Dead Ops Arcade, 87.49).
 
 ## Key code locations (from the code walk)
 

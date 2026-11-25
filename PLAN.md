@@ -166,13 +166,15 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** (final run
-"final7"): 2-player zombies, one visible 800x600 client on the user's desktop
-that walks, turns exactly 180.0 degrees and screenshots the other (headless)
+**Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
+Untoten** (`zombie_cod5_prototype`, final run "task4-nacht-final2"): 2-player
+zombies, one visible 800x600 client on the user's desktop that walked 106.9
+units, turned exactly 180.0 degrees and screenshotted the other (headless)
 player - evidence, exact command lines and the screenshot path are in
-`handoff.md` "Task 4 result". Tasks 5-13 stay queued (see STOP AFTER TASK 4
-below; Task 5 was not dispatched). Current version: last commit in `git log`
-(pushed to origin = git@github.com:lstolcman/bo1zm.git).
+`handoff.md` "Task 4 result". The map loads cleanly in this port (no
+Com_ERROR, no script compile error). Tasks 5-13 stay queued (see STOP AFTER
+TASK 4 below; Task 5 was not dispatched). Current version: last commit in
+`git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 
 **STOP AFTER TASK 4 (user instruction 2026-11-25):** when Task 4 is finished,
 do NOT dispatch Task 5. Record the Task 4 result + current status in
@@ -184,6 +186,19 @@ visible window on the user's screen, **800x600**, all effects disabled, minimal
 low-resource settings — its job is to observe and take screenshots (engine
 command `+screenshotJpeg name`, lands in `main\screenshots\`). The other players
 run headless as before.
+
+**Fast test rule (user instruction 2026-11-25):** do NOT wait for the zombie
+round / the ~88 s lobby countdown in tests that only need players visible and
+moving. Drive the visible client as soon as all players are loaded and
+`SESS_STATE_PLAYING` — the test-client harness already gates every usercmd on
+`CS_ACTIVE` + player + health > 0 + `SESS_STATE_PLAYING`, so
+`bo1_testclient_passive` is a floor, not a sleep: use a small settle
+(0-1000 ms) instead of 88000+. Take the move + 180-degree-turn + screenshot
+evidence in the pre-round phase. Applies to Tasks 4-7 and 9 (visibility,
+movement, spawn conflicts). Exceptions that genuinely need zombies/rounds:
+Task 8 (10-minute crash resistance) and Task 13 (zombie scaling). If a map's
+scripts block player movement before round start, record the earliest moment
+movement is possible and use that instead of a fixed 88 s guess.
 
 **Map policy (user instruction 2026-11-25):** Tasks 4-8 run on **Nacht der
 Untoten** — `+devmap zombie_cod5_prototype` (WAW-remake zone, 585 KB English
