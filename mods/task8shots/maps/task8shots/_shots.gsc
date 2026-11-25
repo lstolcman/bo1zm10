@@ -51,6 +51,21 @@
 //    Fallback (no "User 1", names not "Player N"): slot 0 -> struct 0, the rest
 //    1 + ((i-1) mod 3).
 //
+// 1b) A FAILED CLIENT MUST NOT DEADLOCK THE RUN (live 6-player run, 2026-11-25):
+//    Player 5 hung in its map load, never reached CA_ACTIVE and was timed out
+//    by the server ("Timing out client #4(Player 5), state was 4"). The retail
+//    spawn function waits on "all_players_connected" with flag_wait(), so it
+//    blocked forever; post_all_players_connected() and round_start() wait on
+//    the same flag, so the whole lobby deadlocked: the survivors stayed
+//    spectators and the host stayed on the black intro screen (only the cgame
+//    scoreboard drew). task8_spawn now waits at most task8_connect_timeout_ms
+//    (default 30 s, restarted whenever a new player joins) and then continues
+//    with the connected players: it logs "task8_spawn_timeout" with the missing
+//    Player N names, lowers bo1_expectedplayers to the connected count (the
+//    retail all_players_connected() compares getnumconnectedplayers()), raises
+//    "all_players_connected" itself and, if needed, "all_players_spawned" (the
+//    introscreen fade-in gate) 15 s later. "task8_wait" logs the wait every 5 s.
+//
 // 2) DISTINCT WALK DIRECTIONS - players sharing a spawn point get a yaw fan
 //    (-40/0/+40 deg around the struct's own yaw, -20/+20 for a pair), so the
 //    headless "+forward" walkers leave the stack in different directions. No
@@ -70,7 +85,11 @@
 //    pure client. It is NOT the harness: no bo1_testclient_god, no FL_GODMODE on
 //    the entities (the retail `god` console command toggles that per-client bit;
 //    the user does NOT need to type `god` - and typing it would only protect the
-//    local player, not the headless ones).
+//    local player, not the headless ones). In addition, Task 8 installs
+//    level.player_intersection_tracker_override (task8_no_intersection_kill), so
+//    the retail anti-body-stacking kill cannot down a stacked pair in the one
+//    frame between a ClientSpawn (which clears ps.otherFlags) and the next guard
+//    tick - the engine push still separates the bodies.
 //
 // 4) UNFREEZE AT THE ROUND START - the retail game FreezeControls(true) on
 //    connect and on the first spawn (ps.pm_flags 0x800 -> PM_PlayerMove zeroes
@@ -99,8 +118,9 @@
 //
 // Debug dvars (Dvar_Set is what reaches the server log; println goes to the
 // unlogged script channel 25): task8_hook, task8_spawnfix, task8_modelfix,
-// task8_model, task8_points, task8_spawn, task8_slots, task8_guard, task8_round,
-// task8_probe, task8_probe2, task8_zombies, task8_snapnotify, task8_hurt.
+// task8_model, task8_points, task8_spawn, task8_spawn_timeout, task8_wait,
+// task8_slots, task8_guard, task8_killguard, task8_round, task8_probe,
+// task8_probe2, task8_zombies, task8_snapnotify, task8_hurt.
 //
 // BO1 SP GSC gotchas (from Tasks 4-7, each was a fatal compile error):
 //   - no `local` keyword, declare by assignment;
@@ -174,6 +194,24 @@ task8_install_spawn()
 		level.zombiemode_give_player_model_override = maps\task8shots\_shots::task8_give_model;
 		level.task8_modelfix_done = true;
 		SetDvar( "task8_modelfix", "table installed (no map override) t=" + GetTime() + " map=" + GetDvar( "mapname" ) );
+	}
+	// Task 8 infinite-life hardening (validated after the deadlock fix): the
+	// retail anti-body-stacking tracker
+	// (_zombiemode_spawner::track_players_intersection_tracker) does
+	// dodamage(1000,(0,0,0)) to BOTH players of any pair within 18 units. The
+	// 50 ms EnableInvulnerability guard normally stops it, but a ClientSpawn
+	// rebuilds ps (clearing ps.otherFlags) and a tracker tick in the same frame
+	// can still down the pair - observed at the forced late spawn of the
+	// deadlock fix: Players 3+6 entered last stand at t=47050. The tracker has
+	// an official override hook (it calls [[level.player_intersection_tracker_override]]
+	// for every pair and skips the pair when it returns true), so return true
+	// while Task 8 infinite life is on. The engine's own player push still
+	// separates the bodies; nobody is downed.
+	if ( !IsDefined( level.task8_killguard_installed ) )
+	{
+		level.player_intersection_tracker_override = maps\task8shots\_shots::task8_no_intersection_kill;
+		level.task8_killguard_installed = true;
+		SetDvar( "task8_killguard", "installed t=" + GetTime() + " map=" + GetDvar( "mapname" ) );
 	}
 	if ( GetDvarInt( "task8_nospawnfix" ) != 0 )
 	{
@@ -340,9 +378,12 @@ task8_arm()
 	SetDvar( "task8_snapnotify", "arm t=" + GetTime() );
 	SetDvar( "task8_round", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
+	SetDvar( "task8_spawn_timeout", "arm t=" + GetTime() );
+	SetDvar( "task8_wait", "arm t=" + GetTime() );
 	SetDvar( "task8_points", "arm t=" + GetTime() );
 	SetDvar( "task8_slots", "arm t=" + GetTime() );
 	SetDvar( "task8_guard", "arm t=" + GetTime() );
+	SetDvar( "task8_killguard", "arm t=" + GetTime() );
 	SetDvar( "task8_hurt", "arm t=" + GetTime() );
 	// The spawn-origin table is indexed by ENTITY NUMBER (players are 0..N-1),
 	// pre-filled so no undefined element is ever read.
@@ -606,6 +647,49 @@ task8_hurt_watch()
 	}
 }
 
+// Hook for _zombiemode_spawner::track_players_intersection_tracker (see the
+// install in task8_install_spawn): true = skip the anti-body-stacking kill for
+// this pair. True only while Task 8 infinite life is on.
+task8_no_intersection_kill( other )
+{
+	if ( GetDvarInt( "task8_invuln" ) != 0 )
+		return true;
+	return false;
+}
+
+// true when the level flag exists AND is set (level.flag may not exist yet).
+task8_flag_on( name )
+{
+	if ( !IsDefined( level.flag ) )
+		return false;
+	if ( !IsDefined( level.flag[name] ) )
+		return false;
+	return level.flag[name] == true;
+}
+
+// The introscreen fade-in (maps\_zombiemode_load::custom_zombie_introscreen)
+// waits for "all_players_spawned". The retail setter counts the party with
+// getnumconnectedplayers(); after task8_spawn had to force the party down to the
+// connected players, the lost client can still keep that gate shut. This watcher
+// is started ONLY on the timeout path: it gives retail 15 s and then raises the
+// flag itself, so the black intro screen always hands over to the world.
+task8_spawned_watch()
+{
+	t0 = GetTime();
+	while ( GetTime() - t0 < 15000 )
+	{
+		if ( task8_flag_on( "all_players_spawned" ) )
+			return;
+		wait 0.25;
+	}
+	if ( !task8_flag_on( "all_players_spawned" ) )
+	{
+		flag_set( "all_players_spawned" );
+		SetDvar( "task8_spawn_timeout", "forced all_players_spawned t=" + GetTime()
+			+ " n=" + getplayers().size );
+	}
+}
+
 // The replacement for maps\_zombiemode::coop_player_spawn_placement().
 task8_spawn()
 {
@@ -634,7 +718,92 @@ task8_spawn()
 	}
 	SetDvar( "task8_points", line );
 
-	flag_wait( "all_players_connected" );
+	// BOUNDED WAIT (Task 8, live 6-player run 2026-11-25): one client can hang
+	// forever in its map load (CL_InitCGame asset preload; the c5 log of run
+	// task8-6c stops in the graphics preload) and never reaches CA_ACTIVE. The
+	// retail flag_wait below then never returns, and every other retail waiter
+	// deadlocks with it: post_all_players_connected() (the same flag) never runs
+	// round_start, all_players_spawned never fires, the introscreen fade never
+	// lifts -> the host stays on the black intro screen with only the cgame
+	// scoreboard (Tab) drawing. The live run ended with Player 5 EXE_TIMEDOUT
+	// and the survivors parked as spectators forever.
+	//
+	// So: wait a bounded time, then start the round with the players that ARE
+	// connected. The timer restarts whenever a new player joins, so a slow but
+	// progressing 6/8/10-player load is never cut short; only a stall (no new
+	// player for task8_connect_timeout_ms, default 30 s) trips it. On the stall:
+	//   - log task8_spawn_timeout with the expected/connected counts and the
+	//     missing Player N names,
+	//   - lower bo1_expectedplayers to the connected count, because retail
+	//     _load_common::all_players_connected() compares getnumconnectedplayers()
+	//     (CA_ACTIVE clients only) with getnumexpectedplayers(),
+	//   - flag_set( "all_players_connected" ) so the retail waiters continue
+	//     immediately (the lowered party size would set it on their next poll),
+	//   - a bounded watcher forces all_players_spawned (the introscreen fade-in
+	//     gate) if the retail function is still confused by the lost client.
+	// A client that reconnects later can still late-join through kbcoop.
+	expected = GetDvarInt( "bo1_expectedplayers" );
+	if ( expected < 1 )
+		expected = 1;
+	tmo = GetDvarInt( "task8_connect_timeout_ms" );
+	if ( tmo <= 0 )
+		tmo = 30000;
+	players = getplayers();
+	nlast = players.size;
+	tprog = GetTime();
+	lastlog = GetTime() - 100000;
+	while ( true )
+	{
+		if ( task8_flag_on( "all_players_connected" ) )
+			break;
+		if ( GetTime() - tprog >= tmo )
+			break;
+		if ( GetTime() - lastlog >= 5000 )
+		{
+			SetDvar( "task8_wait", "t=" + GetTime() + " n=" + players.size + "/" + expected
+				+ " flag=0" );
+			lastlog = GetTime();
+		}
+		wait 0.05;
+		players = getplayers();
+		if ( players.size > nlast )
+		{
+			nlast = players.size;
+			tprog = GetTime();
+		}
+	}
+	players = getplayers();
+	if ( !task8_flag_on( "all_players_connected" ) )
+	{
+		missingstr = "none";
+		if ( expected > players.size )
+		{
+			missingstr = "";
+			pn = 2;
+			while ( pn <= expected )
+			{
+				wanted = "Player " + pn;
+				found = false;
+				i = 0;
+				while ( i < players.size )
+				{
+					if ( players[i].playername == wanted )
+						found = true;
+					i = i + 1;
+				}
+				if ( !found )
+					missingstr = missingstr + " " + wanted;
+				pn = pn + 1;
+			}
+		}
+		SetDvar( "task8_spawn_timeout", "t=" + GetTime() + " expected=" + expected
+			+ " n=" + players.size + " missing=" + missingstr
+			+ " timeout_ms=" + tmo + " nojoin_ms=" + ( GetTime() - tprog ) );
+		if ( players.size > 0 )
+			SetDvar( "bo1_expectedplayers", "" + players.size );
+		flag_set( "all_players_connected" );
+		level thread task8_spawned_watch();
+	}
 
 	players = getplayers();
 	want = GetDvarInt( "bo1_expectedplayers" );

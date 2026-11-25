@@ -938,3 +938,102 @@ single late dvar change at t~180 s in the live log). Workaround to test:
 `set sd_xa2_device_name ...; snd_restart`. Likely later one-line fix: in
 `CL_Snd_Restart_f`, if `ui_sd_xa2_device_name` is defined, copy it into
 `sd_xa2_device_name` before the name->guid copy.
+
+## 2026-11-25 - Task 8 deadlock fix: a failed client no longer blocks the run (validated headless)
+
+The live 6-player run (`task8-6c`) deadlocked: Player 5 hung in its map load
+(`CS_CLIENTLOADING`, the c5 log stops in the graphics preload), the server
+timed it out (`Timing out client #4(Player 5), state was 4` /
+`4:Player 5 EXE_TIMEDOUT`), and the retail lobby waited for it forever:
+`task8_spawn` blocked in `flag_wait("all_players_connected")`,
+`post_all_players_connected` / `round_start` never ran, the survivors stayed
+`ss=spectator` at `(214, 40, 69)`, and the host stayed on the black intro
+screen with only the cgame Tab scoreboard drawing (it showed User 1, Player 2,
+Player 3, Player 4, Player 6 - Player 5 missing).
+
+**Mod fix (`mods/task8shots/maps/task8shots/_shots.gsc`):**
+- `task8_spawn` no longer waits forever. It waits for `all_players_connected`
+  with a no-progress timeout `task8_connect_timeout_ms` (default 30 s; the timer
+  restarts whenever a new player joins, so a slow but progressing 6/8/10-player
+  load is never cut short).
+- On timeout it logs `task8_spawn_timeout t=... expected=N n=<connected>
+  missing= Player N timeout_ms=... nojoin_ms=...`, lowers `bo1_expectedplayers`
+  to the connected count (retail `_load_common::all_players_connected` compares
+  `getnumconnectedplayers()` with `getnumexpectedplayers()`), raises
+  `all_players_connected` itself, and starts `task8_spawned_watch`, which
+  forces `all_players_spawned` (the introscreen fade-in gate) after 15 s if
+  retail is still blocked. `task8_wait` logs the wait every 5 s.
+- Infinite-life hardening: `level.player_intersection_tracker_override =
+  task8_no_intersection_kill` skips the retail anti-body-stacking
+  `dodamage(1000,(0,0,0))` while `task8_invuln` is on. The forced late spawn
+  exposed a one-frame race (Players 3+6 entered last stand at t=47050 in the
+  first validation) between a ClientSpawn clearing `ps.otherFlags` and the
+  50 ms guard tick; the override removes it. The engine's player push still
+  separates the bodies.
+- The normal path is unchanged when the flag fires: the same placement code
+  runs, keyed by name, safe-wrapped.
+
+**Launcher watchdog (`C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`):**
+- Detection: a dead helper (non-zero exit, or exit before in-game), or a live
+  client whose map-load log has not grown for 25 s after 90 s. It deliberately
+  does NOT use the host's `EXE_TIMEOUT` / `EXE_DISCONNECTED` lines: the
+  SP-derived round-transition reconnect storm drops and reconnects every client
+  by itself, and a normal client autoquit also logs `EXE_DISCONNECTED` -
+  validation showed both cause false restarts.
+- Action: kill only that client's own game process (the pid from the helper's
+  `pid:` line, else a BO1Zombies whose command line carries its `fs_h` run
+  folder - never a bare process name), wait up to 110 s for the server to free
+  the slot (`<slot>:Player N EXE_...`; `sv_timeout` is 90 s for a killed
+  client), then relaunch with the same name and run folder and the remaining
+  soak time (2 restarts per player max).
+- WATCHDOG events are printed at launch and in the summary; the failed
+  attempts' logs are kept as `<tag>-cN-attemptM[-live].log`; the end-of-run
+  cleanup kills a still-running helper's game process too, not just the
+  wrapper.
+- `-HeadlessHost` and `-SoakSeconds` are validation-only switches (windowless
+  host, shortened soak). The real run keeps the headed 800x600 host and the
+  590/620 s autoquits.
+
+**Validation (headless, Nacht der Untoten, final mod):**
+1. **Controlled failure `t8val-kill5b`**: Player 5's game process killed at
+   16.6 s, right after the host logged `CS_CLIENTLOADING for Player 5`.
+   - `task8_wait t=0..45000 n=0/6 -> 1/6 -> 5/6 flag=0`
+   - `task8_spawn_timeout t=45300 expected=6 n=5 missing= Player 5
+     timeout_ms=30000 nojoin_ms=30000`
+   - `task8_spawn t=45300 n=5 structs=4 wraponly=0 counts=1/1/2/1` (User 1
+     struct 0, Player 2 struct 1, Players 3+6 struct 2, Player 4 struct 3)
+   - `task8_round start_of_round t=55550 rn=1 n=5 unfrozen=5`
+   - zombies: t=60050 `zt=9 ec=3`, t=70050 `zt=4 ec=8`, peak **ec=12**
+     (5 players: int((24+4*6)*0.25) = 12)
+   - probe t=110050 `n=5`: every survivor `h=100 al=1 ss=playing`, moved
+     **123.5 / 244.6 / 179.9 / 205.7 / 246.8** units (User 1 / Player 4 /
+     Player 6 / Player 3 / Player 2)
+   - the server's own `Timing out client #1(Player 5), state was 4` +
+     `1:Player 5 EXE_TIMEDOUT` came later and changed nothing
+   - `bo1_death 0`, `task8_hurt 5` (only the alive 0->1 spawn lines),
+     0 BO1_HEADLESS ASSERT, 0 Com_ERROR.
+2. **Normal control `t8val-normal`**: no timeout; `task8_spawn t=18650 n=6
+   counts=1/2/2/1`; `task8_round t=28850 rn=1 n=6 unfrozen=6`; **13 zombies**
+   (`zt=0 ec=13` from t=60050); all 6 `h=100 al=1 ss=playing` at t=110050;
+   movement 79.4-130.2 units; `bo1_death 0`; no asserts/Com_ERROR. No
+   regression in the 6-player path.
+3. **Watchdog `t8val-watch4`** (`-HeadlessHost -SoakSeconds 240`): Player 5's
+   game killed at ~25 s during the load. `WATCHDOG: restarting Player 5
+   (attempt 1/2): client helper exited early`, `WATCHDOG: Player 5 slot free`,
+   relaunched with `-AutoQuitMs 165585`, and `WATCHDOG: Player 5 is in-game at
+   113 s`. The mod started with the 5 survivors (`task8_spawn_timeout t=46450
+   n=5 missing= Player 5`), round at t=56700, 12 zombies; Player 5 rejoined
+   (probe `n=6`) but kbcoop keeps a late joiner spectating until the round
+   ends. No false restarts; host exit 0; no asserts/Com_ERROR. (The restarted
+   client was still running at the end of the shortened test and was killed by
+   the launcher; in the real run its autoquit is set before the host's.)
+- Logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\t8val-kill5b-*`,
+  `t8val-normal-*`, `t8val-watch4-*`, plus `t8val-*-launcher.out.txt`.
+- The 8/10-player path uses the same (unchanged) spawn code once the flag
+  fires; the 6-player control run is the regression check for this change.
+
+**Task 8 status: the deadlock is fixed and validated headless; ready for the
+user's 6-player rerun.** The three 10-minute user runs and their JPGs are still
+pending. The on-screen "waiting for Player N to finish loading..." text is Task
+14 (PLAN updated); the mod provides the data in `task8_wait` /
+`task8_spawn_timeout`, but the black-screen UI change is not part of this fix.

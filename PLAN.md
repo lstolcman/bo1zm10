@@ -375,6 +375,17 @@ port, record it and continue with the next.
      tested WASD, mouse look/aim, LMB, RMB, R, F, sprint and Tab; the rerun must
      also test the **console (`~`)**, **crouch (C)**, **prone (Ctrl)** and
      **jump (Space)**.
+    - **A failed/hung client must not deadlock the run (live 6-player run,
+      2026-11-25):** Player 5 hung in its map load, was `EXE_TIMEDOUT` by the
+      server, and the retail lobby then waited for it forever (black intro
+      screen, every survivor stuck as a spectator, only the Tab scoreboard
+      drawing). `mods/task8shots` now waits at most 30 s without a new join,
+      starts the round with the connected players, logs
+      `task8_spawn_timeout ... missing= Player N`, lowers
+      `bo1_expectedplayers` and raises the retail `all_players_connected` /
+      `all_players_spawned` gates itself; the launcher restarts a dead/hung
+      client. The on-screen "waiting for Player N to finish loading" text is
+      folded into Task 14.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -504,6 +515,13 @@ port, record it and continue with the next.
     `waiting for Player 5 to finish loading...` (the user's wording: "loading -
     some player is loading, etc."), so the player knows the game is not stuck;
     swap straight to the game when the first frame is ready.
+    **Task 8 deadlock finding (2026-11-25):** a client that hangs in its map load
+    must not hold the screen; the Task 8 mod now logs
+    `task8_spawn_timeout ... missing= Player 5` and starts the round with the
+    connected players. The Task 14 status text must therefore name the missing
+    player (`waiting for Player 5 to finish loading...`) and, once the 30 s
+    no-join timeout passes, say that the game is starting without them (a late
+    joiner spectates until the round ends via kbcoop).
     Either way the screen must show **what is loading, what has loaded, and what
     is left** (the per-stage status list above), then swap straight to the game
     — no black frames without status text and none between the last status
