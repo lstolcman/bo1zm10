@@ -836,22 +836,33 @@ all unfrozen, no crash) exposed three bugs. All three are fixed in
 **Bug 1 - players 5+ had NO body model (invisible).** Root cause in retail:
 `maps\_loadout::give_model()` (dump `zdump_patch\maps\_loadout.gsc:846`) does
 `entity_num = self GetEntityNumber()` and switches with cases 0..3 only, so
-entities 4+ fall through with no model. Fix (no retail shadowing): the retail
-hook `level.zombiemode_give_player_model_override` (already called from
-`_zombiemode_load::onPlayerSpawned`) is set to `task8_give_model()`, which reuses
-the four stock models with `e = entity_num % 4` and the EXACT retail branches:
-zombietron (`c_usa_sog2_zt`, `c_zom_blue_guy_zt`, `c_zom_red_guy_zt`,
-`c_zom_yellow_guy_zt`), Five (`c_usa_jfk_zt`, `c_usa_mcnamara_zt`,
-`c_usa_nixon_zt`, `c_cub_castro_zt`, with the `self.zm_random_char` override),
-Kino (`c_usa_dempsey_zt`, `c_rus_nikolai_zt`, `c_jap_takeo_zt`,
-`c_ger_richtofen_zt`, same `zm_random_char`), and the default marine
-`c_usa_marine_michael_carter_player_zm` for Nacht/every other zombie map; the
-`level.campaign == "none"` skip and the `level.player_viewmodel` tail are copied
-too. Viewmodels: `player_set_viewmodel()` has a generic `else` default
-(`viewmodel_usa_pow_arms`) for Nacht/cod5, so nothing was missing there; for
-Five/Kino (cases 0..3 only) the override sets the mapped character's arms
-(Five: all POW arms; Kino: pow / rus_prisoner / vtn_nva_standard / usa_hazmat).
-Every assignment logs `task8_model t=... e=<entity> c=<0..3> m=<model>`.
+entities 4+ fall through with no model. **The map itself owns the same hook**:
+Nacht (`zdump_nacht\maps\zombie_cod5_prototype.gsc:30-31`) sets
+`level.zombiemode_precache_player_model_override = ::precache_player_model_override`
+(precaches `mptype\player_t5_zm_theater`) and
+`level.zombiemode_give_player_model_override = ::give_player_model_override`
+(theater Dempsey/Nikolai/Takeo/Richtofen) BEFORE `_zombiemode::main()`.
+Fix: the mod WRAPS the map's hook instead of replacing it -
+`task8_install_spawn()` saves `level.zombiemode_give_player_model_override` into
+`level.task8_map_give_model` and installs `task8_give_model_wrap`, which calls
+`self [[ level.task8_map_give_model ]]( int(entity_num) % 4 )` (same characters,
+already precached) and also sets `self.entity_num = e` so the map's
+`player_set_viewmodel_override` (which switches on `self.entity_num`) gives
+players 5+ the mapped arms. Only maps WITHOUT their own hook get the mod's
+retail-copy table `task8_give_model` (zombietron / Five / Kino / default marine;
+`level.campaign == "none"` skip and the `level.player_viewmodel` tail copied).
+The install is guarded by `level.task8_modelfix_done`: `main_end` calls it a
+second time at t=0 and installing twice saved OUR wrapper as the "map" function
+-> infinite recursion (script stack overflow). Every assignment logs
+`task8_model t=... e=<entity> c=<0..3> m=<model>` (the model is read back from
+`self.model` after the map's character script ran).
+
+**Regression in the 6b rerun (fixed here):** the first version REPLACED the
+map's hook with the marine table; `c_usa_jungmar_mp_snip_fb_zm` is not in Nacht's
+theater precache list, so every `setModel` threw
+`model 'c_usa_jungmar_mp_snip_fb_zm' not precached` and ALL bodies were
+invisible (`task8-6b` live log). The wrapper above fixes it: the map's theater
+characters are the precached ones.
 
 **Bug 2 - only ONE zombie per round (the live run's "1 zombie").** Root cause:
 `_zombiemode::round_spawning()` spawns one zombie, waits the spawn delay, then
@@ -877,11 +888,21 @@ host cfg walks 0.6 s too. The launcher briefing now tells the user to STAY INSID
 the spawn room / playable area.
 
 **Validation (headless, fixed mod, ~85 s each; Nacht der Untoten):**
-- 6 players `task8-dry-220118`: models e=0..5 (c=0,1,2,3,0,1; all
-  `c_usa_marine_michael_carter_player_zm` - **entities 4/5 non-empty = the bug
-  proof**); spawn `counts=1/2/2/1`; `task8_zombies` zt 12 -> 7 -> 2 -> 0,
-  ec 1 -> 6 -> 11 -> **13**; players moved 89-139 units and stopped inside the
-  room; no errors.
+- 6 players `task8-dry-220118` (pre-wrapper fallback table) and the final
+  **`task8-dry6-222714`** with the map wrapper: models e=0..5,
+  c=0,1,2,3,0,1, `m=` read back from `self.model`:
+  `e=0 c=0 m=c_usa_dempsey_body`, `e=1 c=1 m=c_rus_nikolai_body`,
+  `e=2 c=2 m=c_jap_takeo_body`, `e=3 c=3 m=c_ger_richtofen_body`,
+  **`e=4 c=0 m=c_usa_dempsey_body`**, **`e=5 c=1 m=c_rus_nikolai_body`** - the
+  players 5/6 duplicate Dempsey/Nikolai exactly as in retail, and the map's
+  theater models are the precached ones. `task8_modelfix map override wrapped
+  t=0 map=zombie_cod5_prototype`; **0 `not precached`, 0 script stack overflow,
+  0 `_shots.gsc` runtime errors**; spawn `counts=1/2/2/1`; `task8_zombies`
+  zt 12 -> 7 -> 2 -> 0, ec 1 -> 6 -> 11 -> **13**; players moved 55-153 units
+  and stopped inside the room; `start_of_round t=27900 unfrozen=6`.
+  (The pre-existing `_gameskill.gsc:573` `setsaveddvar("player_damageMultiplier",
+  100 / ...)` script errors - 7 lines - also appear in Task 7's log; unrelated,
+  non-fatal.)
 - 8 players `task8-dry8-220333`: models e=0..7 (c cycles 0..3); spawn
   `counts=1/3/2/2`; ec -> **16**; movement 103-180 units; no errors.
 - 10 players `task8-dry10-220521`: models e=0..9 (c=0,1,2,3,0,1,2,3,0,1);
@@ -899,3 +920,21 @@ zombietron/Five/Kino/default branches) and the `snapacknowledged` notify is
 needed on EVERY map with remote players; both should later move from
 `mods/task8shots` into the general shipped mod. The three Task 8 10-minute user
 runs still have to be re-run with the fixed mod (not started).
+
+**Sound device selection finding (user report, 2026-11-25; NOT fixed in this pass):**
+In Options -> Audio the chosen device (GO:PODCAST headphones) does not become the
+active device - it stays on the EA271U monitor. The engine selection is the
+XAudio2 enum pair `sd_xa2_device_name` / `sd_xa2_device_guid`
+(`snd_driver_xaudio2.cpp:659-670`; both enums are built in the same device-list
+order), and `CL_Snd_Restart_f` (`client_mp/cl_main_mp.cpp:1647`, command
+`snd_restart`, line 4284) applies a change by copying
+`sd_xa2_device_name` -> `sd_xa2_device_guid` and restarting SND/Voice. The SP
+menu's device dropdown lives in the install's menu data and writes
+`ui_sd_xa2_device_name`; the port's `CL_Snd_Restart_f` never reads that `ui_`
+dvar, so if the menu only writes ui_ the selection is dropped (matches the
+single late dvar change at t~180 s in the live log). Workaround to test:
+`+set sd_xa2_device_name "<exact device name>"` (or
+`+set sd_xa2_device_guid "<GUID>"`) on the command line, or a config that does
+`set sd_xa2_device_name ...; snd_restart`. Likely later one-line fix: in
+`CL_Snd_Restart_f`, if `ui_sd_xa2_device_name` is defined, copy it into
+`sd_xa2_device_name` before the name->guid copy.

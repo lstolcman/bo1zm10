@@ -11,14 +11,16 @@
 //    2026-11-25): the retail maps\_loadout::give_model() (dump
 //    zdump_patch\maps\_loadout.gsc:846) switches on GetEntityNumber() with cases
 //    0..3 only, so entities 4+ fall through and have NO body model (invisible).
-//    This mod sets the retail hook level.zombiemode_give_player_model_override
-//    (already used by _zombiemode_load::onPlayerSpawned) to task8_give_model(),
-//    which reuses the four stock models (entity_num % 4) with the exact retail
-//    character scripts per map - zombietron, Five (zombie_pentagon, including
-//    self.zm_random_char), Kino (zombie_theater) and the default marine for
-//    Nacht/every other zombie map - plus the matching first-person arms for
-//    Five/Kino (player_set_viewmodel has cases 0..3 only there; on the other maps
-//    its default branch already sets viewmodel_usa_pow_arms). The retail
+//    The retail _zombiemode_load::onPlayerSpawned already offers
+//    level.zombiemode_give_player_model_override, and THE MAP normally owns it:
+//    Nacht (maps\zombie_cod5_prototype.gsc:30) installs ::give_player_model_override
+//    (theater Dempsey/Nikolai/Takeo/Richtofen) + its theater precache BEFORE
+//    _zombiemode::main(). So the mod WRAPS the map's hook
+//    (task8_give_model_wrap -> self [[ level.task8_map_give_model ]](entity_num % 4),
+//    same characters, already precached; it also sets self.entity_num = e so the
+//    map's player_set_viewmodel_override picks the right arms for players 5+).
+//    Only maps WITHOUT their own hook get the mod's retail-copy table
+//    (task8_give_model: zombietron / Five / Kino / default marine). The retail
 //    _loadout.gsc is NOT shadowed. Every assignment logs
 //    "task8_model t=... e=<entity> c=<0..3> m=<model>".
 //
@@ -139,18 +141,39 @@ task8_install_spawn()
 {
 	// Task 8 bug fix (user report during the 6-player run): players 5+ had NO
 	// body model. maps\_loadout::give_model() switches on GetEntityNumber() with
-	// cases 0..3 only, so entities 4+ fall through and stay invisible. The retail
-	// _zombiemode_load::onPlayerSpawned already offers
-	// level.zombiemode_give_player_model_override - use it, do not shadow
-	// _loadout.gsc. The override reuses the four stock models (entity_num % 4).
+	// cases 0..3 only, so entities 4+ fall through and stay invisible.
+	//
+	// REGRESSION FIX (user report during the 6b rerun): the MAP already owns this
+	// hook. Nacht (maps\zombie_cod5_prototype.gsc:30) sets
+	//   level.zombiemode_precache_player_model_override = ::precache_player_model_override;
+	//   level.zombiemode_give_player_model_override    = ::give_player_model_override;
+	// (theater Dempsey/Nikolai/Takeo/Richtofen) BEFORE _zombiemode::main(), and our
+	// hook ran after that and replaced it with the MARINE table, whose model is not
+	// in Nacht's theater precache list -> "model ... not precached" -> every body
+	// invisible. So: keep the map's function and wrap it with the modulo; use our
+	// own table only on maps that do not define the hook.
 	if ( GetDvarInt( "task8_nomodelfix" ) != 0 )
 	{
 		SetDvar( "task8_modelfix", "disabled t=" + GetTime() );
 	}
+	else if ( IsDefined( level.task8_modelfix_done ) )
+	{
+		// main_end calls install_spawn a second time at t=0. Installing again would
+		// save OUR wrapper as the "map" function and recurse (script stack
+		// overflow), so install exactly once per level.
+	}
+	else if ( IsDefined( level.zombiemode_give_player_model_override ) )
+	{
+		level.task8_map_give_model = level.zombiemode_give_player_model_override;
+		level.zombiemode_give_player_model_override = maps\task8shots\_shots::task8_give_model_wrap;
+		level.task8_modelfix_done = true;
+		SetDvar( "task8_modelfix", "map override wrapped t=" + GetTime() + " map=" + GetDvar( "mapname" ) );
+	}
 	else
 	{
 		level.zombiemode_give_player_model_override = maps\task8shots\_shots::task8_give_model;
-		SetDvar( "task8_modelfix", "installed t=" + GetTime() );
+		level.task8_modelfix_done = true;
+		SetDvar( "task8_modelfix", "table installed (no map override) t=" + GetTime() + " map=" + GetDvar( "mapname" ) );
 	}
 	if ( GetDvarInt( "task8_nospawnfix" ) != 0 )
 	{
@@ -161,11 +184,34 @@ task8_install_spawn()
 	SetDvar( "task8_spawnfix", "installed t=" + GetTime() );
 }
 
-// Replacement for maps\_loadout::give_model() (retail dump zdump_patch\
-// maps\_loadout.gsc:846). Called from _zombiemode_load::onPlayerSpawned with
-// self = the player and the player's entity number. The retail switch has cases
-// 0..3 only; e = entity_num % 4 reuses the same four stock models for players 5+,
-// so every body is visible and the duplicates are the stock characters.
+// Thin wrapper around the MAP's own give_player_model_override (Nacht and every
+// other map that defines one). Called from _zombiemode_load::onPlayerSpawned as
+// "self [[ level.zombiemode_give_player_model_override ]]( self GetEntityNumber() )",
+// so self is the player. The map's switch has cases 0..3 only; e = entity_num % 4
+// reuses its four characters for players 5+ (the map's precache already loaded
+// them, so no "not precached" error).
+task8_give_model_wrap( entity_num )
+{
+	e = int( entity_num ) % 4;
+	self [[ level.task8_map_give_model ]]( e );
+	// player_set_viewmodel()'s map override switches on self.entity_num (not on
+	// its argument) and has cases 0..3 only. Setting entity_num to the mapped
+	// character makes the retail call right after this pick the right arms for
+	// players 5+ too (Nacht: pow / rus_prisoner / vtn_nva_standard / usa_hazmat).
+	self.entity_num = e;
+	// self.model is a readable server field in retail but reads EMPTY on a player
+	// in this port (the gentity only keeps the model index), so the log names the
+	// source instead: "map-override" = the map's own function ran (no error, its
+	// characters were precached by the map's precache override).
+	model = "map-override";
+	if ( IsDefined( self.model ) && self.model != "" )
+		model = self.model;
+	SetDvar( "task8_model", "t=" + GetTime() + " e=" + entity_num + " c=" + e + " m=" + model );
+}
+
+// Fallback for maps WITHOUT their own give_player_model_override: a copy of the
+// retail maps\_loadout::give_model() table (dump zdump_patch\maps\_loadout.gsc:846).
+// With e = entity_num % 4 players 5+ reuse the same four stock models.
 task8_give_model( entity_num )
 {
 	e = int( entity_num ) % 4;

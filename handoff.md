@@ -991,14 +991,24 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
    **Task 8 bug fixes after the live 6-player run (2026-11-25 21:44-21:54) —
    fixed mod validated headless, user runs still to re-run:**
    - **players 5+ were INVISIBLE**: `maps\_loadout::give_model()` switches on the
-     entity number with cases 0..3 only. `mods/task8shots` now sets the retail
-     `level.zombiemode_give_player_model_override` to `task8_give_model()`, which
-     reuses the four stock models with `e = entity_num % 4` and the exact retail
-     per-map character scripts (zombietron, Five incl. `zm_random_char`, Kino
-     incl. `zm_random_char`, default marine for Nacht), plus the mapped
-     Five/Kino viewmodels. Logs `task8_model t=... e=... c=... m=...`.
-     Validated: e=0..5 at 6 players, e=0..9 at 10 players, all with
-     `c_usa_marine_michael_carter_player_zm` on Nacht.
+     entity number with cases 0..3 only, and **the map owns the same hook**
+     (Nacht `zombie_cod5_prototype.gsc:30-31` installs its theater
+     give/precache override before `_zombiemode::main`). `mods/task8shots` now
+     WRAPS the map's hook: `level.task8_map_give_model` keeps the map function,
+     `task8_give_model_wrap` calls it with `entity_num % 4` (players 5+ duplicate
+     the map's own cast, already precached) and sets `self.entity_num = e` so the
+     map's viewmodel override gives them arms. Only maps without their own hook
+     get the mod's retail-copy table (zombietron/Five/Kino/default marine). The
+     install is once per level (`main_end` calls it again at t=0; installing
+     twice recursed). Logs `task8_model t=... e=... c=... m=...`.
+     **6b regression/fix**: the first version replaced the map hook with the
+     marine table; Nacht's theater precache does not contain the marine ->
+     `model 'c_usa_jungmar_mp_snip_fb_zm' not precached` -> all bodies invisible.
+     Final validation `task8-dry6-222714`: e=0..5 with
+     `c_usa_dempsey_body`, `c_rus_nikolai_body`, `c_jap_takeo_body`,
+     `c_ger_richtofen_body`, **e=4 `c_usa_dempsey_body`**, **e=5
+     `c_rus_nikolai_body`**; 0 not-precached / 0 stack overflow / 0 `_shots.gsc`
+     errors; zombies still 13 at 6 players; players move and stop inside the room.
    - **only ONE zombie per round**: `maps\_utility::wait_network_frame()` waits
      for a level `snapacknowledged` notify that this port never raises
      (`scr_const.snapacknowledged` only declared), so `round_spawning()` blocked
@@ -1011,8 +1021,18 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
      room; repeated at +240 s/+480 s after a possible restart reload), and the
      launcher tells the user to stay in the playable room.
    - Validation logs: `task8-dry-220118` (6p), `task8-dry8-220333` (8p),
-     `task8-dry10-220521` (10p) in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`;
-     no asserts / Com_ERROR / WerFault, all processes exited cleanly.
+     `task8-dry10-220521` (10p), final wrapper check `task8-dry6-222714` (6p) in
+     `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`; no asserts / Com_ERROR /
+     WerFault from the mod, all processes exited cleanly. (The pre-existing
+     `_gameskill.gsc:573` saveddvar errors appear in Task 7 too.)
+   - **Sound device finding (not fixed, user report 2026-11-25):** Options ->
+     Audio does not switch the active device. The engine uses the XAudio2 enum
+     pair `sd_xa2_device_name`/`sd_xa2_device_guid` and `CL_Snd_Restart_f`
+     (`cl_main_mp.cpp:1647`, `snd_restart`) copies name -> guid; the SP menu
+     writes `ui_sd_xa2_device_name`, which the port never reads. Workaround to
+     test: `+set sd_xa2_device_name "<exact device name>"` (or the GUID) on the
+     command line. Likely later fix: copy `ui_sd_xa2_device_name` into
+     `sd_xa2_device_name` inside `CL_Snd_Restart_f`.
    - **For Task 9**: the model override already follows the map; both the model
      override and the `snapacknowledged` notify are needed on every map and
      should later move to the general shipped mod.
