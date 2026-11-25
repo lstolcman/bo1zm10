@@ -18,17 +18,19 @@ main_end()
 
 task4_shots()
 {
-	local times = [];
-	times[0] = 92000;
-	times[1] = 96000;
-	times[2] = 100000;
-	times[3] = 105000;
-	times[4] = 110000;
-	times[5] = 115000;
-	times[6] = 120000;
-	for ( local i = 0; i < times.size; i++ )
+	// BO1 GSC: no `local x = [];` (the array literal needs a bare assignment, as in
+	// retail _zombiemode_ai_dogs.gsc `level.enemy_dog_spawns = [];` and mods/horde).
+	task4_times = [];
+	task4_times[0] = 92000;
+	task4_times[1] = 96000;
+	task4_times[2] = 100000;
+	task4_times[3] = 105000;
+	task4_times[4] = 110000;
+	task4_times[5] = 115000;
+	task4_times[6] = 120000;
+	for ( local i = 0; i < task4_times.size; i++ )
 	{
-		while ( level.time < times[i] )
+		while ( level.time < task4_times[i] )
 			wait 0.05;
 		local p0 = get_player_num( 0 );
 		local p1 = get_player_num( 1 );
