@@ -158,3 +158,84 @@ players, late join, host-disconnect behavior, no crashes.
   host12/13).
 
 Task 2 = **done**. Next: Task 3 — 10 players (PLAN.md change list).
+
+## 2026-11-25 — session 5 (Task 3: 10 players, DONE)
+
+Goal: 10-player BO1 Zombies (1 headless host + 9 headless pure clients) on
+one machine, per the PLAN.md change list. Verify 10 players, round
+run/restart with 10, last stand for num >= 5, late join, host-disconnect
+graceful, no crashes, no visible windows.
+
+**Engine fixes (all committed, ASCII messages):**
+
+1. `3a5c6b7` **10-player engine support** (four sub-fixes):
+   - `bo1_expectedplayers` dvar (common.cpp, default 4, range 1..32):
+     `G_f_getnumexpectedplayers` returns it when set (stands in for retail
+     `Party_CountMembers`); `G_f_numremoteclients` returns expected-1.
+   - `G_f_snapshotacknowledged` (g_scr_sp_entity.cpp): the time entry is now
+     the array's LAST element (was hardcoded index >= 4 = 4 client slots).
+   - `CG_ScoreBarZombieColor` (cg_sp_hud.cpp): clientNum >= 4 cycles the four
+     colour dvars (was uninitialised buffer / white). Scorebar materials reuse
+     `scorebar_zom_4` / `scorebar_zom_long_4` for clientNum >= 3.
+   - `mods/kbcoop` copied from `bo1z-mp/mp/mods/kbcoop` (late join); host +
+     clients start with `+set fs_mods kbcoop`.
+2. `2860a62` removed a leftover `cs[%u]=...` configstring debug print
+   (cl_parse_mp.cpp) that flooded the console at gamestate parse.
+3. `b34319c` + `d014920` **startup console AV fixed**: a 4289-char print line
+   against the 4096-byte minicon text pool wrapped and wrote 54 bytes past
+   the pool end, clobbering the `miniconWindow` struct that immediately
+   follows `miniconText` in `con`; the next print then AV'd at the terminator
+   write `circularTextBuffer[pos] = 10` in `Con_CopyCurrentConsoleLineText`
+   (cl_console.cpp). Fix: cap `con.lineOffset` to `textBufSize - 1` at the top
+   of the function (plus zero-length early return + window/pool range check).
+
+**GSC 4-player cap check (no cap found):** xensik gsc-tool has no T5 support;
+lunar-sh gsctool is an in-game DLL dumper (retail offsets, needs injection).
+Used OpenAssetTools v0.34.1 prebuilt (`Unlinker.exe`) to dump the retail zone
+rawfiles — GSCs come out as SOURCE text. `_zombiemode.gsc` (155 KB),
+`_zombiemode_spawner.gsc` (136 KB), `zombie_pentagon.gsc` and the kbcoop mod
+GSCs all use dynamic `get_players()` / `players.size`; no 4-player cap (score
+tables keyed by player count with `set_zombie_var` fallbacks).
+
+**Launch recipe (works, 10 players):**
+
+- Host: `tools\headless.ps1 -Zombies -Client -MaxSlots 10 -ClientMaxFps 30
+  -TimeoutSec 1800 -RunDir build\run\host -Commands "+set sv_maxclients 10
+  +set com_maxclients 10 +set bo1_expectedplayers 10 +set fs_mods kbcoop
+  +set bo1_assert_nonfatal 1 +wait 3000 +set cl_shownet 3 +set com_verbosity
+  15 +devmap zombie_pentagon"` (slot 0, port 29060). The `+wait 3000` before
+  shownet/verbosity is required (console is fragile during initial gamestate
+  parse).
+- Clients: `tools\headless.ps1 -Zombies -Client -MaxSlots 10 -ClientMaxFps 15
+  -TimeoutSec 1500 -RunDir build\run\cN -Commands "+set bo1_pureclient 1
+  +set bo1_assert_nonfatal 1 +set fs_mods kbcoop +wait 300 +connect
+  127.0.0.1:29060" -AutoQuitMs N` (slots 1-9).
+- `-MaxSlots 10` on EVERY headless run; no Steam client running (ticketless).
+
+**Verification results (two 10-player runs, 2026-11-25 11:22-12:26):**
+
+- **Extended run 11:22-11:55** (passive clients): all 10 connected (num 0..9
+  CS_CONNECTED), NO crash, NO assert. The round 1->2 transition (reconnect
+  flood: `CS_ZOMBIE -> CS_FREE` for clients #1..#9) fired at ~11:36 WITH all
+  10 present — the former `attachedVehEntNum` crash window now survives. Last
+  stand fired for client 2 and client 0 (both < 5). Host timed out 11:52:45:
+  every client returned to "Not connected to a server" gracefully, zero
+  WerFault, all exited clean. c9 late-joined at 11:30:21 and reached
+  connection state 10.
+- **Movement run 11:58-12:26** (clients given `+forward [+/-right]` so deaths
+  distribute instead of only the 2 lethal fixed spawns dying): all 10
+  connected, NO crash/assert, and **`bo1_death: enter last stand` for client
+  5, client 8, client 9** (all num >= 5, t=273550). c9 late-join OK. Host
+  timed out 12:18:50 -> all clients "Not connected to a server" (graceful),
+  zero WerFault, zero visible windows, all exited clean.
+
+**Why the movement run was needed:** passive clients stand at fixed spawns;
+only the 2 lethal spawn positions (clients 0 and 2) ever died, so last stand
+never reached num >= 5. Giving clients `+forward` movement scattered them and
+distributed deaths (clients 5/8/9 entered last stand).
+
+**TASK 3 PASS BAR MET (all criteria):** 10 connected; round runs/restarts
+with 10; last stand for num >= 5; late join; host-disconnect graceful; no
+WerFault/Application Error; no visible windows.
+
+Task 3 = **done**.

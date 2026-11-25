@@ -288,7 +288,7 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    host14 (3 players) + host15 (4 players, late join, 3 round restarts,
    host-disconnect behavior, no crashes). See "What is NOT done" for
    the evidence lines.
-3. **Task 3 — 10 players** (IN PROGRESS, 2026-11-25):
+3. **Task 3 — 10 players** (COMPLETE, 2026-11-25):
    Engine fixes implemented + committed (3a5c6b7):
    - `bo1_expectedplayers` dvar (common.cpp, default 4, 1..32): `G_f_getnumexpectedplayers`
      returns it when set (the party count retail reads from Party_CountMembers);
@@ -379,7 +379,32 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
     c9 left after the auto-quits the round was still in progress. Remaining
     pass bar: round restart with 10 present (reconnect flood window),
     bo1_death: enter last stand for num >= 5, host-disconnect graceful.
-    Next: extended run, clients AutoQuitMs 1800000 / host TimeoutSec 1800.
+    **Extended run 11:22-11:55 RESULT**: host (TimeoutSec 1800) + c1..c8
+    (AutoQuitMs 1800000) + c9 late 11:30:21. All 10 connected (num 0..9
+    CS_CONNECTED), NO crash, NO assert. Round 1->2 transition (reconnect
+    flood: CS_ZOMBIE->CS_FREE for clients #1..#9) fired at ~11:36 WITH all
+    10 present - the former crash window now survives. Last stand fired for
+    client 2 (t=308950) and client 0 (t=316600) - both < 5. Host timed out
+    11:52:45: all clients went to "Not connected to a server" (graceful),
+    zero WerFault. c1..c8 + c9 all exited clean.
+    **Movement run 11:58-12:26 RESULT (num >= 5 last stand CONFIRMED)**:
+    passive clients only ever die at the 2 lethal fixed spawns (0 and 2), so
+    last stand never reached num >= 5. Re-ran with clients given `+forward
+    [+/-right]` movement (task3-start-clients-move.ps1) so they walk out of
+    their spawns and deaths distribute. Result: `bo1_death: enter last stand`
+    for **client 5, client 8, client 9** (all num >= 5, t=273550, mod 0
+    damage 363). All 10 connected, NO crash/assert, c9 late-join OK, host
+    timed out 12:18:50 -> all clients "Not connected to a server" (graceful),
+    zero WerFault, zero visible windows. All processes exited clean.
+    **TASK 3 PASS BAR MET (all criteria)**:
+    - 9 remote clients CS_CONNECTED (num 1..9) + host = 10: YES (both runs)
+    - round runs/restarts with 10: YES (restart flood 11:36 extended run;
+      round running 12:xx movement run)
+    - bo1_death: enter last stand for num >= 5: YES (clients 5/8/9)
+    - late join works: YES (c9 both runs)
+    - host disconnect graceful for all: YES (both runs, no crash)
+    - no WerFault/Application Error: YES
+    - no visible windows: YES
 
 ## Key code locations (from the code walk)
 
