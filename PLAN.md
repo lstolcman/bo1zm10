@@ -288,6 +288,53 @@ port, record it and continue with the next.
    and 10 players** joining. In that test **every player must move** so they are
    not stacked body to body. **JPG evidence:** HUD/scoreboard shots at 6, 8 and
    10 players during the 10-minute run, plus the logs.
+
+   **Playable "user" client (user instruction 2026-11-25) — addition to Task 8;
+   every requirement above stays:**
+   - ONE of the participants in every Task 8 run (6, 8 and 10 players) is the
+     human user's client: a **real, playable, headed client** — a visible game
+     window on the user's desktop that the person at the computer controls with
+     the real **keyboard and mouse**. It is NOT the `bo1_testclient`
+     auto-harness: no auto-move / auto-aim / goto-look, the normal input path
+     only. The user actually plays the character during the 10-minute run.
+   - **Resolution 1440x900** (`r_customMode 1440x900`, `r_fullscreen 0`, e.g.
+     `tools\headed.ps1 -Mode 1440x900 ...`). This replaces the 800x600 rule FOR
+     THIS CLIENT ONLY; headless evidence still uses 800x600. Committed evidence
+     JPGs may be 1440x900 originals or 800x600 scaled copies — keep the repo
+     copies small and record the original path.
+   - **Player name `User 1`** (`+set name User 1` on that client's command
+     line). The other participants keep the Player 2..N naming rule; record the
+     slot -> name table.
+   - The user's client is one of the 6/8/10 participants; the remaining players
+     are the usual headless pure clients. Preferred setup: the user's client is
+     the headed host/listen server (slot 0, no `bo1_pureclient`) so the normal
+     local-client input applies; the headless clients join it with `+connect`.
+     If the actual run uses the user as a joining pure client instead, that is
+     acceptable — record it.
+   - The test must verify with the user's own hands/feedback that the **actual
+     controls work**: move (WASD), mouse look/aim, fire (LMB), aim (RMB),
+     reload (R), use/interact (F), sprint, jump/crouch/prone, scoreboard (Tab),
+     and the console. Record the checked controls and the user's confirmation in
+     `PROGRESS.md` / `handoff.md` when Task 8 runs.
+   - The user is visible in the Tab scoreboard as **User 1** (and can be the
+     person who verifies the 10-row scoreboard from Task 13's checks).
+   - Infinite life / god mode still applies during the soak (so the user is not
+     downed and can keep playing) — server-side, through the `devmap`
+     development command Task 8 examines; do NOT turn the `bo1_testclient`
+     harness on to get it. The user must MOVE so the players are not stacked
+     body to body (the "every player must move" rule above).
+   - The playable client takes its JPGs the normal way: the user opens the
+     console and runs `screenshotJpeg <name>` (which also checks the console).
+     Do NOT set `bo1_testclient_realwindow 1` on this client: in a real window
+     that dvar activates the whole auto-harness (`G_SP_TestHarness`,
+     `g_sp_client.cpp:60`) and is the only way `bo1_shots` /
+     `bo1_clientCommands` run in a real window — both are harness paths, not
+     the normal input path.
+   - The 10-minute crash-resistance run needs the user present at the machine
+     for its duration — no unattended run for this one.
+   - Task 8 JPG evidence must include the user's playable client at 1440x900:
+     the user playing among the other players, the HUD/scoreboard at 6/8/10
+     players, plus the usual logs.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
