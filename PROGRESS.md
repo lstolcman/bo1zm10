@@ -66,3 +66,95 @@ This file is a chronological log of what was done, when, and what was learned.
   `question`/`deny`), this file, and the updated `handoff.md`.
   `status1.md` kept as the pre-verification snapshot.
 - Task 1 = **done**. Next: Task 2 — 4-player LAN co-op.
+
+## 2026-11-25 — session 4 (Task 2: 4-player LAN co-op, DONE)
+
+Goal: stock 4-player BO1 Zombies co-op over LAN on one machine — 1 headless
+host + 3 headless pure clients (`+connect 127.0.0.1:29060`), verify 4
+players, late join, host-disconnect behavior, no crashes.
+
+**Engine fixes (all committed, ASCII messages):**
+
+1. `1df6b35` **bo1_pureclient** (common.cpp): headless `-Client` run with it
+   set skips `Com_LoadFrontEnd_SP` (no local listen server at boot). Without
+   it, the boot `map frontend` re-challenges the local client to localhost
+   and overwrites the `+connect` to the remote host.
+2. `a6ff85a` **bo1_assert_nonfatal** (assertive.h/.cpp, win_main.cpp):
+   command-line flag; `Assert_MyHandler` logs (Sys_HeadlessLogAssert) and
+   returns instead of `__debugbreak`. Release compiles `iassert` out
+   regardless; this covers the `Assert_MyHandler` calls retail also compiles
+   out (NDEBUG), which the desync diagnosis made fatal.
+3. `baca68d` **zombiemode from the gamestate** (cl_parse_mp.cpp
+   `CL_ParseGamestate`): after the mapname read,
+   `Dvar_SetBool(zombiemode, Com_IsZombieMap(mapname))` (+
+   `legacy_zombiemode` for zombie_cod5_ maps). The server sets zombiemode
+   from the map name before writing the gamestate; `MSG_WriteOriginFloat` /
+   `MSG_ReadOriginFloat` branch on it (zombie 1+18 bits vs MP 1+16). A pure
+   client never runs the SP front end that sets it, so it decoded 16-bit
+   origins while the server wrote 18-bit ones — entity-delta bit-lane desync
+   (`CL_ParseGamestate: bad command byte 80`).
+4. `da082c5` **pure-client server-instance loads** (cg_main_mp.cpp +
+   cg_actors_mp.cpp), four sub-fixes found by successive crash runs:
+   - `CGScr_LoadScripts`: the client's SERVER script instance loaded MP
+     prediction scripts unconditionally → fatal missing include
+     `maps/mp/gametypes/_hud_util` (absent from the zombie install). Added a
+     `Com_IsSPLevel()` branch: load `maps/<mapname>` (level script) only,
+     mirroring the server's `GScr_SP_LoadScripts`.
+   - `CG_LoadAnimTrees`: the anim sets (`BG_LoadAnim`/`BG_PostLoadAnim`,
+     fill `animData->generic_human`) loaded only `if (loading_scripts &&
+     com_sv_running)` → NULL `generic_human` → `XAnimCreateTree(NULL)` crash
+     (0xC0000005 at xanim.cpp:795). Dropped the `com_sv_running` condition.
+   - `CG_LoadAnimTreeInstances`: `anims = Com_IsSPLevel() ?
+     G_SP_GetActorAnims() : Dog_GetAnims()` — `G_SP_GetActorAnims` returns
+     `g_actorAnimsSP`, set only at the SERVER's level start → NULL on a pure
+     client → same crash. Fall back to
+     `cgameGlob->bgs.animData->generic_human.tree.anims`.
+   - `CG_SP_GetActorClientAnims` (cg_actors_mp.cpp): the per-SNAPSHOT actor
+     path (zombiemode `CG_UpdateActorDObj`) resolves the actor's anims via
+     the same `G_SP_GetActorAnims()` → NULL → `pAnimTree` NULL →
+     `Com_ClientDObjCreate` skipped → actor has no client DObj → aim assist
+     (`AimTarget_GetTagPos_0`, the only non-player target with a visBone)
+     dereferenced it after ~45-70 s into the first round (crash chain:
+     aim_target.cpp:333 → cg_ents_mp.cpp:2344/2277 → dobj_utils.cpp:1180 →
+     0xC0000005 at exe+0x7706EB). Same generic_human fallback.
+   The all-trace-removal (CSW/CSR, EIDX, ENTDELTA, FDT, ORIGIN — marked
+   `// zombies: temporary entdelta trace`) is in these commits too.
+
+**Launch recipe (works):**
+
+- Host: `tools\headless.ps1 -Zombies -Client -TimeoutSec 1500 -Commands
+  "+set sv_maxclients 4 +devmap zombie_pentagon"` (slot 0, port 29060).
+- Clients: `tools\headless.ps1 -Zombies -Client -RunDir build\run\cN
+  -Commands "+set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300
+  +connect 127.0.0.1:29060" -AutoQuitMs N` (slots 1-3, ports 29160/29260/
+  29360). The `+wait 300` is required: without it the boot front-end map
+  load can race the connect handshake (`Unwanted challenge response
+  received. Ignored.`, cl_main_mp.cpp:2613) and the client sits in the menu
+  forever (host13 c2 flake).
+- The zombie lobby **auto-starts the round** on the headless host ~88 s
+  after the level load (no input needed); the rounds then restart on their
+  own (~104 s cycle: `loadgame_continue` + `SV_MapRestart(1)`).
+
+**Verification results (host14 + host15, 2026-11-25 06:48-07:05):**
+
+- host15: 4 players — host log `CS_FREE -> CS_CONNECTED (num 1/2/3)` for
+  `Unknown Soldier 1/2/3` (127.0.0.1:29160/29260/29360). c1 joined the
+  lobby, c2 mid-round, c3 deep into the round (late join verified).
+  ~6.5 min of level time (killed at 394100), THREE round restarts survived
+  with all four players in the round (`bo1_death: enter last stand` for
+  clients 0, 1, 2 and 3). Host killed (Stop-Process) with all three
+  clients in-game: every client returned to the menu gracefully, no crash,
+  then exited 0 on bo1_autoquit. No WerFault, no Application Error events,
+  no EXE_DISCONNECTED on the host before the kill. Steam install untouched.
+- host14 (3-player check): same clean outcome (host + c1 lobby join + c2
+  mid-round, two round restarts).
+- c1 551 s / c2 456 s / c3 368 s in-game — each 2-3 rounds deep, far past
+  the pre-FIX-5 crash point (~45-70 s into the first round).
+- Only remaining wart: `cscr_animtree.cpp(1979): index not in [1,
+  xanim_num[SCR_XANIM_CLIENT]] 10 not in [1, 0]` on pure clients (script-VM
+  client anim pub empty; non-fatal, host's local client unaffected).
+- Logs: `C:\Users\Dell\AppData\Local\Temp\opencode\task2-{host14,host15,
+  c1-4p3,c2-4p3,c3-4p3}.log` (crash runs: task2-{c1,c2,c3}-4p.log,
+  host12/13).
+
+Task 2 = **done**. Next: Task 3 — 10 players (PLAN.md change list).
