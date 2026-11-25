@@ -451,4 +451,6 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   PRs at https://github.com/Laupetin/OpenAssetTools/pulls),
   `C:\dev\projects\github\gsc-tool`, `C:\dev\projects\github\gsctool`.
 - Commit each bigger change. Keep `LICENSE`. Keep `handoff.md` current.
+- **After each git commit: push to origin** (`git@github.com:lstolcman/bo1zm.git`,
+  remote added 2026-11-25).
 - Native .exe only — no wasm/web changes.

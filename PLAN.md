@@ -85,6 +85,8 @@ Run the exe against the game data in place:
 - `README.md` with credits (done); **do not remove licenses** (`LICENSE` = GPLv3 from
   KisakBlack, the upstream code base).
 - Commit each bigger change to the project dir (`bo1zm10`).
+- **After every git commit: push to origin** (remote added 2026-11-25:
+  `git@github.com:lstolcman/bo1zm.git`).
 - `handoff.md` carries state to the next session.
 
 ## Why the native port is small
