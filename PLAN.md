@@ -183,7 +183,8 @@ scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
 `docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
 findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
-map loads cleanly in this port. Tasks 6-14 stay queued. Current version: last
+map loads cleanly in this port. Tasks 6-14 stay queued, and **Task 15 (sound
+device selection does not apply) is queued behind them**. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
 Player 1 (headed host) + Player 2-6 (headless pure clients); **Player 2 and Player 3
@@ -510,6 +511,58 @@ port, record it and continue with the next.
     waiting screen mid-load (with the loading/loaded/left status) and the frame
     immediately after the hand-off showing the game — no black frame between
     them.
+12. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
+    instruction 2026-11-25): changing the sound device in **Options -> Audio**
+    does not change the actual output device — the game keeps playing on the
+    previous/default device. Observed during the Task 8 runs (2026-11-25): the
+    game stayed on the **EA271U** (NVIDIA HDMI monitor) while the **GO:PODCAST**
+    headphones were selected, and a device change appeared only once, late,
+    around `t=180 s` in the log. `snd_restart` and a level load do not apply the
+    selection either.
+
+    **Root cause (already traced — record it, re-verify during the fix):** the SP
+    menu writes the **`ui_sd_xa2_device_name`** dvar, but the engine's apply path
+    is `CL_Snd_Restart_f` (`client_mp/cl_main_mp.cpp`, around line 1647, the
+    `snd_restart` command): it copies `sd_xa2_device_name` ->
+    `sd_xa2_device_guid` and restarts SND/voice. The menu never sets
+    `sd_xa2_device_name`, so the selection is dropped. Confirm during the fix
+    whether the menu also exposes `ui_sd_xa2_device_guid`, and which dvar holds
+    the actual selection.
+
+    **Workaround (temporary — used by the Task 8 launcher, NOT a fix):** put
+    `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` (the
+    GO:PODCAST headphones) on the command line, or run
+    `set sd_xa2_device_name "<device name>"; snd_restart`. **Not yet confirmed
+    audible by the user.**
+
+    **Fix approach — decide during the task:** (a) **preferred: menu/data fix**, so
+    the Options selection writes `sd_xa2_device_name` and/or
+    `sd_xa2_device_guid` — inspect the install's menu data with
+    OpenAssetTools/unlinker for the exact menu and dvar names; or (b) **engine
+    fix** in `CL_Snd_Restart_f` to honour the `ui_` dvar(s) when they changed,
+    keeping the retail behaviour for empty/unknown selections and the "default
+    device" sentinel. The install's menu data may live inside zone/iwd files and
+    must **not** be edited in place — copy/override per the mod approach.
+
+    **Acceptance criteria:** pick device A in Options -> Audio and apply -> the
+    active device becomes A (the log shows `sd_xa2_device_name` /
+    `sd_xa2_device_guid` = A and the **user hears the game there**); switch to B
+    and back; the selection survives `snd_restart`, a map load/level restart and
+    an app restart if the dvar is archived; the menu path and the command-line
+    path agree; no crash/assert when the selected device is missing/unplugged.
+    **The user's audible confirmation is required.**
+
+    **JPG evidence (global rule: every task from 5 on commits at least one
+    JPG):** at least one committed 800x600 JPG
+    `docs/shots/task15-sound-device.jpg` showing the Options -> Audio menu with
+    the selected device, plus the log lines of both dvars **before and after**
+    the switch, linked from `handoff.md` / `PROGRESS.md`.
+
+    **Order/process:** runs in its **own fresh subagent after Task 14** (unless
+    the user explicitly reorders), strictly sequential — **no parallel game
+    runs**; no deletion outside `%TEMP%\opencode`; all edits/commits in
+    `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
+    PDB folder or `pluto_t5_full_game`.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 
