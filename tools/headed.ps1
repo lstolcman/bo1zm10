@@ -28,8 +28,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Commands,
     # kill the process after this many seconds (0 = no timeout)
     [int]$TimeoutSec = 420,
-    # window size "W H" (windowed: r_fullscreen 0, r_customMode W H)
-    [string]$Mode = '800 600',
+    # window size WxH (windowed: r_fullscreen 0, r_customMode WxH; R_SetCustomResolution
+    # parses it with sscanf "%ix%i", so the 'x' form is required - "800 600" silently
+    # falls back to the default mode, 1024x768)
+    [string]$Mode = '800x600',
     # frame cap for the visible client
     [int]$MaxFps = 30,
     # copy main\console_mp.log here after the run
