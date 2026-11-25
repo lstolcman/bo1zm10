@@ -217,10 +217,10 @@ scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
 `docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
 findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
-map loads cleanly in this port. Tasks 6-17 stay queued; **Task 15 (sound device
-selection does not apply)**, **Task 16 (stuck player / client-load `0xC0000005`
-crash)** and **Task 17 (final packaging + README, the LAST task)** are queued
-behind them, in that order. Current version: last
+map loads cleanly in this port. Tasks 6-18 stay queued, with **Task 15 (sound
+device selection does not apply)**, **Task 16 (stuck player / client-load
+`0xC0000005` crash)**, **Task 17 (player colours)** and **Task 18 (packaging, the
+LAST task)** named behind them in order. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
 Player 1 (headed host) + Player 2-6 (headless pure clients); **Player 2 and Player 3
@@ -505,6 +505,11 @@ port, record it and continue with the next.
       overlap with the HUD; and record whether the layout is a fixed 4-row
       stack or grows with the player count (row count and row height; the four
       colours repeat every 4 players, so do not expect 10 distinct colours).
+    - **Colour identity is Task 17:** Task 13 still verifies the row layout,
+      visibility and the four-colour repetition; Task 17 (inserted before
+      packaging) makes the overhead name tag and the Tab row use the same
+      per-client colour - the colour-identity follow-up, not a duplicate of the
+      row-count/layout work.
     - If rows 5-10 are missing, clipped or mis-coloured, the fix is the
       menu/scoreboard data from the install or the cgame score bar layout
       (`CG_ScoreBarZombieColor` / `CG_SP_DrawTeamOfClientScore`,
@@ -676,10 +681,79 @@ port, record it and continue with the next.
     `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-14. **Task 17 — final packaging + README** (LAST task, user instruction
+14. **Task 17 - match the Tab stats colours to the overhead player-name
+    colours** (user instruction 2026-11-25). User request:
+
+    > "every player has green color name above the palyer model. however in
+    > 'stats' (tab) - each player has different color. pls can colors in stats
+    > be matched to color above head? it is easier to distinguish the player"
+
+    **Symptom:** every player's overhead name tag is the same green, while the
+    Tab (stats) scoreboard gives each player a different colour, so a colour
+    does not identify the same player in the two places. The user wants the
+    colours matched, for easier identification.
+
+    **Where the two colours come from - two independent paths:**
+    - Overhead name tags: `CG_DrawNames` (`cgame/cg_draw_names.cpp`, around
+      line 169) colours each name with
+      `CG_RelativeTeamColor(entnum, color, localClientNum)`. In this co-op port
+      every player is on the same team, so `CG_RelativeTeamColor`
+      (`cgame/cg_drawtools.cpp:661`) returns `cg_TeamColor_MyTeam` - the green
+      overhead name the user sees - for all of them.
+    - Tab scoreboard rows: `CG_ScoreBarZombieColor` (`cgame/cg_sp_hud.cpp:107`)
+      picks `cg_ScoresColor_Gamertag_0..3` by `clientNum % 4`, so the four
+      colours repeat every 4 clients; `CG_DrawClientScore` uses it for the row
+      text/bar (around lines 323/883 and 979). This is the "each player has a
+      different color" in stats.
+    - The four `scorebar_zom_N` / `scorebar_zom_long_N` materials are row
+      textures, not the text colours; the text colour comes from the dvars
+      above.
+
+    **Root cause:** the overhead tag is team-based (one colour for the whole
+    co-op team) and the Tab row is `clientNum % 4`-based; the two colour paths
+    are independent, so nothing ties a player's overhead colour to their Tab
+    row colour.
+
+    **Fix approach - evaluate both during the task and pick one:**
+    (a) **literal match:** make the Tab row use `CG_RelativeTeamColor` (all rows
+    green like the overhead names) - simple, but all rows the same colour, so it
+    does not distinguish players;
+    (b) **recommended for the user's "easier to distinguish" goal:** give each
+    client a stable palette colour (extend the 4 colours to 10 distinct colours
+    if needed) and use the same `CG_ClientColor(clientNum)` helper in
+    `CG_RelativeTeamColor` (zombie/co-op path only) and
+    `CG_ScoreBarZombieColor`, so a player's overhead name and Tab row share one
+    colour and are unique per client. **Confirm the desired palette/behaviour
+    with the user during the task - do not silently pick one.**
+
+    **Acceptance:** for every client 0..9 the overhead name colour and the Tab
+    row colour are identical (same RGB); with (b) the 10 colours are stable and
+    as distinguishable as the palette allows; spectator/enemy/zombie colours and
+    the scorebar materials/layout are not regressed; Tab still shows all 6/8/10
+    rows; works on Nacht der Untoten at 6/8/10 players.
+
+    **Relation to earlier tasks:** the Task 3 fix (`CG_ScoreBarZombieColor`
+    cycles the colours for `clientNum >= 4`) and Task 13's scoreboard checks
+    stay valid; this is the colour-identity follow-up, not a duplicate of the
+    10-row layout/visibility work.
+
+    **JPG evidence (global rule: every task from 5 on commits at least one
+    JPG):** at least one committed 800x600 JPG
+    `docs/shots/task17-player-colors.jpg` showing a player's overhead name and
+    the Tab scoreboard with the matching colour (ideally the same player
+    identified twice), linked from `handoff.md` / `PROGRESS.md`; plus a short
+    log/notes line of the chosen palette and the clientNum -> colour table.
+
+    **Order/process:** own fresh subagent **after Task 16** and **before
+    Task 18 (packaging)**, strictly sequential - **no parallel game runs**; no
+    deletion outside `%TEMP%\opencode` without explicit user confirmation; all
+    edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`.
+15. **Task 18 - final packaging + README** (LAST task, user instruction
     2026-11-25): the final deliverable/consolidation. It extends the
     distribution part of Task 10 — Task 10 = lobby menu with 10 visible players;
-    Task 17 = the **actual distributable package + README**.
+    Task 18 = the **actual distributable package + README**.
 
     **Goal:** a detailed README and an easy copy+paste distribution for other
     gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
@@ -715,12 +789,12 @@ port, record it and continue with the next.
 
     **JPG evidence (global rule: every task from 5 on commits at least one
     JPG):** at least one committed 800x600 JPG
-    `docs/shots/task17-<what>.jpg` showing the packaged folder layout / launcher
+    `docs/shots/task18-<what>.jpg` showing the packaged folder layout / launcher
     and the game running from the package with 10 players, referenced from
     `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
     (record its path).
 
-    **Order/process:** **LAST task, after Task 16**, own fresh subagent,
+    **Order/process:** **LAST task, after Task 17**, own fresh subagent,
     strictly sequential — **no parallel game runs**; no deletion outside
     `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
