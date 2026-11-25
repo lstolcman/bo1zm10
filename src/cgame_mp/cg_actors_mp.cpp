@@ -73,11 +73,25 @@ static XAnimTree_s **CG_SP_GetActorClientTreeSlot(int localClientNum, centity_s 
 // KB uses the listen server's actor anims, the MEASURED choice of CG_LoadAnimTreeInstances, cg_main_mp.cpp).
 static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
 {
+    XAnim_s *anims;
+
     if ( !cent->nextState.animtreeIndex )
-        return G_SP_GetActorAnims();
-    if ( com_sv_running->current.enabled )
-        return Scr_GetAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
-    return Scr_GetClientAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
+        anims = G_SP_GetActorAnims();
+    else if ( com_sv_running->current.enabled )
+        anims = Scr_GetAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
+    else
+        anims = Scr_GetClientAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
+
+    // zombies: a pure client (no local listen server) has g_actorAnimsSP = NULL —
+    // G_SP_FindActorAnimTree runs only at the server's level start — so a zombie
+    // (es.animtreeIndex 0) gets no anims, CG_UpdateActorDObj skips
+    // Com_ClientDObjCreate, and aim assist dereferences the missing DObj
+    // (Task 2 LAN co-op, 0xC0000005 in AimTarget_GetTagPos_0 after the round
+    // starts). Same fallback as CG_LoadAnimTreeInstances: the client's own
+    // generic_human anims, the set the listen server gives its actors.
+    if ( !anims )
+        anims = CG_GetLocalClientGlobals(0)->bgs.animData->generic_human.tree.anims;
+    return anims;
 }
 
 // zombies: SP 0x00454430 (unnamed, called by CG_UpdateActorDObj 0x005F9920 and 0x005D8BA0) with 0x0060A060 - the

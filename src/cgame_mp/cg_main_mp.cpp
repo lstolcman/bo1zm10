@@ -2453,14 +2453,27 @@ void __cdecl CGScr_LoadScripts(const char *mapname, const char *gametype, Script
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, "codescripts/struct", "initstructs", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, "codescripts/struct", "createstruct", functions);
     CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, "codescripts/struct", "findstruct", functions);
-    CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, "maps/mp/_destructible", "CodeCallback_DestructibleEvent", functions);
-    CGScr_LoadScriptAndLabel(
-        SCRIPTINSTANCE_SERVER,
-        "maps/mp/gametypes/_spawning",
-        "CodeCallback_UpdateSpawnPoints",
-        functions);
-    CGScr_LoadGameTypeScript(SCRIPTINSTANCE_SERVER, gametype, functions);
-    CGScr_LoadLevelScript(SCRIPTINSTANCE_SERVER, mapname, functions);
+    if ( Com_IsSPLevel() )
+    {
+        // zombies: SP's server scripts (SP 0x00580370, GScr_SP_LoadScripts): the level script
+        // maps/<mapname> only. The maps/mp/* prediction scripts are MP-only and absent from the
+        // zombie install; compiling them dropped the client on a missing
+        // maps/mp/gametypes/_hud_util include (Task 2 LAN co-op).
+        char spFilename[64];
+        Com_sprintf(spFilename, 64, "maps/%s", mapname);
+        CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, spFilename, "main", functions);
+    }
+    else
+    {
+        CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, "maps/mp/_destructible", "CodeCallback_DestructibleEvent", functions);
+        CGScr_LoadScriptAndLabel(
+            SCRIPTINSTANCE_SERVER,
+            "maps/mp/gametypes/_spawning",
+            "CodeCallback_UpdateSpawnPoints",
+            functions);
+        CGScr_LoadGameTypeScript(SCRIPTINSTANCE_SERVER, gametype, functions);
+        CGScr_LoadLevelScript(SCRIPTINSTANCE_SERVER, mapname, functions);
+    }
     G_ResetEntityParsePoint();
     Scr_PostCompileScripts(SCRIPTINSTANCE_SERVER);
     Scr_EndLoadScripts(SCRIPTINSTANCE_SERVER);
@@ -3807,7 +3820,11 @@ void __cdecl CG_LoadAnimTrees(int localClientNum, cg_s *cgameGlob, const char *m
 {
     if ( loading_scripts && com_sv_running->current.enabled )
         CGScr_LoadAnimTrees();
-    if ( !cgameGlob->bgs.animData->generic_human.tree.anims && loading_scripts && com_sv_running->current.enabled )
+    // zombies: remote clients (no local listen server, bo1_pureclient) also need the anim sets:
+    // the retail code loads them in the SP front end for the client, and the listen-server path
+    // here never runs for them. Without this, generic_human is NULL and XAnimCreateTree
+    // dereferences it (Task 2 LAN co-op, crash 0xC0000005 at xanim.cpp:795).
+    if ( !cgameGlob->bgs.animData->generic_human.tree.anims && loading_scripts )
     {
         BG_LoadAnim(mapname);
         BG_PostLoadAnim(mapname);
@@ -3850,6 +3867,14 @@ void __cdecl CG_LoadAnimTreeInstances(int localClientNum)
     // the one the server side uses (g_main_mp.cpp G_LoadAnimTreeInstances). SP's client gets its own through
     // 0x004BD6F0(CLIENT, "generic_human", ...) in CScr_LoadScripts (SP 0x006555A0), not ported yet.
     anims = Com_IsSPLevel() ? G_SP_GetActorAnims() : Dog_GetAnims(); // every SP level (the front end has actors, no dogs)
+
+    // zombies: a pure client (no local listen server) has g_actorAnimsSP = NULL —
+    // G_SP_FindActorAnimTree runs only at the server's level start — and iassert is
+    // compiled out in Release, so XAnimCreateTree below dereferenced NULL (Task 2 LAN
+    // co-op, 0xC0000005 at xanim.cpp:795). Fall back to the client's own generic_human
+    // tree (loaded by CG_LoadAnimTrees above, same set the listen server uses).
+    if ( !anims && Com_IsSPLevel() )
+        anims = cgameGlob->bgs.animData->generic_human.tree.anims;
 
     iassert(anims);
 
