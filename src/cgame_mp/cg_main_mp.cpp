@@ -2759,6 +2759,15 @@ int __cdecl CachedTag_UpdateTagInternal(
     if ( !forceUpdate && cgameGlob->time < updateInterval + cachedTag->time )
         return 0;
     obj = Com_GetClientDObj(ent->nextState.number, ent->pose.localClientNum);
+    if ( !obj )
+    {
+        // zombies: a remote player's client DObj can be missing for a frame or two
+        // right after it spawns (seen at round start with a pure client: the
+        // nameplate draw below requested j_head first and the old Com_Error killed
+        // the host). Every caller already has a fallback (the entity origin), so
+        // report "no tag this time" instead of a fatal error. iteration 2, task 4.
+        return 0;
+    }
     if ( obj )
     {
         if ( CG_DObjGetWorldTagPos(&ent->pose, obj, tagName, pos) )
