@@ -1,8 +1,8 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-25 (Task 8 deadlock fix validated headless; ready for the
-6-player user rerun). Read `PLAN.md` (goals, tasks, code locations) and
-`COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-26 (Task 8 late-join points fixed and validated headless;
+headshots verified; 6/8/10-player user reruns pending). Read `PLAN.md` (goals,
+tasks, code locations) and `COMPILING.md` (requirements, build/run steps) first.
 
 ## Current session state (2026-11-25, Task 8 in progress)
 
@@ -12,6 +12,12 @@ Updated: 2026-11-25 (Task 8 deadlock fix validated headless; ready for the
   model wrapper `456d761`, deadlock fix `298a779`. Plan additions: Task 15 sound
   selector (`0f979f4`), Task 16 client-load crash (`6d1de1c`), Task 17 player
   colours (`860c844`), Task 18 packaging (`6d1de1c`, renumbered LAST in `860c844`).
+- Late-join points: `mods/kbcoop` captures the `difficulty_init` initial grant
+  (10p 3200, 6p 3000, from the game) and gives it to a fresh late joiner; a
+  reconnect restores the session record instead. `task8-10a` Player 3's 0 points
+  was this missing grant. Headshots: the 0/18 was melee/body kills (18 x 130 =
+  2340 points), not a column bug; `task8shots` logs `task8_headshots` for the next
+  run. Details below.
 - `mods/task8shots`: safe spawn wrap, server-side infinite life
   (`EnableInvulnerability`, `ps.otherFlags` bit 1, every 50 ms), unfreeze,
   `snapacknowledged` notify (fixes the 1-zombie round-1 stall; 13/16/19 zombies for
@@ -1155,6 +1161,63 @@ Updated: 2026-11-25 (Task 8 deadlock fix validated headless; ready for the
      JPGs are still pending; the on-screen "waiting for Player N to finish
      loading" text is Task 14 (PLAN updated) - the mod logs the missing player
      via `task8_spawn_timeout` / `task8_wait`.
+
+   **Task 8 follow-up (2026-11-26) - late-join points fixed, headshot column verified:**
+   - `task8-10a` Player 3 was watchdog-restarted, rejoined at 114 s, spectated
+     round 1, respawned after round 2 and still had 0 points. Root cause is the
+     retail grant: `_zombiemode.gsc::difficulty_init()` (the patch script the game
+     loads) waits for `all_players_connected`, reads
+     `set_zombie_var("zombie_score_start_<N>p", 3000, false, 2)` from
+     `mp/zombiemode.csv` and sets `score`/`score_total`/`old_score` for the players
+     connected at that moment. kbcoop's late path (`spawn_client` ->
+     `spawnSpectator`, and `respawn_between_rounds` -> `level.spawnPlayer`) never
+     runs it; `onPlayerConnect` sets score 0. The 10p row is 3200; 6p is 3000.
+   - `mods/kbcoop/maps/kbcoop/_kbcoop.gsc`: `kbcoop_points_init()` captures the
+     value the game actually granted (first positive score after the flag, re-read
+     after 0.5 s; not a hardcoded 3200/500). Each connect starts
+     `kbcoop_apply_join_points()`: score > 0 -> leave it (normal difficulty_init);
+     score 0 -> session record if present (returning), otherwise the captured
+     initial (fresh). It sets score/score_total/old_score and calls
+     `maps\_zombiemode_score::add_to_player_score()` so the HUD/scoreboard update.
+     `kbcoop_track_points()` saves each score every 1 s; normal death/round respawns
+     do not run the connect path, so points cannot reset/refarm. Dvars:
+     `kbcoop_join_points_disable`, `kbcoop_join_points_initial`,
+     `kbcoop_join_points_persist`, `kbcoop_points_quiet`; evidence `kbcoop_points`.
+   - Task 18 hook: `kbcoop_player_key()` uses the display name because the engine
+     exposes no XUID/GUID to GSC yet (client fields have `playername`;
+     `gclient.sess.cs.xuid` has no script accessor). The store is `level` (one game),
+     not on disk; Task 18 owns the GUID accessor and cross-session persistence.
+   - Validation (headless 6p `t8points`, 300 s, Player 3 killed at 25 s and 150 s):
+     `task8_spawn_timeout t=47650 expected=6 n=5 missing= Player 3`; round 1
+     t=57900 n=5; `kbcoop_points initial captured t=48150 points=3000 players=5`;
+     `kbcoop_points apply t=101700 player=Player 3 source=initial points=3000`;
+     `task8_headshots t=105050 ... Player 3 s=3000`, others 3000. The real
+     second reconnect in that run raced the watchdog slot wait and was refused; the
+     restore branch was then verified directly in a solo run by seeding a 2500
+     record, zeroing the score and calling the real apply:
+     `kbcoop_points apply t=3950 player=User 1 source=restore points=2500`;
+     `kbcoop_points restoretest ... score=2500 expected=2500`;
+     `task8_headshots ... User 1 s=2500`. The 6p real second reconnect was retried
+     as `t8restore` but that host and all clients hit the pre-existing Task 16
+     client-load stall before the run, so it is not counted. No kbcoop script error;
+     the 6 `_gameskill.gsc:573/578` coop_healthscalar/coop_invuln_remover errors are
+     pre-existing.
+   - Headshots: `task8_headshots_test 5` -> `task8_headshots ... User 1 hs=5` and
+     `task8_hs_before.jpg` shows Headshots 5; a forced real head hit
+     (`DoDamage(..., "head")`) -> `hs 0 -> 1`, `k=1`, score 600 and
+     `task8_hs_kill.jpg` shows Kills 1/Headshots 1. The field, transport and cgame
+     column all work. 10a's 18 kills were not headshot kills: 5540 - 3200 = 2340 =
+     18 * 130, the melee award (50 kill + 80 `zombie_score_bonus_melee`,
+     `_zombiemode.gsc:737`); `_gameskill.gsc:3053-3057` increments only on a
+     `head`/`helmet` killing hit location, so a knife/body run correctly shows 0.
+     `task8shots` now logs `task8_headshots` (k/hs/s per player every 5 s) for the
+     next run. No engine rebuild, no PLAN.md edit; a real aim/hit-location issue
+     needs a separate per-bullet hitloc reproduction. The forced-field and
+     forced-kill checks used temporary test dvars removed after the test; the final
+     mod only has the probe.
+   - Evidence: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\t8points-*`,
+     `t8hskill.log`, `build\Release\main\screenshots\task8_hs_before.jpg`,
+     `task8_hs_kill.jpg`.
 
 ## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 

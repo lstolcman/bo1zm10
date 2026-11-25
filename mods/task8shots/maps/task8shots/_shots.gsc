@@ -385,6 +385,7 @@ task8_arm()
 	SetDvar( "task8_guard", "arm t=" + GetTime() );
 	SetDvar( "task8_killguard", "arm t=" + GetTime() );
 	SetDvar( "task8_hurt", "arm t=" + GetTime() );
+	SetDvar( "task8_headshots", "arm t=" + GetTime() );
 	// The spawn-origin table is indexed by ENTITY NUMBER (players are 0..N-1),
 	// pre-filled so no undefined element is ever read.
 	level.task8_spawn_o = [];
@@ -400,6 +401,7 @@ task8_arm()
 	level thread task8_probe_watch();
 	level thread task8_hurt_watch();
 	level thread task8_snapnotify_watch();
+	level thread task8_headshot_watch();
 	if ( GetDvarInt( "task8_final" ) != 0 )
 		level thread task8_guard_watch();
 	else
@@ -602,6 +604,40 @@ task8_probe_watch()
 	{
 		task8_report();
 		wait ms / 1000.0;
+	}
+}
+
+// Headshot evidence (Task 8, 10-player run 2026-11-25): the scoreboard showed 0 for every player,
+// including User 1 with 18 kills. The server field path is
+//   maps\_gameskill::auto_adjust_enemy_died -> attacker.headshots++ (head/helmet hit location)
+//   -> ClientScr_SetHeadshots -> ClientScr_SetColumnValue(SB_TYPE_HEADSHOTS)
+//   -> scoreboardColumns[i] where scoreboardColumnTypes[i] == SB_TYPE_HEADSHOTS.
+// The cgame reads that value back through CG_SP_ScoreColumn (cg_sp_hud.cpp:802). This probe prints the
+// script field (what the engine will send) next to kills and score so a run can tell "no headshot kills"
+// (hs=0 here) from "sent but not drawn" (hs>0 here, 0 on screen). One line per 5 s.
+task8_headshot_watch()
+{
+	while ( true )
+	{
+		players = getplayers();
+		line = "task8_headshots t=" + GetTime() + " n=" + players.size;
+		i = 0;
+		while ( i < players.size )
+		{
+			k = 0;
+			hs = 0;
+			s = 0;
+			if ( IsDefined( players[i].kills ) )
+				k = players[i].kills;
+			if ( IsDefined( players[i].headshots ) )
+				hs = players[i].headshots;
+			if ( IsDefined( players[i].score ) )
+				s = players[i].score;
+			line = line + " | " + players[i].playername + " k=" + k + " hs=" + hs + " s=" + s;
+			i = i + 1;
+		}
+		SetDvar( "task8_headshots", line );
+		wait 5;
 	}
 }
 

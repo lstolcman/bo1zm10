@@ -1117,3 +1117,108 @@ headless pure clients, Nacht der Untoten, sound workaround
 - Next: 8-player 10-minute run `task8-8a` (F12/F11/F10 bound to
   `task8_8p_*`), then 10 players. The `Field un3` one-line hint fix is queued
   for a compacted subagent after those runs.
+
+## 2026-11-26 - Task 8 follow-up: late-join points restored; headshot column verified (not a scoreboard bug)
+
+**Late-join points (10-player run `task8-10a`):** Player 3 was watchdog-restarted,
+rejoined at 114 s, was held spectating through round 1 and respawned after
+`start_of_round t=413250 rn=2` - and still showed 0 points while every spawned player
+had the initial 3200. That is not a scoreboard bug: the retail grant never ran for it.
+
+**Initial-points source (the exact mechanism):** `maps/_zombiemode.gsc` (the
+`common_zombie_patch` copy the game loads), `difficulty_init()` lines 1409-1433:
+```
+flag_wait( "all_players_connected" );
+players = get_players();
+points = set_zombie_var( ("zombie_score_start_"+players.size+"p"), 3000, false, column );
+for ( p=0; p<players.size; p++ ) { players[p].score = points; ... }
+```
+`set_zombie_var` looks the key up in `mp/zombiemode.csv` column `int(difficulty)+1`
+(1 -> column 2); the literal 3000 is only the fallback. The 10-player run's row is
+3200 (the value seen on screen), the 6-player row is 3000. The grant is a **one-shot
+loop over the players connected when `all_players_connected` fires**; a later joiner
+is not in it. `mods/kbcoop`'s late path (`spawn_client()` ->
+`maps\_zombiemode::spawnSpectator()`, and `respawn_between_rounds()` ->
+`level.spawnPlayer`) never calls `difficulty_init`; the normal `onPlayerConnect`
+sets `player.score = 0` and `onPlayerSpawned` only calls `set_player_score_hud`.
+That is why Player 3 stayed at 0.
+
+**Fix (`mods/kbcoop/maps/kbcoop/_kbcoop.gsc`):**
+- `kbcoop_points_init()` starts a capture thread. It waits for the first positive
+  score after `all_players_connected` (the `difficulty_init` grant), lets the loop
+  finish (0.5 s), and stores the highest positive score as `level.kbcoop_initial_points`
+  (the initial values are equal; the highest avoids a player who already spent points
+  lowering the captured value). This is the game's value, not a hardcoded 3200/500.
+- Every connect starts `kbcoop_apply_join_points()`: it waits for the capture, then
+  does nothing when the player already has score > 0 (normal `difficulty_init` path).
+  If the player is still at 0, it uses the session record when one exists (returning
+  player) and otherwise the captured initial value (fresh late joiner), then sets
+  `score`/`score_total`/`old_score` and calls
+  `maps\_zombiemode_score::add_to_player_score(value)` so the HUD and the scoreboard
+  update.
+- `kbcoop_track_points()` saves each player's score once per second into
+  `level.kbcoop_saved_points[key]` (with `level.kbcoop_has_record[key]`) after the
+  player has a value, so an abrupt disconnect loses at most one second. A normal
+  death or round respawn never runs the connect path, so it cannot reset or refarm
+  points.
+- Dvars: `kbcoop_join_points_disable` (0 = on), `kbcoop_join_points_initial`
+  (0 = capture), `kbcoop_join_points_persist` (1 = restore a session record),
+  `kbcoop_points_quiet` (0 = log). Evidence dvar: `kbcoop_points`.
+- **Task 18 hook (documented in `kbcoop_player_key()`):** the key is the display
+  name because the engine does not expose the XUID/GUID to GSC yet (the client field
+  table has `playername`; `gclient.sess.cs.xuid` has no script accessor). The store is
+  `level` (one game), not on disk. Task 18 owns a real GUID accessor and cross-session
+  persistence; replacing the key function is the only change the grant/restore logic
+  needs.
+
+**Validation (headless 6-player, `t8points`, 300 s soak, Player 3's game process
+killed at 25 s then at 150 s):**
+- `task8_spawn_timeout t=47650 expected=6 n=5 missing= Player 3`; round 1
+  `start_of_round t=57900 n=5`.
+- `kbcoop_points initial captured t=48150 points=3000 players=5` - the 6-player
+  `zombie_score_start_6p` value, not a constant.
+- all five survivors `s=3000` from t=50050; Player 3 rejoined
+  (`WATCHDOG: Player 3 is in-game at 114 s`).
+- **fresh late join:** `kbcoop_points apply t=101700 player=Player 3 key=Player 3
+  source=initial points=3000`; `task8_headshots t=105050 ...
+  Player 3 k=0 hs=0 s=3000`; the other five stayed 3000.
+- **returning player (direct apply test):** the real second reconnect in the 6p
+  run was attempted (Player 3 killed again at 150 s) but the launcher's second
+  watchdog relaunch raced the server slot and the retry was refused. A solo
+  unit-style run then exercised the same apply branch: after the normal
+  `difficulty_init` grant (score 500), a 2500 record was seeded, the score was
+  zeroed, and the apply produced
+  `kbcoop_points apply t=3950 player=User 1 key=User 1 source=restore points=2500`;
+  `kbcoop_points restoretest t=4950 player=User 1 score=2500 expected=2500`;
+  `task8_headshots t=5050 ... User 1 s=2500`. The value is the saved record, not
+  the initial 500.
+  (A real second reconnect was also attempted in `t8restore`; that host and all
+  clients hit a load stall/window hang before the run, the pre-existing Task 16
+  client-load flake, so it is not counted as a fix failure.)
+- No `kbcoop` script error; the only runtime errors are the pre-existing
+  `_gameskill.gsc:573/578` `coop_healthscalar`/`coop_invuln_remover` undefined
+  messages (also in the 10a log), unrelated.
+
+**Headshots (10-player `task8-10a`):** the scoreboard showed 0 headshots for User 1
+with 18 kills. The path was tested end-to-end in a solo headless run:
+- forced field: `task8_headshots_test 5` -> `task8_headshots t=15050 ... User 1
+  k=0 hs=5 s=500`; screenshot `task8_hs_before.jpg` shows User 1 **Headshots 5**
+  (column/row mapping is correct).
+- forced real head kill: `User 1 DoDamage(10000, ai.origin, User 1, -1,
+  "riflebullet", "head")` -> `task8_headshots_fix killtest t=18500 ... hs 0 -> 1
+  kills=1`; `task8_headshots t=20050 ... k=1 hs=1 s=600`; screenshot
+  `task8_hs_kill.jpg` shows **Kills 1 / Headshots 1**.
+- Conclusion: the server field, the network transport (`scoreboardColumns[0]` with
+  `SB_TYPE_HEADSHOTS`) and the cgame column all work. The 10a 18 kills were not
+  headshot kills: 5540 - 3200 = 2340 = 18 * 130, and 130 is the melee award in this
+  script set (50 kill + 80 `zombie_score_bonus_melee`; `_zombiemode.gsc:737`). The
+  headshot increment only runs when the killing hit location is `head`/`helmet`
+  (`_gameskill.gsc:3053-3057`); a melee/body kill never increments it. The 0/18 is
+  therefore correct for a knife/body run, not a scoreboard/stat-mapping bug. No code
+  fix is warranted; `mods/task8shots` now logs `task8_headshots`
+  (kills/headshots/score per player, every 5 s) so the next run can confirm. If the
+  user is certain the shots were aimed at heads, the next step is a hit-location/aim
+  reproduction (log per-bullet `hitloc`), not a scoreboard change; reported to the
+  main agent, no PLAN.md edit. The forced-field and forced-kill checks used temporary
+  test dvars (`task8_headshots_test`, `task8_headshot_kill`) that were removed after
+  the test; the final mod only has the probe.
