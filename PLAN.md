@@ -361,6 +361,17 @@ port, record it and continue with the next.
    - Task 8 JPG evidence must include the user's playable client at 800x600:
      the user playing among the other players, the HUD/scoreboard at 6/8/10
      players, plus the usual logs.
+   - **Sound (first 6-player run, 2026-11-25):** the test cfgs do **NOT**
+     disable sound (they disable the visual effects only). If the run is
+     silent, the engine may have picked the NVIDIA HDMI monitor (`EA271U`) as
+     the XAudio2 device — the log line `sd_xa2_device_name` shows the
+     selection. Pick the headphones/speakers in Options -> Audio (or set
+     `sd_xa2_device_name` / `sd_xa2_device_guid` before launch) and check the
+     Windows volume mixer. Record the selected device in the run notes.
+   - **Controls checklist (first 6-player run, 2026-11-25):** the first run
+     tested WASD, mouse look/aim, LMB, RMB, R, F, sprint and Tab; the rerun must
+     also test the **console (`~`)**, **crouch (C)**, **prone (Ctrl)** and
+     **jump (Space)**.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -459,6 +470,12 @@ port, record it and continue with the next.
     part of the load. At 100% the assets are in memory, but the game world does
     not exist yet and the client has no snapshot to draw, so the screen goes
     **black for ~1-3 s** before the game appears — misleading for the gamer.
+    **Observed by the user in the first 6-player Task 8 run (2026-11-25):** the
+    black gap appears **after the loading/fastfile progress screen finishes and
+    before the first game frame** — on the client, and on the host's listen
+    server while the level builds (and while the remaining players are still
+    loading). **Goal: the player is never shown an unexplained black screen.**
+    Any black screen that remains must carry text saying what the game is doing.
 
     What runs in that gap: (a) server level build on the host/listen server —
     `SV_SpawnServer` / `CM_LoadMap` (BSP, collision, map entities),
@@ -473,17 +490,26 @@ port, record it and continue with the next.
     UI as soon as the fastfile progress completes and exposes the gap as a
     black screen.
 
-    **Fix**: keep the loading/waiting screen visible (or draw a "starting..."
-    screen) until the client reaches `CA_ACTIVE` AND presents its first real
-    world frame, instead of hiding it at 100%. The screen must show **what is
-    loading, what has loaded, and what is left** (per-stage status: fastfiles,
-    server level build/map entities, GSC/precache, waiting for first snapshot,
-    cgame init, first frame) and then swap straight to the game — no black
-    frames. This is a cgame/front-end + client-state change, not a
-    loading-speed change (the black time is genuine initialization); do not
-    hide it by skipping work. **JPG evidence:** the waiting screen mid-load
-    (with the loading/loaded/left status) and the frame immediately after the
-    hand-off showing the game — no black frame between them.
+    **Fix — BOTH options are acceptable (user instruction 2026-11-25):**
+    (a) **Keep the loading/waiting screen visible** from the fastfile progress
+    screen until the client reaches `CA_ACTIVE` AND presents its first real
+    world frame, instead of hiding it at 100%, with per-stage status text:
+    fastfiles, server level build/map entities, GSC/precache, waiting for the
+    first snapshot, cgame init, first frame. No black frame at all.
+    (b) **Keep the black screen but draw a centered status text** naming the
+    current stage/cause, e.g. `loading map data...`,
+    `waiting for Player 5 to finish loading...` (the user's wording: "loading -
+    some player is loading, etc."), so the player knows the game is not stuck;
+    swap straight to the game when the first frame is ready.
+    Either way the screen must show **what is loading, what has loaded, and what
+    is left** (the per-stage status list above), then swap straight to the game
+    — no black frames without status text and none between the last status
+    frame and the first game frame. This is a cgame/front-end + client-state
+    change, not a loading-speed change (the black time is genuine
+    initialization); do not hide it by skipping work. **JPG evidence:** the
+    waiting screen mid-load (with the loading/loaded/left status) and the frame
+    immediately after the hand-off showing the game — no black frame between
+    them.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

@@ -818,3 +818,10 @@ the window, do not set `bo1_testclient_*`.
 **Task 8 status: PREPARED, WAITING FOR THE USER.** The three 10-minute runs, the
 user's control confirmation and the 6/8/10-player JPG evidence are still to be
 recorded; Task 9 must not start before that.
+
+**First 6-player run (2026-11-25):** clean exit (host + 5 clients exit 0, no
+crash) but **invalid as evidence** — Players 5/6 had no model, the round stayed
+1 with no zombie pressure, and there are no user screenshots. User feedback:
+black gap after the loading screen and before the game (Task 14), no sound
+(wrong XAudio2 device, `EA271U` monitor; headphones picked in Options), and
+console/crouch/prone/jump untested. Fixes in progress (Task 8 rerun + Task 14).
