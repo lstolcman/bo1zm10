@@ -175,14 +175,13 @@ wait (the sequence starts on `start_of_round` at ~29.4 s; the screenshot is at
 level 34.4 s, ~52 s wall clock from the launcher start). Evidence, exact
 command lines and the screenshot path are in `handoff.md` "Task 4 result".
 Pre-round movement does NOT work (usercmds are ignored until SESS_STATE_PLAYING
-at round 1). The map loads cleanly in this port. Tasks 5-13 stay queued (see
+at round 1). The map loads cleanly in this port. Tasks 5-14 stay queued (see
 STOP AFTER TASK 4 below; Task 5 was not dispatched). Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 
-**STOP AFTER TASK 4 (user instruction 2026-11-25):** when Task 4 is finished,
-do NOT dispatch Task 5. Record the Task 4 result + current status in
-`PLAN.md` and `handoff.md`, commit and push, stop all game processes, and end
-the session. Tasks 5-13 stay queued for a later session.
+**STOP AFTER TASK 4 (user instruction 2026-11-25):** Task 4 is finished and
+this session stops here. Do NOT dispatch Task 5. Tasks 5-14 stay queued for a
+later session.
 
 **Global testing rule:** in every test run, ONE client runs in **headed** mode —
 visible window on the user's screen, **800x600**, all effects disabled, minimal
