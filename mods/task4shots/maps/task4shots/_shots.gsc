@@ -92,11 +92,14 @@ task4_shots()
 		while ( GetTime() < 98000 )
 			wait 0.05;
 		SetDvar( "bo1_testclient_goto", "" );
-		// The pre-turn pose is computed from the players' CURRENT positions: the point
-		// 2*p0 - p1 is exactly opposite p1 as seen from p0, so the turn at 99.5 s is
-		// exactly 180.0 degrees (a fixed world point would not be, once p0 has walked).
+		// Settle after the walk, then compute the pre-turn pose from the players' CURRENT
+		// positions: the point 2*p0 - p1 is exactly opposite p1 as seen from p0, so the
+		// turn at 99.5 s is exactly 180.0 degrees (a fixed world point would not be, once
+		// p0 has walked; the reported pair is 0.05 s before / 0.45 s after the turn).
 		// The whole two-step sequence sits inside the players check: a GSC variable
 		// read before its first assignment is a compile error ("uninitialised variable").
+		while ( GetTime() < 99000 )
+			wait 0.05;
 		players = getplayers();
 		if ( players.size >= 2 )
 		{
@@ -105,14 +108,14 @@ task4_shots()
 			ax = p0.origin[0] * 2 - p1.origin[0];
 			ay = p0.origin[1] * 2 - p1.origin[1];
 			SetDvar( "bo1_testclient_look", "" + ax + " " + ay + " 76" );
-			while ( GetTime() < 99000 )
+			while ( GetTime() < 99450 )
 				wait 0.05;
 			task4_report();
 			while ( GetTime() < 99500 )
 				wait 0.05;
 			SetDvar( "bo1_testclient_look", "" + p1.origin[0] + " " + p1.origin[1] + " 76" );
 		}
-		while ( GetTime() < 101000 )
+		while ( GetTime() < 99950 )
 			wait 0.05;
 		task4_report();
 		return;
