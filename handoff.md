@@ -23,18 +23,35 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
 - **CMake configure test passed**: generator "Visual Studio 17 2022", MSVC 19.44,
   8.3 s configure. Test dir `build-configure-test/` is left in the project (git-ignored
   by the `build-*/` rule) — delete it or reuse it as the real build dir.
+- **CMakeLists Win32 fix** (2026-11-25, session 2): the first Release build failed
+  because `CMAKE_GENERATOR_PLATFORM "WIN32"` was set after `project()`, so the VS
+  generator silently built **x64** (x86-only code: inline asm, `_CONTEXT.Eip`,
+  `__readfsdword`, SSE `_si64` intrinsics). Fixed by making it a cache variable
+  **before** `project()` with `FORCE`. `build/` now configures Win32
+  (`Hostx64/x86/cl.exe`).
+- **setup.ps1 run** (2026-11-25): `gamedir.txt` written
+  (`C:\Users\Dell\Downloads\pluto_t5_full_game`), DLLs/runtime in `build\Release`.
+- **opencode.json** (project-local, V2 permissions): `edit` allowed in this repo.
 
 ## What is NOT done
 
-- No actual build yet. `build/` does not exist.
-- No run/test yet. `gamedir.txt` not written.
+- Release build not finished (Win32 build was running; check `build\build-release.log`).
+- No run/test yet.
+
+## Verification recipe (Task 1)
+
+- `tools\headless.ps1 -Zombies -Commands "+set QuitOnError 1 +devmap zombie_pentagon" -AutoQuitMs 20000`
+  — dedicated server, windowless. Success = exit 0 and a log line
+  `bo1_autoquit: ... sv_running 1, mapname 'zombie_pentagon', level.time ...`
+  (see `src/win32/win_main.cpp` `Sys_AutoQuitFrame`). `-Client` adds a local
+  rendered client on a private desktop for a fuller check.
 
 ## Next steps (in order)
 
-1. **Task 1 — compile**: `cmake -S . -B build -G "Visual Studio 17 2022"` then
-   `cmake --build build --config Release`. Fix any compile errors. Then
-   `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"` and `Play.bat` —
-   solo zombies must run. Commit.
+1. **Task 1 — compile**: configure + `setup.ps1` done (Win32, see above).
+   `cmake --build build --config Release` was running at 02:5x (log:
+   `build\build-release.log`). On success: run the verification recipe above,
+   then commit the CMakeLists fix + docs.
 2. **Task 2 — 4-player LAN co-op**: host
    `+set bo1_zombies 1 +set sv_maxclients 4 +devmap zombie_pentagon`, clients
    `+set bo1_zombies 1 +connect <host-lan-ip>` (port 3074; run without Steam for
