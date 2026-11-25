@@ -972,16 +972,19 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
    the whole run (a late ClientSpawn clears ps) — server-side, no
    `bo1_testclient_*` dvar, the user does **not** type `god`; every
    `start_of_round` unfreezes all players; `task8_probe` every 10 s logs every
-   player's origin, distance-from-spawn/max, health, alive, session. The user
+   player's origin, distance-from-spawn/max, health, alive, session (split into
+   `task8_probe` players 0-4 / `task8_probe2` players 5-9: a dvar string is
+   capped at 1023 chars). The user
    client is the **headed host at 800x600** (user instruction 2026-11-25:
    **1440x900 showed a black screen**, PLAN.md updated), name `User 1`, real
    keyboard+mouse, no harness dvar. Cfgs `build\Release\main\task8fast{6,8,10}.cfg`
    (+ `task8keys2..10.cfg`), launcher
    `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1 -Players 6|8|10`.
    **Dry run (6 players, headless host, 85 s) PASSED**: mod compiled,
-   `task8_spawn t=17400 n=6 counts=1/2/2/1`, `start_of_round t=27650 unfrozen=6`,
-   every player moved (190.9 / 266.4 / 200.0 / 276.0 / 264.1 / 626.9 units), no
-   deaths/hurt/assert/Com_ERROR. Logs `task8-dry-212250-*`. The three 10-minute
+   `task8_spawn t=18050 n=6 counts=1/2/2/1`, `start_of_round t=28300 unfrozen=6`,
+   every player moved (190.9 / 266.4 / 218.0 / 268.5 / 359.2 / 209.0 units), no
+   deaths/hurt/assert/Com_ERROR; the split probe works (`task8_probe` 5 players,
+   `task8_probe2` the 6th). Logs `task8-dry-212816-*`. The three 10-minute
    runs, the user's control confirmation and the 6/8/10 JPGs are pending; full
    details in `PROGRESS.md` "Task 8 PREPARATION".
 

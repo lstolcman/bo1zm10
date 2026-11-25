@@ -733,7 +733,9 @@ the user at the keyboard and are **not started yet**.
   (0 = keep for the run, which the soak uses).
 - **Evidence probes**: `task8_probe` every 10 s with every player's name, entity,
   origin, **distance from the spawn origin and its maximum**, health, alive and
-  session state; `task8_round` at every `start_of_round` (with the unfreeze
+  session state (`task8_probe` holds players 0-4, `task8_probe2` players 5-9:
+  a dvar string is capped at 1023 chars, and the Task 7 probe was silently
+  truncated at 10 players); `task8_round` at every `start_of_round` (with the unfreeze
   count); `task8_spawn` / `task8_points` / `task8_slots` placement tables;
   `task8_hurt` on any health drop or alive change (deaths / last stand).
 - **Cfgs** (build output, not committed): `build\Release\main\task8fast6.cfg`,
@@ -775,21 +777,24 @@ game window's own frame at the window size. Two consequences for the user:
   front and not covered by another window.
 
 **Dry run (headless host + 5 headless clients, 6 players, `task8fast6dry.cfg`,
-85 s) - PASSED:**
+85 s) - PASSED (twice; the second run is the final mod with the split probe):**
 - mod compiled and loaded (`fs_mods: hooks of mods/task8shots`, no script compile
   error / Com_ERROR / assert);
-- `task8_spawn t=17400 n=6 structs=4 counts=1/2/2/1 | User 1 -> struct 0`,
-  Players 2+5 -> struct 1 (yaw 160/200), Players 6+3 -> struct 2 (160/200),
+- `task8_spawn t=18050 n=6 structs=4 counts=1/2/2/1 | User 1 -> struct 0`,
+  Players 2+5 -> struct 1 (yaw 160/200), Players 3+6 -> struct 2 (160/200),
   Player 4 -> struct 3; all 6 connected (one was still loading at the placement
   and spawned a moment later);
-- `task8_round start_of_round t=27650 rn=1 n=6 unfrozen=6`;
-- **every player moved** (`task8_probe` distance from spawn): User 1 190.9
-  (dry-run key press), Player 2 266.4, Player 6 200.0, Player 5 276.0, Player 4
-  264.1, Player 3 626.9 units; all `h=100 al=1 ss=playing` at every probe;
+- `task8_round start_of_round t=28300 rn=1 n=6 unfrozen=6`;
+- **every player moved** (`task8_probe`/`task8_probe2` distance from spawn):
+  User 1 190.9 (dry-run key press), Player 2 266.4, Player 3 218.0, Player 4
+  268.5, Player 5 359.2, Player 6 209.0 units; all `h=100 al=1 ss=playing` at
+  every probe (the split works: 5 players in `task8_probe`, the 6th in
+  `task8_probe2`);
 - no deaths (`bo1_death 0`), no `task8_hurt` damage lines (only the 0->1 alive
   spawn lines), no `BO1_HEADLESS ASSERT`, no Com_ERROR, no WerFault.
-- logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-dry-212250-host.log`
-  (+ `-c2..c6`), helper output `task8-dry-212250-*.out.txt`.
+- logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-dry-212816-host.log`
+  (+ `-c2..c6`), helper output `task8-dry-212816-*.out.txt` (the first run,
+  `task8-dry-212250-*`, is the same setup before the probe split).
 
 **THE USER RUNS (not started; need the user at the keyboard, ~11 min each):**
 ```

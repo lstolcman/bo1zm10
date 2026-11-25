@@ -55,9 +55,12 @@
 //    "task8_probe t=<GetTime> n=<players> rn=<round> | <name> e=<ent> o=<origin>
 //    d=<distance from the spawn origin> m=<max distance seen> h=<health>
 //    al=<IsAlive> ss=<sessionstate> | ...". d/m prove that every player moved.
-//    task8_hurt logs any health drop or alive change (deaths / last stand);
-//    task8_round logs every start_of_round; task8_spawn/task8_points/task8_slots
-//    log the placement table; task8_guard logs its start/end.
+//    A dvar string is capped at 1023 characters, so with more than five players
+//    the table is split: task8_probe = players 0-4, task8_probe2 = players 5-9
+//    (same t/n header). task8_hurt logs any health drop or alive change (deaths /
+//    last stand); task8_round logs every start_of_round; task8_spawn/
+//    task8_points/task8_slots log the placement table; task8_guard logs its
+//    start/end.
 //
 // 6) SCREENSHOTS are the USER's job (console `screenshotJpeg <name>` or a key
 //    bound to it) - SP GSC has no clientCommand builtin and the engine's
@@ -121,6 +124,7 @@ task8_arm()
 	// seed every evidence dvar so its first real value is a change and reaches
 	// the server log.
 	SetDvar( "task8_probe", "arm t=" + GetTime() );
+	SetDvar( "task8_probe2", "arm t=" + GetTime() );
 	SetDvar( "task8_round", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
 	SetDvar( "task8_points", "arm t=" + GetTime() );
@@ -269,7 +273,12 @@ task8_report()
 	rn = -1;
 	if ( IsDefined( level.round_number ) )
 		rn = level.round_number;
+	// A dvar string is capped at 1023 characters (Dvar_SetStringFromSource:
+	// char stringCopy[1024]), and one player entry costs ~100 characters with the
+	// long live origins. With more than five players the table is split:
+	// task8_probe = players 0-4, task8_probe2 = players 5-9 (same t/n header).
 	line = "task8_probe t=" + GetTime() + " n=" + players.size + " rn=" + rn;
+	line2 = "task8_probe2 t=" + GetTime() + " n=" + players.size + " rn=" + rn;
 	i = 0;
 	while ( i < players.size )
 	{
@@ -282,15 +291,21 @@ task8_report()
 			if ( d > level.task8_maxd[e] )
 				level.task8_maxd[e] = d;
 		}
-		line = line + " | " + players[i].playername + " e=" + e
+		entry = " | " + players[i].playername + " e=" + e
 			+ " o=" + players[i].origin
 			+ " d=" + d + " m=" + level.task8_maxd[e]
 			+ " h=" + players[i].health
 			+ " al=" + IsAlive( players[i] )
 			+ " ss=" + players[i].sessionstate;
+		if ( i < 5 )
+			line = line + entry;
+		else
+			line2 = line2 + entry;
 		i = i + 1;
 	}
 	SetDvar( "task8_probe", line );
+	if ( players.size > 5 )
+		SetDvar( "task8_probe2", line2 );
 }
 
 task8_probe_watch()
