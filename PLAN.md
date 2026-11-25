@@ -857,6 +857,138 @@ port, record it and continue with the next.
       (exactly the current behaviour). A clear/reset command
       (`bo1_persist_clear` or equivalent) must be documented.
 
+    **GUID / HWID identity investigation (added 2026-11-26, user instruction):**
+    the user asked to investigate the GUID more deeply and supplied the Windows
+    HWID techniques below. The Microsoft Learn pages were fetched on 2026-11-26;
+    the semantics quoted here (RSMB provider, `RawSMBIOSData`,
+    `STORAGE_DEVICE_DESCRIPTOR::SerialNumberOffset`, `szHwProfileGuid`,
+    `RRF_RT_REG_SZ`, volume-serial origin, `BCryptHashData`) are confirmed there.
+    This subsection answers "when the port has no usable GUID, which stable
+    Windows identifier can it use, and how" - it refines, not replaces, the
+    **Identity** and **Storage** bullets above.
+
+    **Candidate Windows user-mode sources (pros/cons, elevation):**
+
+    - **Raw SMBIOS - motherboard serial + system UUID.** Call
+      `GetSystemFirmwareTable('RSMB', 0, NULL, 0)` to get the required size,
+      then call it again with a buffer of that size. The buffer begins with
+      `RawSMBIOSData` (`Used20CallingMethod`, `SMBIOSMajorVersion`,
+      `SMBIOSMinorVersion`, `DmiRevision`, `DWORD Length`, then
+      `SMBIOSTableData[]`); walk the SMBIOS structures and read Type 1 (System
+      UUID) and Type 2 (Baseboard serial number). Pure user mode, **no admin**.
+      Caveats: cheap boards return blank fields or the placeholders
+      `To Be Filled By O.E.M.` / `Default string`; VMs and some firmware expose
+      no table; the UUID may be all `00`/`FF`. Link:
+      https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable
+    - **Physical disk serial - `IOCTL_STORAGE_QUERY_PROPERTY`.** Open the disk
+      with `CreateFileW(L"\\\\.\\PhysicalDrive0", 0, ...)`: `dwDesiredAccess = 0`
+      (with `FILE_SHARE_READ | FILE_SHARE_WRITE`) is enough for this IOCTL and
+      avoids elevation. Then call `DeviceIoControl`
+      with `IOCTL_STORAGE_QUERY_PROPERTY`, a `STORAGE_PROPERTY_QUERY` of
+      `PropertyId = StorageDeviceProperty`, `QueryType = PropertyStandardQuery`
+      and an output buffer. The output is a `STORAGE_DEVICE_DESCRIPTOR` whose
+      `Size` gives the real descriptor length and whose `SerialNumberOffset`
+      points at a null-terminated ASCII serial (`0` = the device reports none).
+      Caveats: USB sticks, some NVMe/RAID and virtual disks report no serial;
+      `PhysicalDrive0` is not always the system disk - target the system
+      volume's disk, or hash the sorted serials of the fixed disks. Links:
+      https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddstor/ni-ntddstor-ioctl_storage_query_property
+      https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor
+    - **Hardware profile GUID - `GetCurrentHwProfileW`.** Fills
+      `HW_PROFILE_INFOW.szHwProfileGuid`, a GUID string the system generates per
+      hardware profile and stores in the registry. Stable across reboots but it
+      identifies the profile, not the hardware, and is shared by every user on
+      the machine. **Fallback only.** Link:
+      https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcurrenthwprofilew
+    - **Volume serial - `GetVolumeInformationW`.** Pass a root path such as
+      `L"C:\\"` and read `lpVolumeSerialNumber`. The serial is assigned by the
+      OS **when the volume is formatted**, so it survives reboots but changes on
+      reformat/reinstall and can be changed with tools. **Fallback only.** Link:
+      https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw
+    - **Windows installation GUID - `MachineGuid`.** `RegGetValueW` on
+      `HKEY_LOCAL_MACHINE`, `L"SOFTWARE\\Microsoft\\Cryptography"`,
+      `L"MachineGuid"` with `RRF_RT_REG_SZ` returns a `REG_SZ` GUID created at
+      Windows setup; it changes on reinstall and can be copied between machines.
+      **Fallback only.** Link:
+      https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-reggetvaluew
+    - **Hashing - `BCryptHashData`.** Open SHA-256 with
+      `BCryptOpenAlgorithmProvider(BCRYPT_SHA256_ALGORITHM)` and
+      `BCryptCreateHash`, feed the normalized concatenation with
+      `BCryptHashData` (it may be called repeatedly instead of concatenating),
+      then finish with `BCryptFinishHash`. Store/log only the digest, never the
+      raw serials. The docs note the handle cannot be reused after
+      `BCryptFinishHash` unless it was created with
+      `BCRYPT_HASH_REUSABLE_FLAG`. Link:
+      https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthashdata
+
+    **Recommended combination:** concatenate and SHA-256 the **SMBIOS Type 2
+    baseboard serial + SMBIOS Type 1 system UUID + the system fixed disk's
+    serial**, in a fixed order and with a version/domain tag such as
+    `bo1hwid:v1:` in front so that a later change of inputs cannot silently
+    collide with old records. Normalize each component first: trim, uppercase,
+    collapse inner whitespace, and treat as absent: empty, all spaces,
+    `To Be Filled By O.E.M.`, `Default string`, `None`, `N/A`, an all-zero or
+    all-FF UUID, and `SerialNumberOffset == 0`. If no strong component remains,
+    use the fallback chain `szHwProfileGuid` -> `MachineGuid` -> volume serial
+    and record which source was used. Every fallback changes on
+    reinstall/reformat, so they are last resort and must be logged as such. Log
+    only a short hash prefix (e.g. the first 8 hex chars) plus the source name,
+    never the raw values.
+
+    **Port integration investigation:** compute the HWID **client-side at
+    startup** (in the Windows port next to the existing identity/Steam init, or
+    in the launcher that injects it with `+set`) and send it to the server as a
+    userinfo/dvar (`hwid` / `bo1_hwid`). Prefer an existing `guid`/Steam/XUID
+    whenever the port fills one; HWID is the fallback for **direct-connect LAN
+    with no Steam**, which is exactly the headless test setup. The server must
+    validate length and charset before using the value as a store key. To
+    determine in code: where the port already computes a per-client identity,
+    whether userinfo survives `connect`, and where the server can read the value
+    before the first spawn (so the restore happens at/before spawn, not after
+    the first frame). **Test override (required):** all 9 headless clients on
+    one PC share the same HWID, so add `bo1_hwid_override` (or
+    `+set hwid test-player-N` in the test launcher) and log
+    `hwid source=computed|override name=... hash8=...`; without it the 6/8/10
+    local tests would all hit one shared record.
+
+    **Security/privacy limits:** a client-supplied HWID is **spoofable** and is
+    a persistence convenience, not anti-cheat; do not present it as identity
+    proof. Do not store or log raw serials (they are identifiable hardware
+    data); optionally salt the hash server-side and keep the salt out of logs.
+    `bo1_persist_points 0` must fully disable collection and storage. If the
+    port turns out to expose no stable identifier at all, document that the
+    feature keys on the override/name fallback for LAN.
+
+    **Acceptance additions (HWID):**
+    - HWID is computed on this machine with **no admin prompt** and yields the
+      same value across two process starts.
+    - Same machine, disconnect + rejoin -> points restored (the main Task 18
+      acceptance, now against the HWID key).
+    - A new machine (or a different `bo1_hwid_override`) starts at the initial
+      3200, with no cross-contamination of the first machine's record.
+    - 6/8/10 local headless clients get **distinct** identities via the
+      override, and each keeps its own points across a rejoin.
+    - Logs show `source`, `name` and `hash8` only - no raw serials and no full
+      hash when the prefix suffices.
+    - The fallback path (no SMBIOS/disk serial) still produces a stable key and
+      logs which fallback was used.
+
+    **References (fetched 2026-11-26; all confirm the shapes above):**
+    - `GetSystemFirmwareTable` - RSMB provider, `RawSMBIOSData`:
+      https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable
+    - `IOCTL_STORAGE_QUERY_PROPERTY`:
+      https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddstor/ni-ntddstor-ioctl_storage_query_property
+    - `STORAGE_DEVICE_DESCRIPTOR` - `SerialNumberOffset`, `Size`:
+      https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor
+    - `GetCurrentHwProfileW` - `szHwProfileGuid`:
+      https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcurrenthwprofilew
+    - `GetVolumeInformationW` - volume serial is assigned at format:
+      https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw
+    - `RegGetValueW` - `RRF_RT_REG_SZ`:
+      https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-reggetvaluew
+    - `BCryptHashData` - append-to-hash semantics:
+      https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthashdata
+
     **Behaviour / acceptance:**
     - Disconnect a player with **N** points, reconnect -> the **same N** points
       (points earned after the restore are saved again on the next save); **not
