@@ -988,6 +988,35 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
    runs, the user's control confirmation and the 6/8/10 JPGs are pending; full
    details in `PROGRESS.md` "Task 8 PREPARATION".
 
+   **Task 8 bug fixes after the live 6-player run (2026-11-25 21:44-21:54) —
+   fixed mod validated headless, user runs still to re-run:**
+   - **players 5+ were INVISIBLE**: `maps\_loadout::give_model()` switches on the
+     entity number with cases 0..3 only. `mods/task8shots` now sets the retail
+     `level.zombiemode_give_player_model_override` to `task8_give_model()`, which
+     reuses the four stock models with `e = entity_num % 4` and the exact retail
+     per-map character scripts (zombietron, Five incl. `zm_random_char`, Kino
+     incl. `zm_random_char`, default marine for Nacht), plus the mapped
+     Five/Kino viewmodels. Logs `task8_model t=... e=... c=... m=...`.
+     Validated: e=0..5 at 6 players, e=0..9 at 10 players, all with
+     `c_usa_marine_michael_carter_player_zm` on Nacht.
+   - **only ONE zombie per round**: `maps\_utility::wait_network_frame()` waits
+     for a level `snapacknowledged` notify that this port never raises
+     (`scr_const.snapacknowledged` only declared), so `round_spawning()` blocked
+     after the first zombie. `task8_snapnotify_watch()` raises the notify every
+     50 ms; new `task8_zombies` probe logs `level.zombie_total` +
+     `get_enemy_count()`. Validated round 1: **13 / 16 / 19** zombies at 6 / 8 /
+     10 players (retail formula int((24+(N-1)*6)*0.25)); the live run had 1.
+   - **walkers parked at the west wall**: the client cfgs now hold `+forward`
+     for 0.6 s then `-forward` (~115 units, out of the stack but inside the
+     room; repeated at +240 s/+480 s after a possible restart reload), and the
+     launcher tells the user to stay in the playable room.
+   - Validation logs: `task8-dry-220118` (6p), `task8-dry8-220333` (8p),
+     `task8-dry10-220521` (10p) in `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\`;
+     no asserts / Com_ERROR / WerFault, all processes exited cleanly.
+   - **For Task 9**: the model override already follows the map; both the model
+     override and the `snapacknowledged` notify are needed on every map and
+     should later move to the general shipped mod.
+
 ## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 
 - The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved.

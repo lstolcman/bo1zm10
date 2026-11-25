@@ -7,6 +7,31 @@
 //
 // What this mod does (every switch is a plain dvar, no bo1_testclient_* anywhere):
 //
+// 0) BODY MODEL FOR PLAYERS 5+ (bug fix, user report during the 6-player run,
+//    2026-11-25): the retail maps\_loadout::give_model() (dump
+//    zdump_patch\maps\_loadout.gsc:846) switches on GetEntityNumber() with cases
+//    0..3 only, so entities 4+ fall through and have NO body model (invisible).
+//    This mod sets the retail hook level.zombiemode_give_player_model_override
+//    (already used by _zombiemode_load::onPlayerSpawned) to task8_give_model(),
+//    which reuses the four stock models (entity_num % 4) with the exact retail
+//    character scripts per map - zombietron, Five (zombie_pentagon, including
+//    self.zm_random_char), Kino (zombie_theater) and the default marine for
+//    Nacht/every other zombie map - plus the matching first-person arms for
+//    Five/Kino (player_set_viewmodel has cases 0..3 only there; on the other maps
+//    its default branch already sets viewmodel_usa_pow_arms). The retail
+//    _loadout.gsc is NOT shadowed. Every assignment logs
+//    "task8_model t=... e=<entity> c=<0..3> m=<model>".
+//
+// 0b) ZOMBIE PRESSURE BUG FIX (live 6-player run, 2026-11-25): the round spawner
+//    spawned exactly ONE zombie because maps\_utility::wait_network_frame() waits
+//    for a level "snapacknowledged" notify that this port never raises (only the
+//    scr_const exists). task8_snapnotify_watch() raises it every 50 ms, so
+//    round_spawning() continues at the retail pace, and task8_zombies logs
+//    level.zombie_total + get_enemy_count() every probe (round 1, 6 players = 13).
+//    The headless walk keys now move each client ~0.6 s (~115 units) and release,
+//    so they leave the stack but stay INSIDE the spawn room (the live run parked
+//    them at the west wall, where the window zombies did not engage).
+//
 // 1) SPAWN OVERRIDE - the retail spawn function
 //    (maps\_zombiemode::coop_player_spawn_placement) takes the four map
 //    "initial_spawn_points" structs and does "players[i] setorigin( structs[i] )"
@@ -57,10 +82,13 @@
 //    al=<IsAlive> ss=<sessionstate> | ...". d/m prove that every player moved.
 //    A dvar string is capped at 1023 characters, so with more than five players
 //    the table is split: task8_probe = players 0-4, task8_probe2 = players 5-9
-//    (same t/n header). task8_hurt logs any health drop or alive change (deaths /
-//    last stand); task8_round logs every start_of_round; task8_spawn/
-//    task8_points/task8_slots log the placement table; task8_guard logs its
-//    start/end.
+//    (same t/n header). task8_zombies logs the round's spawn budget
+//    (level.zombie_total) and the live actor count (get_enemy_count()) every
+//    probe, so the zombie pressure can be checked against the retail formula
+//    (round 1: int((24 + (N-1)*6) * 0.25) => 6 players 13, 8 -> 16, 10 -> 19).
+//    task8_hurt logs any health drop or alive change (deaths / last stand);
+//    task8_round logs every start_of_round; task8_spawn/task8_points/task8_slots
+//    log the placement table; task8_guard logs its start/end.
 //
 // 6) SCREENSHOTS are the USER's job (console `screenshotJpeg <name>` or a key
 //    bound to it) - SP GSC has no clientCommand builtin and the engine's
@@ -68,8 +96,9 @@
 //    screenshot.
 //
 // Debug dvars (Dvar_Set is what reaches the server log; println goes to the
-// unlogged script channel 25): task8_hook, task8_spawnfix, task8_points,
-// task8_spawn, task8_slots, task8_guard, task8_round, task8_probe, task8_hurt.
+// unlogged script channel 25): task8_hook, task8_spawnfix, task8_modelfix,
+// task8_model, task8_points, task8_spawn, task8_slots, task8_guard, task8_round,
+// task8_probe, task8_probe2, task8_zombies, task8_snapnotify, task8_hurt.
 //
 // BO1 SP GSC gotchas (from Tasks 4-7, each was a fatal compile error):
 //   - no `local` keyword, declare by assignment;
@@ -91,21 +120,38 @@
 main_start()
 {
 	SetDvar( "task8_hook", "main_start t=" + GetTime() );
-	task8_install_spawn();
+	// arm() first: it seeds the evidence dvars (the first SetDvar of a name does
+	// not log), then install_spawn() sets the real values, which then do log.
 	task8_arm();
+	task8_install_spawn();
 }
 
 main_end()
 {
 	SetDvar( "task8_hook", "main_end t=" + GetTime() );
-	task8_install_spawn();
 	task8_arm();
+	task8_install_spawn();
 }
 
 // Replace the retail spawn function (see the header). Runs before
 // init_function_overrides(), which keeps a pointer that is already defined.
 task8_install_spawn()
 {
+	// Task 8 bug fix (user report during the 6-player run): players 5+ had NO
+	// body model. maps\_loadout::give_model() switches on GetEntityNumber() with
+	// cases 0..3 only, so entities 4+ fall through and stay invisible. The retail
+	// _zombiemode_load::onPlayerSpawned already offers
+	// level.zombiemode_give_player_model_override - use it, do not shadow
+	// _loadout.gsc. The override reuses the four stock models (entity_num % 4).
+	if ( GetDvarInt( "task8_nomodelfix" ) != 0 )
+	{
+		SetDvar( "task8_modelfix", "disabled t=" + GetTime() );
+	}
+	else
+	{
+		level.zombiemode_give_player_model_override = maps\task8shots\_shots::task8_give_model;
+		SetDvar( "task8_modelfix", "installed t=" + GetTime() );
+	}
 	if ( GetDvarInt( "task8_nospawnfix" ) != 0 )
 	{
 		SetDvar( "task8_spawnfix", "disabled t=" + GetTime() );
@@ -113,6 +159,123 @@ task8_install_spawn()
 	}
 	level.Player_Spawn_func = maps\task8shots\_shots::task8_spawn;
 	SetDvar( "task8_spawnfix", "installed t=" + GetTime() );
+}
+
+// Replacement for maps\_loadout::give_model() (retail dump zdump_patch\
+// maps\_loadout.gsc:846). Called from _zombiemode_load::onPlayerSpawned with
+// self = the player and the player's entity number. The retail switch has cases
+// 0..3 only; e = entity_num % 4 reuses the same four stock models for players 5+,
+// so every body is visible and the duplicates are the stock characters.
+task8_give_model( entity_num )
+{
+	e = int( entity_num ) % 4;
+	model = "none";
+	// Retail branch 1: campaign maps get no third-person model.
+	if ( IsDefined( level.campaign ) && level.campaign == "none" )
+	{
+		SetDvar( "task8_model", "t=" + GetTime() + " e=" + entity_num + " c=" + e
+			+ " m=none campaign=none" );
+		return;
+	}
+	if ( GetDvar( "zombietron" ) == "1" )
+	{
+		// Dead Ops Arcade (zombietron) cast; retail cases 0..3.
+		if ( e == 0 )
+		{
+			character\c_usa_sog2_zt::main();
+			model = "c_usa_sog2_zt";
+		}
+		else if ( e == 1 )
+		{
+			character\c_zom_blue_guy_zt::main();
+			model = "c_zom_blue_guy_zt";
+		}
+		else if ( e == 2 )
+		{
+			character\c_zom_red_guy_zt::main();
+			model = "c_zom_red_guy_zt";
+		}
+		else
+		{
+			character\c_zom_yellow_guy_zt::main();
+			model = "c_zom_yellow_guy_zt";
+		}
+	}
+	else if ( GetDvar( "zombiemode" ) == "1" || IsSubStr( level.script, "nazi_zombie_" ) || IsSubStr( level.script, "zombie_" ) )
+	{
+		if ( IsSubStr( level.script, "zombie_pentagon" ) )
+		{
+			// Five: JFK / McNamara / Nixon / Castro; solo runs randomize the
+			// character through self.zm_random_char (retail give_model).
+			if ( IsDefined( self.zm_random_char ) )
+				e = int( self.zm_random_char ) % 4;
+			if ( e == 0 )
+			{
+				character\c_usa_jfk_zt::main();
+				model = "c_usa_jfk_zt";
+			}
+			else if ( e == 1 )
+			{
+				character\c_usa_mcnamara_zt::main();
+				model = "c_usa_mcnamara_zt";
+			}
+			else if ( e == 2 )
+			{
+				character\c_usa_nixon_zt::main();
+				model = "c_usa_nixon_zt";
+			}
+			else
+			{
+				character\c_cub_castro_zt::main();
+				model = "c_cub_castro_zt";
+			}
+			// player_set_viewmodel() has cases 0..3 only for Five; give the
+			// mapped character's arms here (all four are the POW arms in retail).
+			self SetViewModel( "viewmodel_usa_pow_arms" );
+		}
+		else if ( IsSubStr( level.script, "zombie_theater" ) )
+		{
+			// Kino der Toten: Dempsey / Nikolai / Takeo / Richtofen.
+			if ( IsDefined( self.zm_random_char ) )
+				e = int( self.zm_random_char ) % 4;
+			if ( e == 0 )
+			{
+				character\c_usa_dempsey_zt::main();
+				model = "c_usa_dempsey_zt";
+				self SetViewModel( "viewmodel_usa_pow_arms" );
+			}
+			else if ( e == 1 )
+			{
+				character\c_rus_nikolai_zt::main();
+				model = "c_rus_nikolai_zt";
+				self SetViewModel( "viewmodel_rus_prisoner_arms" );
+			}
+			else if ( e == 2 )
+			{
+				character\c_jap_takeo_zt::main();
+				model = "c_jap_takeo_zt";
+				self SetViewModel( "viewmodel_vtn_nva_standard_arms" );
+			}
+			else
+			{
+				character\c_ger_richtofen_zt::main();
+				model = "c_ger_richtofen_zt";
+				self SetViewModel( "viewmodel_usa_hazmat_arms" );
+			}
+		}
+		else
+		{
+			// Nacht der Untoten and every other zombie map: the retail default
+			// model is the same marine for all four slots, so the duplication is
+			// trivial.
+			character\c_usa_marine_michael_carter_player_zm::main();
+			model = "c_usa_marine_michael_carter_player_zm";
+		}
+	}
+	// Retail give_model also applies the level viewmodel override.
+	if ( IsDefined( level.player_viewmodel ) )
+		self SetViewModel( level.player_viewmodel );
+	SetDvar( "task8_model", "t=" + GetTime() + " e=" + entity_num + " c=" + e + " m=" + model );
 }
 
 task8_arm()
@@ -125,6 +288,10 @@ task8_arm()
 	// the server log.
 	SetDvar( "task8_probe", "arm t=" + GetTime() );
 	SetDvar( "task8_probe2", "arm t=" + GetTime() );
+	SetDvar( "task8_modelfix", "arm t=" + GetTime() );
+	SetDvar( "task8_model", "arm t=" + GetTime() );
+	SetDvar( "task8_zombies", "arm t=" + GetTime() );
+	SetDvar( "task8_snapnotify", "arm t=" + GetTime() );
 	SetDvar( "task8_round", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
 	SetDvar( "task8_points", "arm t=" + GetTime() );
@@ -145,6 +312,7 @@ task8_arm()
 	level thread task8_round_watch();
 	level thread task8_probe_watch();
 	level thread task8_hurt_watch();
+	level thread task8_snapnotify_watch();
 	if ( GetDvarInt( "task8_final" ) != 0 )
 		level thread task8_guard_watch();
 	else
@@ -306,6 +474,36 @@ task8_report()
 	SetDvar( "task8_probe", line );
 	if ( players.size > 5 )
 		SetDvar( "task8_probe2", line2 );
+	// Zombie pressure evidence: level.zombie_total = the round's remaining spawn
+	// budget (set by round_spawning from default_max_zombie_func), get_enemy_count()
+	// = the live axis actors. Round 1 with N players should start at
+	// int((24 + (N-1)*6) * 0.25): 6 -> 13, 8 -> 16, 10 -> 19.
+	zt = -1;
+	if ( IsDefined( level.zombie_total ) )
+		zt = level.zombie_total;
+	SetDvar( "task8_zombies", "task8_zombies t=" + GetTime() + " rn=" + rn
+		+ " zt=" + zt + " ec=" + get_enemy_count() + " n=" + players.size );
+}
+
+// Zombie-pressure bug fix (live 6-player run, 2026-11-25): the round spawner
+// (_zombiemode::round_spawning) spawns one zombie, waits the spawn delay and then
+// calls maps\_utility::wait_network_frame(). That function waits for the level
+// notify "snapacknowledged" whenever NumRemoteClients() is true (it is: the party
+// size from bo1_expectedplayers), and THIS PORT NEVER RAISES THAT NOTIFY
+// (scr_const.snapacknowledged is declared in scr_const.cpp, no Scr_Notify calls
+// it). Result: exactly ONE zombie per round in every multi-player run (measured:
+// task8_zombies zt=12 ec=1 for 50+ s). Raising the notify every 50 ms makes the
+// retail loop re-check snapshotacknowledged(), which also has its own
+// level.time + 1000 ms deadline, so the spawner continues at the retail pace.
+// Harmless in solo (wait_network_frame takes its wait(0.1) branch there).
+task8_snapnotify_watch()
+{
+	SetDvar( "task8_snapnotify", "start t=" + GetTime() );
+	while ( true )
+	{
+		level notify( "snapacknowledged" );
+		wait 0.05;
+	}
 }
 
 task8_probe_watch()

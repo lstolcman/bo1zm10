@@ -825,3 +825,77 @@ crash) but **invalid as evidence** — Players 5/6 had no model, the round staye
 black gap after the loading screen and before the game (Task 14), no sound
 (wrong XAudio2 device, `EA271U` monitor; headphones picked in Options), and
 console/crouch/prone/jump untested. Fixes in progress (Task 8 rerun + Task 14).
+
+
+## 2026-11-25 - Task 8 bug fixes from the live 6-player run (21:44-21:54) - DONE, fixed mod validated headless
+
+The live 6-player run (`task8-6-214404-host.log`, 6 players, round 1 at t=30100,
+all unfrozen, no crash) exposed three bugs. All three are fixed in
+`mods/task8shots`; the fix was validated with three short headless runs.
+
+**Bug 1 - players 5+ had NO body model (invisible).** Root cause in retail:
+`maps\_loadout::give_model()` (dump `zdump_patch\maps\_loadout.gsc:846`) does
+`entity_num = self GetEntityNumber()` and switches with cases 0..3 only, so
+entities 4+ fall through with no model. Fix (no retail shadowing): the retail
+hook `level.zombiemode_give_player_model_override` (already called from
+`_zombiemode_load::onPlayerSpawned`) is set to `task8_give_model()`, which reuses
+the four stock models with `e = entity_num % 4` and the EXACT retail branches:
+zombietron (`c_usa_sog2_zt`, `c_zom_blue_guy_zt`, `c_zom_red_guy_zt`,
+`c_zom_yellow_guy_zt`), Five (`c_usa_jfk_zt`, `c_usa_mcnamara_zt`,
+`c_usa_nixon_zt`, `c_cub_castro_zt`, with the `self.zm_random_char` override),
+Kino (`c_usa_dempsey_zt`, `c_rus_nikolai_zt`, `c_jap_takeo_zt`,
+`c_ger_richtofen_zt`, same `zm_random_char`), and the default marine
+`c_usa_marine_michael_carter_player_zm` for Nacht/every other zombie map; the
+`level.campaign == "none"` skip and the `level.player_viewmodel` tail are copied
+too. Viewmodels: `player_set_viewmodel()` has a generic `else` default
+(`viewmodel_usa_pow_arms`) for Nacht/cod5, so nothing was missing there; for
+Five/Kino (cases 0..3 only) the override sets the mapped character's arms
+(Five: all POW arms; Kino: pow / rus_prisoner / vtn_nva_standard / usa_hazmat).
+Every assignment logs `task8_model t=... e=<entity> c=<0..3> m=<model>`.
+
+**Bug 2 - only ONE zombie per round (the live run's "1 zombie").** Root cause:
+`_zombiemode::round_spawning()` spawns one zombie, waits the spawn delay, then
+calls `maps\_utility::wait_network_frame()`, which (when `NumRemoteClients()` is
+true - it is, `bo1_expectedplayers-1`) waits for the level notify
+`snapacknowledged`. The port never raises it (`scr_const.snapacknowledged` is
+declared in `scr_const.cpp`, there is no `Scr_Notify` for it), so the spawn loop
+blocks after the first spawn forever. `level.zombie_total` stayed at 12 with
+`get_enemy_count()` = 1. Fix (mod-only, no engine rebuild):
+`task8_snapnotify_watch()` raises `level notify("snapacknowledged")` every 50 ms,
+so the retail loop re-checks `snapshotacknowledged()` (which also has its own
+`level.time + 1000 ms` deadline). New probe `task8_zombies t=... rn=... zt=...
+ec=... n=...` logs `level.zombie_total` and `get_enemy_count()` every 10 s.
+
+**Bug 3 - the headless players parked at the west wall.** The client cfgs held
+`+forward` forever; with the player speed (~190 units/s) a 2 s walk crosses the
+whole spawn room and the players ended at x ~ -190, y 240..563, where the window
+zombies did not engage. Fix: `task8keys2..10.cfg` now press `+forward` for 0.6 s
+and release (`-forward` at +600 ms), ~115 units - out of the stack (18-unit
+anti-stack range) but inside the room; the same 0.6 s walk is repeated at +240 s
+and +480 s in case a round restart reloads a client and clears the key. The dry
+host cfg walks 0.6 s too. The launcher briefing now tells the user to STAY INSIDE
+the spawn room / playable area.
+
+**Validation (headless, fixed mod, ~85 s each; Nacht der Untoten):**
+- 6 players `task8-dry-220118`: models e=0..5 (c=0,1,2,3,0,1; all
+  `c_usa_marine_michael_carter_player_zm` - **entities 4/5 non-empty = the bug
+  proof**); spawn `counts=1/2/2/1`; `task8_zombies` zt 12 -> 7 -> 2 -> 0,
+  ec 1 -> 6 -> 11 -> **13**; players moved 89-139 units and stopped inside the
+  room; no errors.
+- 8 players `task8-dry8-220333`: models e=0..7 (c cycles 0..3); spawn
+  `counts=1/3/2/2`; ec -> **16**; movement 103-180 units; no errors.
+- 10 players `task8-dry10-220521`: models e=0..9 (c=0,1,2,3,0,1,2,3,0,1);
+  spawn `counts=1/3/3/3`; ec -> **19**; movement 35-134 units; no errors.
+- Round-1 zombie totals match the retail formula `int((24+(N-1)*6)*0.25)`:
+  6 -> 13, 8 -> 16, 10 -> 19. **The live 6-player run had 1 zombie (missing
+  notify); the fixed mod spawns 13.**
+- No `BO1_HEADLESS ASSERT`, no Com_ERROR, no script compile/runtime error, no
+  WerFault in any of the three runs; the host and all clients exited cleanly.
+- Logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-dry-220118-*`,
+  `task8-dry8-220333-*`, `task8-dry10-220521-*`.
+
+**For Task 9:** the model override must follow the map (it already does:
+zombietron/Five/Kino/default branches) and the `snapacknowledged` notify is
+needed on EVERY map with remote players; both should later move from
+`mods/task8shots` into the general shipped mod. The three Task 8 10-minute user
+runs still have to be re-run with the fixed mod (not started).
