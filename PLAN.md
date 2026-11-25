@@ -24,7 +24,7 @@ scope and stays unmodified — it is used as a read-only reference.
 | `C:\Users\Dell\Downloads\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
 | `C:\dev\projects\github\gsc-tool` | do NOT edit: GSC decompiler, https://github.com/xensik/gsc-tool |
 | `C:\dev\projects\github\gsctool` | do NOT edit: GSC decompiler, https://github.com/lunar-sh/gsctool — README: supports **T5** (BO1) |
-| `C:\dev\projects\github\OpenAssetTools` | do NOT edit: CoD WAD/fastfile modding tools, https://github.com/Laupetin/OpenAssetTools — supports **T5** as well |
+| `C:\dev\projects\github\OpenAssetTools` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): CoD WAD/fastfile modding tools, https://github.com/Laupetin/OpenAssetTools — supports **T5** as well; T5-related PRs at https://github.com/Laupetin/OpenAssetTools/pulls — use once needed |
 | `C:\dev\projects\github\raw_pdb` | do NOT edit: PDB tool, https://github.com/MolecularMatters/raw_pdb |
 | `C:\dev\projects\github\DumpPDB` | do NOT edit: PDB tool, https://github.com/Baromir19/DumpPDB |
 
@@ -41,10 +41,12 @@ scope and stays unmodified — it is used as a read-only reference.
   - `C:\dev\projects\github\gsc-tool` — https://github.com/xensik/gsc-tool
   - `C:\dev\projects\github\gsctool` — https://github.com/lunar-sh/gsctool — README:
     supports **T5** (BO1), so prefer it for the retail zombie scripts
-- **CoD WAD/fastfile modding tools** (cloned, do not edit) — for reading/editing the
-  install's WADs and fastfiles (Task 3: retail `_zombiemode.gsc`, menu data):
+- **CoD WAD/fastfile modding tools** (cloned) — for reading/editing the install's
+  WADs and fastfiles (Task 3: retail `_zombiemode.gsc`, menu data):
   - `C:\dev\projects\github\OpenAssetTools` — https://github.com/Laupetin/OpenAssetTools
-    — supports **T5** as well
+    — supports **T5** as well. **Full access rights granted by the user** (2026-11-25):
+    read, write, modify, merge PRs, compile. T5-related PRs at
+    https://github.com/Laupetin/OpenAssetTools/pulls — merge/use once needed.
 - Visual Studio 2022 Community, MSVC 19.44 — developer prompt:
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
 - CMake 4.4.4

@@ -375,6 +375,9 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
 ## Rules (from the user)
 
 - All edits/commits in `bo1zm10`. Do NOT edit: `bo1z-mp`, `bo1-zombies-decompiled`,
-  `KisakBlack`, the PDB folder, `pluto_t5_full_game`.
+  `KisakBlack`, the PDB folder, `pluto_t5_full_game`. Exception:
+  `C:\dev\projects\github\OpenAssetTools` has **full access rights** (user-granted
+  2026-11-25: read/write/modify, merge PRs, compile) — T5 PRs at
+  https://github.com/Laupetin/OpenAssetTools/pulls, use once needed.
 - Commit each bigger change. Keep `LICENSE`. Keep `handoff.md` current.
 - Native .exe only — no wasm/web changes.
