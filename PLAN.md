@@ -166,12 +166,17 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (paused 2026-11-25 ~14:3x):** Tasks 1-3 DONE. **Task 4 in
-flight** — subagent session killed by the user's pause; its in-progress work
-(tools\headed.ps1, mods\task4shots, win_main.cpp realwindow gating) is
-committed; the final screenshot run is the only remaining step (details in
-`handoff.md` "PAUSED" section). Current version: last commit in `git log`
-(pushed to origin = git@github.com:lstolcman/bo1zm.git).
+**Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 in flight** (resumed
+after the 14:3x pause): mechanism solved (tools\headed.ps1, mods\task4shots,
+win_main.cpp realwindow gating, all committed); the final screenshot run is
+the remaining step (details in `handoff.md` "PAUSED" section). Current
+version: last commit in `git log` (pushed to origin =
+git@github.com:lstolcman/bo1zm.git).
+
+**STOP AFTER TASK 4 (user instruction 2026-11-25):** when Task 4 is finished,
+do NOT dispatch Task 5. Record the Task 4 result + current status in
+`PLAN.md` and `handoff.md`, commit and push, stop all game processes, and end
+the session. Tasks 5-13 stay queued for a later session.
 
 **Global testing rule:** in every test run, ONE client runs in **headed** mode —
 visible window on the user's screen, **800x600**, all effects disabled, minimal

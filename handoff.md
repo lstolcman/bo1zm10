@@ -480,6 +480,15 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
 - All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-13 in `PLAN.md`;
   sequential-subagent rule; commit+push rule.
 
+## STOP AFTER TASK 4 (user instruction 2026-11-25)
+
+- When Task 4 is finished: do **NOT** dispatch Task 5. Update this file and
+  `PLAN.md` with the Task 4 result + current status, commit and push, stop all
+  BO1Zombies processes, and end the session. Tasks 5-13 stay queued for a later
+  session; resume by re-reading this file + `PLAN.md`.
+- Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
+  the pause; see the Task 4 progress notes above for the run design).
+
 ## Key code locations (from the code walk)
 
 - `game_sp/g_scr_sp_players.cpp:138` — `G_f_getnumexpectedplayers`: counts connected
