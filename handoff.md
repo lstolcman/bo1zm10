@@ -557,12 +557,14 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   run on **Nacht der Untoten** (`+devmap zombie_cod5_prototype`, the smallest
   zombie map in the install: 585 KB English asset file). If the Task 4
   evidence above was captured on Pentagon before this instruction, it is being
-  re-run on Nacht (subagent follow-up sent). Task 9 order:
-  `zombie_cod5_prototype`, `zombie_cod5_asylum` (Verrueckt),
-  `zombie_cod5_factory` (Der Riese), `zombie_cod5_sumpf` (Shi No Numa),
-  `zombie_theater` (Kino), `zombie_pentagon` (Five), `zombie_cosmodrome`
-  (Ascension), `zombie_coast` (Call of the Dead), `zombie_temple`
-  (Shangri-La), `zombie_moon` (Moon).
+  re-run on Nacht (subagent follow-up sent). Task 9 order: the four classic
+  maps first — `zombie_cod5_prototype` (Nacht), `zombie_cod5_asylum`
+  (Verrueckt), `zombie_cod5_sumpf` (Shi No Numa), `zombie_cod5_factory`
+  (Der Riese) — then all remaining maps sorted by `zone\Common\<zone>.ff`
+  size, smallest first: `zombie_pentagon` (Five, 45.99 MB), `zombie_theater`
+  (Kino, 46.58), `zombie_moon` (Moon, 49.17), `zombie_cosmodrome`
+  (Ascension, 50.64), `zombie_coast` (Call of the Dead, 51.05),
+  `zombie_temple` (Shangri-La, 54.29), `zombietron` (Dead Ops Arcade, 87.49).
 
 ## Key code locations (from the code walk)
 

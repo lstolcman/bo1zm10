@@ -189,12 +189,11 @@ run headless as before.
 Untoten** — `+devmap zombie_cod5_prototype` (WAW-remake zone, 585 KB English
 asset file, the smallest zombie map in the install: cheapest to load for the
 repeated headed screenshot and spawn-conflict runs). Task 9 then covers every
-zombie map in this order: `zombie_cod5_prototype` (Nacht der Untoten),
-`zombie_cod5_asylum` (Verrueckt), `zombie_cod5_factory` (Der Riese),
-`zombie_cod5_sumpf` (Shi No Numa), then the BO1 maps: `zombie_theater`
-(Kino der Toten), `zombie_pentagon` (Five), `zombie_cosmodrome` (Ascension),
-`zombie_coast` (Call of the Dead), `zombie_temple` (Shangri-La), `zombie_moon`
-(Moon). If a map cannot load in the port, record it and continue with the next.
+zombie map: the four classic maps first — `zombie_cod5_prototype` (Nacht der
+Untoten), `zombie_cod5_asylum` (Verrueckt), `zombie_cod5_sumpf` (Shi No Numa),
+`zombie_cod5_factory` (Der Riese) — then all remaining maps **sorted by zone
+file size, smallest to biggest** (see Task 9). If a map cannot load in the
+port, record it and continue with the next.
 
 1. **Task 4 — 2 players, visible + screenshot**: create a game on **Nacht der
    Untoten** (`zombie_cod5_prototype`), 2 players join, one game visible on
@@ -217,14 +216,29 @@ zombie map in this order: `zombie_cod5_prototype` (Nacht der Untoten),
    and 10 players** joining. In that test **every player must move** so they are
    not stacked body to body.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
-    install with 10 players joining, in this order: Nacht der Untoten
-    (`zombie_cod5_prototype`), Verrueckt (`zombie_cod5_asylum`), Der Riese
-    (`zombie_cod5_factory`), Shi No Numa (`zombie_cod5_sumpf`), Kino der Toten
-    (`zombie_theater`), Five (`zombie_pentagon`), Ascension
-    (`zombie_cosmodrome`), Call of the Dead (`zombie_coast`), Shangri-La
-    (`zombie_temple`), Moon (`zombie_moon`). Can be tested **headless**; the
-    check is that there is **no crash related to stacked players** (players
-    sharing spawn points / bodies overlapping) on any map.
+    install with 10 players joining. **Completeness check:** `zone\Common`
+    holds exactly these zombie zones — `zombie_cod5_prototype`,
+    `zombie_cod5_asylum`, `zombie_cod5_factory`, `zombie_cod5_sumpf`,
+    `zombie_theater`, `zombie_pentagon`, `zombie_cosmodrome`, `zombie_coast`,
+    `zombie_temple`, `zombie_moon`, `zombietron` (+ `common_zombie`). That is
+    the full queue. **Order (user instruction 2026-11-25):** the four classic
+    maps first — Nacht der Untoten (`zombie_cod5_prototype`), Verrueckt
+    (`zombie_cod5_asylum`), Shi No Numa (`zombie_cod5_sumpf`), Der Riese
+    (`zombie_cod5_factory`) — then **all remaining maps sorted by zone file
+    size, smallest to biggest** (size = `zone\Common\<zone>.ff`):
+    1. Five (`zombie_pentagon`, 45.99 MB)
+    2. Kino der Toten (`zombie_theater`, 46.58 MB)
+    3. Moon (`zombie_moon`, 49.17 MB)
+    4. Ascension (`zombie_cosmodrome`, 50.64 MB)
+    5. Call of the Dead (`zombie_coast`, 51.05 MB)
+    6. Shangri-La (`zombie_temple`, 54.29 MB)
+    7. Zombietron / Dead Ops Arcade (`zombietron`, 87.49 MB) — top-down
+       arcade zone; try it last, record whether it loads as a normal zombie
+       map at all.
+    Can be tested **headless**; the check is that there is **no crash related
+    to stacked players** (players sharing spawn points / bodies overlapping)
+    on any map. If a map cannot load in the port, record the exact error and
+    continue with the next one.
 7. **Task 10 — SP front-end lobby menu, 10 players**: 10 players must be able to
    join the lobby and all 10 must be visible in the lobby list. Edit the menu
    data; the client needs additional patched GSC files for that. Create a
