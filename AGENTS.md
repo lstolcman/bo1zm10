@@ -12,6 +12,27 @@ one. Read this before you edit files or commit.
    no deleting through computed variables, confirmation before other destructive
    actions, repo boundaries). They apply here as well and are not repeated below.
 
+A subagent compacts its session first (see "Subagent bootstrap" below), then reads
+this file and `PLAN.md` before any work.
+
+## Subagent bootstrap: compact first (mandatory)
+
+Every subagent must compact **its own** session before doing ANY work — reading or
+editing files, building, testing, committing. The first action is the OpenCode
+compact API call for its own session:
+
+```powershell
+C:\Users\Ryzen3600\AppData\Roaming\ai.opencode.desktop\cli\2.4.1-x64\opencode-cli.exe api post "/api/session/$env:OPENCODE_SESSION_ID/compact" --data '{}'
+```
+
+The spawning/main agent may instead compact the subagent's session before handing off
+the task; either way the compaction must be confirmed before work starts. The API
+returns a `type:"compaction"` message — wait for/record that confirmation. Do not
+edit files, run state-changing commands, or commit until it is confirmed. If the
+compact call fails or the API is unavailable, STOP and report; do not work
+uncompacted. The main agent must include this bootstrap step in every subagent prompt,
+including doc-only tasks. Applies to all future subagents, no exceptions.
+
 ## Detailed commit messages (mandatory)
 
 Every future commit in this repo must say what actually happened, not just name the

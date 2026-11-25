@@ -119,6 +119,22 @@ Run the exe against the game data in place:
   Limitations:
   - what is not covered
   ```
+- **Subagent bootstrap: compact first (user instruction 2026-11-26)** — every
+  subagent must compact **its own** session before doing ANY work (reading/editing
+  files, building, testing, committing). The first action is the OpenCode compact API
+  call for its own session:
+
+  ```powershell
+  C:\Users\Ryzen3600\AppData\Roaming\ai.opencode.desktop\cli\2.4.1-x64\opencode-cli.exe api post "/api/session/$env:OPENCODE_SESSION_ID/compact" --data '{}'
+  ```
+
+  The spawning/main agent may instead compact the subagent's session before handing
+  off the task; either way the compaction must be confirmed before work starts. The
+  API returns a `type:"compaction"` message — wait for/record that confirmation. Do
+  not edit files, run state-changing commands, or commit until it is confirmed. If the
+  compact call fails or the API is unavailable, STOP and report; do not work
+  uncompacted. The main agent must include this bootstrap step in every subagent
+  prompt, including doc-only tasks. Applies to all future subagents, no exceptions.
 - **After every git commit: push to origin** (remote added 2026-11-25:
   `git@github.com:lstolcman/bo1zm.git`).
 - `handoff.md` carries state to the next session.
