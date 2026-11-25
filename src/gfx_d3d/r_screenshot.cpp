@@ -4,6 +4,7 @@
 #include "r_init.h"
 #include <universal/com_memory.h>
 #include <qcommon/common.h>
+#include <universal/dvar.h>
 #include "r_dvars.h"
 #include "rb_logfile.h"
 #include "r_utils.h"
@@ -416,9 +417,11 @@ void __cdecl R_TakeScreenshotJpgCallback(char *param)
     R_TakeScreenshot(param, D3DXIFF_JPG);
 }
 
-// zombies: headless client screenshot - the game's own back buffer, never the screen (GetFrontBufferData copies the
+// zombies: back-buffer screenshot - the game's own back buffer, never the screen (GetFrontBufferData copies the
 // monitor, which shows the user's desktop). The swap chain is D3DSWAPEFFECT_COPY in that mode (r_init.cpp), so the
 // back buffer still holds the last presented frame when this runs on the resource queue.
+// iteration 2: the same path serves a real-window screenshot run (bo1_testclient_realwindow 1), whose window is on
+// the user's desktop; the frame saved is that window's 800x600 back buffer.
 static char R_TakeHeadlessClientScreenshot(char *filename, int format)
 {
     IDirect3DSurface9 *backBuffer = NULL;
@@ -460,11 +463,11 @@ static char R_TakeHeadlessClientScreenshot(char *filename, int format)
         backBuffer->Release();
     if ( hr < 0 )
     {
-        Com_PrintError(8, "ERROR: bo1_headless_client: back buffer screenshot failed at %s: %s (0x%08x); back buffer %ux%u format %d multisample %d; path '%s'\n",
+        Com_PrintError(8, "ERROR: bo1_backbuffer: back buffer screenshot failed at %s: %s (0x%08x); back buffer %ux%u format %d multisample %d; path '%s'\n",
             step, R_ErrorDescription(hr), hr, desc.Width, desc.Height, desc.Format, desc.MultiSampleType, ospath);
         return 0;
     }
-    Com_Printf(8, "bo1_headless_client: back buffer %ux%u saved to %s\n", desc.Width, desc.Height, ospath);
+    Com_Printf(8, "bo1_backbuffer: back buffer %ux%u saved to %s\n", desc.Width, desc.Height, ospath);
     return 1;
 }
 
@@ -486,7 +489,7 @@ char __cdecl R_TakeScreenshot(char *filename, int format)
     tagPOINT pt; // [esp+160h] [ebp-Ch] BYREF
     IDirect3DSurface9 *surface; // [esp+168h] [ebp-4h] BYREF
 
-    if ( Sys_IsHeadlessClient() )
+    if ( Sys_IsHeadlessClient() || Dvar_GetBool("bo1_testclient_realwindow") )
         return R_TakeHeadlessClientScreenshot(filename, format);
     surface = 0;
     width = vidConfig.displayWidth;

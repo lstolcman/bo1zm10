@@ -5,6 +5,7 @@
 #include <dxerr.h>
 #include <d3d9.h>
 #include "rb_backend.h"
+#include <universal/dvar.h>
 #include "r_dvars.h"
 #include <database/db_registry.h>
 #include "rb_logfile.h"
@@ -374,8 +375,10 @@ void __cdecl R_SetD3DPresentParameters(_D3DPRESENT_PARAMETERS_ *d3dpp, const Gfx
     d3dpp->MultiSampleQuality = dx.multiSampleQuality;
     d3dpp->SwapEffect = D3DSWAPEFFECT_DISCARD;
     // zombies: a headless client screenshots its back buffer after Present (r_screenshot.cpp); COPY keeps it
-    // (COPY allows no multisampling: headless forces r_aaSamples 1)
-    if ( Sys_IsHeadlessClient() && !wndParms->fullscreen && dx.multiSampleType == D3DMULTISAMPLE_NONE )
+    // (COPY allows no multisampling: headless forces r_aaSamples 1). iteration 2: a real-window run with
+    // bo1_testclient_realwindow 1 takes the same back-buffer screenshots, so it needs the COPY swap chain too.
+    if ( (Sys_IsHeadlessClient() || Dvar_GetBool("bo1_testclient_realwindow"))
+        && !wndParms->fullscreen && dx.multiSampleType == D3DMULTISAMPLE_NONE )
         d3dpp->SwapEffect = D3DSWAPEFFECT_COPY;
     d3dpp->EnableAutoDepthStencil = 0;
     d3dpp->AutoDepthStencilFormat = dx.depthStencilFormat;
