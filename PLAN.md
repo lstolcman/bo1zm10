@@ -23,7 +23,8 @@ scope and stays unmodified — it is used as a read-only reference.
 | `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server` | do NOT edit: PDB files |
 | `C:\Users\Dell\Downloads\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
 | `C:\dev\projects\github\gsc-tool` | do NOT edit: GSC decompiler, https://github.com/xensik/gsc-tool |
-| `C:\dev\projects\github\gsctool` | do NOT edit: GSC decompiler, https://github.com/lunar-sh/gsctool |
+| `C:\dev\projects\github\gsctool` | do NOT edit: GSC decompiler, https://github.com/lunar-sh/gsctool — README: supports **T5** (BO1) |
+| `C:\dev\projects\github\OpenAssetTools` | do NOT edit: CoD WAD/fastfile modding tools, https://github.com/Laupetin/OpenAssetTools — supports **T5** as well |
 | `C:\dev\projects\github\raw_pdb` | do NOT edit: PDB tool, https://github.com/MolecularMatters/raw_pdb |
 | `C:\dev\projects\github\DumpPDB` | do NOT edit: PDB tool, https://github.com/Baromir19/DumpPDB |
 
@@ -38,7 +39,12 @@ scope and stays unmodified — it is used as a read-only reference.
 - **GSC decompilers** (cloned, do not edit) — for reading the retail zombie scripts
   in the install's zones (Task 3, step 5):
   - `C:\dev\projects\github\gsc-tool` — https://github.com/xensik/gsc-tool
-  - `C:\dev\projects\github\gsctool` — https://github.com/lunar-sh/gsctool
+  - `C:\dev\projects\github\gsctool` — https://github.com/lunar-sh/gsctool — README:
+    supports **T5** (BO1), so prefer it for the retail zombie scripts
+- **CoD WAD/fastfile modding tools** (cloned, do not edit) — for reading/editing the
+  install's WADs and fastfiles (Task 3: retail `_zombiemode.gsc`, menu data):
+  - `C:\dev\projects\github\OpenAssetTools` — https://github.com/Laupetin/OpenAssetTools
+    — supports **T5** as well
 - Visual Studio 2022 Community, MSVC 19.44 — developer prompt:
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
 - CMake 4.4.4
