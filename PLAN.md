@@ -167,14 +167,17 @@ In `bo1zm10`, in order:
 subagent, strictly sequential; no parallel runs, not enough resources)
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
-Untoten** (`zombie_cod5_prototype`, final run "task4-nacht-final2"): 2-player
-zombies, one visible 800x600 client on the user's desktop that walked 106.9
-units, turned exactly 180.0 degrees and screenshotted the other (headless)
-player - evidence, exact command lines and the screenshot path are in
-`handoff.md` "Task 4 result". The map loads cleanly in this port (no
-Com_ERROR, no script compile error). Tasks 5-13 stay queued (see STOP AFTER
-TASK 4 below; Task 5 was not dispatched). Current version: last commit in
-`git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
+Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
+zombies with names **Player 1** (slot 0, headed host) and **Player 2** (slot 1,
+headless client); one visible 800x600 client on the user's desktop that walked
+106.6 units, turned exactly 180.0 degrees and screenshotted Player 2 - no round
+wait (the sequence starts on `start_of_round` at ~29.4 s; the screenshot is at
+level 34.4 s, ~52 s wall clock from the launcher start). Evidence, exact
+command lines and the screenshot path are in `handoff.md` "Task 4 result".
+Pre-round movement does NOT work (usercmds are ignored until SESS_STATE_PLAYING
+at round 1). The map loads cleanly in this port. Tasks 5-13 stay queued (see
+STOP AFTER TASK 4 below; Task 5 was not dispatched). Current version: last
+commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 
 **STOP AFTER TASK 4 (user instruction 2026-11-25):** when Task 4 is finished,
 do NOT dispatch Task 5. Record the Task 4 result + current status in
@@ -284,6 +287,34 @@ port, record it and continue with the next.
    lots more zombies than the 4-player scenario); observe the max-value
    assumptions in the scripts; the game must not fail when 10 players are in
    game with the scaled zombie count.
+11. **Task 14 — loading screen hand-off (no black screen)** (user instruction
+    2026-11-25): the loading progress bar tracks only the front-end/fastfile
+    part of the load. At 100% the assets are in memory, but the game world does
+    not exist yet and the client has no snapshot to draw, so the screen goes
+    **black for ~1-3 s** before the game appears — misleading for the gamer.
+
+    What runs in that gap: (a) server level build on the host/listen server —
+    `SV_SpawnServer` / `CM_LoadMap` (BSP, collision, map entities),
+    `G_InitGame` + `G_SpawnEntities`, GSC compile + `main()` of the map
+    scripts (`_zombiemode`, map scripts), precache of models/sounds/FX;
+    (b) client state transition — leaves the loading screen at
+    `CA_CONNECTING`/`CA_CHALLENGING`, sits in `CA_LOADING` until the first
+    server snapshot arrives, then `CL_InitCGame` (cgame init, config strings,
+    baseline entities); (c) first render — shaders/materials bound lazily, so
+    early frames can also flash black/partial. Retail covers this with the
+    intro movie / a waiting screen; this SP-derived port dismisses the loading
+    UI as soon as the fastfile progress completes and exposes the gap as a
+    black screen.
+
+    **Fix**: keep the loading/waiting screen visible (or draw a "starting..."
+    screen) until the client reaches `CA_ACTIVE` AND presents its first real
+    world frame, instead of hiding it at 100%. The screen must show **what is
+    loading, what has loaded, and what is left** (per-stage status: fastfiles,
+    server level build/map entities, GSC/precache, waiting for first snapshot,
+    cgame init, first frame) and then swap straight to the game — no black
+    frames. This is a cgame/front-end + client-state change, not a
+    loading-speed change (the black time is genuine initialization); do not
+    hide it by skipping work.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

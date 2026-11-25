@@ -406,86 +406,113 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
     - no WerFault/Application Error: YES
     - no visible windows: YES
 
-4. **Iteration 2 (added 2026-11-25 by the user)** — Tasks 4-13 in `PLAN.md`
+4. **Iteration 2 (added 2026-11-25 by the user)** — Tasks 4-14 in `PLAN.md`
    section "Iteration 2 tasks", in order, each in its own subagent, strictly
    sequential (no parallel runs — not enough resources). Global testing rule:
    one client per test runs **headed** (visible on the user's screen, 800x600,
    all effects off, minimal) and takes screenshots (`+screenshotJpeg name`);
    **Task 4 — 2 players, visible + screenshot — DONE (2026-11-25, Nacht der
-   Untoten, final run "task4-nacht-final2")**. Tasks 5-13 stay queued (the
-   user's STOP AFTER TASK 4 note below: no Task 5 dispatch). Evidence and the
-   exact recipe follow; the mechanism notes from the paused session are kept
-   because Tasks 5-8 reuse them.
+   Untoten, fast final run "task4-fast3")**. Tasks 5-14 stay queued (the user's
+   STOP AFTER TASK 4 note below: no Task 5 dispatch). Evidence and the exact
+   recipe follow; the mechanism notes from the paused session are kept because
+   Tasks 5-8 reuse them. Task 14 (new, 2026-11-25) = keep the loading screen
+   up until the first real world frame, show what is loading/loaded/left, no
+   black screen after the progress bar reaches 100%.
 
-   **Task 4 result — DONE (2026-11-25, Nacht der Untoten, final run tag
-   "task4-nacht-final2")**
-   - **Deliverable screenshot**: `build\Release\main\screenshots\bo1_109400.jpg`
-     (800x600 JPEG, map zombie_cod5_prototype, level time 107250 = 0.4 s after
-     the 180 turn), copied to
+   **Task 4 result — DONE (2026-11-25, Nacht der Untoten, fast run
+   "task4-fast3")**
+   - **Deliverable screenshot**: `build\Release\main\screenshots\bo1_35400.jpg`
+     (800x600 JPEG, map zombie_cod5_prototype, level time 34400 = 2.2 s after
+     the 180 turn; 35.4 s after init), copied to
      `C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`. It shows the
-     Nacht der Untoten room from the visible client's eyes: the other player
-     (server client 1, entity 1, name "Player") in the centre of the frame,
-     standing in a doorway with the green overhead name tag "Player", pistol in
-     a two-handed aim stance; the visible client's own pistol + HUD (500 points,
-     8/24) at the bottom right. The same burst wrote bo1_109900 ... bo1_114400
-     (level 107.75-112.25 s), all with the same clear view.
-   - **Two players**: host log `Client 0 connecting with 50 challenge ping from
+     Nacht der Untoten room from the visible client's eyes: **Player 2** (server
+     client 1, entity 1) in the centre of the frame, standing in a doorway with
+     the green overhead name tag **"Player 2"**, pistol in a two-handed aim
+     stance; Player 1's own pistol + HUD (500 points, 8/24) at the bottom right.
+     The burst around it (bo1_33400 ... bo1_47400, level 31.9-45.9 s) has the
+     same view.
+   - **Slot -> name table (user instruction 2026-11-25)**: slot 0 = **Player 1**
+     (the headed host), slot 1 = **Player 2** (the headless pure client). The
+     names are set on each participant's COMMAND LINE with `+set name Player 1`
+     / `+set name Player 2` (the engine dvar `name`, userinfo, default "Unknown
+     Soldier"). Verified at the server: `Going from CS_CONNECTED to
+     CS_CLIENTLOADING for Player 1` (num 0) and `for Player 2` (num 1), and the
+     GSC probe prints `name=Player 1` / `name=Player 2` in every task4_probe
+     line (`player.playername` is readable from GSC).
+   - **Two players**: host log `Client 0 connecting with 0 challenge ping from
      127.0.0.1:29060` -> `Going from CS_FREE to CS_CONNECTED (num 1)` for
-     `Unknown Soldier 1`; the task4shots probe reported `n=2` (entity 0 and
-     entity 1) at every sample; host quit cleanly:
-     `bo1_autoquit: 120019 ms after init; sv_running 1, mapname
-     'zombie_cod5_prototype', level.time 117850`.
-   - **Map load check (Nacht)**: `Server: zombie_cod5_prototype` at log line
-     9441; the only warnings are benign dev assets (`WARNING: Could not find zone
+     Player 2; the task4shots probe reported `n=2` (entity 0 and entity 1);
+     host quit cleanly (`bo1_autoquit: 50007 ms after init; sv_running 1,
+     mapname 'zombie_cod5_prototype', level.time 46500`).
+   - **Map load check (Nacht)**: `Server: zombie_cod5_prototype`; the only
+     warnings are benign dev assets (`WARNING: Could not find zone
      .../en_dev_mp.ff`, `Could not load fx "misc/fx_fire_*"`, missing
-     TECHNIQUE_DEPTH_PREPASS on two materials); no Com_ERROR, no script compile
-     error, no missing zone for the map itself. The map loads fine in this port.
-   - **MOVES**: p0 origin `(0, 424, 1.125)` -> `(-78.2335, 351.124)` = 106.9
+     TECHNIQUE_DEPTH_PREPASS on two materials); no missing zone for the map
+     itself. The map loads fine in this port.
+   - **MOVES**: p0 origin `(0, 424, 1.125)` -> `(-77.0492, 349.939)` = 106.6
      units of walking (harness goto; the walk target is computed from the live
      p0/p1 origins as 100 units directly away from p1).
-   - **ROTATES 180 DEGREES**: p0 yaw `-136.044` -> `43.9563` = **180.0 degrees**
-     (exactly by construction: the pre-turn look point is `2*p0 - p1` from the
-     players' current origins, the post-turn look point is p1's origin; p0 did
-     not drift between the 0.05-s-before / 0.10-s-after reports).
-     The full visible sequence: spawn yaw 180 -> walk 100 units away -> turn
-     180.0 deg onto p1 (the reported turn).
-   - **p1 (headless pure client)**: `(72, 496, 1.125)`, yaw 180, health 100,
-     alive 1 at 20/40/60/80/100/106.5/106.65 s (and to 120 s in the probe).
-     Its run exited 0x0, window on the private desktop only, no WerFault.
-   - **Nacht pacing (for Tasks 5-8)**: players spawn at level time 0 and stand
-     at the map's spawn points from the first seconds; the round starts ~28 s
-     (first actor, 2056 units away) and the first zombie walks in at ~14 units/s
-     (still ~800 units away at 107 s, reaches the players ~145 s). Unlike Five
-     (round at ~88 s), a Nacht screenshot can be taken any time in 30-140 s.
+   - **ROTATES 180 DEGREES**: p0 yaw `-135.582` -> `44.4177` = **180.0 degrees**
+     (pre-turn look point `2*p0 - p1`, post-turn look point p1, both from the
+     players' live origins; p0 did not drift between the reports).
+   - **p1 (Player 2, headless pure client)**: `(72, 496, 1.125)`, yaw 180,
+     health 100, alive 1 at 20/40/60/80/100/106 s (slow probe) and at the fast
+     run's reports (29.95 / 32.1 / 32.25 s). Its run exited 0x0, window on the
+     private desktop only, no WerFault.
+   - **FAST timing (user instruction 2026-11-25: no round wait)**: the
+     sequence starts on the script's `start_of_round` level notify - measured
+     ~29.4 s on Nacht - settles 0.5 s, walks 2 s, turns, and the screenshot is
+     taken at level 34.4 s. Wall clock from the launcher start to the chosen
+     screenshot: ~52 s (bo1_shots: 35400 ms after init; the previous slow run
+     took ~2 min). Level 34.4 s is 5 s into round 1 with the first zombie still
+     ~2000 units away.
+   - **PRE-ROUND MOVEMENT DOES NOT WORK (finding for Tasks 5-9)**: tested with
+     `bo1_testclient_passive 500` at level 19.6-22 s, both players at health 100
+     and the client CS_ACTIVE: p0 stayed exactly at its spawn `(0, 424)` with
+     yaw -180 after the look/walk/turn sequence (the reports were identical),
+     so the harness's usercmds are ignored until the player's sessionState is
+     SESS_STATE_PLAYING, which on Nacht begins with round 1 (`start_of_round`,
+     ~29.4 s). The earliest usable moment is therefore the round-start notify,
+     not the map load. `task4_round_watch()` records the notify time (new dvar,
+     so no "dvar set" line on its first set).
+   - **Engine fix needed for the fast start (b6ad95f)**: aiming at the remote
+     player ~0.6 s after the round start crashed the host with
+     `Com_ERROR: CachedTag_UpdateTagInternal: Cannot find dobj on entity`
+     (cgame nameplate draw requests the `j_head` tag before Player 2's client
+     DObj exists). `cg_main_mp.cpp` now returns "no tag" for a missing DObj
+     instead of Com_Error; every caller already falls back to the entity
+     origin. Without this fix, Tasks 5-9 would hit the same fatal error when
+     the visible client looks at freshly spawned players.
    - **Visible client / window**: `tools\headed.ps1` printed
-     `game window (user's desktop) at 540 ms: hwnd=0x380E52 class='CoDBlackOps'
-     title='Call of Duty'`; exit code 0 after 137 s; no WerFault, no Application
+     `game window (user's desktop) at 524 ms: hwnd=0x7E0228 class='CoDBlackOps'
+     title='Call of Duty'`; exit code 0 after 68 s; no WerFault, no Application
      Error events, game install untouched. The 800x600 back buffer was saved as
      800x600 (`bo1_backbuffer: back buffer 800x600 saved to ...`).
    - **Infinite life (finding for Task 8)**: `bo1_testclient_god 1` (with
-     `bo1_testclient_passive 5000`, real window + `bo1_testclient_realwindow 1`)
+     `bo1_testclient_passive 500`, real window + `bo1_testclient_realwindow 1`)
      held p0 at script health 100 / alive 1 for the whole run; the harness sets
      FL_GODMODE every frame, so G_Damage returns before the damage callbacks.
-     It does NOT protect the other (remote) player: p1 is a passive pure client
-     (on Five a round-1 zombie could down it at its podium ~98-100 s in some
-     runs). The burst covers ~5 s so one frame always lands with p1 alive.
+     It does NOT protect the other (remote) player; with the fast timing the
+     shot lands minutes before the first zombie arrives, so Player 2 is safe.
    - **Exact final command lines** (both use `tools\`, from the repo root):
-     - Host (visible):
-       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set fs_mods kbcoop,task4shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task4final_nacht" -TimeoutSec 180 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-nacht-final2-host.log`
-     - Client (headless):
-       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headless.ps1 -Zombies -Client -MaxSlots 10 -RunDir build\run\c1 -Commands "+set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074" -AutoQuitMs 130000 -TimeoutSec 160 -TailLines 25 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-nacht-final2-c1.log`
-     - `build\Release\main\task4final_nacht.cfg` (build output, not committed):
+     - Host (visible, Player 1):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set name Player 1 +set fs_mods kbcoop,task4shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task4fast" -TimeoutSec 110 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-fast3-host.log`
+     - Client (headless, Player 2):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headless.ps1 -Zombies -Client -MaxSlots 10 -RunDir build\run\c1 -Commands "+set name Player 2 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074" -AutoQuitMs 60000 -TimeoutSec 80 -TailLines 25 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-fast3-c1.log`
+     - `build\Release\main\task4fast.cfg` (build output, not committed):
        `sv_maxclients 2`, `bo1_expectedplayers 2`, `bo1_assert_nonfatal 1`,
        `net_port 3074`, `task4_final 1`, `bo1_testclient_realwindow 1`,
-       `bo1_testclient 1`, `bo1_testclient_god 1`, `bo1_testclient_passive 5000`,
-       `bo1_shots "109400-114400/500"` (burst: 11 shots, level 107.0-112.0 s),
+       `bo1_testclient 1`, `bo1_testclient_god 1`, `bo1_testclient_passive 500`,
+       `bo1_shots "27400-47400/500"` (burst: level 25-45 s),
        `r_customMode 800x600`, `r_fullscreen 0`, `r_aaSamples 1`, `com_maxfps 30`,
-       the effect cvars below, `bo1_autoquit 120000`,
+       the effect cvars below, `bo1_autoquit 50000`,
        `devmap zombie_cod5_prototype`.
-       `fs_mods` MUST stay on the command line (FS_Startup reads it before +exec).
-     - Startup timing: the client must be launched as soon as `Server:
+       `fs_mods` MUST stay on the command line (FS_Startup reads it before
+       +exec); the names likewise (they must be set before the client's userinfo
+       is built at connect).
+     - Startup timing: launch the client as soon as `Server:
        zombie_cod5_prototype` appears (the map loads ~3 s with a warm cache);
-       it connects during the first minute and the probe sees both players.
+       it connects around level 20 s and the round starts ~29.4 s.
    - **Effects off / minimal (verified names in src, all set on the visible
      client)**: r_aaSamples 1, r_picmip_manual 1, r_picmip 3, r_lodBiasRigid 4,
      r_lodBiasSkinned 4, r_normalMap Flat (it is an ENUM: "Flat"=0,
@@ -549,35 +576,43 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
      `_modstack` hooks never fire. `FS_ModStackParse` accepts space/comma/
      semicolon separators, so the comma form avoids quoting.
    - **Other logs**: `C:\Users\Dell\AppData\Local\Temp\opencode\`
-     `task4-nacht-final2-host.log`, `task4-nacht-final2-c1.log`,
-     `task4-nacht-probe2-host.log` (the Nacht probe: p0 `(0, 424)` yaw 180,
+     `task4-fast3-host.log`, `task4-fast3-c1.log` (the evidence run),
+     `task4-nacht-probe2-host.log` (the slow probe: p0 `(0, 424)` yaw 180,
      p1 `(72, 496)` yaw 180, both alive 20-160 s, round at ~28 s),
-     `task4-nacht-final-host.log` (the 200-unit walk that hit the room corner),
-     and the Pentagon runs kept for reference: `task4-final7-*`,
-     `task4-probe7-host.log`.
+     `task4-nacht-final2-*` (the slow variant), and the Pentagon runs kept for
+     reference: `task4-final7-*`, `task4-probe7-host.log`.
 
 ## Session 2026-11-25 ~14:3x-17:0x (Task 4 completion, resumed after the pause)
 
 - The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved.
-- First the Task 4 evidence was captured on Five (Pentagon) - probe7 + final7.
-  Then the user changed the map policy (Tasks 4-8 = Nacht der Untoten,
-  `zombie_cod5_prototype`), so the probe and the final run were repeated on
-  Nacht and **the Nacht evidence above replaces the Pentagon one**:
-  `task4-nacht-probe2` measured both spawns, `task4-nacht-final2` produced
-  bo1_109400.jpg (800x600, p1 clearly visible), moved p0 106.9 units and turned
-  it exactly 180.0 degrees.
+- Task 4 went through: Pentagon runs (kept as reference), then Nacht der
+  Untoten after the map-policy change, then the user's fast-test change and
+  name requirement. The final evidence is the **fast** Nacht run
+  `task4-fast3`: names Player 1/Player 2 on the command lines, the sequence
+  starts on `start_of_round` (~29.4 s), the turn completes at ~32.2 s, the
+  screenshot bo1_35400.jpg is at level 34.4 s (~52 s wall clock from the
+  launcher start), p0 moved 106.6 units and turned exactly 180.0 degrees.
+- Findings this session: pre-round movement does NOT work on Nacht (usercmds
+  ignored until SESS_STATE_PLAYING at round 1, ~29.4 s); aiming at a remote
+  player right after spawn hit a fatal `CachedTag_UpdateTagInternal: Cannot
+  find dobj on entity` in the cgame nameplate code, fixed in cgame_mp
+  (missing client DObj now returns no tag instead of Com_Error, b6ad95f); the
+  real-window screenshots need the COPY swap chain + back-buffer path
+  (r_init.cpp/r_screenshot.cpp); `r_customMode` must be the `800x600` form;
+  GSC probe/print/SetDvar gotchas are documented in `_shots.gsc` and above.
 - Runs this session: probe4/probe5 (GSC compile failures fixed step by step),
-  probe6/probe7 (Pentagon probe), final runs 1-7 (Pentagon: screenshot path,
-  800x600, walk/turn), then on Nacht: probe (20-160 s), final with a 200-unit
-  walk (blocked by a wall), final2 with a 100-unit walk = the evidence run.
+  probe6/probe7 (Pentagon probe), final runs 1-7 (Pentagon), Nacht probe,
+  Nacht final (200-unit walk blocked by a wall), Nacht final2 (100-unit walk,
+  slow at level 107 s), fast run 1 (pre-round, no movement - finding), fast run
+  2 (round-start crash, dobj finding), fast run 3 = the evidence run.
   All game processes were stopped at the end; no busy headless slots.
 - All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-13 in `PLAN.md`;
   sequential-subagent rule; commit+push rule.
 
 ## STOP AFTER TASK 4 (user instruction 2026-11-25)
 
-- **Task 4 is finished (2026-11-25, Nacht der Untoten, tag
-  "task4-nacht-final2")**: Task 5 is NOT dispatched. This file and `PLAN.md`
+- **Task 4 is finished (2026-11-25, Nacht der Untoten, fast run
+  "task4-fast3")**: Task 5 is NOT dispatched. This file and `PLAN.md`
   record the Task 4 result + current status; the commit is pushed; all
   BO1Zombies processes are stopped; there are no busy headless slots. Tasks
   5-13 stay queued for a later session; resume by re-reading this file +
@@ -611,6 +646,12 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   `zombie_moon` (Moon, 49.17), `zombie_cosmodrome` (Ascension, 50.64),
   `zombie_coast` (Call of the Dead, 51.05), `zombie_temple` (Shangri-La, 54.29),
   `zombietron` (Dead Ops Arcade, 87.49).
+- **Task 14 queued (user instruction 2026-11-25):** loading screen hand-off —
+  after the progress bar reaches 100% the screen goes black for ~1-3 s (server
+  level build + GSC/precache + client CA_LOADING until the first snapshot +
+  first render). Fix: keep the waiting screen visible until `CA_ACTIVE` AND the
+  first real world frame, show what is loading / loaded / left, then swap
+  straight to the game with no black frames.
 
 ## Key code locations (from the code walk)
 
