@@ -217,10 +217,11 @@ scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
 `docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
 findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
-map loads cleanly in this port. Tasks 6-18 stay queued, with **Task 15 (sound
+map loads cleanly in this port. Tasks 6-19 stay queued, with **Task 15 (sound
 device selection does not apply)**, **Task 16 (stuck player / client-load
-`0xC0000005` crash)**, **Task 17 (player colours)** and **Task 18 (packaging, the
-LAST task)** named behind them in order. Current version: last
+`0xC0000005` crash)**, **Task 17 (player colours)**, **Task 18 (points
+persistence)** and **Task 19 (packaging, the LAST task)** named behind them in
+order. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
 Player 1 (headed host) + Player 2-6 (headless pure clients); **Player 2 and Player 3
@@ -506,10 +507,10 @@ port, record it and continue with the next.
       stack or grows with the player count (row count and row height; the four
       colours repeat every 4 players, so do not expect 10 distinct colours).
     - **Colour identity is Task 17:** Task 13 still verifies the row layout,
-      visibility and the four-colour repetition; Task 17 (inserted before
-      packaging) makes the overhead name tag and the Tab row use the same
-      per-client colour - the colour-identity follow-up, not a duplicate of the
-      row-count/layout work.
+      visibility and the four-colour repetition; Task 17 (inserted before the
+      points-persistence and packaging tasks) makes the overhead name tag and
+      the Tab row use the same per-client colour - the colour-identity
+      follow-up, not a duplicate of the row-count/layout work.
     - If rows 5-10 are missing, clipped or mis-coloured, the fix is the
       menu/scoreboard data from the install or the cgame score bar layout
       (`CG_ScoreBarZombieColor` / `CG_SP_DrawTeamOfClientScore`,
@@ -745,15 +746,117 @@ port, record it and continue with the next.
     log/notes line of the chosen palette and the clientNum -> colour table.
 
     **Order/process:** own fresh subagent **after Task 16** and **before
-    Task 18 (packaging)**, strictly sequential - **no parallel game runs**; no
-    deletion outside `%TEMP%\opencode` without explicit user confirmation; all
-    edits/commits in `bo1zm10`; never edit `bo1z-mp`,
-    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    Task 18 (points persistence)** and Task 19 (packaging), strictly sequential
+    - **no parallel game runs**; no deletion outside `%TEMP%\opencode` without
+    explicit user confirmation; all edits/commits in `bo1zm10`; never edit
+    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-15. **Task 18 - final packaging + README** (LAST task, user instruction
+15. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
+    cvar-controlled)** (user instruction 2026-11-25). User request:
+
+    > "sorry, the game should use some kind of guid saving and if player is
+    > disconnect, the game should remember the points, and when they rejoin the
+    > game should re-add the points they had (this is to be under thecvar?)
+    > maybe add it as a task to investigate and implement"
+
+    **Goal:** the **server** remembers each player's zombie stats by a stable
+    identity (GUID) and restores them when that player rejoins. At minimum
+    **points**; kills/headshots/downs too if the scoreboard fields carry correct
+    values. A **brand-new player** gets the initial points (3200 in the current
+    build); a **returning player** gets their saved values; a **normal
+    death/round respawn** keeps the current points (no reset, no refarm of the
+    initial points). The feature is **cvar-controlled** and server-authoritative
+    (a client must not be able to set or spoof the saved values; the restore
+    happens on the server side). Server-restart persistence if it fits the
+    storage design - otherwise document the exact scope (rejoin within the same
+    server process only).
+
+    **Why (evidence, live 10-player run `task8-10a`, Nacht der Untoten,
+    2026-11-26, User 1 host + 9 headless):** Player 3's client helper exited
+    early, the watchdog restarted it, it rejoined at 114 s and spectated round 1;
+    after `start_of_round rn=2` it respawned `ss=playing`, but the Tab scoreboard
+    showed **Player 3 = 0 points** while every other bot had the initial **3200**
+    (User 1: 5540 points / 18 kills). The immediate late-join fix (separate
+    change, 2026-11-26) can give a **first-time** late joiner the initial points,
+    but it cannot remember a player who already played - exactly what the user
+    asks for here. **That first-join fallback is not this feature**; Task 18
+    generalises it and must keep the first-join case intact. Note: the Tab
+    **headshot column shows 0 for everyone**, even User 1 with 18 kills - a
+    separate finding; persist at least points, and extend to kills/headshots/
+    downs only when those fields are verified correct.
+
+    **Investigate first (unknowns - record the answers in the task entry):**
+    - **Identity:** what stable identifier exists in this port - `guid` userinfo,
+      `clientinfo.guid`, `client_t.guid`, `ps.guid`, Steam XUID / SteamID,
+      netchan identity, the `CS_PLAYERS`/`CS_PLAYERS2` configstring? Check the
+      headless clients (`+set name "Player N"` only, no Steam) and a LAN direct
+      `connect`; if no client supplies a GUID, define a documented fallback
+      (e.g. name + IP, or name only) and state its spoof/collision caveats. The
+      user explicitly says "some kind of guid saving", so prefer a real
+      GUID/XUID when present and fall back only when it is empty.
+    - **Where points live and how they reach the Tab:** `player.points` /
+      `ps.points` / `clientinfo` / `score_s`; the source of the initial **3200**
+      (dvar / level var / GSC constant) and the kbcoop late-join/spectator
+      respawn path (`mods/kbcoop/maps/kbcoop/_kbcoop.gsc`, `spawn_client` /
+      `respawn_between_rounds`, plus the `mods/task8shots` additions): how to
+      restore the values before/at spawn without double counting, and what the
+      retail round-start code writes to the score fields.
+    - **Storage:** a server-side file under `fs_homepath` (the per-run
+      `build\Release` dir - **never** the game install `pluto_t5_full_game`),
+      text/JSON keyed by GUID, atomic write (temp file + rename), load on server
+      start, save on disconnect / round end / level shutdown / periodically;
+      behaviour for a missing/corrupt file (start empty, log it, keep a `.bak`),
+      duplicate GUIDs (last write wins or max merge - decide and document). Check
+      whether a GSC mod can do file I/O at all in T5 (it likely cannot); if not,
+      a small C++ change (e.g. `FS_ReadFile`/`FS_WriteFile` in `g_sp`/`sv` plus a
+      GSC builtin or an engine command) is the expected path - document the
+      exact files/functions.
+    - **Cvars:** propose names (e.g. `bo1_persist_points` on/off, plus a path
+      cvar such as `bo1_persist_points_file`), the default (decide with the
+      user: off during development, on for the packaged build), server-only
+      authority, and the behaviour when the file is missing or the cvar is off
+      (exactly the current behaviour). A clear/reset command
+      (`bo1_persist_clear` or equivalent) must be documented.
+
+    **Behaviour / acceptance:**
+    - Disconnect a player with **N** points, reconnect -> the **same N** points
+      (points earned after the restore are saved again on the next save); **not
+      0** and not a fresh 3200.
+    - A **brand-new** player (no saved record) -> the initial points (3200 in
+      the current build), exactly once.
+    - A normal **death / round respawn** keeps the current points - no reset and
+      no refarm of the initial points.
+    - **Server restart** restores the saved values when persistence is on (or
+      the task entry states the documented narrower scope); map change /
+      `devmap` reload handled without losing or duplicating records.
+    - Works at **6, 8 and 10 players**, no crash/desync, no new timeout lines;
+      the server log shows a **GUID -> saved points -> restored points** line
+      for each leave/join pair.
+    - **JPG evidence (global rule: every task from 5 on commits at least one
+      JPG):** at least one committed 800x600 JPG
+      `docs/shots/task18-points-rejoin.jpg` showing the rejoined player's Tab
+      row with the restored points (ideally the same player before the
+      disconnect and after the rejoin, or two crops in one image), plus the log
+      lines; linked from `handoff.md` / `PROGRESS.md`.
+
+    **Order/process:** own fresh subagent **after Task 17 (player colours)** and
+    **before Task 19 (packaging, LAST)**, strictly sequential - **no parallel
+    game runs**; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode` without explicit
+    user confirmation.
+
+    **Cross-references:** Task 11 (late join - a returning late joiner must get
+    their saved points, not a fresh initial grant), Task 16 (watchdog/client-load
+    crash - a client restarted by the launcher after a crash is a reconnect and
+    must get its points back), Task 17 (the Tab row colours must still identify
+    the same player after the rejoin), Task 13 (scoreboard fields/columns). The
+    current late-join fix only covers the first-join fallback; this task owns the
+    persistence.
+16. **Task 19 - final packaging + README** (LAST task, user instruction
     2026-11-25): the final deliverable/consolidation. It extends the
     distribution part of Task 10 — Task 10 = lobby menu with 10 visible players;
-    Task 18 = the **actual distributable package + README**.
+    Task 19 = the **actual distributable package + README**.
 
     **Goal:** a detailed README and an easy copy+paste distribution for other
     gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
@@ -775,7 +878,7 @@ port, record it and continue with the next.
     **Usage:** how to host and join (`devmap` + `connect`, LAN/IP, ports/
     firewall), the 10-player setup, `name` dvars, the sound-device workaround
     (Task 15) until it is fixed, infinite life/`devmap` for the Task 8 soak,
-    and late join.
+    late join, and points persistence (`bo1_persist_points`, Task 18).
 
     **Troubleshooting:** black screen/loading waits (Task 14), client load
     crash/timeouts (Task 16), sound device (Task 15), firewall/port, missing
@@ -789,12 +892,12 @@ port, record it and continue with the next.
 
     **JPG evidence (global rule: every task from 5 on commits at least one
     JPG):** at least one committed 800x600 JPG
-    `docs/shots/task18-<what>.jpg` showing the packaged folder layout / launcher
+    `docs/shots/task19-<what>.jpg` showing the packaged folder layout / launcher
     and the game running from the package with 10 players, referenced from
     `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
     (record its path).
 
-    **Order/process:** **LAST task, after Task 17**, own fresh subagent,
+    **Order/process:** **LAST task, after Task 18**, own fresh subagent,
     strictly sequential — **no parallel game runs**; no deletion outside
     `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
