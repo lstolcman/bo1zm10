@@ -85,6 +85,40 @@ Run the exe against the game data in place:
 - `README.md` with credits (done); **do not remove licenses** (`LICENSE` = GPLv3 from
   KisakBlack, the upstream code base).
 - Commit each bigger change to the project dir (`bo1zm10`).
+- **Detailed commit messages** — every future commit in this repo must say what
+  actually happened, not just name the change. A one-line subject alone is **not
+  acceptable** for any commit that fixes a bug/regression or changes behavior; the
+  body must be understandable without the chat history. Documentation-only or
+  trivial typo commits may stay short, but must still say why.
+  - Subject: `taskN: what changed`, <= ~72 characters.
+  - Body must cover: **what happened** (symptom, exact error/log lines where
+    applicable), **under which conditions** (map, player count, round, timing,
+    hardware/OS, input path), **root cause** (file:line / mechanism when known),
+    **how it was fixed** (what changed and why, alternatives rejected),
+    **validation** (runs, before/after numbers, logs, JPG paths), and
+    **side effects/limitations**.
+  - This applies to all future commits. Do not rewrite history for past commits.
+
+  Template (copy into the commit message):
+
+  ```
+  taskN: short summary
+
+  What happened:
+  - symptom, exact error/log lines
+  Conditions:
+  - map / players / round / timing / input path
+  Root cause:
+  - file:line, mechanism
+  Fix:
+  - what changed and why
+  Validation:
+  - runs, before/after numbers, logs, JPGs
+  Files/evidence:
+  - changed files, log/screenshot paths
+  Limitations:
+  - what is not covered
+  ```
 - **After every git commit: push to origin** (remote added 2026-11-25:
   `git@github.com:lstolcman/bo1zm.git`).
 - `handoff.md` carries state to the next session.
