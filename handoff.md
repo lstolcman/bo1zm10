@@ -7,38 +7,58 @@ Updated: 2026-11-25 (Task 8 deadlock fix validated headless; ready for the
 ## Current session state (2026-11-25, Task 8 in progress)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
-  Task 8 is IN PROGRESS; latest head `456d761` (Task 8 player-model fix: wraps the
-  map's own `level.zombiemode_give_player_model_override` with `entity_num % 4`;
-  validated headless e=0..5 -> Dempsey/Nikolai/Takeo/Richtofen, no "not precached").
+  Task 8 is IN PROGRESS; latest head `a02275a` (project rules: detailed commit
+  messages, new `AGENTS.md` + PLAN.md Rules). Task 8 fixes landed: model wrapper
+  `456d761`, deadlock fix `298a779`. Plan additions: Task 15 sound selector
+  (`0f979f4`), Task 16 client-load crash + Task 17 packaging (`6d1de1c`).
 - `mods/task8shots`: safe spawn wrap, server-side infinite life
   (`EnableInvulnerability`, `ps.otherFlags` bit 1, every 50 ms), unfreeze,
   `snapacknowledged` notify (fixes the 1-zombie round-1 stall; 13/16/19 zombies for
   6/8/10 players), short 0.6 s walkers, `task8_probe`/`task8_zombies`/`task8_model`
-  logging, map-aware model wrapper.
-- 6-player runs so far: first run clean 10 min but invalid (Players 5/6 had no model,
-  round stuck at 1, no user screenshots); model fix; then a client-load flake (Player 5
-  hung in `CS_CLIENTLOADING` -> server `TIMEDOUT`; the spawn function waits forever on
-  `all_players_connected`, so the host stays on the zombie pre-round black screen and
-  the survivors are `ss=spectator`; Tab scoreboard still works - the user's black-screen
-  report). Being fixed by subagent `ses_deb5b575bffeV0dlMGAcOm2KQB`: spawn-timeout
-  fallback (lower `bo1_expectedplayers` to the connected count, start with those) +
-  launcher watchdog that restarts a failed client; controlled-failure validation pending.
-- Sound: the Options -> Audio device selector is broken (the menu writes
+  logging, map-aware model wrapper, bounded connect wait
+  (`task8_spawn_timeout`, `bo1_expectedplayers` lowered to the connected count,
+  forced `all_players_spawned` fade gate) and
+  `level.player_intersection_tracker_override` (no anti-body-stack kill).
+- 6-player runs: an earlier run was clean 10 min but invalid (Players 5/6 no model,
+  round stuck at 1); the model fix followed; `task8-6c` hit the client-load flake
+  (Player 5 hung in `CS_CLIENTLOADING` -> `TIMEDOUT`, old unconditional
+  `all_players_connected` deadlocked the lobby on the black screen). Fix `298a779`
+  validated with a killed Player 5 (5 survivors spawn, round 1, 12 zombies) and a
+  normal 6-player control (13 zombies, no errors). **`task8-6d` (2026-11-25
+  23:20-23:31)**: 6/6 in-game at 25-27 s, no timeouts, no watchdog restarts;
+  `task8_spawn t=19650 n=6 counts=1/2/2/1`; rounds at 29.9 / 270.4 / 513.9 s;
+  round-3 peak `ec=24`; all six `h=100 al=1 ss=playing` and moving (User 1 max
+  distance 1296.6 units); no crash/assert; host autoquit, launcher exit 0.
+  **No screenshots** were taken (repo, game dir and Pictures/Desktop/Videos/
+  Downloads searched) -> the 6-player Task 8 JPG evidence still needs a rerun.
+- New non-fatal finding from `task8-6d`: 735 x `Error: Field un3 changed for
+  archived eType Actor Corpse when we thought it never would` in round 3 (first
+  ~t=580 s, after 47 kills). `sv_msg_write.cpp:1751-1763` prints when a field with
+  `changeHints == 1` (NEVER_CHANGES) changes; `corpseFields[68]` copies the MP
+  actor table (hint 1) but sets bits=32, while the zombie actor table sets hint 0.
+  The field is still encoded (no desync/crash observed). Proposed one-line fix:
+  `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` (log-only effect),
+  not yet applied.
+- Sound: the Options -> Audio selector is broken (menu writes
   `ui_sd_xa2_device_name`; `CL_Snd_Restart_f` copies `sd_xa2_device_name`, which the
-  menu never sets). Workaround in the launcher command line:
-  `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` (GO:PODCAST
-  headphones). The user's sound result is still pending.
+  menu never sets) - Task 15. The launcher workaround
+  `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` was applied in
+  `task8-6d`: `sd_xa2_device_name "Słuchawki (2 – GO:PODCAST)"` in the log. The
+  user's audible result is still pending.
 - Task 14 (black screen after the loading screen) is in PLAN.md with both accepted
   fixes (keep the loading screen with per-stage status, or show a status text such as
-  "waiting for Player 5 to finish loading...") - still to implement.
+  "waiting for Player 5 to finish loading...") - still to implement; the mod already
+  exposes `task8_wait`/`task8_spawn_timeout` for the text.
 - Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab tested; console (~), crouch, prone, jump
-  still to test in the rerun.
+  were requested in `task8-6d`; the user's confirmation is pending (and no
+  screenshots were produced).
 - Launcher: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
   (`-Players 6|8|10`); `task8fast{6,8,10}.cfg` in `build\Release\main` (build-only).
-  Logs `task8-6b`/`task8-6c-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
-  (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: finish the deadlock fix + validation, relaunch the 6-player user run, then 8
-  and 10, then Task 9. Each task remains in its own subagent.
+  Logs `task8-6b`/`task8-6c-*`/`task8-6d-*` in `%TEMP%\opencode`. Four 0-byte
+  untracked artifacts (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
+- Next: rerun the 6-player user run and take the JPGs (consider an automatic
+  screenshot fallback), then 8 and 10 players, then Task 9. Each task remains in its
+  own subagent; commits follow the detailed-message rule in `AGENTS.md`.
 
 ## What is done
 

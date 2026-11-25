@@ -1037,3 +1037,57 @@ user's 6-player rerun.** The three 10-minute user runs and their JPGs are still
 pending. The on-screen "waiting for Player N to finish loading..." text is Task
 14 (PLAN updated); the mod provides the data in `task8_wait` /
 `task8_spawn_timeout`, but the black-screen UI change is not part of this fix.
+
+## 2026-11-25 - Task 8 user run `task8-6d` (6 players, 10 minutes) - technical pass, JPGs missing
+
+23:20-23:31, headed host `User 1` at 800x600 + 5 headless pure clients, Nacht der
+Untoten, with the sound workaround
+`+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}`.
+
+- **All six loaded**, `WATCHDOG: Player N is in-game` at 25-27 s; no
+  `Timing out client`, no watchdog restarts (the `task8-6c` Player 5 load flake did
+  not recur).
+- `task8_spawn t=19650 n=6 counts=1/2/2/1`; rounds start at **29.9 s / 270.4 s /
+  513.9 s** (`rn=1/2/3`), round-3 peak `zt=3 ec=24` (24 zombies/corpses).
+- All six `h=100 al=1 ss=playing` through the run; every player moved: User 1 max
+  distance **1296.6** units, Player 2 266.4, Player 3 241.0, Player 4 183.2,
+  Player 5 282.9, Player 6 212.1. `bo1_death 0`, no Com_ERROR, no BO1_HEADLESS
+  assert, no mod script errors.
+- Sound workaround confirmed applied by the engine:
+  `sd_xa2_device_name "Słuchawki (2 – GO:PODCAST)"`,
+  `sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}`. The user's audible
+  confirmation is still pending (Task 15 tracks the broken menu selector).
+- **No screenshots**: the user produced none (searched the repo, the game dir,
+  Pictures, Desktop, Videos\Captures and Downloads). The Task 8 6-player JPG
+  evidence is therefore still missing; a rerun with the shots is required.
+- New non-fatal finding: **735 x `Error: Field un3 changed for archived eType
+  Actor Corpse when we thought it never would`** in round 3 (first ~t=580 s,
+  after 47 kills). `sv_msg_write.cpp:1751-1763` prints this when a field marked
+  `changeHints == 1` (NEVER_CHANGES) changes; the zombie corpse table
+  `corpseFields[68]` copies the MP actor table (hint 1) but sets bits=32, while
+  the zombie actor table sets hint 0 (`actorFields[68]`). The field is still
+  encoded, so no desync/crash was observed. Proposed one-line fix:
+  `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` (log-only effect),
+  not yet applied.
+- The known pre-existing `_gameskill.gsc:573`
+  `saveddvar("player_damageMultiplier")` script errors (6, caught) appear again -
+  unchanged from Task 7.
+- Logs: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-6d-*`
+  (launcher output 23:20:19-23:30:50), launcher exit 0.
+
+**Task 8 status: the 6-player 10-minute soak passed technically (no crash, no
+timeout, all players moved, 3 rounds), but its JPGs are missing and the user's
+control/sound confirmation is pending. Rerun 6 players with screenshots, then
+8 and 10.**
+
+## 2026-11-25 - project rule: detailed commit messages (AGENTS.md + PLAN.md)
+
+Commit `a02275a` (docs only, no code/build/run): added a mandatory
+detailed-commit-message rule to PLAN.md "## Rules" and a new project `AGENTS.md`.
+Every future commit must have a short `taskN: ...` subject plus a body covering
+what happened (with exact error/log lines), the conditions, the root cause
+(file:line), the fix, validation (runs/numbers/logs/JPGs) and
+limitations/side effects. A copyable template is in both files. Applies to
+future commits only; history is not rewritten. The rule exists because recent
+subjects (e.g. `456d761`) named the change but not the symptom, trigger or
+validation, making the fixes hard to audit.
