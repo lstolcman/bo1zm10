@@ -166,12 +166,13 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 in flight** (resumed
-after the 14:3x pause): mechanism solved (tools\headed.ps1, mods\task4shots,
-win_main.cpp realwindow gating, all committed); the final screenshot run is
-the remaining step (details in `handoff.md` "PAUSED" section). Current
-version: last commit in `git log` (pushed to origin =
-git@github.com:lstolcman/bo1zm.git).
+**Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** (final run
+"final7"): 2-player zombies, one visible 800x600 client on the user's desktop
+that walks, turns exactly 180.0 degrees and screenshots the other (headless)
+player - evidence, exact command lines and the screenshot path are in
+`handoff.md` "Task 4 result". Tasks 5-13 stay queued (see STOP AFTER TASK 4
+below; Task 5 was not dispatched). Current version: last commit in `git log`
+(pushed to origin = git@github.com:lstolcman/bo1zm.git).
 
 **STOP AFTER TASK 4 (user instruction 2026-11-25):** when Task 4 is finished,
 do NOT dispatch Task 5. Record the Task 4 result + current status in
@@ -184,28 +185,46 @@ low-resource settings — its job is to observe and take screenshots (engine
 command `+screenshotJpeg name`, lands in `main\screenshots\`). The other players
 run headless as before.
 
-1. **Task 4 — 2 players, visible + screenshot**: create a game, 2 players join,
-   one game visible on screen. The visible client moves and rotates 180°, then
-   a screenshot is taken that shows the other player.
-2. **Task 5 — 4 players, visible + screenshot**: same as Task 4 with 4 players.
+**Map policy (user instruction 2026-11-25):** Tasks 4-8 run on **Nacht der
+Untoten** — `+devmap zombie_cod5_prototype` (WAW-remake zone, 585 KB English
+asset file, the smallest zombie map in the install: cheapest to load for the
+repeated headed screenshot and spawn-conflict runs). Task 9 then covers every
+zombie map in this order: `zombie_cod5_prototype` (Nacht der Untoten),
+`zombie_cod5_asylum` (Verrueckt), `zombie_cod5_factory` (Der Riese),
+`zombie_cod5_sumpf` (Shi No Numa), then the BO1 maps: `zombie_theater`
+(Kino der Toten), `zombie_pentagon` (Five), `zombie_cosmodrome` (Ascension),
+`zombie_coast` (Call of the Dead), `zombie_temple` (Shangri-La), `zombie_moon`
+(Moon). If a map cannot load in the port, record it and continue with the next.
+
+1. **Task 4 — 2 players, visible + screenshot**: create a game on **Nacht der
+   Untoten** (`zombie_cod5_prototype`), 2 players join, one game visible on
+   screen. The visible client moves and rotates 180°, then a screenshot is taken
+   that shows the other player.
+2. **Task 5 — 4 players, visible + screenshot**: same as Task 4 with 4 players
+   (Nacht der Untoten).
 3. **Task 6 — 6 players, spawn-point conflict** ("two gamers on one spawn
-   point"): two players start on the SAME spawn point — at spawning they must be
-   able to start from one position despite the body-vs-body conflict, players
-   can move, the game does not crash. Later in the game players must NOT be able
-   to enter inside each other's bodies. Visible client + screenshot after moving
-   and rotating 180°.
+   point", Nacht der Untoten): two players start on the SAME spawn point — at
+   spawning they must be able to start from one position despite the body-vs-body
+   conflict, players can move, the game does not crash. Later in the game players
+   must NOT be able to enter inside each other's bodies. Visible client +
+   screenshot after moving and rotating 180°.
 4. **Task 7 — 10 players, spawn-point conflict** ("two or three gamers on one
-   spawn point"): same checks as Task 6 at 10 players. Visible client +
-   screenshot.
+   spawn point", Nacht der Untoten): same checks as Task 6 at 10 players.
+   Visible client + screenshot.
 5. **Task 8 — devmap + infinite life, 10-minute crash resistance**: examine
    `devmap` and the development infinite-life command, then USE infinite life
-   to test **10-minute crash resistance** with **6, 8 and 10 players** joining.
-   In that test **every player must move** so they are not stacked body to
-   body.
+   to test **10-minute crash resistance** on **Nacht der Untoten** with **6, 8
+   and 10 players** joining. In that test **every player must move** so they are
+   not stacked body to body.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
-    install with 10 players joining. Can be tested **headless**; the check is
-    that there is **no crash related to stacked players** (players sharing
-    spawn points / bodies overlapping) on any map.
+    install with 10 players joining, in this order: Nacht der Untoten
+    (`zombie_cod5_prototype`), Verrueckt (`zombie_cod5_asylum`), Der Riese
+    (`zombie_cod5_factory`), Shi No Numa (`zombie_cod5_sumpf`), Kino der Toten
+    (`zombie_theater`), Five (`zombie_pentagon`), Ascension
+    (`zombie_cosmodrome`), Call of the Dead (`zombie_coast`), Shangri-La
+    (`zombie_temple`), Moon (`zombie_moon`). Can be tested **headless**; the
+    check is that there is **no crash related to stacked players** (players
+    sharing spawn points / bodies overlapping) on any map.
 7. **Task 10 — SP front-end lobby menu, 10 players**: 10 players must be able to
    join the lobby and all 10 must be visible in the lobby list. Edit the menu
    data; the client needs additional patched GSC files for that. Create a

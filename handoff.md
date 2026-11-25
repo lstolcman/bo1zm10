@@ -411,83 +411,158 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    sequential (no parallel runs — not enough resources). Global testing rule:
    one client per test runs **headed** (visible on the user's screen, 800x600,
    all effects off, minimal) and takes screenshots (`+screenshotJpeg name`);
-   the rest run headless. Current: **Task 4 — 2 players, visible +
-   screenshot**.
+   **Task 4 — 2 players, visible + screenshot — DONE (2026-11-25, final run
+   "final7")**. Tasks 5-13 stay queued (the user's STOP AFTER TASK 4 note below:
+   no Task 5 dispatch). Evidence and the exact recipe follow; the mechanism notes
+   from the paused session are kept because Tasks 5-7 reuse them.
 
-   **Task 4 progress (2026-11-25, in progress)**:
-   - New `tools\headed.ps1` (uncommitted): launches `BO1Zombies.exe` **windowed
-     on the user's desktop** (800x600, effects off, `com_maxfps 30`), polls for
-     the `CoDBlackOps` window + WerFault + timeout, dumps decisive log lines and
-     fresh screenshots. Companion to `tools\headless.ps1`.
-   - **Timing mechanism solved**: `+exec` cfgs run inline (no cbuf between lines)
-     and `wait N` is FRAMES (menu runs uncapped ~4000 fps), so a cfg cannot time
-     in-game actions. Instead the `bo1_testclient` harness drives the visible
-     client: `bo1_testclient_realwindow 1` + `bo1_testclient 1` make
-     `G_SP_TestHarness()`/`G_SP_TestLocalClient()` true in a real window, so
-     `bo1_testclient_goto "x y z"` (walk to a point), `bo1_testclient_look "x y z"`
-     (face a point) and `bo1_testclient_passive <ms>` (level.time-anchored) drive
-     client 0's usercmds (`G_SP_HeadlessFightCommand`, g_sp_client.cpp:333).
-     `bo1_testclient_god 1` = infinite life (FL_GODMODE every frame).
-   - **Engine change (this session, uncommitted)**: `win_main.cpp` — relaxed the
-     headless-only gates on `bo1_clientCommands` (real-time ms-after-CA_ACTIVE
-     client command schedule) and `bo1_shots` (ms-after-init screenshot schedule)
-     so they also run in a real window when `bo1_testclient_realwindow` is set.
-     Gives the headed run the same ms-precise scheduling the headless runs use.
-   - **New mod `mods/task4shots`** (uncommitted): GSC probe that, at fixed
-     level.times, logs both players' origin+angles to the server log and takes
-     back-buffer screenshots on the host client. Used to find the two spawns so
-     the FINAL run can aim `_goto`/`_look` at the other player.
-   - **fs_mods gotcha (found this session)**: `fs_mods` must be set on the
-     **command line** (`+set fs_mods kbcoop,task4shots`), not in a cfg.
-     `FS_Startup` builds the mod search paths from `Com_StartupVariable`
-     (command-line only) *before* `+exec` runs, so a cfg-set `fs_mods` is never
-     added to the path and the `_modstack` hooks (incl. task4shots) never fire.
-     `FS_ModStackParse` accepts space/comma/semicolon separators, so the comma
-     form avoids command-line quoting.
-   - PROBE run (probe2): headed host (800x600) + headless c1, `+set fs_mods
-     kbcoop,task4shots` on the command line. The mod hooks registered (`fs_mods:
-     hooks of mods/task4shots`) and the search path confirmed `mods/_stack`,
-     `mods/task4shots`, `mods/kbcoop` present — BUT a GSC **compile error** in
-     `_shots.gsc` was FATAL (`Com_ERROR: Server script compile error bad syntax
-     maps/task4shots/_shots.gsc(17)`) and dropped the level to `frontend`.
-     **Root cause**: BO1 GSC has **no inline array literals** (`[ 1, 2, 3 ]` is
-     BO3+ syntax). Fixed: `local times = [];` + `times[0] = ...;` (the idiom in
-     retail `_zombiemode_ai_dogs.gsc` / `mods/horde`).
-   - PROBE run (probe3): same launch, with the array-syntax fix. Awaiting the
-     `task4 t=... p0 o=... a=... | p1 o=... a=...` log lines for the two spawn
-     positions + facing angles.
-   - NEXT: final run — `bo1_testclient_goto` (walk p0 away from / toward p1) +
-     `bo1_testclient_look` (face p1) + `bo1_shots` (screenshot showing p1) +
-     `bo1_testclient_god 1`; verify 2 players, window, screenshot shows the other
-     player, no crash; copy the shot to
-     `C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`.
+   **Task 4 result — DONE (2026-11-25, final run tag "final7")**
+   - **Deliverable screenshot**: `build\Release\main\screenshots\bo1_99600.jpg`
+     (800x600 JPEG, level time 97150 = 0.6 s after the 180 turn), copied to
+     `C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`. It shows the Five
+     war room from the visible client's eyes: conference table + the six screens,
+     pistol + HUD (500 points, 8/24), and **the other player** - server client 1,
+     entity 1, name "Player" - standing behind the president's desk at the far
+     wall with its green overhead name tag "Player"; a zombie stands next to it
+     (round 1). Other frames of the same burst: bo1_100100/uploads 97.6-102.2 s.
+   - **Two players**: host log `Client 0 connecting with 0 challenge ping from
+     127.0.0.1:29060` -> `Going from CS_FREE to CS_CONNECTED (num 1)` for
+     `Unknown Soldier 1`; the task4shots probe reported `n=2` (entity 0 and
+     entity 1) at every sample; host quit cleanly: `bo1_autoquit: 112007 ms after
+     init; sv_running 1, mapname 'zombie_pentagon', level.time 109750`.
+   - **MOVES**: p0 origin `(-498.462, 2585.24, 16.125)` -> `(-448.839, 2644.76)`
+     = 77.5 units of walking (harness goto; the east wall stopped it short).
+   - **ROTATES 180 DEGREES**: p0 yaw `31.9195` -> `-148.075` = **180.0 degrees**
+     (exactly by construction: the pre-turn look point is `2*p0 - p1` computed
+     from the players' current origins, the post-turn look point is p1's origin;
+     p0 did not drift between the 0.05-s-before / 0.10-s-after reports).
+     The full visible sequence: spawn yaw -171.8 -> turn left 203.7 deg to face
+     exactly away from p1 -> walk -> turn 180.0 deg onto p1 (the reported turn).
+   - **p1 (headless pure client)**: `(-932.0, 2343.7, 16.125)`, yaw 16.2,
+     health 100, alive 1 at 92.0 / 96.5 / 96.65 s. Its run exited 0x0, window on
+     the private desktop only, no WerFault.
+   - **Visible client / window**: `tools\headed.ps1` printed
+     `game window (user's desktop) at 534 ms: hwnd=0x4B008C class='CoDBlackOps'
+     title='Call of Duty'`; exit code 0 after 132 s; no WerFault, no Application
+     Error events, game install untouched. The 800x600 back buffer was saved as
+     800x600 (`bo1_backbuffer: back buffer 800x600 saved to ...`).
+   - **Infinite life (finding for Task 8)**: `bo1_testclient_god 1` (with
+     `bo1_testclient_passive 5000`, real window + `bo1_testclient_realwindow 1`)
+     held p0 at script health 100 / alive 1 for the whole run while zombies were
+     in the room; the harness sets FL_GODMODE every frame, so G_Damage returns
+     before the damage callbacks. It does NOT protect the other (remote) player:
+     p1 is a passive pure client and round-1 zombies can down it at its podium
+     from ~98-100 s in some runs - hence the 14-shot burst (below).
+   - **Exact final command lines** (both use `tools\`, from the repo root):
+     - Host (visible):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headed.ps1 -Commands "+set bo1_zombies 1 +set fs_mods kbcoop,task4shots +set net_port 3074 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set sm_enable 0 +exec task4final2" -TimeoutSec 200 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-final7-host.log`
+     - Client (headless):
+       `powershell -NoProfile -ExecutionPolicy Bypass -File tools\headless.ps1 -Zombies -Client -MaxSlots 10 -RunDir build\run\c1 -Commands "+set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +wait 300 +connect 127.0.0.1:3074" -AutoQuitMs 140000 -TimeoutSec 170 -TailLines 25 -SaveLog C:\Users\Dell\AppData\Local\Temp\opencode\task4-final7-c1.log`
+     - `build\Release\main\task4final2.cfg` (build output, not committed):
+       `sv_maxclients 2`, `bo1_expectedplayers 2`, `bo1_assert_nonfatal 1`,
+       `net_port 3074`, `task4_final 1`, `bo1_testclient_realwindow 1`,
+       `bo1_testclient 1`, `bo1_testclient_god 1`, `bo1_testclient_passive 5000`,
+       `bo1_shots "99600-104600/500"` (burst: 14 shots, level 97.2-102.2 s),
+       `r_customMode 800x600`, `r_fullscreen 0`, `r_aaSamples 1`, `com_maxfps 30`,
+       the effect cvars below, `bo1_autoquit 112000`, `devmap zombie_pentagon`.
+       `fs_mods` MUST stay on the command line (FS_Startup reads it before +exec).
+   - **Effects off / minimal (verified names in src, all set on the visible
+     client)**: r_aaSamples 1, r_picmip_manual 1, r_picmip 3, r_lodBiasRigid 4,
+     r_lodBiasSkinned 4, r_normalMap Flat (it is an ENUM: "Flat"=0,
+     "Unchanged"=1, not an int), r_distortion 0, r_dof_enable 0, fx_draw 0,
+     r_fog 0, r_fog_disable 1, r_enableDlights 0, r_heroLighting 0,
+     r_bloomExpansionSource 0, r_motionblur_enable 0, r_filmTweakEnable 0,
+     r_flashLightShadows 0, r_spotLightShadows 0, r_enablePlayerShadow 0,
+     sm_enable 0. r_picmip is read-only unless r_picmip_manual 1. Do NOT pass
+     r_glow / r_specular / snd_enablefx / voice_enable - not registered here.
+   - **800x600 gotcha (fixed in `tools\headed.ps1`)**: R_SetCustomResolution
+     parses `r_customMode` with `sscanf("%ix%i")`, so the value must be
+     `800x600`; `"800 600"` silently fell back to the default 1024x768 (the first
+     final run's JPEGs were 1024x768, the fixed runs are 800x600).
+   - **Engine changes made for the real-window screenshot** (all committed):
+     - `src/gfx_d3d/r_init.cpp`: the swap chain is D3DSWAPEFFECT_COPY also when
+       `bo1_testclient_realwindow 1` (not just headless), so the back buffer keeps
+       the presented frame.
+     - `src/gfx_d3d/r_screenshot.cpp`: `R_TakeScreenshot` takes the back-buffer
+       path (`R_TakeHeadlessClientScreenshot`) when `Sys_IsHeadlessClient()` or
+       `bo1_testclient_realwindow`; it logs `bo1_backbuffer: back buffer WxH saved
+       to ...`. Reason: the old front-buffer path (`GetFrontBufferData`) failed on
+       this machine (`CreateOffscreenPlainSurface` 0x8876086c) and would have
+       captured the desktop, not the game's 800x600 frame.
+     - `src/win32/win_main.cpp` (from the paused session): `bo1_shots`
+       (ms-after-init screenshots, with the "A-B/S" burst token) and
+       `bo1_clientCommands` (ms-after-CA_ACTIVE commands) also run in a real
+       window when `bo1_testclient_realwindow` is set.
+     - `tools\headed.ps1`: launches the real window, 800x600 ('x' form), 30 fps,
+       effects off, and reports window/WerFault/log/screenshots/exit code.
+   - **`mods/task4shots`** (committed, kept for Tasks 5-7): hooks Five's own
+     fix-for-the-day script `zombie_pentagon_ffotd::main_start/main_end` (plus
+     `_zombiemode_ffotd::*` for the other maps), starts one probe thread per
+     level, and at fixed level times reports every player's name, entity number,
+     origin, angles, health and alive flag via `SetDvar("task4_probe", ...)`; in
+     `task4_final 1` mode it also drives the walk + 180 turn through
+     `SetDvar("bo1_testclient_goto/look", ...)`. `println()` is useless for log
+     evidence (SP channel 25 is not logged); Dvar_Set logs
+     `dvar set task4_probe ...`.
+   - **BO1 SP GSC gotchas (each was a fatal `Com_ERROR: Server script compile
+     error`; documented in `_shots.gsc`)**:
+     1. no `local` keyword - declare by assignment;
+     2. no inline array literals - `a = []; a[0] = ...;`
+     3. `get_player_num()` is MP-only - SP uses `getplayers()`;
+     4. SP has no `level.time` - use `GetTime()` (ms);
+     5. `println` is a global function, not a method (`p println()` = unknown);
+     6. SP GSC has no `clientCommand` builtin - screenshots must come from the
+        engine (`bo1_shots`);
+     7. reading a variable before its first assignment is a compile error
+        ("uninitialised variable 'px'") - keep both sides of an `if` inside it;
+     8. Five calls `zombie_pentagon_ffotd` (not `_zombiemode_ffotd`); hooking
+        only the latter never fires on Five;
+     9. `mods/` is COPIED into `build\Release\mods` by the CMake `copy_mods`
+        target - editing `mods/task4shots/...` does nothing until a build or a
+        manual copy syncs it (the FS search path lists the run folder's mods).
+   - **fs_mods gotcha**: `fs_mods` must be set on the **command line**
+     (`+set fs_mods kbcoop,task4shots`), not in a cfg. `FS_Startup` builds the
+     mod search paths from `Com_StartupVariable` (command-line only) *before*
+     `+exec` runs, so a cfg-set `fs_mods` is never added to the path and the
+     `_modstack` hooks never fire. `FS_ModStackParse` accepts space/comma/
+     semicolon separators, so the comma form avoids quoting.
+   - **Other logs**: `C:\Users\Dell\AppData\Local\Temp\opencode\`
+     `task4-final7-host.log`, `task4-final7-c1.log`, `task4-probe7-host.log`
+     (the probe run that measured the spawns: p0 `(-498.1, 2582.6)` yaw -171.8,
+     p1 `(-931.8, 2342.9)` yaw 16.2, both alive to 120 s).
 
-## PAUSED 2026-11-25 ~14:3x (user request)
+## Session 2026-11-25 ~14:3x-16:0x (Task 4 completion, resumed after the pause)
 
-- **Current version: `7d6aade` + this commit** (see git log; pushed to
-  `origin` = git@github.com:lstolcman/bo1zm.git).
-- **Task 4 in flight, subagent session `ses_ded4ff62cffe7ZrSHNlIZEaLyI` was
-  killed by the pause.** Its in-progress work is committed (tools\headed.ps1,
-  mods\task4shots\, win_main.cpp realwindow gating, this file). The probe3 game
-  processes (headed host + headless c1) were stopped for the pause.
-- **Resume Task 4**: re-dispatch a subagent with the Task 4 brief (in
-  `PLAN.md` "Iteration 2 tasks") + the progress notes above. The mechanism is
-  solved (tools\headed.ps1 + bo1_testclient harness in a real window +
-  mods\task4shots probe); the only remaining step is the FINAL run: probe for
-  the two spawn positions (probe3 was awaiting those log lines), then
-  `bo1_testclient_goto`/`_look`/`bo1_shots`/`bo1_testclient_god 1`, verify the
-  screenshot shows the other player, commit + push, update this file.
+- The pause (subagent `ses_ded4ff62cffe7ZrSHNlIZEaLyI`) is resolved. The only
+  remaining piece was the probe (spawn positions) + final run; both are done and
+  Task 4 is DONE (evidence above).
+- Runs this session: probe4/probe5 (GSC compile failures fixed step by step),
+  probe6/probe7 (working probe: spawns measured), final runs 1-7 (screenshot
+  path fixed, 800x600 fixed, walk/turn sequence tightened, final7 = the
+  evidence run). All game processes were stopped at the end; no busy headless
+  slots.
 - All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-13 in `PLAN.md`;
   sequential-subagent rule; commit+push rule.
 
 ## STOP AFTER TASK 4 (user instruction 2026-11-25)
 
-- When Task 4 is finished: do **NOT** dispatch Task 5. Update this file and
-  `PLAN.md` with the Task 4 result + current status, commit and push, stop all
-  BO1Zombies processes, and end the session. Tasks 5-13 stay queued for a later
-  session; resume by re-reading this file + `PLAN.md`.
+- **Task 4 is finished (2026-11-25, final7)**: Task 5 is NOT dispatched. This
+  file and `PLAN.md` record the Task 4 result + current status; the commit is
+  pushed; all BO1Zombies processes are stopped; there are no busy headless
+  slots. Tasks 5-13 stay queued for a later session; resume by re-reading this
+  file + `PLAN.md`.
 - Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
-  the pause; see the Task 4 progress notes above for the run design).
+  the pause; final run tag "final7", evidence above).
+- **Map policy (user instruction 2026-11-25, also in `PLAN.md`):** Tasks 4-8
+  run on **Nacht der Untoten** (`+devmap zombie_cod5_prototype`, the smallest
+  zombie map in the install: 585 KB English asset file). If the Task 4
+  evidence above was captured on Pentagon before this instruction, it is being
+  re-run on Nacht (subagent follow-up sent). Task 9 order:
+  `zombie_cod5_prototype`, `zombie_cod5_asylum` (Verrueckt),
+  `zombie_cod5_factory` (Der Riese), `zombie_cod5_sumpf` (Shi No Numa),
+  `zombie_theater` (Kino), `zombie_pentagon` (Five), `zombie_cosmodrome`
+  (Ascension), `zombie_coast` (Call of the Dead), `zombie_temple`
+  (Shangri-La), `zombie_moon` (Moon).
 
 ## Key code locations (from the code walk)
 
