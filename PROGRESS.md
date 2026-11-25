@@ -745,8 +745,9 @@ the user at the keyboard and are **not started yet**.
   `com_maxfps 30`, the Task 4 effect cvars, `bo1_autoquit 620000`, `devmap
   zombie_cod5_prototype`; NO `bo1_testclient_*`, NO `bo1_shots`, NO
   `bo1_clientCommands`). Plus `task8fast6dry.cfg` (dry run) and
-  `task8keys2..10.cfg` (`set bo1_clientCommands "30000+N:+forward"`, the Task 6/7
-  key recipe).
+  `task8keys2..10.cfg` (`set bo1_clientCommands "<30000+N>:+forward;240000:+forward;
+  480000:+forward"`, the Task 6/7 key recipe re-pressed after a possible
+  round-restart reload).
 - **Launcher** `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
   (`-Players 6|8|10`): syncs the mod, launches the headed host at **800x600**
   (`User 1`, `fs_mods kbcoop,task8shots`, port 3074), waits for
