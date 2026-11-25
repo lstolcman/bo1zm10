@@ -60,6 +60,18 @@ request compaction at the next safe boundary.
 - Applies to main sessions and subagents. A subagent that crosses 450k reports it in
   its result/notice; the spawning/main agent decides when to compact.
 
+## Unattended headed runs (user instruction 2026-11-26)
+
+The user may be off. A headed run must never require the user to move, aim, fire,
+press keys, hold Tab, take screenshots, or confirm anything.
+
+- Automate the input (SendInput + AppActivate/AttachThreadInput; the local helper is
+  `%TEMP%\opencode\task8-input.ps1`) or use a headless/log-only run.
+- If focused input or a screenshot cannot be automated after sensible retries, record
+  the limitation and continue; do not wait for the user and do not block the task.
+- Do not use `bo1_testclient_*` or `bo1_clientCommands` on the playable headed host;
+  a headless client is acceptable for a log-only check.
+
 ## Detailed commit messages (mandatory)
 
 Every future commit in this repo must say what actually happened, not just name the
