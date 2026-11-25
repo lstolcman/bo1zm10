@@ -1222,3 +1222,60 @@ with 18 kills. The path was tested end-to-end in a solo headless run:
   main agent, no PLAN.md edit. The forced-field and forced-kill checks used temporary
   test dvars (`task8_headshots_test`, `task8_headshot_kill`) that were removed after
   the test; the final mod only has the probe.
+
+## 2026-11-26 - Task 8 8p/10p 10-minute runs; Task 18 retargeted to Win10/11
+
+### task8-8a (8 players, 10 minutes, Nacht)
+
+- 23:42-23:52; User 1 headed host 800x600 + 7 headless pure clients.
+- `task8_spawn t=26150 n=8 counts=1/3/2/2`; rounds at 36.35 s and 186.85 s
+  (`task8_round start_of_round ... rn=1/2`); 62 probe lines; no
+  `task8_spawn_timeout`, no `Timing out client`, no Com_ERROR/assert, no
+  `Field un3 changed`; host exit 0, all clients exit 0.
+- JPG `docs/shots/task8-8players-nacht.jpg` (800x600, 110,831 bytes) shows User 1's
+  HUD, Player 2/5/8 models, and the eight 3000-point rows.
+
+### task8-10a (10 players, 10 minutes, Nacht)
+
+- 23:53-00:03; User 1 headed host 800x600 + 9 headless pure clients.
+- Player 3's helper exited early during the load; the watchdog relaunched it and
+  it was in-game at 114 s. Spawn at `t=65500 n=9 missing=Player 3` (9/10),
+  `task8_spawn_timeout t=65500 expected=10 n=9 missing= Player 3 timeout_ms=30000`,
+  one `Timing out client #2(Player 3), state was 4`; round 1 `t=75750 n=9`,
+  round 2 `t=413250 n=10`.
+- Peak `task8_zombies ec=23`; no Com_ERROR/assert, no `Field un3 changed`; the 6
+  known `_gameskill.gsc:573/578` coop_healthscalar/coop_invuln_remover errors
+  remain; host and all clients exit 0.
+- JPG `docs/shots/task8-10players-scoreboard.jpg` (800x600, 98,978 bytes) shows
+  all 10 rows: User 1 5540/18/0, bots 3200/0/0, Player 3 **0/0/0** - the pre-fix
+  late-join bug fixed in `c546d4d`. Player 3's probe `d=0 m=0` is a probe-anchor
+  gap: its origin moved ~30 units, but its late spawn bypassed the task8shots
+  spawn-origin table (no `task8_spawn_o[e]` entry, so `d`/`m` stayed 0). The
+  Task 8 finalization anchors the probe on first observation.
+- Player 3's corrected points (3200 initial or the saved session value) and a
+  corrected 10p scoreboard JPG still need one short validation run.
+
+### Task 18 plan retarget (commit `85cef5d`)
+
+- The plan now targets **Windows 10/11** HWID/GUID APIs; Win7 is research only and
+  no Win7 build/run is required. The Win7 alternative table (WMI
+  `Win32_BaseBoard`/`Win32_ComputerSystemProduct`, `GetVolumeInformationW`,
+  `GetCurrentHwProfileW`, `MachineGuid`; BCrypt with a fresh hash handle because
+  `BCRYPT_HASH_REUSABLE_FLAG` is not supported on Win7) is documented as future
+  portability. `GetCurrentHwProfileW` is `winbase.h` + `Advapi32.lib`.
+- Task 18 still owns the GUID/HWID key, disk persistence, initial 3200 for a
+  brand-new player and saved points for a returning player; packaging is Task 19.
+
+### Task 8 remaining finalization
+
+1. Anchor the late-join probe (`task8_spawn_o[e]` when the late spawn bypasses
+   the wrapper) so `d`/`m` prove movement.
+2. Apply `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` and rebuild;
+   confirm no `Field un3 changed` in a high-corpse round.
+3. Run a short 10-player reconnect/soak: kill/restart Player 3 after it has
+   spawned, expect `kbcoop_points apply ... source=restore` (or `source=initial`
+   for a true first spawn), and capture the corrected 10-row JPG.
+4. Runtime-check Space jump with `task8_probe_ms` reduced and the z origin.
+5. Update `handoff.md`/`PROGRESS.md`, then Task 9.
+
+Current head after this work: `c546d4d` (Task 18 plan `85cef5d`).

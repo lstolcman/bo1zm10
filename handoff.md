@@ -1,17 +1,20 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 8 late-join points fixed and validated headless;
-headshots verified; 6/8/10-player user reruns pending). Read `PLAN.md` (goals,
-tasks, code locations) and `COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-26 (Task 8 late-join points fixed and committed; the 8-player
+and 10-player 10-minute runs passed; Task 18 plan retargeted to Win10/11).
+Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
+build/run steps) first.
 
-## Current session state (2026-11-25, Task 8 in progress)
+## Current session state (2026-11-25-26, Task 8 closing)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
-  Task 8 is IN PROGRESS; latest head `860c844`. Project rules: detailed commit
+  Task 8 is closing; latest head `c546d4d`. Project rules: detailed commit
   messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes landed:
-  model wrapper `456d761`, deadlock fix `298a779`. Plan additions: Task 15 sound
-  selector (`0f979f4`), Task 16 client-load crash (`6d1de1c`), Task 17 player
-  colours (`860c844`), Task 18 packaging (`6d1de1c`, renumbered LAST in `860c844`).
+  model wrapper `456d761`, deadlock fix `298a779`, late-join points `c546d4d`.
+  Plan additions: Task 15 sound selector (`0f979f4`), Task 16 client-load crash
+  (`6d1de1c`), Task 17 player colours (`860c844`), Task 18 points persistence
+  (`981ab5c`; packaging is Task 19), Task 18 plan now Win10/11-first with Win7
+  alternatives as research (`85cef5d`).
 - Late-join points: `mods/kbcoop` captures the `difficulty_init` initial grant
   (10p 3200, 6p 3000, from the game) and gives it to a fresh late joiner; a
   reconnect restores the session record instead. `task8-10a` Player 3's 0 points
@@ -43,16 +46,35 @@ tasks, code locations) and `COMPILING.md` (requirements, build/run steps) first.
   green names Player 2-6 above the models. The F11 shot was taken without Tab
   held (no 6-row scoreboard) - the user said to skip it and use the 8/10-player
   shots instead. User confirmed: zombies spawn, controls, all models visible,
-  sound on the correct GO:PODCAST device, console `~` works; C/Ctrl/Space still
-  being tested.
+  sound on the correct GO:PODCAST device, console `~` works; crouch (C) and
+  prone (Ctrl) confirmed. Jump (Space) is wired: `common.cpp:1611` binds SPACE
+  to `+gostand`, and `cl_input_mp.cpp:2591-2600` presses the same jump button as
+  `+moveup` (`:1830-1836`); a runtime z-probe is still pending.
+- **`task8-8a` (2026-11-25 23:42-23:52, 8 players)**: 8/8 in-game,
+  `task8_spawn t=26150 n=8 counts=1/3/2/2`; rounds at 36.35 / 186.85 s; 62
+  probes, no timeouts, no `Field un3`, no Com_ERROR/assert; host and all clients
+  exit 0. JPG `docs/shots/task8-8players-nacht.jpg` (800x600, 110,831 bytes)
+  shows User 1's HUD, Player 2/5/8 models and the eight 3000-point rows.
+- **`task8-10a` (23:53-2026-11-26 00:03, 10 players)**: 9/10 at spawn
+  (`t=65500 n=9 missing=Player 3`, one `Timing out client`); Player 3 was
+  watchdog-restarted, in-game at 114 s, and the round started without it
+  (`t=75750 n=9`); round 2 `t=413250 n=10`; peak `ec=23`; no Com_ERROR/assert/
+  `Field un3`, only the 6 known `_gameskill.gsc` errors; host and all clients
+  exit 0. JPG `docs/shots/task8-10players-scoreboard.jpg` (800x600, 98,978
+  bytes) shows all 10 rows: User 1 5540/18/0, bots 3200, Player 3 **0** - the
+  pre-fix late-join bug (fixed in `c546d4d`). Player 3's probe `d=0 m=0` is a
+  probe-anchor gap, not proof it stood still: its origin moved ~30 units, but
+  its late spawn bypassed the task8shots spawn-origin table.
 - New non-fatal finding from `task8-6d`: 735 x `Error: Field un3 changed for
   archived eType Actor Corpse when we thought it never would` in round 3 (first
   ~t=580 s, after 47 kills). `sv_msg_write.cpp:1751-1763` prints when a field with
   `changeHints == 1` (NEVER_CHANGES) changes; `corpseFields[68]` copies the MP
   actor table (hint 1) but sets bits=32, while the zombie actor table sets hint 0.
-  The field is still encoded (no desync/crash observed). One-line fix queued for
-  a compacted subagent after the 8/10-player runs:
+  The field is still encoded (no desync/crash observed). The one-line fix is
+  still queued for the Task 8 finalization:
   `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` (log-only effect).
+  Neither 8a nor 10a reached the high-corpse round that triggers it (no
+  `Field un3` lines in either log).
 - Sound: the Options -> Audio selector is broken (menu writes
   `ui_sd_xa2_device_name`; `CL_Snd_Restart_f` copies `sd_xa2_device_name`, which the
   menu never sets) - Task 15. The launcher workaround
@@ -64,17 +86,22 @@ tasks, code locations) and `COMPILING.md` (requirements, build/run steps) first.
   "waiting for Player 5 to finish loading...") - still to implement; the mod already
   exposes `task8_wait`/`task8_spawn_timeout` for the text.
 - Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab and the console (`~`) confirmed by
-  the user in 6d/6e; crouch (C), prone (Ctrl) and jump (Space) were being tested
-  when the 6e run ended - ask for the result.
+  the user in 6d/6e; crouch (C) and prone (Ctrl) confirmed. Jump (Space) is wired
+  (`common.cpp:1611` -> `+gostand`; `cl_input_mp.cpp:2591-2600` presses the jump
+  button, same as `+moveup` at `:1830-1836`); a runtime z-probe check is still
+  pending in Task 8 finalization.
 - Launcher: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
   (`-Players 6|8|10`); `task8fast{6,8,10}.cfg` in `build\Release\main` (build-only).
-  Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*` in
-  `%TEMP%\opencode`. Four 0-byte untracked artifacts (`task8-dry.ps1`,
-  `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **8-player 10-minute run `task8-8a` is live** (F12/F11/F10 bound to
-  `task8_8p_*`; user takes the shots), then the 10-player run, then the un3 hint
-  fix in a compacted subagent, then Task 9. Each task remains in its own subagent;
-  commits follow the detailed-message rule in `AGENTS.md`.
+  Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
+  `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
+  (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
+- Next: Task 8 finalization in a fresh subagent - anchor the late-join probe,
+  apply `corpseFields[68].changeHints = 0`, rebuild, run a short 10-player
+  reconnect/soak, capture the corrected 10p scoreboard JPG, and runtime-check
+  Space jump with the z probe. Then Task 9 (all zombie maps, 10 players). Task 18
+  is now Win10/11-first with Win7 alternatives as research (`85cef5d`); no Win7
+  build/run is required. Each task remains in its own subagent; commits follow
+  the detailed-message rule in `AGENTS.md`.
 
 ## What is done
 

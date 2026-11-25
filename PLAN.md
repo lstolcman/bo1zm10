@@ -460,6 +460,18 @@ port, record it and continue with the next.
       `all_players_spawned` gates itself; the launcher restarts a dead/hung
       client. The on-screen "waiting for Player N to finish loading" text is
       folded into Task 14.
+
+     **Task 8 status (2026-11-26):** the 10-minute evidence exists for 6, 8 and
+     10 players: `task8-6d` (6p, no JPG), `task8-6e` (6p 4-minute JPG),
+     `task8-8a` (8p JPG `docs/shots/task8-8players-nacht.jpg`) and `task8-10a`
+     (10p JPG `docs/shots/task8-10players-scoreboard.jpg`, all 10 rows; Player 3
+     0 points is the pre-fix late-join bug). Late-join points are fixed in
+     `c546d4d`; headshots were verified end-to-end and the 0/18 was melee/body
+     kills, not a column bug. Remaining before sign-off: anchor the late-join
+     probe, apply the `corpseFields[68]` un3 hint fix + rebuild, run one short
+     10p reconnect to capture the corrected JPG, and runtime-check Space jump.
+     Task 18 plan is now Win10/11-first with Win7 alternatives as research
+     (`85cef5d`); packaging is Task 19.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
