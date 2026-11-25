@@ -1138,6 +1138,10 @@ static void G_f_getsnapshotindexarray()
 // zombies: snapshotacknowledged (SP 0x007ff230). SP treats index 4 and up as the time entry (its
 // coop has 4 client slots) and clears the result when an active client's messageAcknowledge is past
 // the recorded number; both exactly as the exe does.
+// zombies: with more than 4 client slots (com_maxclients raised for 10-player co-op) the time
+// entry is the array's LAST element, not index 4: getsnapshotindexarray appends it after one
+// entry per client slot, so the extra slots' sequence numbers would flip 'acknowledged' true
+// early (and walk past svs.clients) at index 4.
 static void G_f_snapshotacknowledged()
 {
     if (Scr_GetPointerType(0, SCRIPTINSTANCE_SERVER) != VAR_ARRAY)
@@ -1152,7 +1156,7 @@ static void G_f_snapshotacknowledged()
         if (!id || GetValueType(SCRIPTINSTANCE_SERVER, id) != VAR_INTEGER)
             continue;
         int value = GetVariableValueAddress(SCRIPTINSTANCE_SERVER, id)->u.intValue;
-        if (i >= 4)
+        if (i + 1 >= size)
         {
             if (level.time >= value)
                 acknowledged = true;

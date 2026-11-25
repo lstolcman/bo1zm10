@@ -137,6 +137,15 @@ static bool SP_IsFrontendMap()
 // zombies: getnumexpectedplayers (SP 0x005e6b20).
 static void G_f_getnumexpectedplayers()
 {
+    // zombies: bo1_expectedplayers is the party count retail reads from Party_CountMembers
+    // (SP 0x005ae190), which KB has not ported: with it set, 10-player rounds scale and the
+    // onlinegame/systemlink branch below is no longer reached from a co-op game.
+    const int expected = Dvar_GetInt("bo1_expectedplayers");
+    if (expected > 0)
+    {
+        Scr_AddInt(expected, SCRIPTINSTANCE_SERVER);
+        return;
+    }
     if (!SP_IsFrontendMap() && (Dvar_GetBool("onlinegame") || Dvar_GetBool("systemlink")))
     {
         // SP uses max(Party_CountMembers(&g_partyData), 1) here. KB has no party implementation.
@@ -156,12 +165,12 @@ static void G_f_getnumexpectedplayers()
 static void G_f_numremoteclients()
 {
     int count = 0;
-    if (Dvar_GetBool("onlinegame") || Dvar_GetBool("systemlink"))
+    // zombies: bo1_expectedplayers is the party the round is started for (retail:
+    // max(Party_CountMembers(&g_partyData), 1) - 1, SP 0x005ae190). KB has no party: the dvar
+    // is the party, so a 10-player round reports 9 remote clients, as SP would for a full party.
+    const int partyMembers = Dvar_GetInt("bo1_expectedplayers");
+    if (partyMembers > 0)
     {
-        // SP: max(Party_CountMembers(&g_partyData) (SP 0x005ae190), 1) - 1. KB has no party (no remote
-        // members can exist), so the party is the local player alone: 0, as SP returns for a solo party.
-        // The SP front end's Zombies menu sets onlinegame 1 while the level's spawn threads call this.
-        const int partyMembers = 1;
         count = (partyMembers > 1 ? partyMembers : 1) - 1;
     }
     Scr_AddInt(count, SCRIPTINSTANCE_SERVER);

@@ -114,7 +114,9 @@ static void CG_ScoreBarZombieColor(const char *dvarName, int clientNum, float *c
         Dvar_GetUnpackedColor(cg_ScoresColor_Player, color);
         return;
     }
-    switch ( clientNum )
+    // zombies: 10-player co-op has no per-client colour dvars past 3 (SP reads its uninitialised
+    // buffer for clientNum >= 4): cycle the four registered colours so every bar gets a defined one.
+    switch ( clientNum % 4 )
     {
     case 0:
         Com_sprintf(name, 0x20, "%s_0", dvarName);
@@ -125,11 +127,8 @@ static void CG_ScoreBarZombieColor(const char *dvarName, int clientNum, float *c
     case 2:
         Com_sprintf(name, 0x20, "%s_2", dvarName);
         break;
-    case 3:
+    default:
         Com_sprintf(name, 0x20, "%s_3", dvarName);
-        break;
-    default: // SP reads its uninitialised buffer here; clients 0-3 are the only ones SP zombies has
-        name[0] = 0;
         break;
     }
     Dvar_GetUnpackedColorByName(name, color);
@@ -293,6 +292,8 @@ static void CG_DrawPlayerScoreBar(
     widthCut = (float)(isLocal ? 0 : 20);
     if ( zombiemode->current.enabled )
     {
+        // zombies: 10-player co-op - only four scorebar_zom_N materials exist; clientNum >= 3
+        // (i.e. clients 4-9) reuses scorebar_zom_4.
         if ( clientNum == 0 )
             materialName = "scorebar_zom_1";
         else if ( clientNum == 1 )
@@ -858,6 +859,8 @@ static float CG_SP_DrawClientScore(
     // NOT PORTED: the zombietron bar colours by clientNum (SP 0x00891bb5..0x00891c32). Five is not zombietron.
     if ( zombiemode->current.enabled )
     {
+        // zombies: 10-player co-op - only four scorebar_zom_long_N materials exist; clientNum
+        // >= 3 (i.e. clients 4-9) reuses scorebar_zom_long_4.
         if ( clientNum == 0 )
             materialName = "scorebar_zom_long_1";
         else if ( clientNum == 1 )

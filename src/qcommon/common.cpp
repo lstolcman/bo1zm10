@@ -165,6 +165,7 @@ const dvar_t *bo1_zombies; // zombies: boot with the SP code zones
 const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = retail cg_fov handling)
 const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes the player config (restart test)
 const dvar_t *bo1_pureclient; // zombies: headless client without a local (listen) server; joins a remote server via +connect
+const dvar_t *bo1_expectedplayers; // zombies: the party size the round is started for (retail: SP party count)
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
 const dvar_t *zombietron;
@@ -2316,6 +2317,11 @@ void Com_InitDvars()
     // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to
     // "localhost" after a +connect to a remote server. The client joins the remote server it is told to.
     bo1_pureclient = _Dvar_RegisterBool("bo1_pureclient", 0, 0x10u, "zombies: headless client without a local server (joins a remote one via +connect)");
+    // zombies: the party size the round is started for. Retail reads it from the SP party
+    // (Party_CountMembers, SP 0x005ae190) in getnumexpectedplayers / numremoteclients; KB has no
+    // party, so the dvar stands in for it - 4 is the retail co-op lobby size, 10-player co-op
+    // sets 10 (the engine client arrays are 32 wide, sv_maxclients 30 / com_maxclients 32).
+    bo1_expectedplayers = _Dvar_RegisterInt("bo1_expectedplayers", 4, 1, 32, 0, "zombies: player count the round is started for (retail: SP party); 10 for 10-player co-op");
     legacy_zombiemode = _Dvar_RegisterBool("legacy_zombiemode", 0, 0x40u, "Current game is a legacy zombie game");
     zombieStopSplitScreen = _Dvar_RegisterBool(
                                                         "zombieStopSplitScreen",
