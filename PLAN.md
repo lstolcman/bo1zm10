@@ -183,10 +183,16 @@ run headless as before.
 4. **Task 7 — 10 players, spawn-point conflict** ("two or three gamers on one
    spawn point"): same checks as Task 6 at 10 players. Visible client +
    screenshot.
-5. **Task 8 — devmap + infinite life**: examine `devmap` and the development
-   infinite-life command; check whether they are useful so that in the relevant
-   tests players are not killed by zombies.
-6. **Task 9 — SP front-end lobby menu, 10 players**: 10 players must be able to
+5. **Task 8 — devmap + infinite life, 10-minute crash resistance**: examine
+   `devmap` and the development infinite-life command, then USE infinite life
+   to test **10-minute crash resistance** with **6, 8 and 10 players** joining.
+   In that test **every player must move** so they are not stacked body to
+   body.
+6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
+    install with 10 players joining. Can be tested **headless**; the check is
+    that there is **no crash related to stacked players** (players sharing
+    spawn points / bodies overlapping) on any map.
+7. **Task 10 — SP front-end lobby menu, 10 players**: 10 players must be able to
    join the lobby and all 10 must be visible in the lobby list. Edit the menu
    data; the client needs additional patched GSC files for that. Create a
    detailed README of what the user needs — best if it is **only adding new
@@ -195,21 +201,21 @@ run headless as before.
    .iwd-s, a launcher .bat or .ps1 — and the gamers can play. **Relative paths
    only** (no absolute paths: every gamer has a different layout). Pick the best
    path approach (fs_homepath / fs_basepath / fs_cdpath / fs_mods).
-7. **Task 10 — dedicated server (Windows)**: build a separate dedicated server;
+8. **Task 11 — dedicated server (Windows)**: build a separate dedicated server;
    clients join it and play together with the zombies. Must be in line with the
    SP-lobby model — gather in the lobby, start the game together. PLUS the
    option to **join a game that is already running**: an additionally joined
    gamer is spawned **once the current round finishes** (all zombies killed).
-8. **Task 11 — known risks + GSC check**: go through the "Known risks" section
+9. **Task 12 — known risks + GSC check**: go through the "Known risks" section
    and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
    have full access).
-9. **Task 12 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
+10. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
    assumptions; zombie scaling per number of players must work (10 players =>
    lots more zombies than the 4-player scenario); observe the max-value
    assumptions in the scripts; the game must not fail when 10 players are in
    game with the scaled zombie count.
 
-## Dedicated server (earlier plan — superseded by Task 10)
+## Dedicated server (earlier plan — superseded by Task 11)
 
 Server box runs the exe in `bo1_headless` **dedicated** mode (no player on the server
 machine) with the same `+set` line — pattern from `tools/headless.ps1` without
