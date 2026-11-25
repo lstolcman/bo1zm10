@@ -386,6 +386,19 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
     cls.mapCenter[2] = 0.0;
     clc->serverCommandSequence = MSG_ReadLong(msg);
     MSG_ReadString(msg, mapname, 0x20u);
+    // zombies: the server sets zombiemode from the map name at level load
+    // (Com_LoadLevelFastFiles, common.cpp) before it writes the gamestate; a
+    // bo1_pureclient never runs the SP front end that does this in retail, so
+    // derive it here from the server's map name. Without it the client decodes
+    // 16-bit MP origin floats while the server wrote 18-bit zombie ones
+    // (MSG_ReadOriginFloat/MSG_WriteOriginFloat), desyncing the entity-delta
+    // bit lane (CL_ParseGamestate: bad command byte 80).
+    if ( !Com_IsMenuLevel(mapname) )
+        Dvar_SetBool((dvar_s *)zombiemode, Com_IsZombieMap(mapname));
+    if ( I_stristr(mapname, "zombie_cod5_") )
+        Dvar_SetBool((dvar_s *)legacy_zombiemode, 1);
+    else
+        Dvar_SetBool((dvar_s *)legacy_zombiemode, 0);
     MSG_ReadString(msg, gametype, 0x20u);
     serverConfigStringChecksum = MSG_ReadLong(msg);
     party = 1;
