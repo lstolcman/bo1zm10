@@ -41,6 +41,10 @@ bool __cdecl QuitOnError();
 
 bool Assert_MyHandler(const char *filename, int line, int type, const char *fmt, ...);
 
+// zombies: when set, Assert_MyHandler logs the assert and returns (no __debugbreak), so a run continues
+// past asserts that retail compiles out (NDEBUG). Set from the command line (bo1_assert_nonfatal).
+extern int g_bo1AssertNonFatal;
+
 #define IS_NAN(x) (isnan(x))
 
 #ifdef _DEBUG 

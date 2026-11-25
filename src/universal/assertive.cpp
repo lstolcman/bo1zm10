@@ -23,6 +23,7 @@ char assertMessage[4096];
 char g_module[260];
 char *startOfStackTrace;
 bool shouldQuitOnError;
+int g_bo1AssertNonFatal; // zombies: log asserts and continue instead of breaking (bo1_assert_nonfatal)
 
 void(__cdecl *AssertCallback)(const char *);
 void(__cdecl *MonkeyAssertCallback)(const char *);
@@ -633,6 +634,8 @@ bool Assert_MyHandler(const char *filename, int line, int type, const char *fmt,
         va_end(va);
         assertText[sizeof(assertText) - 1] = 0;
         Sys_HeadlessLogAssert(filename, line, assertText);
+        if ( g_bo1AssertNonFatal )
+            return 1; // zombies: non-fatal assert mode: logged, continue (retail compiles these out)
     }
     __debugbreak();
     return 1;

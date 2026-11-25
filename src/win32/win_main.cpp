@@ -28,6 +28,7 @@
 #include <universal/physicalmemory.h>
 #include <universal/q_parse.h>
 #include <universal/timing.h>
+#include <universal/assertive.h>
 #include "win_wndproc.h"
 #include <client/screen_placement.h>
 #include <client_mp/cl_input_mp.h>
@@ -2253,6 +2254,7 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     // zombies: decide headless first, before anything can open a window
     s_headless = Sys_CmdlineIntValue(lpCmdLine, "bo1_headless") != 0;
     s_headlessClient = s_headless && Sys_CmdlineIntValue(lpCmdLine, "bo1_headless_client") != 0;
+    g_bo1AssertNonFatal = Sys_CmdlineIntValue(lpCmdLine, "bo1_assert_nonfatal") != 0;
     if ( s_headless )
     {
         typedef HRESULT(__stdcall *WerSetFlags_t)(DWORD);
