@@ -189,6 +189,20 @@ low-resource settings — its job is to observe and take screenshots (engine
 command `+screenshotJpeg name`, lands in `main\screenshots\`). The other players
 run headless as before.
 
+**Screenshot evidence rule (user instruction 2026-11-25):** every one of the
+next tasks (5-14) must deliver at least one **JPG screenshot committed to the
+repo** that confirms the task's success, plus a copy under
+`C:\Users\Dell\AppData\Local\Temp\opencode\` for quick review. Store them as
+`docs/shots/task<N>-<what>.jpg` (800x600, JPEG, keep them small), reference
+them in `handoff.md` and `PROGRESS.md` with a one-line description of what they
+show, and put the path in the task's result entry. Headless-only runs still
+take the shots through the harness: `bo1_shots`, `bo1_clientCommands
+"...:+screenshotJpeg name"`, or a GSC probe `clientCommand(
+"screenshotJpeg name")`. For analysis tasks (12, 13) the JPG must show the
+concrete in-game evidence (e.g. scoreboard, HUD, 10-player zombie count) next
+to the logs. A task is NOT done until its JPG(s) exist, are committed and are
+linked in the docs.
+
 **Player naming rule (user instruction 2026-11-25):** every test names its
 players **Player 1, Player 2, Player 3, ...** — host = Player 1, the joining
 clients get the next numbers in join order. Set the engine dvar on the command
@@ -225,21 +239,25 @@ port, record it and continue with the next.
    screen. The visible client moves and rotates 180°, then a screenshot is taken
    that shows the other player.
 2. **Task 5 — 4 players, visible + screenshot**: same as Task 4 with 4 players
-   (Nacht der Untoten).
+   (Nacht der Untoten). **JPG evidence:** all 4 players visible / named
+   scoreboard shot.
 3. **Task 6 — 6 players, spawn-point conflict** ("two gamers on one spawn
    point", Nacht der Untoten): two players start on the SAME spawn point — at
    spawning they must be able to start from one position despite the body-vs-body
    conflict, players can move, the game does not crash. Later in the game players
    must NOT be able to enter inside each other's bodies. Visible client +
-   screenshot after moving and rotating 180°.
+   screenshot after moving and rotating 180°. **JPG evidence:** the two players
+   on the same spawn at start, and the no-overlap state later in the game.
 4. **Task 7 — 10 players, spawn-point conflict** ("two or three gamers on one
    spawn point", Nacht der Untoten): same checks as Task 6 at 10 players.
-   Visible client + screenshot.
+   Visible client + screenshot. **JPG evidence:** 10 players, the 2-3 on one
+   spawn point at start, and the no-overlap state later.
 5. **Task 8 — devmap + infinite life, 10-minute crash resistance**: examine
    `devmap` and the development infinite-life command, then USE infinite life
    to test **10-minute crash resistance** on **Nacht der Untoten** with **6, 8
    and 10 players** joining. In that test **every player must move** so they are
-   not stacked body to body.
+   not stacked body to body. **JPG evidence:** HUD/scoreboard shots at 6, 8 and
+   10 players during the 10-minute run, plus the logs.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -263,7 +281,9 @@ port, record it and continue with the next.
     Can be tested **headless**; the check is that there is **no crash related
     to stacked players** (players sharing spawn points / bodies overlapping)
     on any map. If a map cannot load in the port, record the exact error and
-    continue with the next one.
+    continue with the next one. **JPG evidence:** one JPG per map showing the
+    10-player state (`task9-<zone>.jpg`), shot through the harness even in the
+    headless runs.
 7. **Task 10 — SP front-end lobby menu, 10 players**: 10 players must be able to
    join the lobby and all 10 must be visible in the lobby list. Edit the menu
    data; the client needs additional patched GSC files for that. Create a
@@ -273,19 +293,24 @@ port, record it and continue with the next.
    .iwd-s, a launcher .bat or .ps1 — and the gamers can play. **Relative paths
    only** (no absolute paths: every gamer has a different layout). Pick the best
    path approach (fs_homepath / fs_basepath / fs_cdpath / fs_mods).
+   **JPG evidence:** the SP lobby list with all 10 players visible.
 8. **Task 11 — dedicated server (Windows)**: build a separate dedicated server;
    clients join it and play together with the zombies. Must be in line with the
    SP-lobby model — gather in the lobby, start the game together. PLUS the
    option to **join a game that is already running**: an additionally joined
    gamer is spawned **once the current round finishes** (all zombies killed).
+   **JPG evidence:** clients playing through the dedicated server, and the late
+   joiner spawned after the round ends.
 9. **Task 12 — known risks + GSC check**: go through the "Known risks" section
    and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
-   have full access).
+   have full access). **JPG evidence:** the in-game state that shows each
+   checked risk (e.g. 10-player scoreboard/HUD) alongside the GSC/log proof.
 10. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
    assumptions; zombie scaling per number of players must work (10 players =>
    lots more zombies than the 4-player scenario); observe the max-value
    assumptions in the scripts; the game must not fail when 10 players are in
-   game with the scaled zombie count.
+   game with the scaled zombie count. **JPG evidence:** a 10-player scene/HUD
+   with the scaled zombie count (and the bandwidth numbers alongside).
 11. **Task 14 — loading screen hand-off (no black screen)** (user instruction
     2026-11-25): the loading progress bar tracks only the front-end/fastfile
     part of the load. At 100% the assets are in memory, but the game world does
@@ -313,7 +338,9 @@ port, record it and continue with the next.
     cgame init, first frame) and then swap straight to the game — no black
     frames. This is a cgame/front-end + client-state change, not a
     loading-speed change (the black time is genuine initialization); do not
-    hide it by skipping work.
+    hide it by skipping work. **JPG evidence:** the waiting screen mid-load
+    (with the loading/loaded/left status) and the frame immediately after the
+    hand-off showing the game — no black frame between them.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

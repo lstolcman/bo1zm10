@@ -417,7 +417,9 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    recipe follow; the mechanism notes from the paused session are kept because
    Tasks 5-8 reuse them. Task 14 (new, 2026-11-25) = keep the loading screen
    up until the first real world frame, show what is loading/loaded/left, no
-   black screen after the progress bar reaches 100%.
+   black screen after the progress bar reaches 100%. The Task 4 JPG is
+   committed as `docs/shots/task4-2players-nacht.jpg` (first file under the new
+   screenshot-evidence rule).
 
    **Task 4 result — DONE (2026-11-25, Nacht der Untoten, fast run
    "task4-fast3")**
@@ -619,6 +621,12 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   `PLAN.md`.
 - Task 4 subagent: `ses_ded104d7fffeX4UTwZ4tsuWikZ` (resumed 2026-11-25 after
   the pause; Nachprobe + Nacht final, evidence above).
+- **Screenshot evidence rule (user instruction 2026-11-25, also in
+  `PLAN.md`):** every task from 5 on must deliver at least one **JPG committed
+  to the repo** that confirms success (`docs/shots/task<N>-<what>.jpg`,
+  800x600 JPEG, also copied to `%TEMP%\opencode\`), linked from this file and
+  `PROGRESS.md` with a one-line description. A task is not done without its
+  JPG(s).
 - **Player naming rule (user instruction 2026-11-25, also in `PLAN.md`):**
   every test names its players **Player 1, Player 2, ...** — host = Player 1,
   joining clients next in join order — via `+set name "Player N"` (the `name`
