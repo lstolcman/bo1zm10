@@ -1,7 +1,44 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-25 (Task 8 prepared; user runs pending). Read `PLAN.md` (goals, tasks,
-code locations) and `COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-25 (Task 8 in progress; deadlock fix + user runs pending). Read
+`PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements, build/run
+steps) first.
+
+## Current session state (2026-11-25, Task 8 in progress)
+
+- Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
+  Task 8 is IN PROGRESS; latest head `456d761` (Task 8 player-model fix: wraps the
+  map's own `level.zombiemode_give_player_model_override` with `entity_num % 4`;
+  validated headless e=0..5 -> Dempsey/Nikolai/Takeo/Richtofen, no "not precached").
+- `mods/task8shots`: safe spawn wrap, server-side infinite life
+  (`EnableInvulnerability`, `ps.otherFlags` bit 1, every 50 ms), unfreeze,
+  `snapacknowledged` notify (fixes the 1-zombie round-1 stall; 13/16/19 zombies for
+  6/8/10 players), short 0.6 s walkers, `task8_probe`/`task8_zombies`/`task8_model`
+  logging, map-aware model wrapper.
+- 6-player runs so far: first run clean 10 min but invalid (Players 5/6 had no model,
+  round stuck at 1, no user screenshots); model fix; then a client-load flake (Player 5
+  hung in `CS_CLIENTLOADING` -> server `TIMEDOUT`; the spawn function waits forever on
+  `all_players_connected`, so the host stays on the zombie pre-round black screen and
+  the survivors are `ss=spectator`; Tab scoreboard still works - the user's black-screen
+  report). Being fixed by subagent `ses_deb5b575bffeV0dlMGAcOm2KQB`: spawn-timeout
+  fallback (lower `bo1_expectedplayers` to the connected count, start with those) +
+  launcher watchdog that restarts a failed client; controlled-failure validation pending.
+- Sound: the Options -> Audio device selector is broken (the menu writes
+  `ui_sd_xa2_device_name`; `CL_Snd_Restart_f` copies `sd_xa2_device_name`, which the
+  menu never sets). Workaround in the launcher command line:
+  `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` (GO:PODCAST
+  headphones). The user's sound result is still pending.
+- Task 14 (black screen after the loading screen) is in PLAN.md with both accepted
+  fixes (keep the loading screen with per-stage status, or show a status text such as
+  "waiting for Player 5 to finish loading...") - still to implement.
+- Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab tested; console (~), crouch, prone, jump
+  still to test in the rerun.
+- Launcher: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
+  (`-Players 6|8|10`); `task8fast{6,8,10}.cfg` in `build\Release\main` (build-only).
+  Logs `task8-6b`/`task8-6c-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
+  (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
+- Next: finish the deadlock fix + validation, relaunch the 6-player user run, then 8
+  and 10, then Task 9. Each task remains in its own subagent.
 
 ## What is done
 
