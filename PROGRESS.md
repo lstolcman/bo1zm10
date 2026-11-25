@@ -28,7 +28,7 @@ This file is a chronological log of what was done, when, and what was learned.
     `CMAKE_GENERATOR_PLATFORM:STRING=Win32`.
   - Removed the x64 `build/` dir (git-ignored build output created this session;
     verified literal path under the project root) and reconfigured fresh.
-  - `setup.ps1 -GameDir C:\Users\Dell\Downloads\pluto_t5_full_game` — done:
+  - `setup.ps1 -GameDir C:\dev\projects\github\pluto_t5_full_game` — done:
     `gamedir.txt` written, DLLs + runtime in `build\Release`.
 - **Config**: added project-local `opencode.json` (V2 `permissions`: `edit`
   allowed for this repo) — committed.
@@ -43,7 +43,7 @@ This file is a chronological log of what was done, when, and what was learned.
     `build\Release\BO1Zombies.exe` (11,239,936 bytes) + `BO1Zombies.pdb`
     (13,512,704 bytes) + `main\` + `mods\`. LNK4099 PDB warnings expected/harmless.
 - **Runtime files restored**: the build dir had been recreated, so
-  `setup.ps1 -GameDir C:\Users\Dell\Downloads\pluto_t5_full_game` was re-run —
+  `setup.ps1 -GameDir C:\dev\projects\github\pluto_t5_full_game` was re-run —
   `build\Release` again has `binkw32.dll`, the Steam DLLs (`Steam.dll`,
   `steam_api.dll`, `steamclient.dll`, `tier0_s.dll`, `vstdlib_s.dll`),
   `d3dx9_43.dll`, `xinput1_3.dll`, `msvcp140.dll`, `vcruntime140.dll`,

@@ -9,8 +9,8 @@
 | VS developer prompt | `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat` (run `VsDevCmd.bat` before using `cl`/`msbuild` from a shell) | ✓ |
 | CMake | >= 3.16 | ✓ 4.4.4 |
 | DirectX SDK (June 2010) | needs `Include\d3dx9.h` and `Lib\x86\d3dx9.lib` (Debug: `d3dx9d.lib`). Install: https://www.microsoft.com/en-us/download/details.aspx?id=6812 | ✓ `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)` (both files verified) |
-| Game data | a folder with `main\` (incl. `main\iw_00.iwd`), `zone\` (incl. `zone\Common`), `binkw32.dll`, `localization.txt` | ✓ `C:\Users\Dell\Downloads\pluto_t5_full_game` |
-| PDBs (debugging only) | retail server PDBs, for symbol resolution | ✓ `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server` |
+| Game data | a folder with `main\` (incl. `main\iw_00.iwd`), `zone\` (incl. `zone\Common`), `binkw32.dll`, `localization.txt` | ✓ `C:\dev\projects\github\pluto_t5_full_game` |
+| PDBs (debugging only) | retail server PDBs, for symbol resolution | ✓ `C:\dev\projects\github\Call of Duty - Black Ops PC Server` |
 
 Notes:
 
@@ -38,7 +38,7 @@ Output: `build\Release\BO1Zombies.exe` (+ `_profile.exe` for the Profile config)
 ## Running
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"
+powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game"
 Play.bat
 ```
 

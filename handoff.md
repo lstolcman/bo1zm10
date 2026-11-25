@@ -17,8 +17,8 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   - DX SDK June 2010 at `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`
     (`Include\d3dx9.h`, `Lib\x86\d3dx9.lib` confirmed)
   - VsDevCmd.bat at `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
-  - Game data `C:\Users\Dell\Downloads\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
-  - PDBs `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server`
+  - Game data `C:\dev\projects\github\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
+  - PDBs `C:\dev\projects\github\Call of Duty - Black Ops PC Server`
   - **REA MCP** (reverse engineering) is available for disassembly/PDB work.
 - **CMake configure test passed**: generator "Visual Studio 17 2022", MSVC 19.44,
   8.3 s configure. Test dir `build-configure-test/` is left in the project (git-ignored
@@ -30,7 +30,7 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   **before** `project()` with `FORCE`. `build/` now configures Win32
   (`Hostx64/x86/cl.exe`).
 - **setup.ps1 run** (2026-11-25): `gamedir.txt` written
-  (`C:\Users\Dell\Downloads\pluto_t5_full_game`), DLLs/runtime in `build\Release`.
+  (`C:\dev\projects\github\pluto_t5_full_game`), DLLs/runtime in `build\Release`.
 - **opencode.json** (project-local, V2 permissions): `edit` allowed in this repo;
   unattended-run permissions added 2026-11-25 (`{"action":"*","resource":"*",
   "effect":"allow"}`, `{"action":"question","resource":"*","effect":"deny"}`).
@@ -39,7 +39,7 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
     (11,239,936 bytes) + `BO1Zombies.pdb` + `main\` + `mods\` (Win32, MSVC 19.44;
     LNK4099 PDB warnings expected/harmless).
   - **Runtime files restored** by re-running
-    `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"` (the build
+    `setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game"` (the build
     dir had been recreated): `binkw32.dll`, Steam DLLs (`Steam.dll`,
     `steam_api.dll`, `steamclient.dll`, `tier0_s.dll`, `vstdlib_s.dll`),
     `d3dx9_43.dll`, `xinput1_3.dll`, `msvcp140.dll`, `vcruntime140.dll`,

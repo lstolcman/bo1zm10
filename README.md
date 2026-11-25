@@ -24,20 +24,20 @@ Requirements (all present on the build machine):
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
 - CMake >= 3.16
 - DirectX SDK (June 2010): `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`
-- Game data: `C:\Users\Dell\Downloads\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
+- Game data: `C:\dev\projects\github\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022"
 cmake --build build --config Release
 ```
 
-Run: `setup.ps1` points the exe at the game data (`-GameDir C:\Users\Dell\Downloads\pluto_t5_full_game`),
+Run: `setup.ps1` points the exe at the game data (`-GameDir C:\dev\projects\github\pluto_t5_full_game`),
 then `Play.bat`.
 
 ## Do not edit
 
-- `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server` — PDB files
-- `C:\Users\Dell\Downloads\pluto_t5_full_game` — game files
+- `C:\dev\projects\github\Call of Duty - Black Ops PC Server` — PDB files
+- `C:\dev\projects\github\pluto_t5_full_game` — game files
 - `C:\dev\projects\github\bo1z-mp`, `C:\dev\projects\github\bo1-zombies-decompiled`,
   `C:\dev\projects\github\KisakBlack` — reference repos
 

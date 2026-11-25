@@ -20,8 +20,8 @@ scope and stays unmodified — it is used as a read-only reference.
 | `C:\dev\projects\github\bo1z-mp` | do NOT edit: web co-op patch set; reference + source of the `kbcoop` GSC mod |
 | `C:\dev\projects\github\bo1-zombies-decompiled` | do NOT edit: upstream engine this repo copies from |
 | `C:\dev\projects\github\KisakBlack` | do NOT edit: MP sibling, reference only |
-| `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server` | do NOT edit: PDB files |
-| `C:\Users\Dell\Downloads\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
+| `C:\dev\projects\github\Call of Duty - Black Ops PC Server` | do NOT edit: PDB files |
+| `C:\dev\projects\github\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
 | `C:\dev\projects\github\gsc-tool` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): GSC decompiler, https://github.com/xensik/gsc-tool |
 | `C:\dev\projects\github\gsctool` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): GSC decompiler, https://github.com/lunar-sh/gsctool — README: supports **T5** (BO1) |
 | `C:\dev\projects\github\OpenAssetTools` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): CoD WAD/fastfile modding tools, https://github.com/Laupetin/OpenAssetTools — supports **T5** as well; T5-related PRs at https://github.com/Laupetin/OpenAssetTools/pulls — use once needed |
@@ -32,7 +32,7 @@ scope and stays unmodified — it is used as a read-only reference.
 
 - **REA MCP** — reverse-engineering MCP server is available in this environment
   (disassembly / PDB analysis). Use it for anything that needs the retail exe or the
-  PDBs in `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server`.
+  PDBs in `C:\dev\projects\github\Call of Duty - Black Ops PC Server`.
 - **PDB tools** (cloned, do not edit) — for reading/dumping the retail PDBs:
   - `C:\dev\projects\github\raw_pdb` — https://github.com/MolecularMatters/raw_pdb
   - `C:\dev\projects\github\DumpPDB` — https://github.com/Baromir19/DumpPDB
@@ -53,7 +53,7 @@ scope and stays unmodified — it is used as a read-only reference.
 - CMake 4.4.4
 - DirectX SDK (June 2010): `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`
   (verified: `Include\d3dx9.h`, `Lib\x86\d3dx9.lib` present)
-- Game data: `C:\Users\Dell\Downloads\pluto_t5_full_game`
+- Game data: `C:\dev\projects\github\pluto_t5_full_game`
 
 Build:
 
@@ -65,11 +65,11 @@ cmake --build build --config Release
 MSVC is 19.44, so the `rb_draw3d.cpp` optimizer workaround in `CMakeLists.txt` does not
 trigger. A configure-only test already succeeded (see `handoff.md`).
 
-Run: `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"`, then `Play.bat`.
+Run: `setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game"`, then `Play.bat`.
 
 **Do not copy the game files** into the project or the build dir — the set is too big.
 Run the exe against the game data in place:
-- `+set fs_cdpath "C:\Users\Dell\Downloads\pluto_t5_full_game"` — `main\` (iwds),
+- `+set fs_cdpath "C:\dev\projects\github\pluto_t5_full_game"` — `main\` (iwds),
   `zone\` (fastfiles), `main\video` are read from there
 - `+set fs_basepath` / `+set fs_homepath` — the build dir (`build\Release`), where
   only the small per-run files live (exe, engine DLLs, `localization.txt`,
@@ -117,7 +117,7 @@ lobby UI (skippable via `devmap` + `connect`).
 1. `cmake -S . -B build -G "Visual Studio 17 2022"` (default `DXSDK_DIR` matches the
    installed SDK).
 2. `cmake --build build --config Release`.
-3. `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"`.
+3. `setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game"`.
 4. `Play.bat` — solo zombies on a map must run.
 5. Commit.
 

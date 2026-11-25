@@ -28,7 +28,7 @@ bo1zm10 session; `handoff.md` and `PROGRESS.md` are also current.
    Reconfigure verified: `Hostx64/x86/cl.exe`, cache `CMAKE_GENERATOR_PLATFORM:STRING=Win32`.
 4. Deleted the x64 `build/` dir (git-ignored output created this session, verified
    literal path), reconfigured fresh.
-5. `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"` — done:
+5. `setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game"` — done:
    `gamedir.txt` written, engine/runtime DLLs in `build\Release`.
 6. Created `opencode.json` (project-local, V2 `permissions`: `edit` allow for this
    repo) — **committed** ("opencode.json: allow edits inside this repo ...").
