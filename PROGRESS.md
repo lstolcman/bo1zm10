@@ -239,3 +239,58 @@ with 10; last stand for num >= 5; late join; host-disconnect graceful; no
 WerFault/Application Error; no visible windows.
 
 Task 3 = **done**.
+
+## 2026-11-25 - iteration 2, Task 4 (2 players, visible + screenshot) - DONE
+
+Task 4 was resumed after the 14:3x pause and finished on **Nacht der Untoten**
+(`+devmap zombie_cod5_prototype`) after the user's map-policy change (Tasks 4-8
+use that map; the earlier Pentagon runs are kept as reference only).
+
+**Deliverable**: `build\Release\main\screenshots\bo1_109400.jpg` (800x600 JPEG,
+level time 107250), copied to
+`C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`. The visible client
+(host, entity 0, name "Player") is looking at the other player (headless pure
+client, entity 1, name "Player") in the centre of the frame: full-body model in
+a doorway, green overhead name tag "Player", pistol in a two-handed aim stance;
+own pistol + HUD (500 points, 8/24) at the bottom right.
+
+**Evidence (final run `task4-nacht-final2`)**:
+- Two players: host log `Client 0 connecting with 50 challenge ping from
+  127.0.0.1:29060` -> `Going from CS_FREE to CS_CONNECTED (num 1)` for
+  `Unknown Soldier 1`; the task4shots probe reported `n=2` at every sample.
+- MOVES: p0 `(0, 424, 1.125)` -> `(-78.2335, 351.124)` = 106.9 units.
+- ROTATES: p0 yaw `-136.044` -> `43.9563` = 180.0 degrees (pre-turn look point
+  `2*p0 - p1`, post-turn look point p1, both from the players' live origins).
+- Window: `game window (user's desktop) at 540 ms: hwnd=0x380E52
+  class='CoDBlackOps'`; headed.ps1 exit 0, no WerFault, no Application Error;
+  `bo1_backbuffer: back buffer 800x600 saved to ...`.
+- p1: `(72, 496, 1.125)`, health 100, alive 1 from 20 s to 160 s; its client run
+  exited 0x0 with no visible windows.
+
+**New findings**:
+- Nacht loads cleanly in this port (only benign dev-asset warnings, no
+  Com_ERROR / script compile error / missing zone).
+- Nacht pacing: players spawn at level time 0; round starts ~28 s (first actor
+  2056 units away, walks in at ~14 units/s, reaches the players ~145 s), so
+  screenshots are safe anywhere in 30-140 s (unlike Five's ~88 s round start).
+- The visible client can be driven in a real window by SetDvar'ing the
+  `bo1_testclient_goto/look` dvars from GSC - the walk target, the anti-p1 pose
+  (`2*p0 - p1`) and the aim are computed from the players' live origins, so no
+  per-map coordinates are baked in (the same mod is reused by Tasks 5-8).
+- The real-window screenshot needed two engine changes (committed): COPY swap
+  chain + back-buffer screenshot path when `bo1_testclient_realwindow` is set
+  (`r_init.cpp`, `r_screenshot.cpp`); the old front-buffer path failed on this
+  machine (0x8876086c) and would have captured the desktop.
+- `r_customMode` needs the `800x600` form (`sscanf "%ix%i"`); `"800 600"` fell
+  back to 1024x768. `tools\headed.ps1` now defaults to `800x600`.
+- BO1 SP GSC gotchas (all cost a fatal compile error before being fixed): no
+  `local` keyword, no inline array literals, `get_player_num()` is MP-only
+  (`getplayers()` in SP), no `level.time` (`GetTime()`), `println` is a global
+  function (not a method) and goes to the unlogged script channel 25 (use
+  `SetDvar` for log evidence), no `clientCommand` (screenshots come from the
+  engine `bo1_shots`), and reading a variable before its first assignment is a
+  compile error. `mods/` is copied into `build\Release\mods` by the CMake
+  `copy_mods` target, so the build (or a manual copy) must sync edits.
+
+Task 4 = **done**. Per the user instruction, Task 5 was not started; Tasks 5-13
+stay queued.

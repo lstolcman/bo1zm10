@@ -86,12 +86,23 @@ task4_shots()
 	SetDvar( "task4_probe", "armed t=" + GetTime() + " final=" + GetDvarInt( "task4_final" ) + " map=" + GetDvar( "mapname" ) );
 	if ( GetDvarInt( "task4_final" ) != 0 )
 	{
-		// FINAL: spawn pose, walk 100 units directly away from p1, turn 180 onto p1.
-		// Times are level time: on Nacht the round starts ~28 s (first actor), the
-		// zombie is still ~800 units away at 107 s, so the burst is 107-112 s.
-		while ( GetTime() < 100000 )
-			wait 0.05;
-		task4_report();
+		// FINAL: no round wait. Move as soon as BOTH players exist and are alive
+		// (the harness itself only applies usercmds while the client is CS_ACTIVE,
+		// the player exists, health > 0 and SESS_STATE_PLAYING). Poll every 100 ms,
+		// up to 45 s, then settle 0.5 s and run: walk 100 units directly away from
+		// p1, stop, turn 180.0 degrees onto p1. The bo1_shots burst in the cfg is
+		// wide enough to start before readiness and run past the turn, so the
+		// screenshot lands right after it; a report pair brackets the turn.
+		players = getplayers();
+		while ( GetTime() < 45000 )
+		{
+			players = getplayers();
+			if ( players.size >= 2 && players[0].health > 0 && players[1].health > 0 )
+				break;
+			wait 0.1;
+		}
+		wait 0.5;
+		task4_report();          // readiness time + both spawn poses
 		players = getplayers();
 		if ( players.size >= 2 )
 		{
@@ -108,35 +119,21 @@ task4_shots()
 				SetDvar( "bo1_testclient_look", "" + wx + " " + wy + " " + lz );
 				SetDvar( "bo1_testclient_goto", "" + wx + " " + wy + " " + lz );
 			}
-		}
-		while ( GetTime() < 106000 )
-			wait 0.05;
-		SetDvar( "bo1_testclient_goto", "" );
-		// Compute the pre-turn pose from the players' CURRENT positions: the point
-		// 2*p0 - p1 is exactly opposite p1 as seen from p0, so the turn at 106.55 s
-		// is exactly 180.0 degrees (a fixed world point would not be, once p0 has
-		// walked; the reported pair is 0.05 s before / 0.10 s after the turn).
-		// The whole two-step sequence sits inside the players check: a GSC variable
-		// read before its first assignment is a compile error ("uninitialised variable").
-		players = getplayers();
-		if ( players.size >= 2 )
-		{
+			wait 2;                  // walk
+			SetDvar( "bo1_testclient_goto", "" );
+			players = getplayers();
 			p0 = players[0];
 			p1 = players[1];
 			ax = p0.origin[0] * 2 - p1.origin[0];
 			ay = p0.origin[1] * 2 - p1.origin[1];
 			lz = p0.origin[2] + 60;
 			SetDvar( "bo1_testclient_look", "" + ax + " " + ay + " " + lz );
-			while ( GetTime() < 106500 )
-				wait 0.05;
-			task4_report();
-			while ( GetTime() < 106550 )
-				wait 0.05;
+			wait 0.15;
+			task4_report();      // pre-turn yaw (pose exactly away from p1)
 			SetDvar( "bo1_testclient_look", "" + p1.origin[0] + " " + p1.origin[1] + " " + ( p1.origin[2] + 60 ) );
+			wait 0.15;
+			task4_report();      // post-turn yaw
 		}
-		while ( GetTime() < 106650 )
-			wait 0.05;
-		task4_report();
 		return;
 	}
 	// PROBE: both players stand still; log them at these level times.
