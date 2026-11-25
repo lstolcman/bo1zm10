@@ -119,22 +119,32 @@ Run the exe against the game data in place:
   Limitations:
   - what is not covered
   ```
-- **Subagent bootstrap: compact first (user instruction 2026-11-26)** — every
-  subagent must compact **its own** session before doing ANY work (reading/editing
-  files, building, testing, committing). The first action is the OpenCode compact API
-  call for its own session:
+- **Subagent bootstrap: compact only when there is history (user verdict
+  2026-11-26)** — compaction is for reused/continued subagent sessions, not fresh
+  ones.
+  - **Fresh subagent** — a compact handoff prompt is already the compaction. Do not
+    force a pre-work compact call: it adds a turn and can summarize the task prompt
+    itself. Fresh subagents are explicitly exempt.
+  - **Reused or continued subagent session with meaningful history** — the
+    spawning/main agent compacts that session before sending the follow-up; that is
+    the preferred, deterministic path. Only if the spawning agent did not do it, the
+    subagent compacts itself once before starting.
+  - Work must not start until the compaction is confirmed: the API returns a
+    `type:"compaction"` message. If the compact call fails or the API is unavailable,
+    STOP and report; do not work uncompacted.
+  - Do not hardcode the CLI version — resolve it dynamically, or use `opencode` when
+    it is on PATH:
 
-  ```powershell
-  C:\Users\Ryzen3600\AppData\Roaming\ai.opencode.desktop\cli\2.4.1-x64\opencode-cli.exe api post "/api/session/$env:OPENCODE_SESSION_ID/compact" --data '{}'
-  ```
-
-  The spawning/main agent may instead compact the subagent's session before handing
-  off the task; either way the compaction must be confirmed before work starts. The
-  API returns a `type:"compaction"` message — wait for/record that confirmation. Do
-  not edit files, run state-changing commands, or commit until it is confirmed. If the
-  compact call fails or the API is unavailable, STOP and report; do not work
-  uncompacted. The main agent must include this bootstrap step in every subagent
-  prompt, including doc-only tasks. Applies to all future subagents, no exceptions.
+    ```powershell
+    $cli = (Get-Command opencode-cli -ErrorAction SilentlyContinue).Source
+    if (-not $cli) { $cli = Get-ChildItem "$env:APPDATA\ai.opencode.desktop\cli" -Recurse -Filter opencode-cli.exe | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName }
+    & $cli api post "/api/session/$env:OPENCODE_SESSION_ID/compact" --data '{}'
+    ```
+  - **Auto-compaction threshold: keep the default.** Do not lower it for this rule;
+    frequent summaries cost tokens and lose exact logs/numbers in this
+    debugging-heavy project. A modest ~70% is acceptable only if context overflows are
+    actually observed. Compact at task boundaries and keep durable state in
+    `PROGRESS.md` / `handoff.md`.
 - **After every git commit: push to origin** (remote added 2026-11-25:
   `git@github.com:lstolcman/bo1zm.git`).
 - `handoff.md` carries state to the next session.
