@@ -1,0 +1,79 @@
+# handoff.md — state for the next session
+
+Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md`
+(requirements, build/run steps) first.
+
+## What is done
+
+- **Project dir initialized**: `C:\dev\projects\github\bo1zm10` is now a git repo.
+  Engine code copied (2481 files, ~72.6 MB) from
+  `C:\dev\projects\github\bo1-zombies-decompiled` at `main` commit
+  `2ad2356` ("add hitmarker + unlimited pap +spawnrate mods"), `.git` excluded.
+- **Project files created**: `README.md` (with credits), `LICENSE` (GPLv3, copied from
+  KisakBlack — do not remove licenses), `PLAN.md`, `COMPILING.md`, this file.
+  `.gitignore` gained a `build-*/` rule.
+- **Toolchain verified** (all present):
+  - MSVC 19.44 (VS 2022 Community 17.14), CMake 4.4.4
+  - DX SDK June 2010 at `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`
+    (`Include\d3dx9.h`, `Lib\x86\d3dx9.lib` confirmed)
+  - VsDevCmd.bat at `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
+  - Game data `C:\Users\Dell\Downloads\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
+  - PDBs `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server`
+  - **REA MCP** (reverse engineering) is available for disassembly/PDB work.
+- **CMake configure test passed**: generator "Visual Studio 17 2022", MSVC 19.44,
+  8.3 s configure. Test dir `build-configure-test/` is left in the project (git-ignored
+  by the `build-*/` rule) — delete it or reuse it as the real build dir.
+
+## What is NOT done
+
+- No actual build yet. `build/` does not exist.
+- No run/test yet. `gamedir.txt` not written.
+
+## Next steps (in order)
+
+1. **Task 1 — compile**: `cmake -S . -B build -G "Visual Studio 17 2022"` then
+   `cmake --build build --config Release`. Fix any compile errors. Then
+   `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"` and `Play.bat` —
+   solo zombies must run. Commit.
+2. **Task 2 — 4-player LAN co-op**: host
+   `+set bo1_zombies 1 +set sv_maxclients 4 +devmap zombie_pentagon`, clients
+   `+set bo1_zombies 1 +connect <host-lan-ip>` (port 3074; run without Steam for
+   ticketless connect). Verify 2/3/4 players, late join, host disconnect. Commit.
+3. **Task 3 — 10 players**: the ordered change list is in `PLAN.md`
+   (`sv_maxclients`/`com_maxclients`, party-count port, `snapshotacknowledged` fix,
+   HUD scorebars, GSC mods incl. `kbcoop` copied from `bo1z-mp`). Commit.
+
+## Key code locations (from the code walk)
+
+- `game_sp/g_scr_sp_players.cpp:138` — `G_f_getnumexpectedplayers`: counts connected
+  offline; `Scr_Error("SP party count is not ported")` when `onlinegame`/`systemlink`.
+  Retail: `Party_CountMembers` (SP 0x005ae190). `:156` `numremoteclients` hardcodes
+  `partyMembers = 1`.
+- `game_sp/g_scr_sp_entity.cpp:1141` — `G_f_snapshotacknowledged`: hardcodes
+  "index >= 4 = time entry" (4 client slots); breaks >4 players.
+- `cgame/cg_sp_hud.cpp` — zombie scorebars: `scorebar_zom_1..4` materials (clientNum
+  0..3 switch at :294-304), 4 color cases (:526-540), 4-player loops (:512, :520,
+  :803).
+- `client_mp/cl_main_pc_mp.cpp:356` — `CL_Connect_f`: accepts IP/LAN, default port
+  3074; `:342` `CL_CDKeyValidate`: ticketless when no Steam client.
+- `server_mp/sv_init_mp.cpp:1084` — `sv_maxclients` (default 18, max 30 non-dedicated,
+  32 dedicated); `qcommon/common.cpp:2271` — `com_maxclients` (default 18, max 32);
+  engine client arrays are `[32]` everywhere (`g_clients[32]`, `clientinfo[32]`,
+  `g_spPlayerGravity[32]`).
+- `server_mp/sv_init_mp.cpp:561` — zombie `SV_SpawnServer` reconnect handling
+  (clears connect state, "loadingnewmap" out-of-band, restores ACTIVE clients).
+- `tools/headless.ps1` — N headless slots on one PC (private desktops, ports
+  29060+100*slot); without `-Client` = dedicated server. Useful for a 10-player
+  smoke test without real friends.
+- `mods/` — native mod system, `_modstack` hooks (`maps/_modstack.gsc`); copy
+  `bo1z-mp/mp/mods/kbcoop` (late-join GSC) here and start with `+set fs_mods kbcoop`.
+- `data/main/playlists_sp.info` — offline stand-in for the retail online WAD entry;
+  `playlist_enabled` defaults 0 unranked, so `sv_maxclients` is not forced to
+  `party_maxplayers` offline.
+
+## Rules (from the user)
+
+- All edits/commits in `bo1zm10`. Do NOT edit: `bo1z-mp`, `bo1-zombies-decompiled`,
+  `KisakBlack`, the PDB folder, `pluto_t5_full_game`.
+- Commit each bigger change. Keep `LICENSE`. Keep `handoff.md` current.
+- Native .exe only — no wasm/web changes.

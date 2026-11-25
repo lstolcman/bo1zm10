@@ -1,0 +1,147 @@
+# bo1zm10 — BO1 Zombies co-op, 10 players, native .exe only
+
+Goal: play BO1 Zombies with friends like the original (connect together, play against
+zombies), with max players raised from 4 to 10.
+
+Scope: **the Windows .exe only.** The web/wasm build (vel.gg/bo1z, `bo1z-mp`) is out of
+scope and stays unmodified — it is used as a read-only reference.
+
+## Task list
+
+1. **Compile the game** — make `BO1Zombies.exe` work.
+2. **Stock 4-player zombies** — make it work over LAN (host + `connect`).
+3. **10-player zombies** — make it work.
+
+## Project layout
+
+| path | role |
+|---|---|
+| `C:\dev\projects\github\bo1zm10` | **project dir, git repo — all edits and commits land here** |
+| `C:\dev\projects\github\bo1z-mp` | do NOT edit: web co-op patch set; reference + source of the `kbcoop` GSC mod |
+| `C:\dev\projects\github\bo1-zombies-decompiled` | do NOT edit: upstream engine this repo copies from |
+| `C:\dev\projects\github\KisakBlack` | do NOT edit: MP sibling, reference only |
+| `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server` | do NOT edit: PDB files |
+| `C:\Users\Dell\Downloads\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
+
+## Toolchain (build machine)
+
+- **REA MCP** — reverse-engineering MCP server is available in this environment
+  (disassembly / PDB analysis). Use it for anything that needs the retail exe or the
+  PDBs in `C:\Users\Dell\Downloads\Call of Duty - Black Ops PC Server`.
+- Visual Studio 2022 Community, MSVC 19.44 — developer prompt:
+  `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
+- CMake 4.4.4
+- DirectX SDK (June 2010): `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`
+  (verified: `Include\d3dx9.h`, `Lib\x86\d3dx9.lib` present)
+- Game data: `C:\Users\Dell\Downloads\pluto_t5_full_game`
+
+Build:
+
+```
+cmake -S . -B build -G "Visual Studio 17 2022"
+cmake --build build --config Release
+```
+
+MSVC is 19.44, so the `rb_draw3d.cpp` optimizer workaround in `CMakeLists.txt` does not
+trigger. A configure-only test already succeeded (see `handoff.md`).
+
+Run: `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"`, then `Play.bat`.
+
+## Rules
+
+- Initialize the project dir with the necessary files (done: engine copied from
+  `bo1-zombies-decompiled`, `.git` excluded).
+- `README.md` with credits (done); **do not remove licenses** (`LICENSE` = GPLv3 from
+  KisakBlack, the upstream code base).
+- Commit each bigger change to the project dir (`bo1zm10`).
+- `handoff.md` carries state to the next session.
+
+## Why the native port is small
+
+The web build is the same engine with the Win32 layer compiled out; `bo1z-mp`'s
+`mp/patch-wasm.mjs` fills those gaps in the browser. Mapped against the native source:
+
+| browser patch | missing in web build | native equivalent | native work |
+|---|---|---|---|
+| `kb_net_send` in 5 senders (`NET_OutOfBandData/Print`, `Netchan_Transmit/NextFragment/Process`) | socket send compiled out (`netadr_t.type >= 3` is a no-op) | real UDP `NET_SendPacket` (win32) | none |
+| `kb_net_recv` first in `NET_GetLoopPacket` | no socket read | `NET_GetPacket` + loopback | none |
+| `kb_net_resolve` first in `NET_StringToAdr` | stub: only `localhost` | full `NET_StringToAdr` (IP/LAN) | none |
+| `CL_Connect_f` gate `type==2` to `type==2 or 4` | loopback-only connect | already accepts IP/LAN (`client_mp/cl_main_pc_mp.cpp:397`; Steam auth only when a Steam client is running) | none |
+| `kb_net_expected` wraps `G_f_getnumexpectedplayers` | no party | `game_sp/g_scr_sp_players.cpp:138`: offline = connected count, online = `Scr_Error("SP party count is not ported")` (retail `Party_CountMembers`, SP 0x005ae190) | **port the party count** (dvar-based). Also `numremoteclients` (:156) hardcodes `partyMembers = 1` |
+| assert patches: `UnitQuatToAxis`, `Material_GetTechnique`, `CachedTag_*`, `CL_KeyEvent` escape, `Assert_MyHandler` carry-on | web build runs asserts; retail had them compiled out | Release = `NDEBUG` = retail | none (verify late-join once) |
+| `kb_pad_frame` + `KB_Pad_*` exports | `IN_GamepadsMove` (XInput feeder) gone with the Win32 layer | `win_input.cpp` `IN_GamepadsMove` present | none |
+| `KB_Cbuf` export | no console | console present | none |
+| `kbcoop` GSC mod (late joiners spectate, respawn at round end) | — | same `_modstack` hooks exist in native `mods/` | copy `mp/mods/kbcoop` to `mods/kbcoop`, start with `+set fs_mods kbcoop` |
+| `net.js`/`coop.js` WebRTC mesh, lobby UI, signaling, TURN, QR | browser-only | Steam/DW front end, or direct `connect <ip>` | not ported — native uses direct connect |
+| JSPI polyfill, `sw.js` offline, cinematic worker, `?cvar.` | browser-only | — | none |
+
+Bottom line: the only retail functions genuinely missing from the native engine for
+co-op are the **party count** (`getnumexpectedplayers`/`numremoteclients`) and the
+lobby UI (skippable via `devmap` + `connect`).
+
+## Task 1 — compile, make the .exe work
+
+1. `cmake -S . -B build -G "Visual Studio 17 2022"` (default `DXSDK_DIR` matches the
+   installed SDK).
+2. `cmake --build build --config Release`.
+3. `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"`.
+4. `Play.bat` — solo zombies on a map must run.
+5. Commit.
+
+## Task 2 — stock 4-player zombies (LAN)
+
+1. Host: start with
+   `+set bo1_zombies 1 +set sv_maxclients 4 +devmap zombie_pentagon`
+   (open question: private-match menu flow vs `devmap` — the menus are data in the
+   install, so `devmap` from the command line is the likely clean path; resolve here).
+2. Friends: start with
+   `+set bo1_zombies 1 +connect <host-lan-ip>`
+   (default port 3074, set in `CL_Connect_f`). No Steam client running =
+   ticketless connect works (`CL_CDKeyValidate` skips auth when `g_steamInitialized`
+   is 0; the server admits ticketless clients only when it runs without Steam too).
+3. Verify: 2 to 3 to 4 players, late join, host disconnect.
+4. Commit.
+
+## Task 3 — 10 players (the goal)
+
+In `bo1zm10`, in order:
+
+1. `+set sv_maxclients 10 +set com_maxclients 10`.
+   Engine arrays are `[32]` (`g_clients[32]`, `clientinfo[32]`, `svs.clients`,
+   `g_spPlayerGravity[32]`); `sv_maxclients` range is 1..30, `com_maxclients` 1..32.
+   No size changes.
+2. Port the missing retail party count:
+   `G_f_getnumexpectedplayers` (`game_sp/g_scr_sp_players.cpp:138`) currently
+   `Scr_Error`s in online mode; `numremoteclients` (:156) hardcodes 1.
+   Replace with a dvar-based expected count.
+3. Fix `G_f_snapshotacknowledged`
+   (`game_sp/g_scr_sp_entity.cpp:1141`): hardcodes 4 client slots (index >= 4 = time
+   entry). With >4 players, the extra slots' sequence numbers flip
+   `acknowledged` to true early. Use the array's last entry as the time index.
+4. HUD: `cgame/cg_sp_hud.cpp` zombie scorebars — only `scorebar_zom_1..4`
+   materials and 4 color cases (clientNum 0..3). Extend to 10 (reused
+   materials, new layout) or accept 4 visible bars.
+5. GSC: add `mods/kbcoop` (copied from `bo1z-mp`) for late join, plus a small
+   max-players mod if retail `_zombiemode.gsc` spawn/expected logic caps at 4
+   (find out at runtime with 5+ players; retail scripts live in the install's
+   zones, not in the repo).
+6. Test: `tools/headless.ps1` launches N listen-server clients on one PC
+   (per-slot private desktops, ports 29060+100*slot), so a 10-player smoke test
+   needs no real friends; then LAN + dedi.
+7. Commit.
+
+## Dedicated server (iteration 2 of the earlier plan)
+
+Server box runs the exe in `bo1_headless` **dedicated** mode (no player on the server
+machine) with the same `+set` line — pattern from `tools/headless.ps1` without
+`-Client`. Clients connect as in Task 2.
+
+## Known risks
+
+- Retail `_zombiemode.gsc` assumptions (spawn points, expected players, HUD dvars)
+  are inside the install's zones — inspect at runtime, cover with GSC mods.
+- Snapshot/bandwidth at 10 players: `g_entsInSnapshot` is 1024
+  (`sv_init_mp.cpp:403`); actor cap is 32 (`bo1_mod_maxactors` raises it) — more
+  players means more zombies, keep an eye on round scaling.
+- The SP front-end lobby menu (data in the install) caps at 4 — bypass with
+  `devmap` + `connect` instead of editing menu data.
