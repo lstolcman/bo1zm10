@@ -31,12 +31,37 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
   (`Hostx64/x86/cl.exe`).
 - **setup.ps1 run** (2026-11-25): `gamedir.txt` written
   (`C:\Users\Dell\Downloads\pluto_t5_full_game`), DLLs/runtime in `build\Release`.
-- **opencode.json** (project-local, V2 permissions): `edit` allowed in this repo.
+- **opencode.json** (project-local, V2 permissions): `edit` allowed in this repo;
+  unattended-run permissions added 2026-11-25 (`{"action":"*","resource":"*",
+  "effect":"allow"}`, `{"action":"question","resource":"*","effect":"deny"}`).
+- **Task 1 — DONE** (2026-11-25):
+  - **Release build succeeded at 03:03**: `build\Release\BO1Zombies.exe`
+    (11,239,936 bytes) + `BO1Zombies.pdb` + `main\` + `mods\` (Win32, MSVC 19.44;
+    LNK4099 PDB warnings expected/harmless).
+  - **Runtime files restored** by re-running
+    `setup.ps1 -GameDir "C:\Users\Dell\Downloads\pluto_t5_full_game"` (the build
+    dir had been recreated): `binkw32.dll`, Steam DLLs (`Steam.dll`,
+    `steam_api.dll`, `steamclient.dll`, `tier0_s.dll`, `vstdlib_s.dll`),
+    `d3dx9_43.dll`, `xinput1_3.dll`, `msvcp140.dll`, `vcruntime140.dll`,
+    `localization.txt` all in `build\Release`. `codlogo.bmp` is absent — it is not
+    in the pluto_t5 install; harmless (console-window icon only,
+    `win_syscon.cpp:104`, optional load).
+  - **Headless verification passed** (~03:17, first try):
+    `tools\headless.ps1 -Zombies -Commands "+set QuitOnError 1 +devmap zombie_pentagon" -AutoQuitMs 20000`
+    — **exit code 0x0 (quit normally)** after 23 s; 14,424 log lines; no
+    WerFault, no visible windows, no Application Error events, Steam install
+    untouched. Server booted (`Server: zombie_pentagon`, `sv_running 1`).
+    Decisive line (saved log
+    `C:\Users\Dell\AppData\Local\Temp\opencode\task1-headless.log`, line 14334):
+    `bo1_autoquit: 20002 ms after init; sv_running 1, mapname 'zombie_pentagon', level.time 22600. Quitting.`
+    (The `bo1_headless: main thread waits for <rawfile> (entry missing ...)`
+    lines are benign: dev-only files absent from the install, none fatal.)
+  - Committed: `opencode.json` + this file + `PROGRESS.md`. `status1.md` kept as
+    the pre-verification snapshot.
 
 ## What is NOT done
 
-- Release build not finished (Win32 build was running; check `build\build-release.log`).
-- No run/test yet.
+- (nothing for Task 1 — see "What is done"; Task 2 is next)
 
 ## Verification recipe (Task 1)
 
@@ -48,11 +73,11 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
 
 ## Next steps (in order)
 
-1. **Task 1 — compile**: configure + `setup.ps1` done (Win32, see above).
-   `cmake --build build --config Release` was running at 02:5x (log:
-   `build\build-release.log`). On success: run the verification recipe above,
-   then commit the CMakeLists fix + docs.
-2. **Task 2 — 4-player LAN co-op**: host
+1. **Task 1 — compile**: **DONE** (2026-11-25) — Release build at 03:03,
+   `setup.ps1` re-run, headless `zombie_pentagon` verified (exit 0,
+   `bo1_autoquit ... sv_running 1, mapname 'zombie_pentagon', level.time 22600`),
+   committed (see "What is done").
+2. **Task 2 — 4-player LAN co-op** (current): host
    `+set bo1_zombies 1 +set sv_maxclients 4 +devmap zombie_pentagon`, clients
    `+set bo1_zombies 1 +connect <host-lan-ip>` (port 3074; run without Steam for
    ticketless connect). Verify 2/3/4 players, late join, host disconnect. Commit.
