@@ -1091,3 +1091,29 @@ limitations/side effects. A copyable template is in both files. Applies to
 future commits only; history is not rewritten. The rule exists because recent
 subjects (e.g. `456d761`) named the change but not the symptom, trigger or
 validation, making the fixes hard to audit.
+
+## 2026-11-25 - Task 8 evidence run `task8-6e` (6 players, 4 minutes) - JPG captured
+
+Run 23:36-23:41, at the user's request shortened to **4 minutes** (the 10-minute
+crash-resistance evidence is `task8-6d`). Headed host `User 1` at 800x600 + 5
+headless pure clients, Nacht der Untoten, sound workaround
+`sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}`.
+
+- `task8_spawn t=20650 n=6 counts=1/2/2/1`; round 1 at **30.85 s**; n=6 until
+  t=210 s, then the headless clients autoquit at 220 s (the host at 240 s).
+  Round 1 only (`task8_zombies ec=4`); `Timing out client 0`, no Com_ERROR, no
+  assert, no `Field un3 changed` (the run never reached the high-corpse round 3
+  that produced it in 6d).
+- **JPG evidence committed:** `docs/shots/task8-6players-nacht.jpg` (800x600,
+  118,483 bytes) - User 1's HUD (points/ammo) and the green overhead names
+  **Player 2, Player 3, Player 4, Player 5, Player 6** above the visible models.
+  The three F12/F11/F10 shots were taken in the same frame; the F11 one had no
+  Tab held, so there is **no 6-row scoreboard** JPG. The user said to skip it
+  and take the 8/10-player shots instead. The later F12 press (23:40:41) shows
+  User 1 alone after the headless clients left and is not used as evidence.
+- User confirmations: **zombies spawn OK**, **controls OK**, **all player models
+  visible**, **sound plays on the correct GO:PODCAST device**, console `~`
+  works. Crouch (C), prone (Ctrl) and jump (Space) were still being tested.
+- Next: 8-player 10-minute run `task8-8a` (F12/F11/F10 bound to
+  `task8_8p_*`), then 10 players. The `Field un3` one-line hint fix is queued
+  for a compacted subagent after those runs.

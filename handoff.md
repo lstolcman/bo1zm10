@@ -7,10 +7,11 @@ Updated: 2026-11-25 (Task 8 deadlock fix validated headless; ready for the
 ## Current session state (2026-11-25, Task 8 in progress)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
-  Task 8 is IN PROGRESS; latest head `a02275a` (project rules: detailed commit
-  messages, new `AGENTS.md` + PLAN.md Rules). Task 8 fixes landed: model wrapper
-  `456d761`, deadlock fix `298a779`. Plan additions: Task 15 sound selector
-  (`0f979f4`), Task 16 client-load crash + Task 17 packaging (`6d1de1c`).
+  Task 8 is IN PROGRESS; latest head `860c844`. Project rules: detailed commit
+  messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes landed:
+  model wrapper `456d761`, deadlock fix `298a779`. Plan additions: Task 15 sound
+  selector (`0f979f4`), Task 16 client-load crash (`6d1de1c`), Task 17 player
+  colours (`860c844`), Task 18 packaging (`6d1de1c`, renumbered LAST in `860c844`).
 - `mods/task8shots`: safe spawn wrap, server-side infinite life
   (`EnableInvulnerability`, `ps.otherFlags` bit 1, every 50 ms), unfreeze,
   `snapacknowledged` notify (fixes the 1-zombie round-1 stall; 13/16/19 zombies for
@@ -29,36 +30,45 @@ Updated: 2026-11-25 (Task 8 deadlock fix validated headless; ready for the
   `task8_spawn t=19650 n=6 counts=1/2/2/1`; rounds at 29.9 / 270.4 / 513.9 s;
   round-3 peak `ec=24`; all six `h=100 al=1 ss=playing` and moving (User 1 max
   distance 1296.6 units); no crash/assert; host autoquit, launcher exit 0.
-  **No screenshots** were taken (repo, game dir and Pictures/Desktop/Videos/
-  Downloads searched) -> the 6-player Task 8 JPG evidence still needs a rerun.
+  **`task8-6e` (23:36-23:41, 4-minute evidence run at the user's request)**:
+  6/6, `task8_spawn t=20650 n=6 counts=1/2/2/1`, round 1 at 30.85 s, clients
+  autoquit at 220 s / host at 240 s; no errors. JPG
+  `docs/shots/task8-6players-nacht.jpg` (800x600) shows User 1's HUD and the
+  green names Player 2-6 above the models. The F11 shot was taken without Tab
+  held (no 6-row scoreboard) - the user said to skip it and use the 8/10-player
+  shots instead. User confirmed: zombies spawn, controls, all models visible,
+  sound on the correct GO:PODCAST device, console `~` works; C/Ctrl/Space still
+  being tested.
 - New non-fatal finding from `task8-6d`: 735 x `Error: Field un3 changed for
   archived eType Actor Corpse when we thought it never would` in round 3 (first
   ~t=580 s, after 47 kills). `sv_msg_write.cpp:1751-1763` prints when a field with
   `changeHints == 1` (NEVER_CHANGES) changes; `corpseFields[68]` copies the MP
   actor table (hint 1) but sets bits=32, while the zombie actor table sets hint 0.
-  The field is still encoded (no desync/crash observed). Proposed one-line fix:
-  `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` (log-only effect),
-  not yet applied.
+  The field is still encoded (no desync/crash observed). One-line fix queued for
+  a compacted subagent after the 8/10-player runs:
+  `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` (log-only effect).
 - Sound: the Options -> Audio selector is broken (menu writes
   `ui_sd_xa2_device_name`; `CL_Snd_Restart_f` copies `sd_xa2_device_name`, which the
   menu never sets) - Task 15. The launcher workaround
   `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` was applied in
-  `task8-6d`: `sd_xa2_device_name "Słuchawki (2 – GO:PODCAST)"` in the log. The
-  user's audible result is still pending.
+  `task8-6d`/`6e`: `sd_xa2_device_name "Słuchawki (2 – GO:PODCAST)"` in the
+  log; the user confirmed the game is audible on the correct GO:PODCAST device.
 - Task 14 (black screen after the loading screen) is in PLAN.md with both accepted
   fixes (keep the loading screen with per-stage status, or show a status text such as
   "waiting for Player 5 to finish loading...") - still to implement; the mod already
   exposes `task8_wait`/`task8_spawn_timeout` for the text.
-- Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab tested; console (~), crouch, prone, jump
-  were requested in `task8-6d`; the user's confirmation is pending (and no
-  screenshots were produced).
+- Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab and the console (`~`) confirmed by
+  the user in 6d/6e; crouch (C), prone (Ctrl) and jump (Space) were being tested
+  when the 6e run ended - ask for the result.
 - Launcher: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
   (`-Players 6|8|10`); `task8fast{6,8,10}.cfg` in `build\Release\main` (build-only).
-  Logs `task8-6b`/`task8-6c-*`/`task8-6d-*` in `%TEMP%\opencode`. Four 0-byte
-  untracked artifacts (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: rerun the 6-player user run and take the JPGs (consider an automatic
-  screenshot fallback), then 8 and 10 players, then Task 9. Each task remains in its
-  own subagent; commits follow the detailed-message rule in `AGENTS.md`.
+  Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*` in
+  `%TEMP%\opencode`. Four 0-byte untracked artifacts (`task8-dry.ps1`,
+  `task8fast{6,8,10}d.cfg`) - do not stage.
+- Next: **8-player 10-minute run `task8-8a` is live** (F12/F11/F10 bound to
+  `task8_8p_*`; user takes the shots), then the 10-player run, then the un3 hint
+  fix in a compacted subagent, then Task 9. Each task remains in its own subagent;
+  commits follow the detailed-message rule in `AGENTS.md`.
 
 ## What is done
 
