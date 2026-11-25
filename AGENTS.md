@@ -44,6 +44,22 @@ Compaction is for reused or continued subagent sessions, not fresh ones.
   observed. Compact at task boundaries and keep durable state in `PROGRESS.md` /
   `handoff.md`.
 
+## 450k context notice (user instruction 2026-11-26)
+
+When the current session context exceeds **450,000 tokens** (the token-tracker
+sidebar / the session's current prompt size; if only the cumulative "sent total" is
+visible, use it as the trigger — the intent is an early warning), post a short notice
+to the user, e.g. `context >450k tokens; I'll compact at the next task boundary`, and
+request compaction at the next safe boundary.
+
+- Do not interrupt an atomic fix/test/commit. First persist durable state to
+  `PROGRESS.md` / `handoff.md`, then compact.
+- This is a notice, not a threshold change: keep `compaction.buffer`, `compaction.keep`
+  and the default auto-compaction behavior as they are. The notice fires earlier than
+  auto-compaction.
+- Applies to main sessions and subagents. A subagent that crosses 450k reports it in
+  its result/notice; the spawning/main agent decides when to compact.
+
 ## Detailed commit messages (mandatory)
 
 Every future commit in this repo must say what actually happened, not just name the
