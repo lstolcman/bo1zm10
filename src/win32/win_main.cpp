@@ -588,7 +588,10 @@ static int s_clientCommandsRun;
 
 static void Sys_HeadlessClientCommandsFrame(int elapsed)
 {
-    if (!Sys_IsHeadlessClient() || !bo1_clientCommands || !bo1_clientCommands->current.string[0])
+    // iteration 2: with bo1_testclient_realwindow the same real-time schedule (ms after CA_ACTIVE) also runs
+    // in a real window - the headed screenshot runs have no cbuf timing (menu frames run uncapped).
+    if ((!Sys_IsHeadlessClient() && !Dvar_GetBool("bo1_testclient_realwindow"))
+        || !bo1_clientCommands || !bo1_clientCommands->current.string[0])
         return;
     if (CL_GetLocalClientConnectionState(0) != CA_ACTIVE)
         return;
@@ -752,7 +755,9 @@ static void Sys_HeadlessMenuDump()
 extern int g_bo1SceneBrushTotal, g_bo1SceneBrushDrawn; // r_dpvs.cpp (mapkit-fix-4a)
 static void Sys_HeadlessShotsFrame(int elapsed)
 {
-    if (!Sys_IsHeadlessClient() || !bo1_shots || !bo1_shots->current.string[0])
+    // iteration 2: with bo1_testclient_realwindow the shot schedule (ms after init) also runs in a real window.
+    if ((!Sys_IsHeadlessClient() && !Dvar_GetBool("bo1_testclient_realwindow"))
+        || !bo1_shots || !bo1_shots->current.string[0])
         return;
     const char *p = bo1_shots->current.string;
     // j1: a token "A-B/S" is every S ms from A to B (a burst at one window without a long command line).

@@ -414,6 +414,72 @@ Updated: 2026-11-25. Read `PLAN.md` (goals, tasks, code locations) and `COMPILIN
    the rest run headless. Current: **Task 4 — 2 players, visible +
    screenshot**.
 
+   **Task 4 progress (2026-11-25, in progress)**:
+   - New `tools\headed.ps1` (uncommitted): launches `BO1Zombies.exe` **windowed
+     on the user's desktop** (800x600, effects off, `com_maxfps 30`), polls for
+     the `CoDBlackOps` window + WerFault + timeout, dumps decisive log lines and
+     fresh screenshots. Companion to `tools\headless.ps1`.
+   - **Timing mechanism solved**: `+exec` cfgs run inline (no cbuf between lines)
+     and `wait N` is FRAMES (menu runs uncapped ~4000 fps), so a cfg cannot time
+     in-game actions. Instead the `bo1_testclient` harness drives the visible
+     client: `bo1_testclient_realwindow 1` + `bo1_testclient 1` make
+     `G_SP_TestHarness()`/`G_SP_TestLocalClient()` true in a real window, so
+     `bo1_testclient_goto "x y z"` (walk to a point), `bo1_testclient_look "x y z"`
+     (face a point) and `bo1_testclient_passive <ms>` (level.time-anchored) drive
+     client 0's usercmds (`G_SP_HeadlessFightCommand`, g_sp_client.cpp:333).
+     `bo1_testclient_god 1` = infinite life (FL_GODMODE every frame).
+   - **Engine change (this session, uncommitted)**: `win_main.cpp` — relaxed the
+     headless-only gates on `bo1_clientCommands` (real-time ms-after-CA_ACTIVE
+     client command schedule) and `bo1_shots` (ms-after-init screenshot schedule)
+     so they also run in a real window when `bo1_testclient_realwindow` is set.
+     Gives the headed run the same ms-precise scheduling the headless runs use.
+   - **New mod `mods/task4shots`** (uncommitted): GSC probe that, at fixed
+     level.times, logs both players' origin+angles to the server log and takes
+     back-buffer screenshots on the host client. Used to find the two spawns so
+     the FINAL run can aim `_goto`/`_look` at the other player.
+   - **fs_mods gotcha (found this session)**: `fs_mods` must be set on the
+     **command line** (`+set fs_mods kbcoop,task4shots`), not in a cfg.
+     `FS_Startup` builds the mod search paths from `Com_StartupVariable`
+     (command-line only) *before* `+exec` runs, so a cfg-set `fs_mods` is never
+     added to the path and the `_modstack` hooks (incl. task4shots) never fire.
+     `FS_ModStackParse` accepts space/comma/semicolon separators, so the comma
+     form avoids command-line quoting.
+   - PROBE run (probe2): headed host (800x600) + headless c1, `+set fs_mods
+     kbcoop,task4shots` on the command line. The mod hooks registered (`fs_mods:
+     hooks of mods/task4shots`) and the search path confirmed `mods/_stack`,
+     `mods/task4shots`, `mods/kbcoop` present — BUT a GSC **compile error** in
+     `_shots.gsc` was FATAL (`Com_ERROR: Server script compile error bad syntax
+     maps/task4shots/_shots.gsc(17)`) and dropped the level to `frontend`.
+     **Root cause**: BO1 GSC has **no inline array literals** (`[ 1, 2, 3 ]` is
+     BO3+ syntax). Fixed: `local times = [];` + `times[0] = ...;` (the idiom in
+     retail `_zombiemode_ai_dogs.gsc` / `mods/horde`).
+   - PROBE run (probe3): same launch, with the array-syntax fix. Awaiting the
+     `task4 t=... p0 o=... a=... | p1 o=... a=...` log lines for the two spawn
+     positions + facing angles.
+   - NEXT: final run — `bo1_testclient_goto` (walk p0 away from / toward p1) +
+     `bo1_testclient_look` (face p1) + `bo1_shots` (screenshot showing p1) +
+     `bo1_testclient_god 1`; verify 2 players, window, screenshot shows the other
+     player, no crash; copy the shot to
+     `C:\Users\Dell\AppData\Local\Temp\opencode\task4_2p.jpg`.
+
+## PAUSED 2026-11-25 ~14:3x (user request)
+
+- **Current version: `7d6aade` + this commit** (see git log; pushed to
+  `origin` = git@github.com:lstolcman/bo1zm.git).
+- **Task 4 in flight, subagent session `ses_ded4ff62cffe7ZrSHNlIZEaLyI` was
+  killed by the pause.** Its in-progress work is committed (tools\headed.ps1,
+  mods\task4shots\, win_main.cpp realwindow gating, this file). The probe3 game
+  processes (headed host + headless c1) were stopped for the pause.
+- **Resume Task 4**: re-dispatch a subagent with the Task 4 brief (in
+  `PLAN.md` "Iteration 2 tasks") + the progress notes above. The mechanism is
+  solved (tools\headed.ps1 + bo1_testclient harness in a real window +
+  mods\task4shots probe); the only remaining step is the FINAL run: probe for
+  the two spawn positions (probe3 was awaiting those log lines), then
+  `bo1_testclient_goto`/`_look`/`bo1_shots`/`bo1_testclient_god 1`, verify the
+  screenshot shows the other player, commit + push, update this file.
+- All other state: Tasks 1-3 DONE; iteration 2 Tasks 4-13 in `PLAN.md`;
+  sequential-subagent rule; commit+push rule.
+
 ## Key code locations (from the code walk)
 
 - `game_sp/g_scr_sp_players.cpp:138` — `G_f_getnumexpectedplayers`: counts connected

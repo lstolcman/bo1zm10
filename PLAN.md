@@ -166,6 +166,13 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
+**Current state (paused 2026-11-25 ~14:3x):** Tasks 1-3 DONE. **Task 4 in
+flight** — subagent session killed by the user's pause; its in-progress work
+(tools\headed.ps1, mods\task4shots, win_main.cpp realwindow gating) is
+committed; the final screenshot run is the only remaining step (details in
+`handoff.md` "PAUSED" section). Current version: last commit in `git log`
+(pushed to origin = git@github.com:lstolcman/bo1zm.git).
+
 **Global testing rule:** in every test run, ONE client runs in **headed** mode —
 visible window on the user's screen, **800x600**, all effects disabled, minimal
 low-resource settings — its job is to observe and take screenshots (engine
