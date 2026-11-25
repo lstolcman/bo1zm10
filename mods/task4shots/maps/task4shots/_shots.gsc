@@ -65,7 +65,9 @@ task4_report()
 	j = 0;
 	while ( j < players.size )
 	{
-		line = line + " | p" + j + " o=" + players[j].origin + " a=" + players[j].angles
+		entnum = players[j] GetEntityNumber();
+		line = line + " | p" + j + " name=" + players[j].playername + " ent=" + entnum
+			+ " o=" + players[j].origin + " a=" + players[j].angles
 			+ " h=" + players[j].health + " alive=" + IsAlive( players[j] );
 		j = j + 1;
 	}
