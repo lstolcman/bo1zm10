@@ -248,7 +248,7 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-26): Tasks 1-14 DONE, Task 11b Part A DONE.** Task 11 built/ran
+**Current state (2026-11-26): Tasks 1-15 DONE, Task 11b Part A DONE.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
 running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
 Part A adds the empty-server reset, the configurable first-join window and the
@@ -266,9 +266,16 @@ added the in-between status screen (`docs/task14-loading.md`, JPGs
 `docs/shots/task14-loading-status.jpg`, `task14-first-frame.jpg`,
 `task14-10p-startup.jpg`): no unexplained black screen, real missing-player names
 from `svs.clients[]`, and the Task 8 timeout printed as "starting without Player N";
-normal 10p startup was unchanged (10/10, no timeouts/asserts/Com_ERROR). **Part B
+normal 10p startup was unchanged (10/10, no timeouts/asserts/Com_ERROR). Task 15
+fixed Options -> Audio (`docs/task15-audio.md`, JPG
+`docs/shots/task15-audio-device.jpg`): the port never registered the menu's
+`ui_sd_xa2_device_name`, so the dropdown went nowhere; it is now registered, the
+retail Apply script works, and a UI-only change is applied on `snd_restart` or
+at the next level load. Menu- and level-load switches to GO:PODCAST were verified
+by the device log; the `+set sd_xa2_device_guid` workaround and the default
+device still work. **Part B
 (GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.** Next:
-Task 15. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+Task 16. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -1149,9 +1156,36 @@ port, record it and continue with the next.
 
     **JPG evidence (global rule: every task from 5 on commits at least one
     JPG):** at least one committed 800x600 JPG
-    `docs/shots/task15-sound-device.jpg` showing the Options -> Audio menu with
+    `docs/shots/task15-audio-device.jpg` showing the Options -> Audio menu with
     the selected device, plus the log lines of both dvars **before and after**
     the switch, linked from `handoff.md` / `PROGRESS.md`.
+
+    **Task 15 status (2026-11-26): DONE.** Full write-up: `docs/task15-audio.md`;
+    JPG `docs/shots/task15-audio-device.jpg` (800x600, 113,651 B: `SOUND DEVICE`
+    row reads `Słuchawki (2 – GO:PODCAST)` after a menu-driven NVIDIA -> GO
+    switch). Root cause re-verified: the menu's `options_sound/123` dropdown is
+    `dvar ui_sd_xa2_device_name` and `onOpen` does
+    `setfromdvar ui_sd_xa2_device_name sd_xa2_device_name`, but this port never
+    registered the `ui_` dvar (`bo1_dvardump` had no entry), so every dropdown
+    write was dropped; there is no `ui_sd_xa2_device_guid` in the menu.
+    `options_sound/128` (Apply) opens `snd_restart_popmenu`; its item 6 does
+    `setfromdvar sd_xa2_device_name ui_sd_xa2_device_name; ...; snd_restart`.
+    Fix: register `ui_sd_xa2_device_name` with the same device enum list
+    (`SD_XAudio2EnumerateDevices`), so the retail menu path works; the engine
+    `CL_Snd_Restart_f` applies a pending menu selection (`SD_BO1SyncDeviceFromUI`),
+    and `CL_InitCGame`/`CL_Frame` apply one at the next level load. An in-game
+    listen host may now restart its local SND too (retail refused it; the pause
+    menu was a no-op). `SD_SwitchDevice` bounds-checks the list index, falls back
+    to the first usable device, logs the active name/GUID, and the mastering
+    voice retries the default XAudio2 device. Evidence (final build): menu
+    NVIDIA -> GO apply `snd_restart: device 2 'Słuchawki (2 – GO:PODCAST)'`,
+    `active device 2/5 ... guid {1ba12087-...}`; level-load UI device 4 while
+    GO was active -> `level load picked up UI device 4` then `active device 4/5`;
+    manual `set sd_xa2_device_name 0; snd_restart` -> NVIDIA (the UI default does
+    not override it); invalid GUID -> default device 0 (NVIDIA); the
+    `+set sd_xa2_device_guid {1ba12087-...}` workaround starts on GO. No
+    Com_ERROR/assert/crash; config left on the GO GUID. Limitation: the user was
+    off, so no listening test; the proof is the engine's active-device log.
 
     **Order/process:** runs in its **own fresh subagent after Task 14** (unless
     the user explicitly reorders), strictly sequential — **no parallel game

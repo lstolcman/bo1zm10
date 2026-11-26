@@ -166,6 +166,11 @@ char __cdecl SD_XAudio2CheckDevice(
                 const XAUDIO2_DEVICE_DETAILS *deviceDetails,
                 unsigned int deviceIndex);
 void SD_SwitchDevice();
+// Task 15: copy the Options -> Audio selection (ui_sd_xa2_device_name) into the engine dvar
+// sd_xa2_device_name when it changed. Returns true when the engine value was updated.
+bool SD_BO1SyncDeviceFromUI();
+// Task 15: the UI dropdown holds a valid device other than the engine dvar's.
+bool SD_BO1UIDeviceDiffers();
 void SND_InitMasterVoice();
 void SD_Shutdown();
 void SND_ShutdownMasterVoice();

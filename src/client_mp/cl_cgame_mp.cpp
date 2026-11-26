@@ -1165,6 +1165,7 @@ void __cdecl CL_InitCGame(int localClientNum)
         R_InitAssets_PostMapFastfileLoad();
     }
     CG_ClientDoneWithInitialization();
+    CL_BO1LevelLoadSoundDevice(); // Task 15: carry a pending Options -> Audio device into this level
     G_SP_LoadMark("CL_InitCGame after CG_Init"); // L19
 }
 

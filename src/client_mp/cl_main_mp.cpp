@@ -31,6 +31,7 @@
 #include <live/live_storage_win.h>
 #include <client/splitscreen.h>
 #include <sound/snd_public_async.h>
+#include <sound/snd_driver_xaudio2.h> // Task 15: SD_BO1SyncDeviceFromUI
 #include <server_mp/sv_init_mp.h>
 #include <qcommon/dl_main.h>
 #include <qcommon/dobj_management.h>
@@ -1644,23 +1645,81 @@ void __cdecl CL_Vid_Restart_f()
     CL_SetupViewport();
 }
 
+static bool s_bo1SndDevicePending; // Task 15: an Options -> Audio change waits for snd_restart / level load
+static bool s_bo1SndUIPending;     // Task 15: the Options -> Audio menu changed the UI device dvar
+
+static bool CL_BO1OptionsSoundOpen()
+{
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+
+    if ( !dc->openMenuCount )
+        return false;
+    for ( int m = 0; m < dc->openMenuCount; ++m )
+        if ( dc->menuStack[m].menu && dc->menuStack[m].menu->window.name
+            && !I_stricmp(dc->menuStack[m].menu->window.name, "options_sound") )
+            return true;
+    return false;
+}
+
+// Task 15: called from CL_Frame. While the stock Options -> Audio menu is open, a UI device that
+// differs from the engine dvar is a real user selection (its onOpen copies the engine value in), so
+// mark it pending. A manual sd_xa2_device_name change with the menu never opened stays authoritative.
+void CL_BO1ObserveSoundUI()
+{
+    if ( s_bo1SndUIPending || !CL_BO1OptionsSoundOpen() || !SD_BO1UIDeviceDiffers() )
+        return;
+    s_bo1SndUIPending = true;
+    Com_Printf(0, "bo1_snd: Options -> Audio device changed to %d '%s'; applies on snd_restart or the next level load\n",
+        Dvar_GetInt("ui_sd_xa2_device_name"), Dvar_GetVariantString("ui_sd_xa2_device_name"));
+}
+
+static void CL_BO1RestartSoundDevice()
+{
+    int n = Dvar_GetInt("sd_xa2_device_name");
+
+    Dvar_SetIntByName("sd_xa2_device_guid", n);
+    Com_Printf(0, "bo1_snd: snd_restart: device %d '%s'; restarting SND\n", n,
+        Dvar_GetVariantString("sd_xa2_device_name"));
+    Voice_Shutdown();
+    SND_Shutdown();
+    Com_SyncThreads();
+    SND_Init();
+    Voice_Init();
+    CG_SndGameReset();
+}
+
+// Task 15: called from CL_InitCGame. If the Options -> Audio menu left a newer device than the
+// engine dvar (Apply skipped), record it and restart SND once the level is CA_ACTIVE, so a level
+// load applies the selection without an engine restart.
+void CL_BO1LevelLoadSoundDevice()
+{
+    if ( !s_bo1SndUIPending )
+        return;
+    s_bo1SndUIPending = false;
+    if ( !SD_BO1SyncDeviceFromUI() )
+        return;
+    Dvar_SetIntByName("sd_xa2_device_guid", Dvar_GetInt("sd_xa2_device_name"));
+    s_bo1SndDevicePending = true;
+    Com_Printf(0, "bo1_snd: level load picked up UI device %d '%s'; restarting sound at CA_ACTIVE\n",
+        Dvar_GetInt("sd_xa2_device_name"), Dvar_GetVariantString("sd_xa2_device_name"));
+}
+
 void __cdecl CL_Snd_Restart_f()
 {
-    int n; // [esp+0h] [ebp-4h]
-
     // BO1FIX: the SP front end is a running level ("frontend") too, so applying a new sound device from its
     // options was refused ("Listen server cannot sound restart") and the choice was never stored in
     // sd_xa2_device_guid - the device reverted. It is a menu level like Com_IsMenuLevel's, so allow it there.
-    if ( !com_sv_running->current.enabled || Com_IsMenuLevel(0) || Com_IsSPFrontEndRunning() )
+    // Task 15: the same refusal made the in-game pause menu's Options -> Audio a no-op on a listen host.
+    // SND/Voice are the local client's, not the server's, so a connected local client may restart them.
+    if ( !com_sv_running->current.enabled || Com_IsMenuLevel(0) || Com_IsSPFrontEndRunning()
+        || CL_GetLocalClientConnectionState(0) >= CA_ACTIVE )
     {
-        n = Dvar_GetInt("sd_xa2_device_name");
-        Dvar_SetIntByName("sd_xa2_device_guid", n);
-        Voice_Shutdown();
-        SND_Shutdown();
-        Com_SyncThreads();
-        SND_Init();
-        Voice_Init();
-        CG_SndGameReset();
+        // Task 15: the Options -> Audio dropdown writes ui_sd_xa2_device_name; the engine reads
+        // sd_xa2_device_name. Apply a pending menu selection first (Apply skipped, console snd_restart).
+        if ( s_bo1SndUIPending || CL_BO1OptionsSoundOpen() )
+            SD_BO1SyncDeviceFromUI();
+        s_bo1SndUIPending = false;
+        CL_BO1RestartSoundDevice();
     }
     else
     {
@@ -3194,6 +3253,13 @@ void __cdecl CL_Frame(int localClientNum, int msec)
 
     clientUIActive = CL_GetLocalClientUIGlobals(localClientNum);
     connstate = CL_GetLocalClientConnectionState(localClientNum);
+    // Task 15: notice a real Options -> Audio device change; a level-load change restarts SND when active.
+    CL_BO1ObserveSoundUI();
+    if ( connstate == CA_ACTIVE && s_bo1SndDevicePending )
+    {
+        s_bo1SndDevicePending = false;
+        CL_BO1RestartSoundDevice();
+    }
     if ( CG_IsShowingZombieMap() || Com_LocalClient_IsBeingUsed(localClientNum) )
     {
         if ( _InterlockedExchange(&cls.scriptError, 0) )

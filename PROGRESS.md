@@ -3,6 +3,78 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 15 (Options -> Audio device selection now applies)
+
+Goal: choosing the GO:PODCAST headphones in Options -> Audio must switch the
+XAudio2 output device; `snd_restart` and a level load must apply it too, without
+regressing the `+set sd_xa2_device_guid` workaround or the default device.
+
+**Menu data path (retail `frontend.ff`, read-only).** `OpenAssetTools Unlinker
+--list` finds the menu `options_sound`; `bo1_menudump` prints its scripts:
+`onOpen` = `setfromdvar ui_sd_xa2_device_name sd_xa2_device_name`;
+`options_sound/123` is a type-11 dvar-enum row bound to
+`ui_sd_xa2_device_name`; the Apply row `options_sound/128` opens
+`snd_restart_popmenu`, and its item 6 runs
+`setfromdvar sd_xa2_device_name ui_sd_xa2_device_name; ...; snd_restart`. The
+menu has no `ui_sd_xa2_device_guid` row.
+
+**Root cause.** The port never registered `ui_sd_xa2_device_name`
+(`bo1_dvardump` had `sd_xa2_device_name`/`_guid` but no `ui_` entry). The
+dropdown's `Dvar_SetFromStringByName` wrote a missing dvar, `onOpen` could not
+seed it, and Apply copied the unchanged `sd_xa2_device_name` into
+`sd_xa2_device_guid`, so `CL_Snd_Restart_f` restarted SND on the old device.
+
+**Fix (Win32 Release `BO1Zombies.exe` 11,492,352 B, `%TEMP%\opencode\t15-build-5.log`).**
+- `src/sound/snd_driver_xaudio2.cpp`: register `ui_sd_xa2_device_name` with the
+  same device enum list; `SD_BO1SyncDeviceFromUI` copies a valid UI selection
+  into the engine dvar; `SD_BO1UIDeviceDiffers` lets `CL_Frame` notice a real
+  menu change; `SD_SwitchDevice` bounds-checks the enum index, falls back to the
+  first usable device, uses the selected list index for the cinematic GUID, and
+  logs every enumerated device + the active name/GUID/index;
+  `SND_InitMasterVoice` retries default XAudio2 device 0 on failure.
+- `src/client_mp/cl_main_mp.cpp`: `CL_Snd_Restart_f` applies a pending menu
+  selection and allows a connected local client to restart its own SND/Voice
+  (the in-game pause menu on a listen host was a no-op); `CL_BO1ObserveSoundUI`
+  (every `CL_Frame`) only marks the UI value pending while `options_sound` is
+  open, so a manual `set sd_xa2_device_name N; snd_restart` still wins;
+  `CL_BO1LevelLoadSoundDevice` + a `CA_ACTIVE` restart applies a menu change left
+  without Apply at the next level load.
+- `src/client_mp/cl_cgame_mp.cpp`: calls `CL_BO1LevelLoadSoundDevice` at the end
+  of `CL_InitCGame`.
+- `src/win32/win_main.cpp`: new `bo1_openmenu` evidence command; the existing
+  `bo1_menuaction`/`bo1_itemkey`/`bo1_menusweep` commands are now registered in
+  normal runs too (they only act when called).
+
+**Evidence (all final build; no Com_ERROR/assert/crash).**
+- `t15-final-host.log`, headed 800x600 front end: menu NVIDIA -> Steam -> GO
+  through the real item handler + Apply popup:
+  `bo1_itemkey: options_sound item 123 ... '28E850 (NVIDIA ...)' -> ... ->
+  'S?uchawki (2 ? GO:PODCAST)'`;
+  `bo1_snd: snd_restart: device 2 'S?uchawki (2 ? GO:PODCAST)'`;
+  `bo1_snd: active device 2/5 ... guid {1ba12087-1817-4504-83c6-928622013f90}`.
+  JPG `docs/shots/task15-audio-device.jpg` (800x600, 113,651 B) shows Settings ->
+  SOUND with `SOUND DEVICE = Słuchawki (2 – GO:PODCAST)`.
+- `t15-lvl3-host.log`: change GO -> Realtek in the menu, close it without Apply,
+  then `devmap zombie_cod5_prototype`: `level load picked up UI device 4` ->
+  `active device 4/5 'G?o?niki (Realtek(R) Audio)'` at `CA_ACTIVE`.
+- `t15-game1-host.log`: in-game pause-menu apply on a listen host GO -> Nahimic:
+  `active device 3/5`, no `Listen server cannot sound restart.`, game continued
+  to `bo1_autoquit ... level.time 27850`.
+- `t15-man2-host.log`: menu never opened, `set sd_xa2_device_name 0; snd_restart`
+  -> `active device 0/5 '28E850 (NVIDIA High Definition Audio)'` (no UI
+  override).
+- `t15-def1-host.log`: invalid GUID -> `'{00000000-...}' is not a valid value
+  for dvar 'sd_xa2_device_guid'`, then `active device 0/5` (default device).
+- `+set sd_xa2_device_guid {1ba12087-...}` still starts on GO; the config was
+  left on the GO GUID.
+
+**Limitations.** The user was off: no listening confirmation, the engine's
+active device name/GUID/index is the proof. The device list is enumerated once at
+the first `SND_Init` (new devices need a game restart); an unplugged device falls
+back to the first usable one. A listen-host in-game apply briefly stops audio,
+like the menu Apply. Task 20/21 untouched and ON HOLD; Task 11b Part B still
+waits for Task 18.
+
 ## 2026-11-26 — Task 14 (loading/waiting status screen, no unexplained black screen)
 
 Goal: the player must never see an unexplained black screen between the fastfile progress

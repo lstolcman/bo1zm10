@@ -883,6 +883,7 @@ void __cdecl CL_Reconnect_f();
 void __cdecl CL_SendPureChecksums(int localClientNum);
 void __cdecl CL_Vid_Restart_f();
 void __cdecl CL_Snd_Restart_f();
+void CL_BO1LevelLoadSoundDevice(); // Task 15: apply the Options -> Audio device on the next level load
 void __cdecl CL_OpenedIWDList_f();
 void __cdecl CL_ReferencedIWDList_f();
 void __cdecl CL_Configstrings_f();

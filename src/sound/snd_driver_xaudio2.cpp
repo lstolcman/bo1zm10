@@ -16,6 +16,10 @@ const dvar_t *sd_xa2_num_devices;
 const dvar_t *sd_xa2_can_switch_device;
 const dvar_t *sd_xa2_device_guid;
 const dvar_t *sd_xa2_device_name;
+// Task 15: the SP Options -> Audio dropdown's dvar. The retail menus read/write this (options_sound/123,
+// onOpen setfromdvar from sd_xa2_device_name) and the Apply popup copies it back into the engine dvar.
+// This port never registered it, so the dropdown's selection went nowhere.
+const dvar_t *ui_sd_xa2_device_name;
 
 SoundState g_sd;
 char sd_xa2_device_names[16][256];
@@ -647,6 +651,7 @@ char __cdecl SD_XAudio2EnumerateDevices()
                 Dvar_SetInt((dvar_s *)sd_xa2_num_devices, n + 1);
                 WideCharToMultiByte(0, 0, deviceDetails.DisplayName, -1, sd_xa2_device_names[n], 256, 0, 0);
                 SD_XAudio2GetDeviceGUID(deviceDetails.DeviceID, &sd_deviceGUIDs[n], sd_xa2_device_guids[n], 256);
+                Com_Printf(0, "bo1_snd: device %d '%s' guid %s\n", n, sd_xa2_device_names[n], sd_xa2_device_guids[n]);
                 sd_xa2_devices_value_list[n] = sd_xa2_device_names[n];
                 sd_xa2_device_guids_value_list[n] = sd_xa2_device_guids[n];
                 sd_xa2_device_indices[n] = deviceIndex;
@@ -668,10 +673,74 @@ char __cdecl SD_XAudio2EnumerateDevices()
                                                      sd_xa2_device_guid->current.integer,
                                                      0,
                                                      "Available Sound devices");
+        // Task 15: the SP Options -> Audio dropdown (options_sound/123) is bound to this dvar and the
+        // menu's onOpen/Apply scripts copy between it and sd_xa2_device_name. It is the same enum list.
+        ui_sd_xa2_device_name = _Dvar_RegisterEnum(
+                                                     "ui_sd_xa2_device_name",
+                                                     sd_xa2_devices_value_list,
+                                                     sd_xa2_device_guid->current.integer,
+                                                     0,
+                                                     "UI selected sound device");
     }
     //((void (__thiscall *)(IXAudio2 *, IXAudio2 *))xa2->Release)(xa2, xa2);
     xa2->Release();
     return 1;
+}
+
+// Task 15: parse the Options -> Audio dropdown value into an engine device index. Returns false when
+// the dvar is missing or holds a value outside the current device list.
+static bool SD_BO1ParseUIDevice(int *wanted)
+{
+    const dvar_t *ui = Dvar_FindVar("ui_sd_xa2_device_name");
+    int count, value;
+
+    if ( !ui || !sd_xa2_device_name || !sd_xa2_num_devices )
+        return false;
+    count = sd_xa2_num_devices->current.integer;
+    if ( count <= 0 )
+        return false;
+    value = -1;
+    if ( ui->type == DVAR_TYPE_ENUM || ui->type == DVAR_TYPE_INT )
+        value = ui->current.integer;
+    else if ( ui->type == DVAR_TYPE_STRING )
+        value = Dvar_StringToEnum(&sd_xa2_device_name->domain, ui->current.string);
+    if ( value < 0 || value >= count )
+        return false;
+    *wanted = value;
+    return true;
+}
+
+// Task 15: true when the UI dropdown holds a valid device other than the engine dvar's. The menu
+// drivers poll this while options_sound is open, so only an actual menu change becomes pending.
+bool SD_BO1UIDeviceDiffers()
+{
+    int wanted;
+
+    if ( !SD_BO1ParseUIDevice(&wanted) )
+        return false;
+    return wanted != sd_xa2_device_name->current.integer;
+}
+
+// Task 15: copy a pending menu selection into sd_xa2_device_name before SND restarts. An invalid or
+// stale value keeps the current device and is logged.
+bool SD_BO1SyncDeviceFromUI()
+{
+    int wanted, current;
+
+    if ( !SD_BO1ParseUIDevice(&wanted) )
+    {
+        Com_Printf(0, "bo1_snd: ui_sd_xa2_device_name has no valid device; keeping the current output\n");
+        return false;
+    }
+    current = sd_xa2_device_name->current.integer;
+    if ( current < 0 || current >= sd_xa2_num_devices->current.integer )
+        current = 0;
+    if ( wanted == current )
+        return false;
+    Com_Printf(0, "bo1_snd: UI selected device %d '%s' (engine had %d '%s')\n", wanted,
+        sd_xa2_devices_value_list[wanted], current, sd_xa2_devices_value_list[current]);
+    Dvar_SetInt((dvar_s *)sd_xa2_device_name, wanted);
+    return true;
 }
 
 char __cdecl SD_XAudio2GetDeviceGUID(wchar_t *inGUID, _GUID *guid, char *outGUID, int size)
@@ -718,17 +787,58 @@ char __cdecl SD_XAudio2CheckDevice(
 
 void SD_SwitchDevice()
 {
-    int deviceIndex; // [esp+0h] [ebp-4h]
+    int listIndex; // [esp+0h] [ebp-4h]
+    int deviceIndex;
+    int deviceCount;
+    int fallbackIndex;
 
     if ( sd_xa2_num_devices->current.integer )
     {
         iassert(g_sd.xa2);
-        deviceIndex = sd_xa2_device_indices[sd_xa2_device_guid->current.integer];
-        iassert(g_sd.deviceIndex != deviceIndex);
+        if ( !g_sd.xa2 )
+            return;
+        deviceCount = sd_xa2_num_devices->current.integer;
+        listIndex = sd_xa2_device_guid->current.integer;
+        if ( listIndex < 0 || listIndex >= deviceCount )
+        {
+            Com_Printf(0, "bo1_snd: device list index %d is outside 0..%d; using the default device\n",
+                listIndex, deviceCount - 1);
+            listIndex = 0;
+            Dvar_SetInt((dvar_s *)sd_xa2_device_guid, 0);
+        }
+        deviceIndex = sd_xa2_device_indices[listIndex];
+        // Task 15: the XAudio2 device list is built once at the first SND_Init. A device that was
+        // unplugged since then must not index a stale entry or kill the sound system.
+        if ( deviceIndex < 0 || FAILED(g_sd.xa2->GetDeviceDetails(deviceIndex, &g_sd.details)) )
+        {
+            Com_Printf(0, "bo1_snd: device %d '%s' is unavailable; falling back to the first usable device\n",
+                listIndex, sd_xa2_device_names[listIndex]);
+            fallbackIndex = -1;
+            for ( int i = 0; i < deviceCount; ++i )
+            {
+                if ( sd_xa2_device_indices[i] >= 0
+                    && SUCCEEDED(g_sd.xa2->GetDeviceDetails(sd_xa2_device_indices[i], &g_sd.details)) )
+                {
+                    fallbackIndex = i;
+                    break;
+                }
+            }
+            if ( fallbackIndex < 0 )
+            {
+                Com_Printf(0, "bo1_snd: no usable XAudio2 device; keeping the current output\n");
+                return;
+            }
+            listIndex = fallbackIndex;
+            deviceIndex = sd_xa2_device_indices[listIndex];
+            Com_Printf(0, "bo1_snd: using device %d '%s' guid %s instead\n", listIndex,
+                sd_xa2_device_names[listIndex], sd_xa2_device_guids[listIndex]);
+            Dvar_SetInt((dvar_s *)sd_xa2_device_guid, listIndex);
+        }
         g_sd.deviceIndex = deviceIndex;
-        g_sd.xa2->GetDeviceDetails(deviceIndex, &g_sd.details);
-        g_sd.deviceGUID = sd_deviceGUIDs[deviceIndex];
+        g_sd.deviceGUID = sd_deviceGUIDs[listIndex];
         g_sd.deviceGUIDValid = 1;
+        Com_Printf(0, "bo1_snd: active device %d/%d '%s' XAudio2 index %d guid %s\n", listIndex, deviceCount,
+            sd_xa2_device_names[listIndex], deviceIndex, sd_xa2_device_guids[listIndex]);
         R_CinematicInitSound(&g_sd.deviceGUID);
     }
 }
@@ -747,10 +857,37 @@ void SND_InitMasterVoice()
 
     hr = g_sd.xa2->CreateMasteringVoice(&g_sd.masterVoice, inputChannels, inputSampleRate, 0, g_sd.deviceIndex < 0 ? 0 : g_sd.deviceIndex, 0);
 
+    // Task 15: an unplugged/stale device can still have details but fail to open. Retry the default
+    // XAudio2 device once instead of leaving the game silent, and record the fallback.
+    if ( FAILED(hr) && g_sd.deviceIndex != 0 )
+    {
+        for ( int n = 0; n < sd_xa2_num_devices->current.integer; ++n )
+        {
+            if ( sd_xa2_device_indices[n] != 0 || FAILED(g_sd.xa2->GetDeviceDetails(0, &g_sd.details)) )
+                continue;
+            Com_Printf(0, "bo1_snd: mastering voice on device %d failed (hr 0x%08x); retrying the default XAudio2 device 0 '%s'\n",
+                g_sd.deviceIndex, (unsigned int)hr, sd_xa2_devices_value_list[n]);
+            g_sd.deviceIndex = 0;
+            g_sd.deviceGUID = sd_deviceGUIDs[n];
+            g_sd.deviceGUIDValid = 1;
+            Dvar_SetInt((dvar_s *)sd_xa2_device_guid, n);
+            inputChannels = g_sd.details.OutputFormat.Format.nChannels <= 8u ? 0 : 8;
+            inputSampleRate = g_sd.details.OutputFormat.Format.nSamplesPerSec > 48000 ? 48000 : 0;
+            hr = g_sd.xa2->CreateMasteringVoice(&g_sd.masterVoice, inputChannels, inputSampleRate, 0, 0, 0);
+            break;
+        }
+    }
+    if ( FAILED(hr) )
+        Com_Printf(0, "bo1_snd: mastering voice failed (hr 0x%08x)\n", (unsigned int)hr);
+
     iassert(hr == S_OK);
     
     if ( g_sd.masterVoice )
     {
+        if ( sd_xa2_device_guid && sd_xa2_devices_value_list[sd_xa2_device_guid->current.integer] )
+            Com_Printf(0, "bo1_snd: mastering voice ready on device %d '%s' guid %s\n",
+                sd_xa2_device_guid->current.integer, sd_xa2_devices_value_list[sd_xa2_device_guid->current.integer],
+                sd_xa2_device_guids_value_list[sd_xa2_device_guid->current.integer]);
         if ( Sys_IsHeadless() ) // p1: bo1_headless_sound (win_main.cpp) - load and mix as usual, output silence
         {
             const HRESULT hrVol = g_sd.masterVoice->SetVolume(0.0f, 0);

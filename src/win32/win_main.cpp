@@ -1741,6 +1741,18 @@ static void Sys_HeadlessMenuAction_f()
     Item_Action(0, dc, menu->items[index]);
 }
 
+// Task 15 evidence: open one of the UI's menus by name (the SP Options -> Audio menu is not on the main
+// menu path used by the headless runs). Registered for headless clients and the headed real-window harness.
+static void Sys_OpenMenu_f()
+{
+    if (Cmd_Argc() < 2)
+        return;
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    Menus_OpenByName(0, dc, Cmd_Argv(1));
+    Com_Printf(16, "bo1_openmenu: '%s' top '%s' open menus %d\n", Cmd_Argv(1),
+        UI_GetTopActiveMenuName(0) ? UI_GetTopActiveMenuName(0) : "", dc->openMenuCount);
+}
+
 // 'bo1_itemkey <menu> <item index> <keynum>' hands one key press to that item's own key handler (Item_HandleKey:
 // a multi / slider / yes-no item changes its dvar the way the focused item does for that key), then logs the dvar.
 static void Sys_HeadlessItemKey_f()
@@ -1894,6 +1906,7 @@ static cmd_function_s Sys_HeadlessUiKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuAction_f_VAR;
 static cmd_function_s Sys_HeadlessItemKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuSweep_f_VAR;
+static cmd_function_s Sys_OpenMenu_f_VAR;
 static cmd_function_s Sys_LobbyList_f_VAR;
 
 // task10: the SP front end has no LAN lobby menu.  The stock menu_players window has a 548x282
@@ -1963,15 +1976,16 @@ void __cdecl Sys_Init()
     bo1_menusweep_stepms = _Dvar_RegisterInt("bo1_menusweep_stepms", 150, 1, 60000, 0, "x6c35: headless client - real ms between bo1_menusweep steps");
     bo1_menusweep_shotms = _Dvar_RegisterInt("bo1_menusweep_shotms", 0, 0, 60000, 0, "x6c35: headless client - ms each bo1_menusweep entry is open before its screenshot (0 = none)");
     bo1_clientCommands = _Dvar_RegisterString("bo1_clientCommands", "", 0, "Headless client commands at real ms after CA_ACTIVE (1000:+scores;2000:screenshotJpeg scores)");
-    if (Sys_IsHeadlessClient())
-    {
-        Cmd_AddCommandInternal("bo1_uikey", Sys_HeadlessUiKey_f, &Sys_HeadlessUiKey_f_VAR);
-        Cmd_AddCommandInternal("bo1_menuaction", Sys_HeadlessMenuAction_f, &Sys_HeadlessMenuAction_f_VAR);
-        Cmd_AddCommandInternal("bo1_itemkey", Sys_HeadlessItemKey_f, &Sys_HeadlessItemKey_f_VAR);
-        Cmd_AddCommandInternal("bo1_menusweep", Sys_HeadlessMenuSweep_f, &Sys_HeadlessMenuSweep_f_VAR);
-        Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);
-        Cmd_AddCommandInternal("bo1_uimouse", Sys_HeadlessUiMouse_f, &Sys_HeadlessUiMouse_f_VAR);
-    }
+    // Task 15: the menu drivers are used by the headless client and by the headed real-window evidence
+    // harness (bo1_testclient_realwindow, registered later by the game module, so it cannot be tested here).
+    // They only run when called; normal play never invokes them.
+    Cmd_AddCommandInternal("bo1_uikey", Sys_HeadlessUiKey_f, &Sys_HeadlessUiKey_f_VAR);
+    Cmd_AddCommandInternal("bo1_menuaction", Sys_HeadlessMenuAction_f, &Sys_HeadlessMenuAction_f_VAR);
+    Cmd_AddCommandInternal("bo1_itemkey", Sys_HeadlessItemKey_f, &Sys_HeadlessItemKey_f_VAR);
+    Cmd_AddCommandInternal("bo1_menusweep", Sys_HeadlessMenuSweep_f, &Sys_HeadlessMenuSweep_f_VAR);
+    Cmd_AddCommandInternal("bo1_openmenu", Sys_OpenMenu_f, &Sys_OpenMenu_f_VAR);
+    Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);
+    Cmd_AddCommandInternal("bo1_uimouse", Sys_HeadlessUiMouse_f, &Sys_HeadlessUiMouse_f_VAR);
     Cmd_AddCommandInternal("bo1_lobbylist", Sys_LobbyList_f, &Sys_LobbyList_f_VAR);
     Cmd_AddCommandInternal("in_restart", Sys_In_Restart_f, &Sys_In_Restart_f_VAR);
     Cmd_AddCommandInternal("net_restart", Sys_Net_Restart_f, &Sys_Net_Restart_f_VAR);

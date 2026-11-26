@@ -1,9 +1,54 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 14 DONE: loading/waiting status screen, no unexplained
-black screen, real missing-player names; Tasks 8-13 and 11b Part A done. Task 11b
-Part B pending Task 18). Read `PLAN.md` (goals, tasks, code locations) and
-`COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-26 (Task 15 DONE: Options -> Audio changes the output device;
+Tasks 8-14 and 11b Part A done. Task 11b Part B pending Task 18). Read `PLAN.md`
+(goals, tasks, code locations) and `COMPILING.md` (requirements, build/run steps)
+first.
+
+## Task 15 — Options -> Audio device selection (DONE, 2026-11-26)
+
+Full write-up, menu path and log excerpts: `docs/task15-audio.md`. Evidence JPG
+(800x600, 113,651 B): `docs/shots/task15-audio-device.jpg` — Settings -> SOUND,
+`SOUND DEVICE` = `Słuchawki (2 – GO:PODCAST)` after a menu-driven NVIDIA -> GO
+switch. Logs `%TEMP%\opencode\t15-{final,lvl3,man2,def1,game1}-host.log`; cfgs
+`build\Release\main\t15*.cfg` (build output, not committed).
+
+- **Root cause:** the retail `options_sound` menu's device dropdown
+  (`options_sound/123`, type 11) is bound to **`ui_sd_xa2_device_name`**;
+  `onOpen` does `setfromdvar ui_sd_xa2_device_name sd_xa2_device_name`, Apply
+  (`options_sound/128` -> `snd_restart_popmenu/6`) does the reverse and
+  `snd_restart`. The port never registered the `ui_` dvar (no entry in
+  `bo1_dvardump`), so the dropdown wrote nothing and Apply copied the unchanged
+  engine value. There is no `ui_sd_xa2_device_guid` in the menu. Engine path
+  `CL_Snd_Restart_f` (`src/client_mp/cl_main_mp.cpp`) was otherwise fine.
+- **Fix:** (1) register `ui_sd_xa2_device_name` with the same device enum list
+  in `SD_XAudio2EnumerateDevices` (`src/sound/snd_driver_xaudio2.cpp`), so the
+  retail menu scripts work unchanged; (2) `SD_BO1SyncDeviceFromUI` copies a
+  pending menu value into `sd_xa2_device_name` in `CL_Snd_Restart_f`;
+  (3) `CL_BO1ObserveSoundUI` (every `CL_Frame`) only marks a UI change pending
+  while `options_sound` is open, so a manual `set sd_xa2_device_name N;
+  snd_restart` still wins; (4) `CL_BO1LevelLoadSoundDevice` (`CL_InitCGame`) plus
+  a `CL_Frame` `CA_ACTIVE` restart applies a menu change that was left without
+  Apply at the next level load; (5) a connected local client may restart its
+  own SND/Voice on a listen server (the in-game pause menu was a no-op before);
+  (6) `SD_SwitchDevice` bounds-checks/falls back to the first usable device,
+  fixes the cinematic GUID index, and logs the enumerated devices + active
+  name/GUID/index; `SND_InitMasterVoice` retries default XAudio2 device 0.
+- **Verified (final build `BO1Zombies.exe` 11,492,352 B):** menu NVIDIA -> GO
+  through the real item handlers + Apply popup:
+  `snd_restart: device 2 'S?uchawki (2 ? GO:PODCAST)'`,
+  `active device 2/5 ... guid {1ba12087-1817-4504-83c6-928622013f90}`;
+  menu change to Realtek, Back, `devmap`:
+  `level load picked up UI device 4` -> `active device 4/5`;
+  in-game listen-host apply GO -> Nahimic: `active device 3/5`, game continued to
+  autoquit; manual engine 0 -> NVIDIA; invalid GUID -> default device 0 (NVIDIA);
+  `+set sd_xa2_device_guid {1ba12087-...}` still starts on GO. No
+  Com_ERROR/assert/crash in any run. Config left on the GO GUID.
+- **Limitations:** the user was off, so no listening test — the engine's active
+  device name/GUID/index is the evidence. The device list is enumerated once at
+  first SND_Init (new devices need a game restart); an unplugged device falls
+  back to the first usable one. A listen-host in-game apply briefly stops audio
+  (same as the menu Apply). Task 20/21 untouched and ON HOLD.
 
 ## Task 14 — loading/waiting status screen (DONE, 2026-11-26)
 
@@ -483,7 +528,7 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 14 done; next Task 15)
+## Current session state (2026-11-26, Task 15 done; next Task 16)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
   Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
@@ -499,8 +544,11 @@ The user was off; all input was automated with SendInput. No
   (`docs/task14-loading.md`, JPGs `docs/shots/task14-loading-status.jpg`,
   `task14-first-frame.jpg`, `task14-10p-startup.jpg`): status screen over the
   loading/group-wait gap, real missing-player names from `svs.clients[]`, Task 8
-  timeout as `starting without Player 2`, normal 10p startup unchanged. Next is
-  Task 15.
+  timeout as `starting without Player 2`, normal 10p startup unchanged. **Task 15
+  is DONE** (`docs/task15-audio.md`, JPG `docs/shots/task15-audio-device.jpg`):
+  the menu's `ui_sd_xa2_device_name` was never registered; it is now registered
+  with the device enum, the retail Apply script works, and a UI-only change is
+  applied on `snd_restart` or at the next level load. Next is Task 16.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -576,10 +624,11 @@ The user was off; all input was automated with SendInput. No
   `corpseFields[68].changeHints = 0` + `changeHintsStr = "0"` (log-only effect).
   Neither 8a nor 10a reached the high-corpse round that triggers it (no
   `Field un3` lines in either log).
-- Sound: the Options -> Audio selector is broken (menu writes
-  `ui_sd_xa2_device_name`; `CL_Snd_Restart_f` copies `sd_xa2_device_name`, which the
-  menu never sets) - Task 15. The launcher workaround
-  `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` was applied in
+- Sound: the Options -> Audio selector was broken (menu writes
+  `ui_sd_xa2_device_name`; the port never registered the dvar). **Fixed by Task 15**
+  (`docs/task15-audio.md`); the launcher workaround
+  `+set sd_xa2_device_guid {1ba12087-1817-4504-83c6-928622013f90}` still works and
+  was used in
   `task8-6d`/`6e`: `sd_xa2_device_name "Słuchawki (2 – GO:PODCAST)"` in the
   log; the user confirmed the game is audible on the correct GO:PODCAST device.
 - **Task 14 is DONE:** the loading/group-wait gap now has a status screen
@@ -597,8 +646,9 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 15** (sound device selection). Task 8, Task 9, Task 10, Task 11,
-  Task 11b Part A, Task 12, Task 13 and Task 14 are DONE: Task 9 covers all eleven zombie
+- Next: **Task 16** (stuck player / client-load crash). Task 8, Task 9, Task 10,
+  Task 11, Task 11b Part A, Task 12, Task 13, Task 14 and Task 15 are DONE: Task 9
+  covers all eleven zombie
   zones with 10 players and a JPG per map (`docs/task9-results.md`); Task 10 adds
   the SP front-end LAN lobby and `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11
   adds the dedicated-server play + running-game late-join evidence
@@ -611,7 +661,8 @@ The user was off; all input was automated with SendInput. No
   `docs/shots/task13-10p-scaling.jpg`, `task13-{6p,8p,10p}-scoreboard.jpg`); Task 14
   adds the loading/waiting status screen (`docs/task14-loading.md`, JPGs
   `docs/shots/task14-loading-status.jpg`, `task14-first-frame.jpg`,
-  `task14-10p-startup.jpg`). Task 11b
+  `task14-10p-startup.jpg`); Task 15 fixes Options -> Audio
+  (`docs/task15-audio.md`, JPG `docs/shots/task15-audio-device.jpg`). Task 11b
   **Part B** (GUID/HWID restore) runs after Task 18. Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
