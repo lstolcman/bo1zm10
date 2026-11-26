@@ -356,7 +356,8 @@ handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 Windows chain. Task 20 (full build -> `bo1zmax_full_game\build_verification\<id>\`)
 and Task 21 (packaging -> `bo1zmax_full_game\distribution\<id>\`) are **DONE
 (2026-11-26)**; the layout was refined and approved with the user. Task 18 is
-stopped; the only open Windows item is Task 16's headless asset-wait follow-up.
+stopped; Task 16 is **DONE (2026-11-26)**, so there is no open Windows item left
+on this chain.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -603,8 +604,8 @@ port, record it and continue with the next.
      kills, not a column bug. Task 18 plan is Win10/11-first with Win7
      alternatives as research (`85cef5d`); Task 18 is now **STOPPED / parked as
      a future feature (2026-11-26)**. Task 20 (full build verification) and
-     Task 21 (packaging) are **DONE (2026-11-26)**; the only open item on the
-     Windows chain is Task 16's remaining headless asset-wait follow-up.
+     Task 21 (packaging) are **DONE (2026-11-26)**; Task 16 is also **DONE
+     (2026-11-26)**, so there is no open item on the Windows chain.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -2421,8 +2422,8 @@ port, record it and continue with the next.
     **Order/process:** **STOPPED / parked (2026-11-26) after Task 17; do not
     start it without an explicit user request.** With Task 18 stopped, **Task
     20 (full build verification) and Task 21 (packaging, LAST) are DONE
-    (2026-11-26)**; neither includes any Task 18 code. The only open item on
-    the Windows chain is Task 16's remaining headless asset-wait follow-up.
+    (2026-11-26)**; neither includes any Task 18 code. Task 16 is **DONE
+    (2026-11-26)**; there is no open Windows item left on this chain.
     If the user ever restarts Task 18, it runs in its own fresh subagent,
     strictly sequential - **no parallel game runs**; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
