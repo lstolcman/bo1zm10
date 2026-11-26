@@ -2585,16 +2585,17 @@ port, record it and continue with the next.
 
     **Status: DONE (2026-11-26).** Output
     `C:\dev\projects\github\bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`:
-    **91 files / 37,166,787 B**, payload (90 files) SHA-256
-    `23b821ce...b966`. 80/80 Task 20 runtime files are byte-identical, no game
+    **91 files / 37,149,507 B**, payload (90 files) SHA-256
+    `3c31ea70...ac5b5`. 80/80 Task 20 runtime files are byte-identical, no game
     data and no absolute paths. Launcher modes Host/Join/Dedicated were tested
-    from an `X:` subst copy with a junction to the real assets; the 10-player
-    run was **10/10** (dedicated host + 10 headless pure clients, all Tab rows,
-    no `Com_ERROR:`/assert/`Timing out client`, all exit 0). A first 9/10
-    attempt was a shared-local-port harness issue, fixed with the test-only
-    `-LocalPort` and recorded in the doc. `pluto_t5_full_game` unchanged (427
-    files, 12,138,748,288 B, listing hash identical, 0 diffs). JPGs
-    `docs/shots/task21-package.jpg` (800x600, 149,518 B) and
+    from an `X:` subst copy with a junction to the real assets; the clean
+    10-player run (`t21-10p-e`) was **10/10** (dedicated host + 10 headless pure
+    clients, all Tab rows, all 11 logs with no `Com_ERROR:`/assert/`Timing out
+    client`/`Exceeded limit`/`0xC0000005`, all exit 0). Retries, all recorded:
+    9/10 shared-local-port (`-LocalPort`), 10/10 but inactivity kicks
+    (`-NoInactivity`), and one known Task 16 asset-wait flake. `pluto_t5_full_game`
+    unchanged (427 files, 12,138,748,288 B, listing hash identical, 0 diffs).
+    JPGs `docs/shots/task21-package.jpg` (800x600, 135,104 B) and
     `task21-package-layout.jpg`; full write-up `docs/task21-package.md`.
     The layout below was refined with the user on 2026-11-26 and approved.
     User instructions:

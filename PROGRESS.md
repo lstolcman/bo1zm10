@@ -8,8 +8,8 @@ This file is a chronological log of what was done, when, and what was learned.
 **Result.** Package
 `C:\dev\projects\github\bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`
 (plain files, no git repo), the same build id as Task 20. **91 files /
-37,166,787 B**; 90-file payload SHA-256
-`23b821cee9038af9bc3646e6d24fbd4470ab03e908a07b1fa2b2ac14b014b966`. Full
+37,149,507 B**; 90-file payload SHA-256
+`3c31ea70834134f99c2154063c7e3e90cb9b0fbd26b9f2dd1684aabcf86ac5b5`. Full
 write-up `docs/task21-package.md`.
 
 **Payload.** Task 20's `runtime\` plus `README.md`, `build-info.txt`,
@@ -46,27 +46,32 @@ distribution was never run. `subst X: /d` removed at the end.
 closed with `WM_CLOSE`, launcher exit 0; logs show the install-copy
 `localization.txt` line, both default mod hook lines, expected players 1/10.
 Dedicated 30 s smoke: exit 0, `Server:`, loosefile line, hooks, clean autoquit.
-10-player game: dedicated host from `launch.ps1 -Mode Dedicated -Players 10` +
-10 headless pure clients from `launch.ps1 -Mode Join -Headless` (per-client
-`fs_h`, local ports 29160+100*N). Host log:
+10-player game (clean run `t21-10p-e`): dedicated host from
+`launch.ps1 -Mode Dedicated -Players 10 -NoInactivity` + 10 headless pure clients
+from `launch.ps1 -Mode Join -Headless` (per-client `fs_h`, local ports
+29160+100*N; Player 1 launched last at 800x600/30 fps). Host log:
 `bo1_waitnames: 10 names (10 loading)`,
-`task8_spawn t=45350 n=10 structs=4 counts=1/3/3/3`,
-`start_of_round t=55600 rn=1 n=10 unfrozen=10`, `bo1_autoquit: 220005 ms ...
+`task8_spawn t=45850 n=10 structs=4 counts=0/3/4/3`,
+`start_of_round t=56100 rn=1 n=10 unfrozen=10`, `bo1_autoquit: 220005 ms ...
 Quitting.`; all 10 clients `connection state 10`, host and clients exit 0;
-`Com_ERROR:` 0, `BO1_HEADLESS ASSERT` 0, `Timing out client` 0,
-`Exceeded limit` 0, `0xC0000005` 0. Player 1's headless-only
-`bo1_clientCommands` schedule logged
+across **all 11 logs** `Com_ERROR:` 0, `BO1_HEADLESS ASSERT` 0,
+`Timing out client` 0, `Exceeded limit` 0, `0xC0000005` 0. Player 1's
+headless-only `bo1_clientCommands` schedule logged
 `bo1_backbuffer: back buffer 800x600 saved to main\screenshots\task21-10p.jpg`;
-the frame is 800x600, 177,129 B, SHA-256
-`2a3e2410ba6219da3a2a18342d9cc6d16f51747af820b48cefd7bfba9746c518`, and shows
+the frame is 800x600, 173,965 B, SHA-256
+`a4cadc5c00a74208f6bfc99c9085aa3e864f16482e4f663e8c674d9ce025e8f2`, and shows
 10 rows (`Player 1`..`Player 10`, slot order not numeric).
 
-**Retry.** The first 10-player attempt (`t21-10p-b`) reached 9/10: Player 10
-logged `connection state 0` and the server had no connection row for it, while
-the nine clients connected from `127.0.0.1:3075..3083`. All test clients shared
-the default `net_port 3074`; `-LocalPort` was added to `launch.ps1` and the rerun
-(`t21-10p-c`) connected 10/10. The 9/10 run is recorded, not counted as a pass.
-No Task 16 asset-wait timeout occurred in the clean run.
+**Retry (all recorded, none counted as a pass).** `t21-10p-b` reached 9/10:
+Player 10 logged `connection state 0` and the server had no connection row for
+it, while the nine clients connected from `127.0.0.1:3075..3083`; all test
+clients shared the default `net_port 3074`, so `-LocalPort` was added.
+`t21-10p-c` connected 10/10 with per-client local ports but the passive clients
+were kicked after ~120 s (`Com_ERROR: Server Disconnected - Kicked from server
+due to inactivity`), so the test-only `-NoInactivity` (server `g_inactivity 0`)
+was added. `t21-10p-d` then hit the known Task 16 headless asset-wait flake on
+Player 1 (`Timing out client #0(Player 1), state was 4`), 9/10. `t21-10p-e` is
+the clean 10/10 run above.
 
 **Assets.** `pluto_t5_full_game`: 427 files / 12,138,748,288 B before and after;
 listing SHA-256
@@ -75,12 +80,12 @@ listing SHA-256
 data through the junction; the host log `Current search path` lists
 `X:\pluto_t5_full_game\main\iw_*.iwd` and the package/home paths.
 
-**JPGs.** `docs/shots/task21-package.jpg` 800x600, 149,518 B, SHA-256
-`713eb083c530d6a535c9df4260d5288e669b01a311076d67134eb759576bdb56` (real
-two-panel composite: real package folder in Explorer + real 10-row Tab frame,
-both labelled); `docs/shots/task21-package-layout.jpg` 800x600, 116,512 B.
-Distribution copies in `screenshots\` plus the raw `task21-game-10p.jpg`
-(177,129 B).
+**JPGs.** `docs/shots/task21-package.jpg` 800x600, 135,104 B, SHA-256
+`80ec6e55a96e153f1914d796f2c0eb93284500e68bbd705affd8cbcdb151cc23` (real
+two-panel composite: real package folder in Explorer + real 10-row Tab frame
+from the clean 10p-e run, both labelled); `docs/shots/task21-package-layout.jpg`
+800x600, 116,512 B. Distribution copies in `screenshots\` plus the raw
+`task21-game-10p.jpg` (173,965 B).
 
 **Limitations.** One map (Nacht) with 10 players in this package; optional mods
 not re-tested in combination; LAN/Internet on two machines not run; dedicated

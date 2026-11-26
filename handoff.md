@@ -264,9 +264,9 @@ All source commits in `bo1zm10`; `pluto_t5_full_game` read in place only.
 
 Full write-up: `docs/task21-package.md`. Output
 `C:\dev\projects\github\bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`
-(plain files, no git repo; the same id as Task 20). **91 files / 37,166,787 B**;
+(plain files, no git repo; the same id as Task 20). **91 files / 37,149,507 B**;
 90-file payload SHA-256
-`23b821cee9038af9bc3646e6d24fbd4470ab03e908a07b1fa2b2ac14b014b966`.
+`3c31ea70834134f99c2154063c7e3e90cb9b0fbd26b9f2dd1684aabcf86ac5b5`.
 The package is Task 20's `runtime\` plus `README.md`, `build-info.txt`,
 `bo1zmax.cfg`, the four `.bat` wrappers, `tools\launch.ps1` and three evidence
 JPGs under `screenshots\`. All **80/80** runtime files (exe, PDB, DLLs, mods,
@@ -282,8 +282,8 @@ paths in every `.ps1`/`.bat`/`.cfg`/`.md`/`.txt`; no `.git`.
   Modes: Host (`-Players 1` for `Play.bat`, 10 for `Host 10 Players.bat`), Join
   (`+connect`, prompt/bat), Dedicated (`bo1_headless 1 dedicated 1` + 10-player
   dvars). Test-only switches `-Headless`, `-HomePath`, `-LocalPort`, `-Name`,
-  `-ClientCommands`, `-AutoQuitMs`, width/height/fps. No
-  `bo1_testclient_*`/`bo1_clientCommands` on a headed host.
+  `-ClientCommands` (headless only), `-NoInactivity`, `-AutoQuitMs`,
+  width/height/fps. No `bo1_testclient_*`/`bo1_clientCommands` on a headed host.
 - **X: test.** `subst X: %TEMP%\opencode\task21-smoke`; distribution copied to
   `X:\bo1zmax`; `X:\pluto_t5_full_game` is a junction to the real assets; all
   runs came from the copy with per-slot `fs_h` under `%TEMP%`; `subst X: /d`
@@ -293,19 +293,22 @@ paths in every `.ps1`/`.bat`/`.cfg`/`.md`/`.txt`; no `.git`.
   (exit 0, `Server:`, install-copy line, both hook lines, autoquit); the
   10-player run below. After the last launcher guards were added, a 20 s
   dedicated smoke of the shipped launcher also passed (exit 0, same lines).
-- **10 players.** Dedicated host from `launch.ps1 -Mode Dedicated -Players 10`
-  plus 10 headless pure clients from `launch.ps1 -Mode Join -Headless`
-  (`fs_h` per client, local ports 29160+100*N). Host log:
-  `bo1_waitnames: 10 names`, `task8_spawn t=45350 n=10`,
-  `start_of_round t=55600 rn=1 n=10 unfrozen=10`, `bo1_autoquit: 220005 ms ...
-  Quitting.`; all 10 clients `connection state 10` and exit 0; `Com_ERROR:` 0,
-  `BO1_HEADLESS ASSERT` 0, `Timing out client` 0, `Exceeded limit` 0,
-  `0xC0000005` 0. Player 1's headless-only `bo1_clientCommands` schedule took
+- **10 players.** Clean run `t21-10p-e`: dedicated host from
+  `launch.ps1 -Mode Dedicated -Players 10 -NoInactivity` plus 10 headless pure
+  clients from `launch.ps1 -Mode Join -Headless` (`fs_h` per client, local
+  ports 29160+100*N; Player 1 launched last at 800x600/30 fps). Host log:
+  `bo1_waitnames: 10 names`, `task8_spawn t=45850 n=10`,
+  `start_of_round t=56100 rn=1 n=10 unfrozen=10`, `bo1_autoquit: 220005 ms ...
+  Quitting.`; all 10 clients `connection state 10` and exit 0; across all 11
+  logs `Com_ERROR:` 0, `BO1_HEADLESS ASSERT` 0, `Timing out client` 0,
+  `Exceeded limit` 0, `0xC0000005` 0. Player 1's headless-only
+  `bo1_clientCommands` schedule took
   `bo1_backbuffer: back buffer 800x600 saved to main\screenshots\task21-10p.jpg`
-  (10 rows, `Player 1`..`Player 10`). The first attempt was 9/10 because all
-  test clients shared the default local UDP port; the test-only `-LocalPort`
-  fixed it and the clean rerun is the evidence (the 9/10 run is recorded, not
-  counted as a pass).
+  (10 rows, `Player 1`..`Player 10`). Retries, all recorded not counted:
+  `t21-10p-b` 9/10 (shared local port -> `-LocalPort`), `t21-10p-c` 10/10 but
+  passive clients kicked for inactivity (`Com_ERROR: Server Disconnected -
+  Kicked from server due to inactivity` -> `-NoInactivity`), `t21-10p-d` 9/10
+  with the known Task 16 asset-wait flake on Player 1 (`Timing out client #0`).
 - **No `localization.txt` in the package.** Every run logs
   `bo1_loosefile: 'localization.txt' is not in the working directory; using the
   game install copy 'X:\pluto_t5_full_game\localization.txt'` (Task 20 step-0
@@ -314,12 +317,13 @@ paths in every `.ps1`/`.bat`/`.cfg`/`.md`/`.txt`; no `.git`.
   after; listing SHA-256
   `108d539a5510c0f23f3365e08e4691e37e147e4bb41a2d8b5c5ecbf156ed9c21` both
   times; `Compare-Object` 0 diffs; 0 files with a new LastWriteTime.
-- **JPGs.** `docs/shots/task21-package.jpg` (800x600, 149,518 B, SHA-256
-  `713eb083c530d6a535c9df4260d5288e669b01a311076d67134eb759576bdb56`) is a
+- **JPGs.** `docs/shots/task21-package.jpg` (800x600, 135,104 B, SHA-256
+  `80ec6e55a96e153f1914d796f2c0eb93284500e68bbd705affd8cbcdb151cc23`) is a
   real two-panel composite: top = native crops of the real package folder in
-  Explorer, bottom = the real 10-row Tab frame; both labelled. Also
-  `docs/shots/task21-package-layout.jpg` (800x600, 116,512 B). Copies in the
-  distribution `screenshots\` plus the raw `task21-game-10p.jpg` (177,129 B).
+  Explorer, bottom = the real 10-row Tab frame from the clean 10p-e run; both
+  labelled. Also `docs/shots/task21-package-layout.jpg` (800x600, 116,512 B).
+  Copies in the distribution `screenshots\` plus the raw
+  `task21-game-10p.jpg` (173,965 B).
 - **Limitations.** One map (Nacht) with 10 players in this package; optional
   mods not re-tested in combination; LAN/Internet on two machines not run; the
   dedicated server is loopback-only in this build (the README says so and points
