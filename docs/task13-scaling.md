@@ -242,6 +242,12 @@ Bandwidth estimate (compressed snapshot only, 20 snapshots/s on this server):
   (`sv_snapshot_mp.cpp:2764-2780` sets `nextSnapshotTime = svs.time - 1` for
   loopback/LAN); the measured frame rate is ~20/s, so the numbers above are the
   actual local-test rate too.
+- **Counter caveat:** `sv.bpsTotalBytes` / `sv.bpsWindow` are only accumulated for
+  **non-LAN** clients (`sv_snapshot_mp.cpp:2797` is in the non-LAN branch), so they
+  stay 0 on this loopback/LAN test. The estimate above is the measured compressed
+  snapshot size x the measured 20 server frames/s, not a socket byte counter; the
+  compressed size is still the exact per-snapshot number the server would put on
+  the wire.
 
 **No overflow or drop:** `BO1_SNAPFULL` 0, `BO1_FARENT` 0,
 `SV_ArchiveSnapshot: ignoring snapshot because it overflowed` 0,
