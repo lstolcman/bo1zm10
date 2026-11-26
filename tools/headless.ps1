@@ -59,7 +59,8 @@ param(
     [int]$TimeoutSec = 240,
     # +set bo1_autoquit <ms>: the exe quits this long after its init (map loads from + commands included)
     [int]$AutoQuitMs = 0,
-    # +set bo1_zombies 1: boot with the SP code zones
+    # +set bo1_zombies 1: boot with the SP code zones. The exe defaults to 1 now; without this switch the
+    # harness pins the MP path (+set bo1_zombies 0), so a run without -Zombies still tests the MP half
     [switch]$Zombies,
     # log lines to print from the end
     [int]$TailLines = 40,
@@ -345,7 +346,7 @@ public static class BO1Headless
 }
 
 $argLine = "+set fs_b `"$R`" +set fs_h `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip 127.0.0.1 +set logfile 2"
-if ($Zombies) { $argLine += ' +set bo1_zombies 1' }
+if ($Zombies) { $argLine += ' +set bo1_zombies 1' } else { $argLine += ' +set bo1_zombies 0' }   # the exe defaults to 1 (zombie); -Commands may still override this
 if ($AutoQuitMs -gt 0) { $argLine += " +set bo1_autoquit $AutoQuitMs" }
 if ($Client) {
     # the exe appends r_fullscreen 0 / r_aaSamples 1 itself (win_main.cpp); these size the window and cap the GPU load

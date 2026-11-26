@@ -5,8 +5,8 @@
 | requirement | details | on this machine |
 |---|---|---|
 | OS | Windows 10/11 x64 | ✓ Windows 10 (build 19044) |
-| Visual Studio 2022 | Community edition, C++ workload, MSVC 19.44 (17.14) | ✓ `C:\Program Files\Microsoft Visual Studio\2022\Community` |
-| VS developer prompt | `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat` (run `VsDevCmd.bat` before using `cl`/`msbuild` from a shell) | ✓ |
+| Visual Studio 2022 | Build Tools or Community, C++ workload, MSVC 19.44 (17.14) | ✓ `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools` (no Community install on this machine) |
+| VS developer prompt | `<VS>\Common7\Tools\VsDevCmd.bat` (run `VsDevCmd.bat -arch=x86` before `cl`/`msbuild` from a shell) | ✓ `...\BuildTools\Common7\Tools\VsDevCmd.bat` |
 | CMake | >= 3.16 | ✓ 4.4.4 |
 | DirectX SDK (June 2010) | needs `Include\d3dx9.h` and `Lib\x86\d3dx9.lib` (Debug: `d3dx9d.lib`). Install: https://www.microsoft.com/en-us/download/details.aspx?id=6812 | ✓ `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)` (both files verified) |
 | Game data | a folder with `main\` (incl. `main\iw_00.iwd`), `zone\` (incl. `zone\Common`), `binkw32.dll`, `localization.txt` | ✓ `C:\dev\projects\github\pluto_t5_full_game` |
@@ -34,6 +34,17 @@ cmake -S . -B build -G "Visual Studio 17 2022"
 cmake --build build --config Release
 ```
 
+If the build stops with `C1083: cannot open include file: 'stdio.h'`, the MSBuild
+include path is wrong (the 64-bit Windows SDK registry root
+`HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10` points at a
+missing folder on this machine: `C:\Program Files\Windows Kits\10\`, while the
+SDK is under `Program Files (x86)`). Build from a `VsDevCmd -arch=x86` prompt with
+the environment's include paths:
+
+```
+cmake --build build --config Release -- /p:UseEnv=true
+```
+
 The `DXSDK_DIR` cache variable defaults to the installed SDK path; pass
 `-DDXSDK_DIR=<dir>` only for an extracted copy.
 
@@ -54,8 +65,12 @@ delete `gamedir.txt`.
 ## Useful launch lines
 
 - Solo zombies (main menu): `Play.bat`
+- `bo1_zombies` **defaults to 1** (2026-11-26): a bare launch boots the SP front end
+  and the zombie maps, so `+set bo1_zombies 1` is optional. `+set bo1_zombies 0`
+  selects the MP half (MP zones, `config_mp.cfg`, MP menus) and is required for MP
+  runs; `tools\headless.ps1` pins it when `-Zombies` is not passed.
 - Straight to a map: append `+devmap zombie_pentagon` (see `Play.bat` for the base
-  `+set` line: `bo1_zombies 1`, `fs_b`/`fs_h`, `fs_cdpath`, ...)
+  `+set` line: `fs_b`/`fs_h`, `fs_cdpath`, ...)
 - Client connect: `+connect <host-ip>` (default port 3074)
 - Headless/listen servers: `tools/headless.ps1` (private desktops, per-slot ports
   29060+100*slot; `-Client` = listen server + hidden local client, without it =

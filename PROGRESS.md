@@ -2940,3 +2940,46 @@ current round ends (all zombies killed). Result: **done**; evidence
 - **Logs:** `%TEMP%\opencode\t11-play10-b-host.log` (+ `-c1..c10`),
   `%TEMP%\opencode\t11-late-e-host.log` (+ `-c1..c10`); launcher
   `%TEMP%\opencode\task11-run.ps1` (temp-only, not committed).
+
+## 2026-11-26 - bo1_zombies defaults to 1 (bare launch is the zombie port) - DONE
+
+Reported: a hand-typed headed launch of `build\Release\BO1Zombies.exe` with
+`fs_mods "kbcoop task8shots task10lobby"` and no `+set bo1_zombies 1` hung as
+"app not responding" (Application Hang 1002 at 22:17:56). Reproduced twice: the
+log froze at 20,846 bytes right after the loadout default-item block, one core
+at 100%, no `Server:` line.
+
+- Root cause: `bo1_zombies` defaulted to 0, so the exe booted the MP half (MP
+  code zones only, `config_mp.cfg`, MP menus) while `fs_mods` loaded the SP
+  zombie scripts. In the MP loading screen the render thread ("Backend", holding
+  `CRITSECT_DBHASH` rec 1) waited in `RB_Resource_Update` <-
+  `DB_FindXAssetHeader` <- `Material_Register_FastFile` <- `SCR_DrawScreenField`
+  for material `$levelbriefing` (log: `render thread waits for material
+  '$levelbriefing'`), while the main thread waited in
+  `R_EndRemoteScreenUpdate` for that screen update. `db_registry.cpp:1432`
+  already skips exactly that wait on the render thread, but only with
+  `bo1_zombies` on. Symbolized from a headless reproduction
+  (`build\run\hangcheck2\main\bo1_threads.log`).
+- Fix: `src/qcommon/common.cpp:2356` default 0 -> 1 ("default 1, 0 selects the
+  MP exe"), with the deadlock recorded in the comment; the value is still read
+  from the command line before `Com_InitDvars`, so `+set bo1_zombies 0` still
+  selects MP. `tools\headless.ps1` now pins `+set bo1_zombies 0` when `-Zombies`
+  is absent, so MP harness runs keep their old meaning; `-Commands` still wins.
+- Validation (relinked `BO1Zombies.exe` 11,564,032 B, SHA-256
+  `99FD1B8C...C7517`, banner `BO1 48ec673 2026-11-26T21:53:20Z`):
+  bare headed launch and the reported `fs_mods` line (all three mods in the
+  search path) without the switch both reach `Server: frontend` + splash
+  (`bo1_zombies "1"`, `ui_multiplayer "0"`, SP `code_post_gfx` loaded); the same
+  line plus `+set bo1_zombies 0` still hangs mid-`ui_mp` load (control, no
+  `Server:`), so the default is the fix; headless `+devmap mp_mountain` with
+  `bo1_zombies 0` loads only MP zones and autoquits clean; headed
+  `+devmap zombie_cod5_prototype` (no flag) reaches `mus_zombie_round_start`
+  and autoquits at 45,003 ms. No Com_ERROR/assert in any successful run.
+- Build note: only BuildTools is installed and the 64-bit Windows SDK registry
+  root points at the non-existent `C:\Program Files\Windows Kits\10\`, so
+  MSBuild's include path has no `stdio.h`; build with
+  `cmake --build build --config Release -- /p:UseEnv=true` from a VsDevCmd x86
+  prompt (`COMPILING.md` troubleshooting).
+- Limitations: MP runs must pass `+set bo1_zombies 0` now; Play.bat and
+  `tools\mod-launcher.hta` still pass 1 explicitly (harmless). The Task 21
+  package still predates the Task 16 headless fix, the quit fix and this change.

@@ -15,9 +15,76 @@ branch `task18-points-persistence` (`e56df26`, handoff
 `todos/feature/points-persistence-and-loadout.md` (reference-only, never
 staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-No Windows task remains open). Read
-`PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
+No Windows task remains open. Two changes landed after this summary was written:
+the QUIT-to-main-menu fix (`7630ce8`) and **`bo1_zombies` now defaulting to 1** (both
+sections below); the Task 21 package predates both and the Task 16 headless fix.
+Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
+
+## bo1_zombies now defaults to 1 (DONE, 2026-11-26)
+
+Reported: a hand-typed headed launch from `build\Release` with
+`fs_mods "kbcoop task8shots task10lobby"` and **no** `+set bo1_zombies 1` hung as "app not
+responding". Reproduced twice (user `fs_h` and a fresh one): the log froze at **20,846 bytes**
+right after the loadout default-item block, one core at 100%, no `Server:` line, Windows logged
+`Application Hang 1002` for the pid.
+
+- Root cause: `bo1_zombies` defaulted to **0**, so the exe booted the MP half (MP code zones only,
+  `config_mp.cfg`, MP menus, no SP `code_post_gfx`/`common_zombie`) while `fs_mods` loaded the SP
+  zombie scripts. The MP zone set then lacks content the MP load asks for, and the boot blocks.
+  Symbolized from a headless reproduction (`bo1_zombies` off, `fs_mods kbcoop`): the render thread
+  (`Backend`, holding `CRITSECT_DBHASH` rec 1) sat in
+  `RB_Resource_Update` <- `DB_FindXAssetHeader` <- `Material_Register_FastFile` <-
+  `SCR_DrawScreenField` <- `RB_RenderThread` waiting for material `$levelbriefing` (log:
+  `render thread waits for material '$levelbriefing'`, `main thread waits for localize
+  '@MENU_FILESHARE_MOSTRECENT'`), while the main thread waited in `R_EndRemoteScreenUpdate` for
+  that loading-screen update. The known guard for exactly this (`db_registry.cpp:1432`, treat a
+  missing asset as missing on the render thread) is gated on `bo1_zombies`. The stop point varies
+  with timing: the reported run froze during UI init (20,846 B, one core spinning), a control run
+  with the same three mods and `+set bo1_zombies 0` stopped while loading `en_ui_mp`/`ui_mp`
+  (130,051 B, waiting) - both are the MP-boot + SP-mod mix.
+- Fix (`src/qcommon/common.cpp:2356`): `bo1_zombies` default **0 -> 1**, description "default 1,
+  0 selects the MP exe". The comment records why it must not default to 0 (this deadlock) and that
+  the value is still read from the command line before `Com_InitDvars`, so `+set bo1_zombies 0`
+  still selects MP and is honoured at registration time (the `zombie*_discovered_override` dvars).
+- `tools\headless.ps1`: without `-Zombies` the harness now pins `+set bo1_zombies 0`, so MP runs
+  keep their old meaning; `-Zombies` still passes 1; a caller `-Commands` value still wins (it is
+  appended last).
+- Validation (relinked `build\Release\BO1Zombies.exe` **11,564,032 B**, SHA-256
+  `99FD1B8C62C9540A1DF197E516BB90BBEBECE84F11A23E51BD7A0628B32C7517`, banner
+  `BO1 48ec673 2026-11-26T21:53:20Z Release Win32`; the runs used the
+  `f65721c-dirty` build of the same source):
+  - `bare-no-flag` (headed, nothing on the command line): `Loading fastfile 'code_post_gfx'`
+    (SP zone), `bo1_zombies "1"`, `ui_multiplayer "0"`, `Server: frontend`, splash
+    (`ui_skipMainLockout 0`) - previously this command hung.
+  - `userline-no-flag` (headed, the reported `fs_b`/`fs_h`/`fs_cdpath` plus
+    `fs_mods "kbcoop task8shots task10lobby"`, quotes preserved): all three mods in the
+    search path (`mods/task10lobby/task10lobby.iwd`, `mods/task10lobby`, `mods/task8shots`,
+    `mods/kbcoop`), `bo1_zombies "1"`, `ui_multiplayer "0"`, `Server: frontend` - no hang.
+  - `control-explicit0` (headed, the same line plus `+set bo1_zombies 0`): still hangs
+    (log stops mid-line at 130,051 B while loading `en_ui_mp`/`ui_mp`, no `Server:`), so the
+    default is what fixes the reported line, not a change in the load path.
+  - `mpoptout` (headless, `+devmap mp_mountain`, harness without `-Zombies`): `bo1_zombies "0"`,
+    `Server: mp_mountain`, only MP zones unloaded (`code_post_gfx_mp`, `common_mp`), autoquit
+    30 s, exit 0 - the MP path is unchanged.
+  - `zombie-devmap` (headed, `+set bo1_expectedplayers 1 +devmap zombie_cod5_prototype +
+    bo1_autoquit 45000`): `bo1_zombies "1"`, `Server: zombie_cod5_prototype`,
+    `mus_zombie_round_start`, autoquit at 45,003 ms, exit 0, no `Com_ERROR`/assert.
+  - Evidence: `%TEMP%\opencode\userhang-2217\` (`repro-trace.txt`, the frozen 20,846-byte
+    `console_mp.log` copy, `repro-222027.dmp`), `build\run\hangcheck2\main\bo1_threads.log`
+    (the headless deadlock reproduction with the symbolized stacks), `build\run\mpoptout\`,
+    `build\Release\main\console_mp.log` (the zombie devmap run).
+- Build note (machine state changed): the only VS install is BuildTools, and the **64-bit**
+  Windows SDK registry root (`HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10`)
+  points at the non-existent `C:\Program Files\Windows Kits\10\` (the SDK is under
+  `Program Files (x86)`), so MSBuild's computed include path has no `stdio.h` (`C1083`). Build with
+  `cmake --build build --config Release -- /p:UseEnv=true` from a BuildTools `VsDevCmd -arch=x86`
+  prompt. `COMPILING.md` troubleshooting has the line.
+- Limitations: MP (non-zombie) runs must now pass `+set bo1_zombies 0` (the launchers still pass
+  `1` explicitly, which is harmless); the Task 21 package still predates the quit fix and this
+  change, so a repackage is still needed. The renamed hung exe
+  (`BO1Zombies.hung-11240.exe`) and `BO1Zombies_fix.exe` are **no longer in `build\Release`**
+  (checked 22:45); neither this session's build nor its runs delete files there.
 
 ## Bug fix — QUIT returns to the main menu (DONE, 2026-11-26)
 
@@ -49,8 +116,9 @@ and the shipped-binary rerun `finalcheck-1` is clean (menu at `top
 `task10lobby.iwd`; repackage to ship it.** A hung no-args
 `build\Release\BO1Zombies.exe` (pid 11240, launched from Explorer, idle) held
 the exe during the first relink: it was renamed to
-`BO1Zombies.hung-11240.exe` (not killed); delete that leftover only with the
-user's confirmation.
+`BO1Zombies.hung-11240.exe` (not killed). That leftover and
+`BO1Zombies_fix.exe` are no longer in `build\Release` (checked 2026-11-26
+22:45); neither the build nor the runs in the section above delete files there.
 
 ## Task 22 — sound device GUID resolution + rescan (DONE, 2026-11-26)
 

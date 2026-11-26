@@ -2353,7 +2353,13 @@ void Com_InitDvars()
     // ones, which this exe needs. Five's scripts (maps/_load.gsc, common_scripts/utility.gsc, ...) live in SP's
     // code_post_gfx. Both sets together need the localize pool raise and the SndDriverGlobals rule in db_registry.cpp.
     // Read once, at boot, by DB_LoadGraphicsAssetsForPC / DB_LoadFastFilesForPC / Load_SndDriverGlobalsAsset.
-    bo1_zombies = _Dvar_RegisterBool("bo1_zombies", 0, 0x10u, "Boot with the SP code zones (zombies); set on the command line");
+    // The default is 1: this is the zombie port, so a bare launch (a shortcut, a hand-typed run without the switch)
+    // boots the SP front end and the zombie maps. '+set bo1_zombies 0' still selects the MP half (MP zones,
+    // config_mp.cfg, MP menus) for MP runs; the value is read from the command line before Com_InitDvars.
+    // It must not default to 0: with the SP zombie scripts in fs_mods the MP zone set is missing material the MP
+    // loading screen asks for, and the render thread then deadlocks on DBHASH (db_registry.cpp:1432, the
+    // bo1_zombies-gated skip).
+    bo1_zombies = _Dvar_RegisterBool("bo1_zombies", 1, 0x10u, "Boot with the SP code zones (zombies); default 1, 0 selects the MP exe");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
     // zombies: with bo1_pureclient a headless -Client run is a client only - no local (listen) server, so no
     // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to
