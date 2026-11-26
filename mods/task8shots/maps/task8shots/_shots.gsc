@@ -542,12 +542,20 @@ task8_report()
 		e = players[i] GetEntityNumber();
 		d = 0;
 		so = level.task8_spawn_o[e];
-		if ( so[2] > -90000 )
+		// A late joiner that bypasses the task8 spawn wrapper (kbcoop
+		// respawn_between_rounds -> level.spawnPlayer) has no recorded spawn
+		// origin, so anchor on the first observation instead of leaving d/m at
+		// 0 forever. The first report is d=0 by design; later probes grow if the
+		// player moves. Normal spawns keep their recorded origin.
+		if ( so[2] <= -90000 )
 		{
-			d = task8_vdist( players[i].origin, so );
-			if ( d > level.task8_maxd[e] )
-				level.task8_maxd[e] = d;
+			level.task8_spawn_o[e] = players[i].origin;
+			level.task8_maxd[e] = 0;
+			so = level.task8_spawn_o[e];
 		}
+		d = task8_vdist( players[i].origin, so );
+		if ( d > level.task8_maxd[e] )
+			level.task8_maxd[e] = d;
 		entry = " | " + players[i].playername + " e=" + e
 			+ " o=" + players[i].origin
 			+ " d=" + d + " m=" + level.task8_maxd[e]
@@ -598,7 +606,9 @@ task8_snapnotify_watch()
 task8_probe_watch()
 {
 	ms = GetDvarInt( "task8_probe_ms" );
-	if ( ms < 1000 )
+	// 50 ms is the floor the Task 8 jump check samples at (task8_probe_ms 250);
+	// an unset/zero value keeps the normal 10 s cadence.
+	if ( ms < 50 )
 		ms = 10000;
 	while ( true )
 	{

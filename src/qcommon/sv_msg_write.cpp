@@ -123,6 +123,12 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
             iassert(!strcmp(corpseFields[68].name, "un3"));
             corpseFields[68].bits = 32;
             corpseFields[68].bitsStr = "32";
+            // zombies: the SP corpse un3 is the actor's un3 (G_CorpseFromActor SP 0x00642B80), which changes during the
+            // round; marking it NEVER_CHANGES (the MP actor table's hint 1) printed "Field un3 changed for archived
+            // eType Actor Corpse" hundreds of times in round 3 of task8-6d. Same hint override as actorFields[68] above;
+            // log-only, the field stays encoded.
+            corpseFields[68].changeHints = 0;
+            corpseFields[68].changeHintsStr = "0";
             MSG_LoopThroughFields(&corpseList);
             corpseInitialized = true;
         }

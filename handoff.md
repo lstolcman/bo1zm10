@@ -1,9 +1,67 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 8 late-join points fixed and committed; the 8-player
-and 10-player 10-minute runs passed; Task 18 plan retargeted to Win10/11).
-Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
-build/run steps) first.
+Updated: 2026-11-26 (Task 8 finalized and committed: probe anchor, corpse un3
+hint fix + rebuild, short 10p reconnect run, corrected 10p JPG, Space jump
+runtime check; Task 18 plan retargeted to Win10/11). Read `PLAN.md` (goals,
+tasks, code locations) and `COMPILING.md` (requirements, build/run steps) first.
+
+## Task 8 finalization (unattended, 2026-11-26, base head `37184c0`)
+
+The user was off; all input was automated with SendInput. No
+`bo1_testclient_*` / `bo1_clientCommands` was used on the headed host.
+
+- **Probe anchor (GSC)**: `task8_report()` now anchors
+  `level.task8_spawn_o[e]` on the first observation when the slot is still the
+  -100000 sentinel (a true late joiner that bypassed the task8 spawn wrapper);
+  the first report is d=0 and maxd resets, later reports grow. Normal spawns
+  keep their recorded origin. `task8_probe_ms` now accepts >=50 ms (was >=1000)
+  so the 250 ms jump check samples.
+- **un3 hint (engine)**: `corpseFields[68].changeHints = 0` +
+  `changeHintsStr = "0"` in `src/qcommon/sv_msg_write.cpp` (same override as
+  `actorFields[68]`; field stays encoded, log-only). Release Win32 rebuild
+  succeeded: `build\Release\BO1Zombies.exe` 11,478,528 bytes, 00:53.
+  Build prerequisite: the 64-bit
+  `HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10` value points
+  to the nonexistent `C:\Program Files\Windows Kits\10\`; building with
+  `$env:UCRTContentRoot = 'C:\Program Files (x86)\Windows Kits\10\'` works. The
+  registry was not changed.
+- **Short 10p reconnect run** (`task8-final10`, unattended, `-SoakSeconds 300`,
+  Nacht, User 1 headed 800x600 + 9 headless pure clients):
+  - 10/10 spawn at `t=34450` (`task8_spawn ... structs=4 counts=1/3/3/3`),
+    round 1 at `t=44700` (`task8_round start_of_round ... rn=1 n=10
+    unfrozen=10`), no `task8_spawn_timeout`.
+  - Player 3's game was recycled by the launcher at 81 s, after its spawn; the
+    server logged one `Timing out client #2(Player 3), state was 5`, the
+    watchdog relaunched it, in-game again at 181 s.
+  - `kbcoop_points apply t=174500 player=Player 3 key=Player 3 source=restore
+    points=3000` - the saved session score, not a fresh grant. All ten rows were
+    3000 after the rejoin (`task8_headshots`; this run captured the initial grant
+    as 3000, while `task8-10a` recorded 3200 - the captured value comes from the
+    game, not a constant).
+  - Probe: before the kill Player 3 had `d=18.24 m=18.24` (m later 142.097);
+    after the rejoin it returned to its recorded spawn point `(0,304,1.125)`,
+    `d=0 m=142.097 ss=spectator`; when its spectator view moved it reported
+    `d=289.807 m=289.807 o=(-161.217, 73.5718, 71.125)` at `t=290050`. The
+    sentinel anchor branch itself was not exercised by this reconnect (the
+    entity slot kept its old spawn origin); it covers the true first-spawn late
+    joiner case from `task8-10a`.
+  - No `Field un3 changed` (only round 1, so the `task8-6d` round-3 trigger was
+    not reproduced), no Com_ERROR, no BO1_HEADLESS ASSERT; host exit 0,
+    Players 2/4-10 exit 0. Player 3 was killed by the launcher at the shortened
+    run end (expected: its restarted helper outlived the 300 s host).
+  - Corrected JPG: `docs/shots/task8-10players-scoreboard-fixed.jpg`
+    (800x600, 106,707 bytes) - Tab held + F11 via SendInput, all 10 rows,
+    Player 3 3000. The old `docs/shots/task8-10players-scoreboard.jpg` is
+    untouched. Live shots:
+    `build\Release\main\screenshots\task8_10p_{play,scores,late}.jpg`.
+- **Space jump runtime check**: solo headed 800x600, `task8_probe_ms 250`,
+  `bo1_autoquit 60000`, task8shots; `task8-input.ps1 -Action jump` focused the
+  window (`focused=True`) and tapped Space 3x. Probe z: baseline 3.125 ->
+  33.458/36.909 -> 17.659/41.919 -> 28.990/41.628 -> back to 3.125 (three
+  jumps; peaks 36.9/41.9/41.6 units). Exit 0, no Application Error. The first
+  solo attempt (autoquit 90 s) hit a shutdown crash in
+  `xaudio2_7.dll+0x3DA72`; the 60 s rerun exited normally.
+- Task 8 is DONE; Task 9 (all zombie maps, 10 players) is next.
 
 ## Current session state (2026-11-25-26, Task 8 closing)
 
@@ -95,13 +153,12 @@ build/run steps) first.
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: Task 8 finalization in a fresh subagent - anchor the late-join probe,
-  apply `corpseFields[68].changeHints = 0`, rebuild, run a short 10-player
-  reconnect/soak, capture the corrected 10p scoreboard JPG, and runtime-check
-  Space jump with the z probe. Then Task 9 (all zombie maps, 10 players). Task 18
-  is now Win10/11-first with Win7 alternatives as research (`85cef5d`); no Win7
-  build/run is required. Each task remains in its own subagent; commits follow
-  the detailed-message rule in `AGENTS.md`.
+- Next: **Task 9** (all zombie maps, 10 players). Task 8 is DONE: the late-join
+  points fix (`c546d4d`) and the finalization above cover the probe anchor, the
+  un3 hint, the short 10p reconnect run, the corrected JPG and the Space jump
+  runtime check. Task 18 is Win10/11-first with Win7 alternatives as research
+  (`85cef5d`); no Win7 build/run is required. Each task remains in its own
+  subagent; commits follow the detailed-message rule in `AGENTS.md`.
 
 ## What is done
 

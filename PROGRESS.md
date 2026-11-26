@@ -1279,3 +1279,62 @@ with 18 kills. The path was tested end-to-end in a solo headless run:
 5. Update `handoff.md`/`PROGRESS.md`, then Task 9.
 
 Current head after this work: `c546d4d` (Task 18 plan `85cef5d`).
+
+## 2026-11-26 - Task 8 finalization (unattended)
+
+The user was off. Headed input was automated with `task8-input.ps1` (SendInput +
+AppActivate/AttachThreadInput; `focused=True` on both headed runs); no
+`bo1_testclient_*` or `bo1_clientCommands` on the headed host. Base head
+`37184c0` (parallel docs commits `679bce1`/`8d2f9bd`/`187c612` landed during the
+work; no conflict).
+
+### Fixes
+
+- **Probe anchor (GSC)**: when `level.task8_spawn_o[e]` is still the -100000
+  sentinel, `task8_report()` anchors it to the first observed origin, resets
+  `level.task8_maxd[e]`, and logs d=0 on that probe; later probes grow. Normal
+  spawns unchanged. `task8_probe_ms` now accepts >=50 ms (was >=1000) so the
+  requested 250 ms jump sampling works.
+- **Corpse un3 hint (engine)**: `corpseFields[68].changeHints = 0` +
+  `changeHintsStr = "0"` in `src/qcommon/sv_msg_write.cpp`, matching
+  `actorFields[68]`. Field stays encoded (log-only). Release Win32 rebuild OK:
+  `build\Release\BO1Zombies.exe` 11,478,528 bytes at 00:53.
+  Build note: the 64-bit registry `KitsRoot10` points at the missing
+  `C:\Program Files\Windows Kits\10\`; `$env:UCRTContentRoot = 'C:\Program
+  Files (x86)\Windows Kits\10\'` makes MSBuild find the UCRT. No registry edit.
+
+### Short 10-player reconnect run (`task8-final10`, 300 s soak)
+
+- User 1 headed 800x600 + 9 headless pure clients. 10/10 spawn at
+  `task8_spawn t=34450 n=10 counts=1/3/3/3`; round 1 at
+  `task8_round start_of_round t=44700 rn=1 n=10 unfrozen=10`; zero
+  `task8_spawn_timeout`.
+- Player 3's game process was killed by the launcher at 81 s (after spawn); the
+  server logged `Timing out client #2(Player 3), state was 5` and the watchdog
+  relaunched it (in-game at 181 s).
+- `kbcoop_points apply t=174500 player=Player 3 key=Player 3 source=restore
+  points=3000` - its saved session score. `task8_headshots` after the rejoin:
+  n=10, Player 3 s=3000 (all rows 3000).
+- Probe: pre-kill Player 3 d=18.24 m=18.24 (m later 142.097); after rejoin it
+  stood at its recorded spawn `(0,304,1.125)` with d=0 m=142.097 ss=spectator,
+  then moved with its spectator view to `(-161.217, 73.5718, 71.125)`,
+  `d=289.807 m=289.807` at t=290050. The sentinel anchor branch was not
+  exercised by this reconnect (the entity slot kept its old spawn origin); it
+  covers the true first-spawn late joiner case from `task8-10a`.
+- No `Field un3 changed` (round 1 only; the 6d round-3 trigger was not
+  reproduced), no Com_ERROR, no BO1_HEADLESS ASSERT. Host exit 0; Players 2/4-10
+  exit 0. Player 3 was killed by the launcher at the shortened end (expected).
+- Corrected JPG: `docs/shots/task8-10players-scoreboard-fixed.jpg` (800x600,
+  106,707 bytes; Tab+F11 via SendInput, all ten rows, Player 3 3000). The old
+  `docs/shots/task8-10players-scoreboard.jpg` is untouched.
+
+### Space jump runtime check
+
+Solo headed 800x600 with task8shots, `task8_probe_ms 250`, `bo1_autoquit 60000`;
+`task8-input.ps1 -Action jump` focused the window and tapped Space 3x. Probe z
+baseline 3.125 -> 33.458/36.909 -> 17.659/41.919 -> 28.990/41.628 -> back to
+3.125 (three jumps, peaks 36.9/41.9/41.6 units). Exit 0, no Application Error.
+The first solo attempt (autoquit 90 s) hit a shutdown crash in
+`xaudio2_7.dll+0x3DA72`; the 60 s rerun was clean.
+
+Task 8 is done; next is Task 9 (all zombie maps, 10 players).
