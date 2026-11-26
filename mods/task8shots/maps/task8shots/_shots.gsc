@@ -498,15 +498,42 @@ task8_round_watch()
 // first frame after start_of_round, so the offsets below are measured from the
 // round start. The first shot is the 10-row zombie scoreboard over the world, the
 // second a clean HUD/gameplay shot as a fallback. Once per level.
+//
+// task9_dedicated 1: the host is a dedicated server, so SetDvar would not reach
+// the remote screenshot client. The server GSC pushes the same command string to
+// the player named by task9_client (default "Player 1") with SetClientDvar; the
+// retail _zombiemode already uses SetClientDvars on player entities this way.
 task9_schedule_shots()
 {
 	if ( IsDefined( level.task9_shots_scheduled ) )
 		return;
 	level.task9_shots_scheduled = true;
 	zone = GetDvar( "mapname" );
-	cmd = "2500:+scores;4500:screenshotJpeg task9_" + zone + ";7000:-scores;9500:screenshotJpeg task9_" + zone + "_play";
-	SetDvar( "bo1_clientCommands", cmd );
-	SetDvar( "task9_shot", "scheduled t=" + GetTime() + " zone=" + zone + " cmd=" + cmd );
+	cmd = "2500:+scores;4500:screenshotJpeg task9_" + zone + ";7000:-scores;9500:screenshotJpeg task9_" + zone + "_play;12000:+forward;12600:-forward";
+	if ( GetDvarInt( "task9_dedicated" ) != 0 )
+	{
+		want = GetDvar( "task9_client" );
+		if ( want == "" )
+			want = "Player 1";
+		players = getplayers();
+		i = 0;
+		found = false;
+		while ( i < players.size )
+		{
+			if ( players[i].playername == want )
+			{
+				players[i] SetClientDvar( "bo1_clientCommands", cmd );
+				found = true;
+			}
+			i = i + 1;
+		}
+		SetDvar( "task9_shot", "scheduled t=" + GetTime() + " zone=" + zone + " client=" + want + " found=" + found + " cmd=" + cmd );
+	}
+	else
+	{
+		SetDvar( "bo1_clientCommands", cmd );
+		SetDvar( "task9_shot", "scheduled t=" + GetTime() + " zone=" + zone + " cmd=" + cmd );
+	}
 }
 
 // Infinite life: the engine's own player invulnerability for EVERY player, every
