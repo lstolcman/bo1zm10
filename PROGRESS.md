@@ -3,6 +3,45 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Bug: QUIT from a zombie game now returns to the main menu (DONE)
+
+**Reported:** "when i am in game zombie and click quit, it should go to main
+menu of game, and it does not - it stuck in some map with a chair in the front".
+
+**Cause (two parts).** (1) The SP front end's `main.menu` onOpen opens
+`main_lockout` (the "Press Any Key" boot splash) while `ui_skipMainLockout` is 0
+and `main_text` (the real menu) when it is 1; the port registered the dvar but no
+return path ever set it, so a player who joined with `+devmap` and quit got the
+splash, not the menu. (2) The main menu is a 3D UI drawn on the interrogation-room
+TV, and the Task 10 `task10lobby` mod replaced the front-end script with a
+stripped `main()`/`frontend_player_connect()` that skipped `Start3DCinematic`,
+`dec20_Enabled`, `frontend_amb` and the vision setup. With the mod the dump said
+`top 'main_text'`, but the menu was off-camera: the screen showed the dark room /
+the chair. The distribution runs `fs_mods "kbcoop task8shots task10lobby"`, so
+this is the configuration that was reported.
+
+**Fix.** `src/qcommon/common.cpp` (`Com_SPFrontEndSkipSplash`, called from
+`Com_Shutdown`, the `Com_Error` cleanup in `Com_Frame` and
+`Com_CheckFrontEndAfterError`) sets `ui_skipMainLockout 1` when a level ends, so
+the menu opens directly; boot keeps the retail splash. `src/client_mp/
+cl_main_mp.cpp` (`CL_BO1FrontEndMenuWatch`, from `CL_Frame`) opens `main` if the
+SP front end is active and menu-less for 2.5 s, as a safety net for the script
+thread. `mods/task10lobby/maps/frontend.gsc` + `.iwd` are now the stock retail
+script (dumped from `zone/Common/frontend.ff`) plus the `task10_lobby_watch`
+helper; the stock camera makes `main_text` visible again. The engine lobby
+commands are unchanged.
+
+**Validation.** Runs `quitpost-1` (old, no mods: splash), `beforefix-1` (old +
+old task10lobby: dark room after a key, the reported bug), `fixtest-1` (fix, no
+mods: menu), `fixtestmod2` (fix + new task10lobby: menu), `lobbytest-1` (boot:
+splash -> key -> menu, `bo1_lobbylist` still shows the LOBBY list). All exit 0,
+no fatal errors. JPGs `docs/shots/bug-quit-main-menu-{before,after,after-nomod}.jpg`;
+full write-up `docs/bug-quit-main-menu.md`; logs `%TEMP%\opencode\{quitpost-1,
+beforefix-1,fixtest-1,fixtest-mod-2,lobbytest-1}.log`.
+
+**Limitation.** The Task 21 package predates this and the new `task10lobby.iwd`;
+repackage to ship it. `bo1_pureclient` clients still need a host (unchanged).
+
 ## 2026-11-26 — Task 22: sound device GUID resolution + rescan (DONE)
 
 **Reported:** "Głośniki Realtek is missing from the list ... I selected the

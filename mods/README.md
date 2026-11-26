@@ -74,7 +74,7 @@ Default launch line:
 |---|---|---|
 | `kbcoop` | late join: join a running game, spectate, spawn at round end, same start money | default |
 | `task8shots` | the 10-player script fixes (body model, spawn placement, zombie spawn notify, no-deadlock spawn wait) + evidence probes | default |
-| `task10lobby` | 10-row front-end lobby list (`.iwd` replacing `maps/frontend.gsc`) | default |
+| `task10lobby` | LAN lobby helper on the retail front end (`task10_players` + the list hook) | default |
 | `_stack` | not a mod: the shared hook chain every stacked mod registers into | always shipped |
 | `hitmarker` | hit marker at the crosshair | optional |
 | `zinfo` | Tab counter: zombies alive / left this round | optional |
@@ -168,17 +168,19 @@ script-side fixes that make 10 players work, and they must be on for play:
   gameplay change beyond the fixes; no god mode.
 - **Limits:** the probes are test instrumentation; expect verbose logs.
 
-### `task10lobby` — the 10-player front-end lobby
+### `task10lobby` — the LAN lobby helper on the retail front end
 
 - **Files:** `task10lobby.iwd` (a new IWD containing exactly
   `maps/frontend.gsc`) plus the readable source `maps/frontend.gsc`.
-- **What it does:** the stock front end calls the retail `wait_for_first_player()`
-  builtin, which this port does not register, so its script died before the main
-  menu. The patched `frontend.gsc` replaces that call, opens `main` first
-  (retrying until `sess.connected == CON_CONNECTED`) and skips the chair /
-  cinematic path that asserts in this port. It feeds the stock
-  `menu_players/players_list` listbox from feeder 7, laid out as 10 rows and
-  titled `LOBBY`.
+- **What it does:** the stock retail front-end script (interrogation room, chair
+  cinematic, vision, `Start3DCinematic`) with one addition:
+  `task10_lobby_watch` writes the connected player names to `task10_players` and
+  opens the stock `menu_players` list when the host sets
+  `task10_lobby_open 1`. `bo1_lobbylist` feeds that listbox from feeder 7,
+  laid out as 10 rows and titled `LOBBY`.
+  **The stock camera/vision setup must stay:** the main menu is a 3D UI drawn on
+  the interrogation-room TV, so the earlier stripped "menu-only" script left the
+  menu off-camera (dark room / chair) — see `docs/bug-quit-main-menu.md`.
 - **Needs the exe:** `bo1_lobbylist` (repoint the listbox, 10 rows),
   `bo1_lobbystart <map>` (ROM `mapname` + `SV_MapRestart`, so clients are kept),
   and the larger `POOLSIZE_FONT`.

@@ -4,6 +4,15 @@
 `frontend` level, lists **all connected players** (10 in the evidence run) and starts
 the zombie map while keeping the clients connected.
 
+**2026-11-26 follow-up (bug fix):** the script part was replaced again. The stripped
+`frontend_player_connect` below skipped the front-end camera (`Start3DCinematic`,
+`dec20_Enabled`, `frontend_amb`, the vision), and because the main menu is a 3D UI
+drawn on the interrogation-room TV, the menu was invisible after quitting a game
+(the "stuck in the room with the chair" bug). `task10lobby` now ships the **stock
+retail `frontend.gsc`** plus only the `task10_lobby_watch` thread; the engine
+commands (`bo1_lobbylist`, `bo1_lobbystart`) and the lobby list are unchanged. See
+`docs/bug-quit-main-menu.md`.
+
 **Evidence JPG:** `docs/shots/task10-lobby-10players.jpg` — 800×600, 77,820 bytes.
 It shows the `LOBBY` window with `Player 1`, `Player 2`, `Player 3`, `Player 4`,
 `Player 5`, `Player 6`, `Player 7`, `Player 10`, `Player 8`, `Player 9` (names are in
@@ -49,8 +58,11 @@ It is a copy of the retail `frontend.gsc` with these changes:
   `wait_for_first_player()` builtin (waits for `get_players().size > 0`);
 * `frontend_player_connect` opens `main` **first**, retrying until `openmainmenu`
   returns 1 (the server gate is `client->sess.connected == CON_CONNECTED`);
-* the chair / 3D-cinematic / `takeallweapons` / `frontend_anim` part is skipped (it
-  asserts in this port) — the 2D menu does not need it;
+* ~~the chair / 3D-cinematic / `takeallweapons` / `frontend_anim` part is skipped (it
+  asserts in this port) — the 2D menu does not need it;~~ **reverted 2026-11-26:**
+  the stock camera/vision/`frontend_amb`/`Start3DCinematic` setup is required for
+  the 3D TV main menu to be visible after a level ends; the mod now keeps the
+  stock `frontend_player_connect` (see `docs/bug-quit-main-menu.md`);
 * `task10_lobby_watch()` writes the current player names to the `task10_players`
   dvar and can open the lobby list on request.
 

@@ -600,12 +600,27 @@ void Com_PrintWarning(int channel, const char *fmt, ...)
     Com_PrintMessage(channel, dest, 2);
 }
 
+// zombies: a level that ends returns to the SP main menu, not to the boot splash. The SP front end's
+// main.menu onOpen opens main_lockout ("Press Any Key" over the interrogation room) while
+// ui_skipMainLockout is 0 and main_text (the real menu: campaign/multiplayer/zombies/settings/quit)
+// when it is 1. The dvar is only switched to 1 by the main menu's own buttons and back to 0 by the
+// splash, so a player who quits a zombie game before ever touching the menu was left on the splash /
+// in the room with no menu. Retail's SP UI_SetActiveMenu clears this on a return from a level.
+static void Com_SPFrontEndSkipSplash()
+{
+    if ( !bo1_zombies || !bo1_zombies->current.enabled || IsDedicatedServer() )
+        return;
+    if ( dvar_s *skip = const_cast<dvar_s *>(Dvar_FindVar("ui_skipMainLockout")) )
+        Dvar_SetBool(skip, 1);
+}
+
 void __cdecl Com_Shutdown(const char *finalmsg)
 {
     Com_ShutdownInternal(finalmsg);
 
     if (!IsDedicatedServer())
     {
+        Com_SPFrontEndSkipSplash(); // zombies: show the main menu, not the boot splash, on the way back
         CL_InitRenderer();
         Com_AssetLoadUIAfterShutdown(finalmsg); // zombies: was Com_AssetLoadUI(); SP 0x0069D250 passes finalmsg
     }
@@ -3364,6 +3379,7 @@ static void Com_CheckFrontEndAfterError()
         return;
     UI_CloseAll(0);
     com_frontEndAfterError = false;
+    Com_SPFrontEndSkipSplash(); // zombies: the menu after an aborted level, not the boot splash
     Com_LoadFrontEnd();
 }
 
@@ -3476,6 +3492,7 @@ void __cdecl Com_Frame()
         Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
         if (!IsDedicatedServer())
         {
+            Com_SPFrontEndSkipSplash(); // zombies: Com_Error returned from a level: main menu, not the splash
             CL_InitRenderer();
             Com_StartHunkUsers();
         }

@@ -19,6 +19,32 @@ No Windows task remains open). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
+## Bug fix — QUIT returns to the main menu (DONE, 2026-11-26)
+
+The user's report ("quit in a zombie game should go to the main menu; it is
+stuck in the room with the chair in front") had two causes:
+
+1. The SP front end's `main` menu opens `main_lockout` (the "Press Any Key" boot
+   splash) while `ui_skipMainLockout` is 0 and `main_text` (the main menu) when
+   it is 1. Nothing in the port set it on the way back from a level.
+2. The main menu is a 3D UI on the interrogation-room TV, and the Task 10
+   `task10lobby` script had stripped `Start3DCinematic` / `dec20_Enabled` /
+   `frontend_amb` / the vision setup, so `main_text` was off-camera (dark room /
+   chair) even though the menu stack said `top 'main_text'`. The distribution
+   runs `fs_mods "kbcoop task8shots task10lobby"`.
+
+Fix: `Com_SPFrontEndSkipSplash()` (`src/qcommon/common.cpp`, from `Com_Shutdown`,
+the `Com_Error` cleanup and `Com_CheckFrontEndAfterError`) sets
+`ui_skipMainLockout 1` for a level end (boot unchanged); `CL_BO1FrontEndMenuWatch`
+(`src/client_mp/cl_main_mp.cpp`, from `CL_Frame`) opens `main` if the SP front
+end has no menu for 2.5 s; `mods/task10lobby/maps/frontend.gsc` + `.iwd` are the
+stock retail script plus only `task10_lobby_watch`. Runs `fixtest-1` (no mods)
+and `fixtestmod2` (task10lobby) both land on the main menu; `lobbytest-1` keeps
+the splash -> menu and the `bo1_lobbylist` LOBBY list. Evidence
+`docs/shots/bug-quit-main-menu-{before,after,after-nomod}.jpg`; write-up
+`docs/bug-quit-main-menu.md`. **The Task 21 package predates this fix and the
+new `task10lobby.iwd`; repackage to ship it.**
+
 ## Task 22 — sound device GUID resolution + rescan (DONE, 2026-11-26)
 
 Reported: "Głośniki Realtek is missing ... selected GO:PODCAST and sound goes

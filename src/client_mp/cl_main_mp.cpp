@@ -1673,6 +1673,31 @@ void CL_BO1ObserveSoundUI()
         Dvar_GetInt("ui_sd_xa2_device_name"), Dvar_GetVariantString("ui_sd_xa2_device_name"));
 }
 
+// zombies: the SP front end is a level, and its own script (maps/frontend.gsc -> OpenMainMenu("main"))
+// is what opens the menu over the interrogation room. If that thread dies (a missing builtin) or its
+// first-player wait is missed, the client is left in the room - the chair in front of the camera - with
+// no menu and no way back. After a short quiet period open the menu from the engine; a menu that the
+// script opened normally keeps the top active menu name set, so this then does nothing.
+static void CL_BO1FrontEndMenuWatch(int localClientNum, int msec)
+{
+    static int s_noMenuMs = 0;
+
+    if ( !bo1_zombies || !bo1_zombies->current.enabled || IsDedicatedServer()
+        || !com_sv_running->current.enabled || !Com_IsSPFrontEndRunning()
+        || CL_GetLocalClientConnectionState(localClientNum) != CA_ACTIVE || !cls.uiStarted
+        || UI_GetTopActiveMenuName(localClientNum) )
+    {
+        s_noMenuMs = 0;
+        return;
+    }
+    s_noMenuMs += msec > 0 ? msec : 1;
+    if ( s_noMenuMs < 2500 )
+        return;
+    s_noMenuMs = 0;
+    Com_Printf(16, "bo1_frontend: no menu on the SP front end for 2500 ms; opening 'main'\n");
+    UI_SetActiveMenu(localClientNum, UIMENU_MAIN);
+}
+
 static void CL_BO1RestartSoundDevice()
 {
     int n = Dvar_GetInt("sd_xa2_device_name");
@@ -3255,6 +3280,8 @@ void __cdecl CL_Frame(int localClientNum, int msec)
     connstate = CL_GetLocalClientConnectionState(localClientNum);
     // Task 15: notice a real Options -> Audio device change; a level-load change restarts SND when active.
     CL_BO1ObserveSoundUI();
+    // zombies: never leave the SP front end in the interrogation room without a menu.
+    CL_BO1FrontEndMenuWatch(localClientNum, msec);
     if ( connstate == CA_ACTIVE && s_bo1SndDevicePending )
     {
         s_bo1SndDevicePending = false;

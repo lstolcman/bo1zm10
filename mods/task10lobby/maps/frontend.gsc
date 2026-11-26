@@ -8,25 +8,34 @@
 
 main()
 {
-	// task10 LAN-lobby front end: keep only the menu part of the stock frontend.gsc.  The stock
-	// chair/cinematic scripts link the player (frontend_anim / frontend_amb) and assert in this
-	// port once the first-player wait works; the menu itself does not need them.
-	SetDvar( "task10_stage", "main minimal" );
+	//This MUST be first for CreateFX!
+	maps\frontend_fx::main();
+	
+	maps\_specialops::delete_by_type( maps\_specialops::type_so );
 
 	frontend_precache();
-	SetDvar( "task10_stage", "main precache" );
 
 	level.contextualMeleeFeature = false;
 	level.onMenuMessage = ::menu_message;
 	level.onDec20Message = ::frontend_dec20_message;
 
+	maps\_load::main();
+
+	maps\frontend_amb::main();
+	maps\frontend_anim::main();
+	
 	init_flags();
 	init_level_vars();
-	SetDvar( "task10_stage", "main init" );
-
+	
 	level thread frontend_player_connect();
-	level thread task10_lobby_watch();
-	SetDvar( "task10_stage", "main minimal done" );
+	level thread task10_lobby_watch(); // task10: LAN lobby names (task10_players) and the requested list
+	
+	thread set_default_vision();
+	thread level_load_fade();
+	
+	level thread play_aligned_fx();
+	level thread stoolpush();	
+
 }
 
 frontend_precache()
@@ -545,13 +554,13 @@ init_flags()
 
 level_load_fade()
 {
-	task10_wait_for_first_player();
+	wait_for_first_player();
 	cover_screen_in_black(1, 0, 1);
 }
 
 set_default_vision(fadetime)
 {
-	task10_wait_for_first_player();
+	wait_for_first_player();
 	level.do_not_use_dof = true;
 	
 	if (!IsDefined(fadetime))
@@ -579,66 +588,32 @@ set_default_dof()
 	get_players()[0] SetDepthOfField( NearStart, NearEnd, FarStart, FarEnd, NearBlur, FarBlur);	
 }
 
-// task10: the retail engine builtin wait_for_first_player() is not registered in this port, so the
-// stock frontend.gsc thread died on it and the SP main menu never opened.  get_players() is the
-// same source the front end uses afterwards.
-task10_wait_for_first_player()
-{
-	while ( get_players().size < 1 )
-		wait 0.1;
-	SetDvar( "task10_stage", "first player" );
-}
-
 #using_animtree("player");
 frontend_player_connect()
 {
-	// task10: open the SP front-end menu first.  The stock script opens it AFTER Start3DCinematic;
-	// in this port that thread stops before it (dec20_Enabled stays 0), so the menu never opened and
-	// the front end stayed black.  OpenMainMenu returns 0 while the local client is not CON_CONNECTED,
-	// so retry until it takes.
-	SetDvar( "task10_stage", "connect start" );
-	task10_wait_for_first_player();
-	SetDvar( "task10_stage", "first player" );
+	wait_for_first_player();
 
 	thread bink_stock_footage_select();
 
-	for ( i = 0; i < 80; i++ )
-	{
-		if ( get_players()[0] OpenMainMenu( "main" ) )
-			break;
-		wait 0.25;
-	}
-	SetDvar( "task10_stage", "menu request sent" );
+	Start3DCinematic("frontend",1,1);
+	SetDvar("dec20_Enabled",1);
+	
+	level thread maps\frontend_amb::interrogation_room_watcher();
+	
+	get_players()[0] takeallweapons();
 
-	// task10: the chair / 3D-cinematic part of the stock script is skipped (it links the player and
-	// asserts in this port).  The menu is a 2D UI and does not need it; keep this thread alive.
-	while ( 1 )
-		wait 5;
-}
+	get_players()[0] DisableWeapons();
+	get_players()[0] AllowProne( false );
+	get_players()[0] AllowJump(false);
+	get_players()[0] AllowSprint(false);
 
-// task10: the LAN lobby list.  The host sets task10_lobby_open 1 (from its console / a scheduled
-// client command); the stock menu_players listbox shows the connected clients from the server's
-// CS_PLAYERS (UI_BuildPlayerList, com_maxclients slots).  The names are also written to
-// task10_players for the log evidence.
-task10_lobby_watch()
-{
-	while ( 1 )
-	{
-		wait 0.5;
+	get_players()[0] OpenMainMenu( "main" );
 
-		players = get_players();
-		text = "";
-		for ( i = 0; i < players.size; i++ )
-			text = text + players[i].playername + " ";
-		SetDvar( "task10_players", text );
+	level thread use_computer();
 
-		if ( GetDvarInt( "task10_lobby_open" ) == 1 && players.size > 0 )
-		{
-			SetDvar( "task10_lobby_open", "0" );
-			SetDvar( "task10_stage", "opening lobby list" );
-			players[0] OpenMainMenu( "menu_players" );
-		}
-	}
+	//thread extracam_tv_test();
+
+	frontend_top_menu_start();
 }
 
 play_static_when_up()
@@ -1576,4 +1551,29 @@ wait_for_end_credits()
 {
     level waittill_any( "end_credits_music", "menu_resetstate" );
     setmusicstate( "INT_UNDERSCORE" );
+}
+
+// task10: the LAN lobby list.  The stock menu_players listbox shows the connected clients (feeder 7,
+// UI_BuildPlayerList); this thread writes their names to task10_players for the log evidence and opens
+// the list when the host sets task10_lobby_open 1 (the bo1_lobbylist command opens it directly too).
+// The rest of the stock front end is kept as-is: its Start3DCinematic / interrogation-room setup is
+// what puts the camera on the TV that draws the main menu.
+task10_lobby_watch()
+{
+	while ( 1 )
+	{
+		wait 0.5;
+
+		players = get_players();
+		text = "";
+		for ( i = 0; i < players.size; i++ )
+			text = text + players[i].playername + " ";
+		SetDvar( "task10_players", text );
+
+		if ( GetDvarInt( "task10_lobby_open" ) == 1 && players.size > 0 )
+		{
+			SetDvar( "task10_lobby_open", "0" );
+			players[0] OpenMainMenu( "menu_players" );
+		}
+	}
 }
