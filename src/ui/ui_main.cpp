@@ -3940,6 +3940,52 @@ static void UI_ModFov_PatchMenus(UiContext *dc)
     }
 }
 
+// zombies: this build is the Co-op/Zombies game only, but the retail front end's main_text menu
+// still lists Campaign (main_button1) and Multiplayer (main_button2). Grey both out and make them
+// unfocusable/unclickable so only Zombies, Options and Quit can be chosen. The menu format has no
+// "disabled" flag of its own: point enableDvar at a dvar that reads 0 (bo1_menu_locked, registered
+// here) and set dvarFlags bit 1. Item_EnableShowViaDvar then reports disabled, Item_SetFocus and
+// the key path skip them, and Item_TextColor paints them with the menu's disableColor. Both
+// loc_language variants of each button (items 1/2 and 4/5) are patched.
+static void UI_ModLockMainMenu_PatchMenus(UiContext *dc)
+{
+    static bool lockedDvarRegistered;
+    static const char *const lockedButtons[] = { "main_button1", "main_button2" }; // Campaign, Multiplayer
+
+    if ( !lockedDvarRegistered )
+    {
+        _Dvar_RegisterBool("bo1_menu_locked", 0, 0, "zombies: 1 = Campaign/Multiplayer entries are enabled in the main menu");
+        lockedDvarRegistered = true;
+    }
+    for ( int m = 0; m < dc->menuCount; ++m )
+    {
+        menuDef_t *menu = dc->Menus[m];
+        if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "main_text") )
+            continue;
+        // the stock menu's disableColor is transparent on this screen, which drew the two locked
+        // rows as empty gaps. Use a dim grey so they read as "present but not selectable".
+        menu->disableColor[0] = 0.42f;
+        menu->disableColor[1] = 0.42f;
+        menu->disableColor[2] = 0.42f;
+        menu->disableColor[3] = 0.75f;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *item = menu->items[i];
+            if ( !item || !item->window.name )
+                continue;
+            for ( const char *name : lockedButtons )
+            {
+                if ( I_stricmp(item->window.name, name) )
+                    continue;
+                item->dvarTest = "bo1_menu_locked";
+                item->enableDvar = "1";
+                item->dvarFlags |= 1;
+                Com_Printf(13, "bo1_lockedmenu: %s/%d %s greyed out\n", menu->window.name, i, item->window.name);
+            }
+        }
+    }
+}
+
 void __cdecl UI_LoadIngameMenus(int contextIndex)
 {
     const char *v1; // eax
@@ -3995,6 +4041,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
             commandRegistered = true;
         }
         UI_ModFov_PatchMenus(&uiInfo->uiDC); // mod: bo1_mod_fov
+        UI_ModLockMainMenu_PatchMenus(&uiInfo->uiDC);
     }
 }
 
