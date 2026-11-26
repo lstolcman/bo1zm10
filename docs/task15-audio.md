@@ -178,9 +178,13 @@ of the Task 15 runs (only the usual benign `Redundant asset ...` lines).
 * **No listening test**: the user was off. The engine log proves the active
   XAudio2 device name/GUID/index and the mastering voice that was created; an
   audible check on the GO:PODCAST headphones is still worth doing.
-* The device list is enumerated once at the first `SND_Init` (retail behavior).
-  A device unplugged later is detected by the new bounds/details fallback, but
-  newly plugged devices need a game restart before they appear in the menu.
+* The device list was enumerated once at the first `SND_Init` (retail behavior).
+  A device unplugged later was detected by the bounds/details fallback, but newly
+  plugged devices needed a game restart before they appeared in the menu. **Task
+  22 removed this limitation** (`docs/task22-sound-device-guid.md`): the list is
+  rescanned on every `snd_restart` and the selected endpoint is resolved by GUID
+  at open time. The 2026-11-26 report (Realtek hidden, GO selection playing on
+  Realtek) showed why the cached positional index was unsafe.
 * A sound restart while an in-game listen host is active briefly stops audio
   (same operation as the menu Apply); it was tested to keep the game running,
   but the retail "Listen server cannot sound restart" guard is intentionally

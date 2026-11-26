@@ -7,7 +7,8 @@ clean 10-player loads. Task 21 final packaging is **DONE**; package
 committed. **That package predates the Task 16 headless fix, so a repackage is
 needed to ship it.** Task 18 and Task 11b Part B are STOPPED and parked as a
 future feature. Tasks 8-13, 14b, 19, 14c, 15, 16, 16b, 16c, 17 and 11b Part A
-are DONE on `main`. Task 14's heavy C++ loading/waiting status screen is MOVED
+are DONE on `main`; **Task 22 (sound device GUID resolution + rescan) is DONE
+(2026-11-26)**. Task 14's heavy C++ loading/waiting status screen is MOVED
 off `main` to branch `task14-loading-screen` (`d5467d1`). The Task 18 WIP is on
 branch `task18-points-persistence` (`e56df26`, handoff
 `docs/task18-points-handoff.md`); the reference note is
@@ -17,6 +18,31 @@ staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 No Windows task remains open). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
+
+## Task 22 — sound device GUID resolution + rescan (DONE, 2026-11-26)
+
+Reported: "Głośniki Realtek is missing ... selected GO:PODCAST and sound goes
+to Głośniki Realtek." Root cause: the Realtek endpoint was state 8
+(unplugged/not present) when the 20:57 session built its list, so XAudio2 had
+four devices; it became active at 20:57:20 and XAudio2 reordered (Realtek 0,
+GO 4). The engine cached positional indices, so selecting GO (index 0) opened
+Realtek while the log printed the cached GO name. The list was also never
+rescanned, and the test-mastering-voice filter hid devices silently.
+
+Fix in `src/sound/snd_driver_xaudio2.cpp`: resolve the selected endpoint by its
+DeviceID GUID against the live XAudio2 list at every open
+(`SD_XAudio2FindDeviceIndex`), log a moved index, record the actual GUID for the
+cinematics, fall back to the live default if the GUID is gone, rescan the list
+on every `SD_Init` (`snd_restart`) and remap the selection by GUID/name, log the
+raw list/test-voice HRESULTs, and keep a device whose test voice failed instead
+of hiding it. Full write-up: `docs/task22-sound-device-guid.md`.
+
+Validated on the final build `build\Release\BO1Zombies.exe` 11,562,496 B
+(21:41:18): 5-device enumeration + rescan in `t22-final`, and an index-shift
+test that made GO the default mid-run; `snd_restart` logged `device list
+rescanned: 'GO' is now index 0 (was 4)` and opened the live GO index, not the
+old index 4 (Realtek). Default restored; no Com_ERROR/assert/Application Error.
+The menu list refreshes on `snd_restart` (not on a timer); no listening test.
 
 ## Plan state (2026-11-26)
 

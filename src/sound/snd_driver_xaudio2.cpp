@@ -603,7 +603,11 @@ bool __cdecl SD_XAudio2Init()
     }
 
     debug = 0;
-    sd_xa2_num_devices = _Dvar_RegisterInt("sd_xa2_num_devices", 0, 0, 16, 0, "Number of xaudio2 devices");
+    // The dvar and the device list survive an SND restart; only register them once.
+    if ( !sd_xa2_num_devices )
+        sd_xa2_num_devices = _Dvar_RegisterInt("sd_xa2_num_devices", 0, 0, 16, 0, "Number of xaudio2 devices");
+    // Enumerates on the first start and rescans on every snd_restart, so a device that was
+    // plugged in (or unplugged) since the last start is reflected without an engine restart.
     SD_XAudio2EnumerateDevices();
     if ( sd_xa2_num_devices->current.integer )
     {
@@ -615,52 +619,242 @@ bool __cdecl SD_XAudio2Init()
     return g_sd.xa2 != 0;
 }
 
+// Task 22: parse the endpoint GUID out of an XAudio2 DeviceID string. XAudio2's DeviceID is
+// "{0.0.0.00000000}.{endpoint-guid}", and the helper walks to the first parsable GUID.
+static bool SD_XAudio2ParseDeviceGUID(const wchar_t *deviceId, _GUID *guid, char *text, int textSize)
+{
+    if ( !deviceId || !guid || !text || textSize <= 0 )
+        return false;
+    text[0] = 0;
+    return SD_XAudio2GetDeviceGUID((wchar_t *)deviceId, guid, text, textSize) != 0;
+}
+
+static const char *SD_XAudio2DeviceNameA(const WCHAR *name, char *buffer, int size)
+{
+    if ( buffer && size > 0 )
+    {
+        buffer[0] = 0;
+        if ( name && name[0] )
+            WideCharToMultiByte(0, 0, name, -1, buffer, size, 0, 0);
+    }
+    return (buffer && buffer[0]) ? buffer : "?";
+}
+
+// Task 22: XAudio2's device indices are positions in a live list. The list reorders when the
+// default endpoint or the set of endpoints changes (LocalSystem state), so an index cached at
+// startup can point at a different physical device after a plug/unplug or default change.
+// Resolve the endpoint by its stable DeviceID GUID every time one is opened.
+static int SD_XAudio2FindDeviceIndex(const _GUID *want, XAUDIO2_DEVICE_DETAILS *outDetails, unsigned int *outCount)
+{
+    unsigned int count = 0;
+
+    if ( !g_sd.xa2 || !want )
+        return -1;
+    if ( FAILED(g_sd.xa2->GetDeviceCount(&count)) )
+        return -1;
+    if ( outCount )
+        *outCount = count;
+    for ( unsigned int i = 0; i < count; ++i )
+    {
+        XAUDIO2_DEVICE_DETAILS details;
+        _GUID guid;
+        char text[256];
+
+        memset(&details, 0, sizeof(details));
+        memset(&guid, 0, sizeof(guid));
+        if ( FAILED(g_sd.xa2->GetDeviceDetails(i, &details)) )
+            continue;
+        if ( !SD_XAudio2ParseDeviceGUID(details.DeviceID, &guid, text, sizeof(text)) )
+            continue;
+        if ( !memcmp(&guid, want, sizeof(_GUID)) )
+        {
+            if ( outDetails )
+                *outDetails = details;
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static int SD_FindListIndexByGUIDText(const char *guidText, int count)
+{
+    if ( !guidText || !guidText[0] )
+        return -1;
+    for ( int i = 0; i < count; ++i )
+    {
+        if ( sd_xa2_device_guids[i][0] && !I_stricmp(guidText, sd_xa2_device_guids[i]) )
+            return i;
+    }
+    return -1;
+}
+
+static int SD_FindListIndexByGUIDValue(const _GUID *guid, int count)
+{
+    for ( int i = 0; i < count; ++i )
+    {
+        if ( !memcmp(&sd_deviceGUIDs[i], guid, sizeof(_GUID)) )
+            return i;
+    }
+    return -1;
+}
+
+// Truncated names are written back into sd_xa2_device_names[] by the menu, so match a saved
+// name as a prefix of the new full name as well as an exact string.
+static int SD_FindListIndexByName(const char *name, int count)
+{
+    int len;
+
+    if ( !name || !name[0] )
+        return -1;
+    for ( int i = 0; i < count; ++i )
+    {
+        if ( !I_stricmp(name, sd_xa2_device_names[i]) )
+            return i;
+    }
+    len = (int)strlen(name);
+    for ( int i = 0; i < count; ++i )
+    {
+        if ( !I_strnicmp(name, sd_xa2_device_names[i], len) )
+            return i;
+    }
+    return -1;
+}
+
 char __cdecl SD_XAudio2EnumerateDevices()
 {
-    int v1; // [esp+0h] [ebp-45Ch]
-    int n; // [esp+10h] [ebp-44Ch]
-    unsigned int deviceIndex; // [esp+14h] [ebp-448h]
-    int defaultDevice; // [esp+18h] [ebp-444h]
-    XAUDIO2_DEVICE_DETAILS deviceDetails; // [esp+1Ch] [ebp-440h] BYREF
-    unsigned int deviceCount; // [esp+450h] [ebp-Ch] BYREF
-    HRESULT hr; // [esp+454h] [ebp-8h]
-    IXAudio2 *xa2; // [esp+458h] [ebp-4h] BYREF
+    int n;
+    int defaultDevice;
+    int oldCount;
+    int oldSelected;
+    unsigned int deviceIndex;
+    unsigned int rawDeviceCount;
+    unsigned int deviceCount;
+    HRESULT hr;
+    IXAudio2 *xa2;
+    char newNames[16][256];
+    char newGuids[16][256];
+    _GUID newGuidValues[16];
+    int newIndices[16];
+    char keepGuid[256];
+    char keepName[256];
+    char keepUiName[256];
+    bool first;
+
+    keepGuid[0] = 0;
+    keepName[0] = 0;
+    keepUiName[0] = 0;
+    oldCount = sd_xa2_num_devices ? sd_xa2_num_devices->current.integer : 0;
+    oldSelected = 0;
+    first = (sd_xa2_device_guid == 0);
+    if ( !first )
+    {
+        int gi = sd_xa2_device_guid->current.integer;
+        int ni = sd_xa2_device_name ? sd_xa2_device_name->current.integer : -1;
+        int ui = ui_sd_xa2_device_name ? ui_sd_xa2_device_name->current.integer : -1;
+
+        oldSelected = gi;
+        if ( gi >= 0 && gi < oldCount )
+            I_strncpyz(keepGuid, sd_xa2_device_guids[gi], sizeof(keepGuid));
+        if ( ni >= 0 && ni < oldCount )
+            I_strncpyz(keepName, sd_xa2_device_names[ni], sizeof(keepName));
+        if ( ui >= 0 && ui < oldCount )
+            I_strncpyz(keepUiName, sd_xa2_device_names[ui], sizeof(keepUiName));
+    }
+
+    memset(newNames, 0, sizeof(newNames));
+    memset(newGuids, 0, sizeof(newGuids));
+    memset(newGuidValues, 0, sizeof(newGuidValues));
+    for ( n = 0; n < sd_max_num_devices; ++n )
+        newIndices[n] = -1;
+    n = 0;
+    defaultDevice = 0;
 
     xa2 = 0;
-    if ( sd_xa2_num_devices->current.integer )
-        return 1;
     CoInitializeEx(0, 0);
     hr = XAudio2Create(&xa2, 0, XAUDIO2_ANY_PROCESSOR);
-    if ( hr < 0 )
-        return 0;
-    defaultDevice = 0;
-    hr = xa2->GetDeviceCount(&deviceCount);
-    if ( hr >= 0 )
+    if ( FAILED(hr) )
     {
-        if ( deviceCount >= sd_max_num_devices )
-            v1 = sd_max_num_devices;
+        Com_Printf(0, "bo1_snd: XAudio2Create for device enumeration failed (hr 0x%08x); keeping the previous device list\n", (unsigned int)hr);
+        if ( sd_xa2_num_devices )
+            Dvar_SetInt((dvar_s *)sd_xa2_num_devices, 0);
+        return 0;
+    }
+
+    rawDeviceCount = 0;
+    hr = xa2->GetDeviceCount(&rawDeviceCount);
+    if ( SUCCEEDED(hr) )
+    {
+        if ( rawDeviceCount >= sd_max_num_devices )
+            deviceCount = sd_max_num_devices;
         else
-            v1 = deviceCount;
-        deviceCount = v1;
+            deviceCount = rawDeviceCount;
+        Com_Printf(0, "bo1_snd: XAudio2 reports %u device(s)\n", rawDeviceCount);
         for ( deviceIndex = 0; deviceIndex < deviceCount; ++deviceIndex )
         {
-            xa2->GetDeviceDetails(deviceIndex, &deviceDetails);
-            if ( SD_XAudio2CheckDevice(xa2, &deviceDetails, deviceIndex) )
+            XAUDIO2_DEVICE_DETAILS details;
+            char nameA[256];
+            bool usable;
+
+            memset(&details, 0, sizeof(details));
+            hr = xa2->GetDeviceDetails(deviceIndex, &details);
+            if ( FAILED(hr) )
             {
-                n = sd_xa2_num_devices->current.integer;
-                Dvar_SetInt((dvar_s *)sd_xa2_num_devices, n + 1);
-                WideCharToMultiByte(0, 0, deviceDetails.DisplayName, -1, sd_xa2_device_names[n], 256, 0, 0);
-                SD_XAudio2GetDeviceGUID(deviceDetails.DeviceID, &sd_deviceGUIDs[n], sd_xa2_device_guids[n], 256);
-                Com_Printf(0, "bo1_snd: device %d '%s' guid %s\n", n, sd_xa2_device_names[n], sd_xa2_device_guids[n]);
-                sd_xa2_devices_value_list[n] = sd_xa2_device_names[n];
-                sd_xa2_device_guids_value_list[n] = sd_xa2_device_guids[n];
-                sd_xa2_device_indices[n] = deviceIndex;
-                if ( deviceDetails.Role == GlobalDefaultDevice )
-                    defaultDevice = n;
+                Com_Printf(0, "bo1_snd: GetDeviceDetails(%u) failed (hr 0x%08x); skipped\n", deviceIndex, (unsigned int)hr);
+                continue;
             }
+            SD_XAudio2GetDeviceGUID(details.DeviceID, &newGuidValues[n], newGuids[n], 256);
+            WideCharToMultiByte(0, 0, details.DisplayName, -1, newNames[n], 256, 0, 0);
+            Com_Printf(0, "bo1_snd: XAudio2 device %u role=0x%x '%s' guid %s\n",
+                deviceIndex, details.Role, newNames[n], newGuids[n]);
+            usable = SD_XAudio2CheckDevice(xa2, &details, deviceIndex) != 0;
+            if ( !usable )
+            {
+                // Task 22: do not hide a device because one test voice failed. A busy or
+                // resetting endpoint is often fine a moment later, and the open path retries.
+                Com_Printf(0, "bo1_snd: mastering-voice test failed for XAudio2 device %u '%s'; keeping it in the list\n",
+                    deviceIndex, SD_XAudio2DeviceNameA(details.DisplayName, nameA, sizeof(nameA)));
+            }
+            newIndices[n] = (int)deviceIndex;
+            if ( details.Role == GlobalDefaultDevice )
+                defaultDevice = n;
+            ++n;
         }
-        sd_xa2_devices_value_list[sd_xa2_num_devices->current.integer] = 0;
-        sd_xa2_device_guids_value_list[sd_xa2_num_devices->current.integer] = 0;
+    }
+    else
+    {
+        Com_Printf(0, "bo1_snd: GetDeviceCount failed (hr 0x%08x); keeping the previous device list\n", (unsigned int)hr);
+    }
+    xa2->Release();
+
+    if ( n == 0 && !first )
+    {
+        // One empty scan (the endpoint service still starting) must not destroy a valid list.
+        Com_Printf(0, "bo1_snd: no XAudio2 devices visible; keeping the previous list of %d\n", oldCount);
+        if ( sd_xa2_num_devices )
+            Dvar_SetInt((dvar_s *)sd_xa2_num_devices, 0);
+        return 1;
+    }
+
+    if ( n > 0 )
+    {
+        for ( int i = 0; i < n; ++i )
+        {
+            memcpy(sd_xa2_device_names[i], newNames[i], 256);
+            memcpy(sd_xa2_device_guids[i], newGuids[i], 256);
+            sd_deviceGUIDs[i] = newGuidValues[i];
+            sd_xa2_device_indices[i] = newIndices[i];
+            sd_xa2_devices_value_list[i] = sd_xa2_device_names[i];
+            sd_xa2_device_guids_value_list[i] = sd_xa2_device_guids[i];
+        }
+        sd_xa2_devices_value_list[n] = 0;
+        sd_xa2_device_guids_value_list[n] = 0;
+    }
+
+    if ( sd_xa2_num_devices )
+        Dvar_SetInt((dvar_s *)sd_xa2_num_devices, n);
+
+    if ( first )
+    {
         sd_xa2_device_guid = _Dvar_RegisterEnum(
                                                      "sd_xa2_device_guid",
                                                      sd_xa2_device_guids_value_list,
@@ -682,8 +876,36 @@ char __cdecl SD_XAudio2EnumerateDevices()
                                                      0,
                                                      "UI selected sound device");
     }
-    //((void (__thiscall *)(IXAudio2 *, IXAudio2 *))xa2->Release)(xa2, xa2);
-    xa2->Release();
+    else
+    {
+        dvar_s *guidDvar = (dvar_s *)sd_xa2_device_guid;
+        dvar_s *nameDvar = (dvar_s *)sd_xa2_device_name;
+        dvar_s *uiDvar = (dvar_s *)ui_sd_xa2_device_name;
+        int keepIndex;
+
+        // The enum domains keep a pointer to the value-list arrays, so only the count changes.
+        guidDvar->domain.enumeration.stringCount = n;
+        nameDvar->domain.enumeration.stringCount = n;
+        uiDvar->domain.enumeration.stringCount = n;
+
+        keepIndex = SD_FindListIndexByGUIDText(keepGuid, n);
+        if ( keepIndex < 0 && keepName[0] )
+            keepIndex = SD_FindListIndexByName(keepName, n);
+        if ( keepIndex < 0 && keepUiName[0] )
+            keepIndex = SD_FindListIndexByName(keepUiName, n);
+        if ( keepIndex < 0 )
+            keepIndex = (defaultDevice >= 0 && defaultDevice < n) ? defaultDevice : 0;
+
+        if ( (keepGuid[0] || keepName[0]) && keepIndex != oldSelected )
+            Com_Printf(0, "bo1_snd: device list rescanned: '%s' is now index %d (was %d)\n",
+                sd_xa2_device_names[keepIndex], keepIndex, oldSelected);
+        else
+            Com_Printf(0, "bo1_snd: device list rescanned: %d device(s)\n", n);
+
+        Dvar_SetInt(guidDvar, keepIndex);
+        Dvar_SetInt(nameDvar, keepIndex);
+        Dvar_SetInt(uiDvar, keepIndex);
+    }
     return 1;
 }
 
@@ -764,20 +986,33 @@ char __cdecl SD_XAudio2CheckDevice(
 {
     IXAudio2MasteringVoice *testVoice; // [esp+4h] [ebp-Ch] BYREF
     HRESULT hr; // [esp+8h] [ebp-8h]
+    HRESULT hrRetry;
     unsigned int nChannels; // [esp+Ch] [ebp-4h]
+    char nameA[256];
 
     if (deviceDetails->OutputFormat.Format.nChannels < 2u)
     {
+        Com_Printf(0, "bo1_snd: XAudio2 device %u '%s' reports %u channel(s); not usable for stereo output\n",
+            deviceIndex, SD_XAudio2DeviceNameA(deviceDetails->DisplayName, nameA, sizeof(nameA)),
+            deviceDetails->OutputFormat.Format.nChannels);
         return 0;
     }
     nChannels = deviceDetails->OutputFormat.Format.nChannels <= 8u ? 0 : 8;
     testVoice = 0;
     hr = pXAudio2->CreateMasteringVoice(&testVoice, nChannels, 48000u, 0, deviceIndex, 0);
-    if ( hr )
+    if ( FAILED(hr) )
     {
-        hr = pXAudio2->CreateMasteringVoice(&testVoice, nChannels, deviceDetails->OutputFormat.Format.nSamplesPerSec > 48000 ? 48000 : 0, 0, deviceIndex, 0);
-        if (hr)
+        // Task 22: retry at the endpoint's native rate (44.1 kHz, 96 kHz, ...) instead of only
+        // covering the >48 kHz case. Log both failures so a hidden device is never silent again.
+        testVoice = 0;
+        hrRetry = pXAudio2->CreateMasteringVoice(&testVoice, nChannels, 0, 0, deviceIndex, 0);
+        if ( FAILED(hrRetry) )
         {
+            Com_Printf(0, "bo1_snd: mastering-voice test failed for XAudio2 device %u '%s' (native %u Hz, %u ch): 0x%08x, retry 0x%08x\n",
+                deviceIndex, SD_XAudio2DeviceNameA(deviceDetails->DisplayName, nameA, sizeof(nameA)),
+                deviceDetails->OutputFormat.Format.nSamplesPerSec,
+                deviceDetails->OutputFormat.Format.nChannels,
+                (unsigned int)hr, (unsigned int)hrRetry);
             return 0;
         }
     }
@@ -790,57 +1025,129 @@ void SD_SwitchDevice()
     int listIndex; // [esp+0h] [ebp-4h]
     int deviceIndex;
     int deviceCount;
-    int fallbackIndex;
+    unsigned int liveCount;
+    XAUDIO2_DEVICE_DETAILS actual;
+    char actualName[256];
+    char actualGuid[256];
+    _GUID actualGuidValue;
+    bool haveActual;
 
-    if ( sd_xa2_num_devices->current.integer )
+    if ( !sd_xa2_num_devices || !sd_xa2_num_devices->current.integer )
+        return;
+    iassert(g_sd.xa2);
+    if ( !g_sd.xa2 )
+        return;
+    deviceCount = sd_xa2_num_devices->current.integer;
+    listIndex = sd_xa2_device_guid->current.integer;
+    if ( listIndex < 0 || listIndex >= deviceCount )
     {
-        iassert(g_sd.xa2);
-        if ( !g_sd.xa2 )
-            return;
-        deviceCount = sd_xa2_num_devices->current.integer;
-        listIndex = sd_xa2_device_guid->current.integer;
-        if ( listIndex < 0 || listIndex >= deviceCount )
+        Com_Printf(0, "bo1_snd: device list index %d is outside 0..%d; using the default device\n",
+            listIndex, deviceCount - 1);
+        listIndex = 0;
+        Dvar_SetInt((dvar_s *)sd_xa2_device_guid, 0);
+    }
+
+    memset(&actual, 0, sizeof(actual));
+    haveActual = false;
+    deviceIndex = SD_XAudio2FindDeviceIndex(&sd_deviceGUIDs[listIndex], &actual, &liveCount);
+    if ( deviceIndex >= 0 )
+    {
+        // Task 22: XAudio2's indices are positions in a live list. The GUID is the stable
+        // identity, so use the index the endpoint has *now*, not the one cached at startup.
+        if ( deviceIndex != sd_xa2_device_indices[listIndex] )
+            Com_Printf(0, "bo1_snd: XAudio2 list moved: '%s' is now index %d (cached %d); using the live index\n",
+                sd_xa2_device_names[listIndex], deviceIndex, sd_xa2_device_indices[listIndex]);
+        sd_xa2_device_indices[listIndex] = deviceIndex;
+        haveActual = true;
+    }
+    else
+    {
+        Com_Printf(0, "bo1_snd: selected device %d '%s' guid %s is not in XAudio2's live list; falling back\n",
+            listIndex, sd_xa2_device_names[listIndex], sd_xa2_device_guids[listIndex]);
+        deviceIndex = -1;
+        liveCount = 0;
+        if ( SUCCEEDED(g_sd.xa2->GetDeviceCount(&liveCount)) )
         {
-            Com_Printf(0, "bo1_snd: device list index %d is outside 0..%d; using the default device\n",
-                listIndex, deviceCount - 1);
-            listIndex = 0;
-            Dvar_SetInt((dvar_s *)sd_xa2_device_guid, 0);
-        }
-        deviceIndex = sd_xa2_device_indices[listIndex];
-        // Task 15: the XAudio2 device list is built once at the first SND_Init. A device that was
-        // unplugged since then must not index a stale entry or kill the sound system.
-        if ( deviceIndex < 0 || FAILED(g_sd.xa2->GetDeviceDetails(deviceIndex, &g_sd.details)) )
-        {
-            Com_Printf(0, "bo1_snd: device %d '%s' is unavailable; falling back to the first usable device\n",
-                listIndex, sd_xa2_device_names[listIndex]);
-            fallbackIndex = -1;
-            for ( int i = 0; i < deviceCount; ++i )
+            // Prefer the endpoint Windows has as the multimedia default.
+            for ( unsigned int i = 0; i < liveCount; ++i )
             {
-                if ( sd_xa2_device_indices[i] >= 0
-                    && SUCCEEDED(g_sd.xa2->GetDeviceDetails(sd_xa2_device_indices[i], &g_sd.details)) )
+                XAUDIO2_DEVICE_DETAILS details;
+
+                memset(&details, 0, sizeof(details));
+                if ( FAILED(g_sd.xa2->GetDeviceDetails(i, &details)) )
+                    continue;
+                if ( details.Role == GlobalDefaultDevice )
                 {
-                    fallbackIndex = i;
+                    actual = details;
+                    deviceIndex = (int)i;
                     break;
                 }
             }
-            if ( fallbackIndex < 0 )
+            if ( deviceIndex < 0 )
             {
-                Com_Printf(0, "bo1_snd: no usable XAudio2 device; keeping the current output\n");
-                return;
+                for ( unsigned int i = 0; i < liveCount; ++i )
+                {
+                    XAUDIO2_DEVICE_DETAILS details;
+
+                    memset(&details, 0, sizeof(details));
+                    if ( SUCCEEDED(g_sd.xa2->GetDeviceDetails(i, &details)) )
+                    {
+                        actual = details;
+                        deviceIndex = (int)i;
+                        break;
+                    }
+                }
             }
-            listIndex = fallbackIndex;
-            deviceIndex = sd_xa2_device_indices[listIndex];
-            Com_Printf(0, "bo1_snd: using device %d '%s' guid %s instead\n", listIndex,
-                sd_xa2_device_names[listIndex], sd_xa2_device_guids[listIndex]);
-            Dvar_SetInt((dvar_s *)sd_xa2_device_guid, listIndex);
         }
-        g_sd.deviceIndex = deviceIndex;
-        g_sd.deviceGUID = sd_deviceGUIDs[listIndex];
-        g_sd.deviceGUIDValid = 1;
-        Com_Printf(0, "bo1_snd: active device %d/%d '%s' XAudio2 index %d guid %s\n", listIndex, deviceCount,
-            sd_xa2_device_names[listIndex], deviceIndex, sd_xa2_device_guids[listIndex]);
-        R_CinematicInitSound(&g_sd.deviceGUID);
+        if ( deviceIndex < 0 )
+        {
+            Com_Printf(0, "bo1_snd: no usable XAudio2 device; keeping the current output\n");
+            return;
+        }
+        haveActual = true;
+
+        // If the fallback endpoint is in the menu list, point the dvar at it so the UI and the
+        // open device agree. The name dvar keeps the user's preference for the next restart.
+        memset(&actualGuidValue, 0, sizeof(actualGuidValue));
+        if ( SD_XAudio2ParseDeviceGUID(actual.DeviceID, &actualGuidValue, actualGuid, sizeof(actualGuid)) )
+        {
+            int fallbackList = SD_FindListIndexByGUIDValue(&actualGuidValue, deviceCount);
+
+            if ( fallbackList >= 0 )
+            {
+                Com_Printf(0, "bo1_snd: using list device %d '%s' instead\n",
+                    fallbackList, sd_xa2_device_names[fallbackList]);
+                listIndex = fallbackList;
+                sd_xa2_device_indices[fallbackList] = deviceIndex;
+                Dvar_SetInt((dvar_s *)sd_xa2_device_guid, fallbackList);
+            }
+            else
+            {
+                Com_Printf(0, "bo1_snd: using XAudio2 device %d which is not in the menu list\n", deviceIndex);
+            }
+        }
+        else
+        {
+            Com_Printf(0, "bo1_snd: using XAudio2 device %d; its endpoint GUID could not be parsed\n", deviceIndex);
+        }
     }
+
+    if ( !haveActual || FAILED(g_sd.xa2->GetDeviceDetails(deviceIndex, &actual)) )
+    {
+        Com_Printf(0, "bo1_snd: XAudio2 device %d is no longer readable; keeping the current output\n", deviceIndex);
+        return;
+    }
+
+    g_sd.details = actual;
+    g_sd.deviceIndex = deviceIndex;
+    actualGuid[0] = 0;
+    memset(&g_sd.deviceGUID, 0, sizeof(g_sd.deviceGUID));
+    g_sd.deviceGUIDValid = SD_XAudio2ParseDeviceGUID(actual.DeviceID, &g_sd.deviceGUID, actualGuid, sizeof(actualGuid)) ? 1 : 0;
+
+    Com_Printf(0, "bo1_snd: active device %d/%d '%s' XAudio2 index %d '%s' guid %s\n",
+        listIndex, deviceCount, sd_xa2_device_names[listIndex], deviceIndex,
+        SD_XAudio2DeviceNameA(actual.DisplayName, actualName, sizeof(actualName)), actualGuid);
+    R_CinematicInitSound(&g_sd.deviceGUID);
 }
 
 void SND_InitMasterVoice()
@@ -857,24 +1164,36 @@ void SND_InitMasterVoice()
 
     hr = g_sd.xa2->CreateMasteringVoice(&g_sd.masterVoice, inputChannels, inputSampleRate, 0, g_sd.deviceIndex < 0 ? 0 : g_sd.deviceIndex, 0);
 
-    // Task 15: an unplugged/stale device can still have details but fail to open. Retry the default
-    // XAudio2 device once instead of leaving the game silent, and record the fallback.
+    // Task 15/22: an unplugged/stale device can still have details but fail to open. Retry the
+    // default XAudio2 device once instead of leaving the game silent, and record the fallback
+    // by its real endpoint GUID (not by a cached list position).
     if ( FAILED(hr) && g_sd.deviceIndex != 0 )
     {
-        for ( int n = 0; n < sd_xa2_num_devices->current.integer; ++n )
+        XAUDIO2_DEVICE_DETAILS details;
+        _GUID guid;
+        char nameA[256];
+        char guidA[256];
+
+        memset(&details, 0, sizeof(details));
+        memset(&guid, 0, sizeof(guid));
+        if ( SUCCEEDED(g_sd.xa2->GetDeviceDetails(0, &details)) )
         {
-            if ( sd_xa2_device_indices[n] != 0 || FAILED(g_sd.xa2->GetDeviceDetails(0, &g_sd.details)) )
-                continue;
-            Com_Printf(0, "bo1_snd: mastering voice on device %d failed (hr 0x%08x); retrying the default XAudio2 device 0 '%s'\n",
-                g_sd.deviceIndex, (unsigned int)hr, sd_xa2_devices_value_list[n]);
+            int listIndex = -1;
+            bool guidOk = SD_XAudio2ParseDeviceGUID(details.DeviceID, &guid, guidA, sizeof(guidA));
+
+            Com_Printf(0, "bo1_snd: mastering voice on XAudio2 device %d failed (hr 0x%08x); retrying device 0 '%s'\n",
+                g_sd.deviceIndex, (unsigned int)hr, SD_XAudio2DeviceNameA(details.DisplayName, nameA, sizeof(nameA)));
             g_sd.deviceIndex = 0;
-            g_sd.deviceGUID = sd_deviceGUIDs[n];
-            g_sd.deviceGUIDValid = 1;
-            Dvar_SetInt((dvar_s *)sd_xa2_device_guid, n);
+            g_sd.details = details;
+            g_sd.deviceGUID = guid;
+            g_sd.deviceGUIDValid = guidOk ? 1 : 0;
+            if ( guidOk )
+                listIndex = SD_FindListIndexByGUIDValue(&guid, sd_xa2_num_devices->current.integer);
+            if ( listIndex >= 0 )
+                Dvar_SetInt((dvar_s *)sd_xa2_device_guid, listIndex);
             inputChannels = g_sd.details.OutputFormat.Format.nChannels <= 8u ? 0 : 8;
             inputSampleRate = g_sd.details.OutputFormat.Format.nSamplesPerSec > 48000 ? 48000 : 0;
             hr = g_sd.xa2->CreateMasteringVoice(&g_sd.masterVoice, inputChannels, inputSampleRate, 0, 0, 0);
-            break;
         }
     }
     if ( FAILED(hr) )
@@ -884,10 +1203,17 @@ void SND_InitMasterVoice()
     
     if ( g_sd.masterVoice )
     {
-        if ( sd_xa2_device_guid && sd_xa2_devices_value_list[sd_xa2_device_guid->current.integer] )
-            Com_Printf(0, "bo1_snd: mastering voice ready on device %d '%s' guid %s\n",
-                sd_xa2_device_guid->current.integer, sd_xa2_devices_value_list[sd_xa2_device_guid->current.integer],
-                sd_xa2_device_guids_value_list[sd_xa2_device_guid->current.integer]);
+        char masterNameA[256];
+        char masterGuidA[256];
+        _GUID masterGuid;
+        bool masterGuidOk;
+
+        masterGuidA[0] = 0;
+        memset(&masterGuid, 0, sizeof(masterGuid));
+        masterGuidOk = SD_XAudio2ParseDeviceGUID(g_sd.details.DeviceID, &masterGuid, masterGuidA, sizeof(masterGuidA));
+        Com_Printf(0, "bo1_snd: mastering voice ready on XAudio2 index %d '%s' guid %s\n",
+            g_sd.deviceIndex, SD_XAudio2DeviceNameA(g_sd.details.DisplayName, masterNameA, sizeof(masterNameA)),
+            masterGuidOk ? masterGuidA : "?");
         if ( Sys_IsHeadless() ) // p1: bo1_headless_sound (win_main.cpp) - load and mix as usual, output silence
         {
             const HRESULT hrVol = g_sd.masterVoice->SetVolume(0.0f, 0);

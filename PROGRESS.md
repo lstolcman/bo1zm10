@@ -3,6 +3,38 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 22: sound device GUID resolution + rescan (DONE)
+
+**Reported:** "Głośniki Realtek is missing from the list ... I selected the
+GO:PODCAST and sound goes to Głośniki Realtek." Windows had five active render
+endpoints; the ~20:57 game session listed four.
+
+**Cause (event log + game logs):** the Realtek endpoint `{bd589536-...}` was
+state 8 (unplugged/not present) from 15:31:21 until 20:57:20
+(`Microsoft-Windows-Audio/Operational` event 65). The session started before
+that change and cached four devices (GO 0, Steam 1, Nahimic 2, EA271U 3). When
+Realtek became active, XAudio2 2.7 reordered to Realtek 0 ... GO 4. The engine
+opened cached **positions**, so selecting GO (cached 0) opened Realtek, while the
+log printed the cached GO name. The list was never rescanned, and
+`SD_XAudio2CheckDevice` hid a device whose test voice failed without a log.
+
+**Fix (`src/sound/snd_driver_xaudio2.cpp`):** resolve the selected endpoint by
+its `DeviceID` GUID against the live XAudio2 list at every open
+(`SD_XAudio2FindDeviceIndex`), log a moved index, record the actual GUID for
+`R_CinematicInitSound`, fall back to the live default if the GUID is missing,
+rescan on every `SD_Init` (`snd_restart`) and remap the selection by GUID/name,
+and log the raw list plus test-voice HRESULTs while keeping devices whose test
+voice failed. Full write-up `docs/task22-sound-device-guid.md`.
+
+**Validation:** final `build\Release\BO1Zombies.exe` 11,562,496 B (21:41:18);
+`t22-final` enumerated 5 devices and rescanned on `snd_restart`; the
+index-shift test made GO the default mid-run and logged
+`device list rescanned: 'GO' is now index 0 (was 4)` then
+`active device 0/5 'GO' XAudio2 index 0 'GO'`, i.e. the live GO endpoint, not
+the old index 4 (Realtek). Default restored; no Com_ERROR/assert/Application
+Error. No listening test (headless volume 0); the menu refreshes on
+`snd_restart`.
+
 ## 2026-11-26 — Task 16 remaining headless flake: D3D9Ex Present stall (DONE)
 
 **Result.** Task 16 is **DONE**. The `0xC0000005` crash was already fixed
