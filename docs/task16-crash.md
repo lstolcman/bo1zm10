@@ -173,9 +173,10 @@ game runs):
 | `t16-6p-d` | 6 | 6/6 clean | 0 | 0 |
 | `t16-8p-a` | 8 | **8/8 clean** | 0 | 0 |
 
-That is 64 post-fix client loads, **zero `BO1_HEADLESS CRASH`, zero `0xC0000005`,
-zero Application Error 1000, zero `BO1_HEADLESS ASSERT`, zero `Com_ERROR:`** in the
-clients. Four runs lost one client to the known headless asset wait; the server
+That is 72 post-fix client loads (40 at 10p + 24 at 6p + 8 at 8p), **zero
+`BO1_HEADLESS CRASH`, zero `0xC0000005`, zero Application Error 1000, zero
+`BO1_HEADLESS ASSERT`, zero `Com_ERROR:`** in the clients. Four runs lost one
+client to the known headless asset wait; the server
 timed that client out and continued with the rest (no server deadlock). The stalled
 client's thread dump (`build\run\t13-t16-10p-dump-c-c5\main\bo1_threads.log`) shows
 the main thread in `DB_FindXAssetHeader`/`CG_Init` with

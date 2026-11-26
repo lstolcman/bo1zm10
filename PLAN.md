@@ -1475,7 +1475,7 @@ port, record it and continue with the next.
     from the Bink unlock callback on the render thread). The fix guards all four
     plane locks (skip when `LockRect` fails or `pBits`/the source is NULL); the
     crash filter now scans the exe range for a DLL fault. Evidence:
-    `docs/task16-crash.md`, 6 matching WER dumps, post-fix 64 client loads with
+    `docs/task16-crash.md`, 6 matching WER dumps, post-fix 72 client loads with
     zero `0xC0000005`/crash lines. **Not DONE:** 3 of 4 post-fix 10p attempts
     (and 1 of 4 6p) lost one client to the known **headless asset-wait** flake
     (`bo1_headless: main thread waits ... remote screen update -1`, server

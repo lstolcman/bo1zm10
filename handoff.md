@@ -36,7 +36,7 @@ build/run steps) first.
   plane locks (texture/plane/source, zeroed `lr`, HRESULT, `pBits`; unlock only
   after success; one warning) and `Sys_HeadlessExceptionFilter` now scans the
   exe stack range for a DLL fault with a recursion guard. Build
-  `BO1Zombies.exe` **11,490,304 B**, 13:50:53. Post-fix 64 client loads (4x10p,
+  `BO1Zombies.exe` **11,490,304 B**, 13:50:53. Post-fix 72 client loads (4x10p,
   4x6p, 1x8p): zero `0xC0000005`/crash/Application Error/assert/Com_ERROR;
   10p 10/10 once and 9/10 three times; 6p 6/6 three times and 5/6 once; 8p 8/8.
   The missing clients are the **headless asset-wait** artifact

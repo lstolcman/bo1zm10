@@ -40,7 +40,7 @@ after a successful lock, and logs one
 When locks succeed the copy is unchanged. Build: incremental Win32 Release exit
 0, `BO1Zombies.exe` **11,490,304 B**, 2026-11-26 13:50:53 (`t16-build-2.log`).
 
-**Stress (post-fix, sequential).** 64 client loads: 4x10p, 4x6p, 1x8p. Zero
+**Stress (post-fix, sequential).** 72 client loads: 4x10p, 4x6p, 1x8p. Zero
 `0xC0000005`, zero `BO1_HEADLESS CRASH`, zero Application Error 1000, zero
 asserts, zero `Com_ERROR:`. Results: `t16-10p-dump-b` 10/10 clean;
 `t16-10p-fix-a`/`dump-a`/`dump-c` 9/10 (Players 8/8/5); 6p `a/c/d` 6/6,
