@@ -62,7 +62,7 @@ clears it. No name is invented: if no client is connected the text is generic. T
 `src/cgame_mp/cg_main_mp.cpp`, `src/cgame/cg_sp_hud.cpp/.h`,
 `docs/task14-loading.md`, `docs/shots/task14-{loading-status,first-frame,10p-startup}.jpg`.
 Win32 Release rebuild: `BO1Zombies.exe` 11,489,280 B
-(`%TEMP%\opencode\t14-build-7.log`). Logs `%TEMP%\opencode\t14-wait4-host.log` +
+(`%TEMP%\opencode\t14-build-8.log`). Logs `%TEMP%\opencode\t14-wait4-host.log` +
 `-p1/-p2.log`, `t14-handoff2-c1.log`, `t14-10p-a-host.log` + `-c1..c10.log`; runners
 `task14-{probe,headprobe,waitprobe}.ps1` (temp-only). Task 11b Part B, Task 16b, Task 20
 and Task 21 were not touched; 20/21 remain ON HOLD.

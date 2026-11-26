@@ -196,7 +196,9 @@ layout is unchanged).
 - `src/cgame/cg_sp_hud.cpp` / `.h`: `CG_SP_GetScreenFadeAlpha`.
 - Win32 Release rebuild (`$env:UCRTContentRoot='C:\Program Files (x86)\Windows Kits\10\'`,
   `cmake --build build --config Release`): `build\Release\BO1Zombies.exe` 11,489,280 bytes,
-  2026-11-26 09:15:50; build log `%TEMP%\opencode\t14-build-7.log`.
+  2026-11-26 09:20:40; build log `%TEMP%\opencode\t14-build-8.log`. The test-only
+  `bo1_loadstatus_hold_ms` is registered in `win_main.cpp` with the other test dvars
+  (default 0).
 
 ## Limitations
 

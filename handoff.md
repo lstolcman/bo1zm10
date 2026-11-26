@@ -55,7 +55,7 @@ Evidence JPGs (800x600): `docs/shots/task14-loading-status.jpg` (23,072 B:
 - **Code:** `cl_scrn_mp.cpp` (draw/stage/self filter/hand-off/log), `sv_main_mp.cpp/.h`
   (status writer), `cl_parse_mp.cpp` (immediate `v` apply), `cg_draw_mp.cpp/.h` +
   `cg_main_mp.cpp` (HUD latch/reset), `cg_sp_hud.cpp/.h` (fade alpha getter). Win32
-  Release `BO1Zombies.exe` 11,489,280 B, build log `%TEMP%\opencode\t14-build-7.log`.
+  Release `BO1Zombies.exe` 11,489,280 B, build log `%TEMP%\opencode\t14-build-8.log`.
 - **Logs:** `%TEMP%\opencode\t14-wait4-host.log` + `-p1.log`/`-p2.log`,
   `t14-handoff2-c1.log`, `t14-10p-a-host.log` + `-c1..c10.log`; runners
   `%TEMP%\opencode\task14-{probe,headprobe,waitprobe}.ps1` (temp-only).
