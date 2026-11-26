@@ -1,9 +1,35 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 15 DONE: Options -> Audio changes the output device;
-Tasks 8-14 and 11b Part A done. Task 11b Part B pending Task 18). Read `PLAN.md`
-(goals, tasks, code locations) and `COMPILING.md` (requirements, build/run steps)
-first.
+Updated: 2026-11-26 (Task 15 DONE at `2ed934e`; Tasks 8-14 and 11b Part A done;
+Task 11b Part B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP
+on branch `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to
+`main`. Task 14b/14c are REQUESTED, not implemented; Task 19 moved between them;
+Task 20/21 ON HOLD). Read `PLAN.md` (goals, tasks, code locations) and
+`COMPILING.md` (requirements, build/run steps) first.
+
+## Plan state (2026-11-26, docs-only)
+
+- **Order:** `Task 14 -> Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 ->
+  Task 16 -> Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 20/21
+  stay ON HOLD and last; Task 11b is a lettered track (Part B after Task 18).
+- **Task 15 DONE** at `2ed934e`.
+- **Task 11c (Linux dedicated server): STOPPED / WIP.** The user stopped Linux
+  work on 2026-11-26. Work is preserved on branch `task11c-linux-dedicated`
+  (based on `2ed934e`) with a resumable handoff at
+  `docs/task11c-linux-handoff.md` on that branch; `main` keeps only the plan
+  entry. Do not merge/push it to main, do not restart it without an explicit
+  user request, and do not claim the Linux build is green or that a client
+  connected.
+- **Task 11d (full Linux client): STOPPED / DEFERRED.** Only an explicit user
+  request can start it; it is not a flag on Task 11c.
+- **Task 14 C++ status-screen changes** move to branch `task14-loading-screen`;
+  pending, not moved yet.
+- **Task 14b** (names-only "waiting for players to load:" list) and **Task 14c**
+  (minimize button on the CoD window) are **REQUESTED / not implemented**.
+- **Stuck-helper rule:** poll every 60 s; if no game/helper progress, kill only
+  agent-started stale helper/wait-probe processes, verify the committed outcome
+  and continue. Never wait indefinitely on a session whose outcome is already
+  `succeeded`.
 
 ## Task 15 — Options -> Audio device selection (DONE, 2026-11-26)
 
@@ -528,7 +554,7 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 15 done; next Task 16)
+## Current session state (2026-11-26, Task 15 done; next Task 19 ping)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
   Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
@@ -548,7 +574,8 @@ The user was off; all input was automated with SendInput. No
   is DONE** (`docs/task15-audio.md`, JPG `docs/shots/task15-audio-device.jpg`):
   the menu's `ui_sd_xa2_device_name` was never registered; it is now registered
   with the device enum, the retail Apply script works, and a UI-only change is
-  applied on `snd_restart` or at the next level load. Next is Task 16.
+  applied on `snd_restart` or at the next level load. Next is Task 19 (ping),
+  then Task 16; Task 14b/14c are REQUESTED, not implemented.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -646,7 +673,8 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 16** (stuck player / client-load crash). Task 8, Task 9, Task 10,
+- Next: **Task 19** (ping column), then **Task 16** (stuck player / client-load
+  crash). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13, Task 14 and Task 15 are DONE: Task 9
   covers all eleven zombie
   zones with 10 players and a JPG per map (`docs/task9-results.md`); Task 10 adds
@@ -663,7 +691,12 @@ The user was off; all input was automated with SendInput. No
   `docs/shots/task14-loading-status.jpg`, `task14-first-frame.jpg`,
   `task14-10p-startup.jpg`); Task 15 fixes Options -> Audio
   (`docs/task15-audio.md`, JPG `docs/shots/task15-audio-device.jpg`). Task 11b
-  **Part B** (GUID/HWID restore) runs after Task 18. Task 18 is Win10/11-first with
+  **Part B** (GUID/HWID restore) runs after Task 18. **Task 11c is STOPPED / WIP**
+  on branch `task11c-linux-dedicated` (resumable handoff
+  `docs/task11c-linux-handoff.md` there; not merged to main); **Task 11d (full
+  Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b/14c
+  are REQUESTED, not implemented; Task 14's C++ status-screen changes move to
+  `task14-loading-screen` (pending). Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
   remains in its own subagent; commits follow the detailed-message rule in

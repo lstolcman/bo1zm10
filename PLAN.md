@@ -169,6 +169,12 @@ Run the exe against the game data in place:
     host; a headless client is acceptable for a log-only check.
 - **After every git commit: push to origin** (remote added 2026-11-25:
   `git@github.com:lstolcman/bo1zm.git`).
+- **Stuck-helper rule (user instruction 2026-11-26):** poll every **60 s**. If
+  there is no game/helper progress, kill only **agent-started** stale
+  helper/wait-probe processes (never a user process), verify the committed
+  outcome, and continue. Never wait indefinitely on a session whose outcome is
+  already `succeeded` - a succeeded outcome is final; clean up only its local
+  leftovers and move on.
 - `handoff.md` carries state to the next session.
 
 ## Why the native port is small
@@ -248,7 +254,18 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-26): Tasks 1-15 DONE, Task 11b Part A DONE.** Task 11 built/ran
+**Current mainline order (user instruction 2026-11-26):** `Task 14 -> Task 14b ->
+Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 -> Task 16b -> Task 17 ->
+Task 18 -> Task 20 -> Task 21`. Task 20/21 stay ON HOLD and LAST. Task 11b is a
+lettered track (Part B after Task 18). **Task 11c (Linux dedicated server) is
+STOPPED / WIP** and **Task 11d (full Linux client) is STOPPED / DEFERRED** - both
+only start again on an explicit user request, not on this Windows chain; their
+work stays off `main` (11c: branch `task11c-linux-dedicated`). Task 14b and Task
+14c are **REQUESTED / not implemented**; Task 19 (ping) moved between them.
+
+**Current state (2026-11-26): Tasks 1-15 DONE, Task 11b Part A DONE. Task 11c is
+STOPPED / WIP on branch `task11c-linux-dedicated` (not main); Task 11d is
+STOPPED / DEFERRED.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
 running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
 Part A adds the empty-server reset, the configurable first-join window and the
@@ -274,8 +291,14 @@ retail Apply script works, and a UI-only change is applied on `snd_restart` or
 at the next level load. Menu- and level-load switches to GO:PODCAST were verified
 by the device log; the `+set sd_xa2_device_guid` workaround and the default
 device still work. **Part B
-(GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.** Next:
-Task 16. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+(GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.**
+Task 14b (names-only waiting list) and Task 14c (window minimize button) are
+REQUESTED and **not implemented**; Task 19 (ping) now sits between them. Next
+executable mainline task: **Task 19 (ping), then Task 16**. Task 11c is
+**STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
+handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
+**STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
+Windows chain. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -298,7 +321,8 @@ map loads cleanly in this port. Tasks 6-21 stay queued, with **Task 15 (sound
 device selection does not apply)**, **Task 16 (stuck player / client-load
 `0xC0000005` crash)**, **Task 17 (player colours)**, **Task 18 (points
 persistence)** and **Task 21 (packaging, on hold, the LAST task)** named behind
-them in order; **Task 20 (full build verification) is also on hold**. Current
+them in order; **Task 20 (full build verification) is also on hold**. *(This is a
+2026-11-25 snapshot; the current mainline order is the one stated above.)* Current
 version: last commit in `git log` (pushed to origin =
 git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
@@ -747,9 +771,9 @@ port, record it and continue with the next.
       faked; if a scenario cannot be automated, record the blocker.
     - **Order:** `Task 11 -> Task 11b (Part A, server empty reset/freeze/late
       join) -> Task 12 ...`; **Part B (GUID/HWID restore) runs after Task 18
-      (points persistence) and before Task 19 (ping)**. Re-run the reconnect
-      scenarios then; do not claim Part B passed before Task 18 exists.
-      Task 20/21 stay on hold.
+      (points persistence) and before Task 20 (full build, on hold)**. Re-run
+      the reconnect scenarios then; do not claim Part B passed before Task 18
+      exists. Task 20/21 stay on hold.
     - **Non-goals:** implementing the dedicated server (Task 11), implementing
       GUID persistence (Task 18), packaging (Task 21, on hold), full build
       (Task 20, on hold). No deletion outside `%TEMP%\opencode` without user
@@ -757,8 +781,14 @@ port, record it and continue with the next.
 10. **Task 11c - Linux dedicated server for Ubuntu WSL (extends Task 11; user
     instruction 2026-11-26):**
 
-    **Status: PENDING - new task, added 2026-11-26 as a plan entry. Nothing is
-    built, run or verified yet; do not claim any part of it done.**
+    **Status: STOPPED / WIP - do not start without an explicit user request
+    (user instruction 2026-11-26).** Linux work was stopped deliberately; it is
+    **not** a blocker for the Windows task chain. Work is preserved on branch
+    `task11c-linux-dedicated` (based on `2ed934e`) with a detailed resumable
+    handoff at `docs/task11c-linux-handoff.md` on that branch. `main` keeps only
+    this plan entry; do not merge or push the branch to `main`. No result is
+    verified yet - do not claim the Linux build is green or that a client
+    connected.
 
     **Goal:** build a native **Linux dedicated server** from this source and run
     a zombie server in **Ubuntu WSL** with gcc/g++ and CMake (Unix Makefiles), so
@@ -900,17 +930,51 @@ port, record it and continue with the next.
     compile steps, run command, ports and exact file list. The global JPG rule
     applies.
 
-    **Order:** after Task 11b Part A and before Task 12 in the plan; this is a
-    **new pending task** and is **not** part of Task 20's full build or Task 21
-    packaging (both ON HOLD). It extends Task 11; no existing task numbers
-    change (11c is lettered). If a Linux-specific port change is needed, keep it
-    minimal and guard the Windows build; do not regress Task 11's Windows
-    dedicated server. Run as its own fresh subagent, strictly sequential - **no
-    parallel game runs** with other tasks; no deletion outside `%TEMP%\opencode`
-    without user confirmation; all edits/commits in `bo1zm10`; never edit
-    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    **Order:** after Task 11b Part A in the plan; this is a **lettered task**
+    and is **not** part of Task 20's full build or Task 21 packaging (both ON
+    HOLD). It extends Task 11; no existing task numbers change (11c is
+    lettered). **Separate-branch, stopped track (user instruction 2026-11-26):**
+    all its code, docs and JPG commits stay on branch `task11c-linux-dedicated`,
+    never on `main`; `main` keeps only this plan entry. Do not merge or push the
+    branch to `main`, do not restart the work, and do not assume a parallel
+    Linux run is active. If a Linux-specific port change is needed later, keep
+    it minimal and guard the Windows build; do not regress Task 11's Windows
+    dedicated server. No deletion outside `%TEMP%\opencode` without user
+    confirmation; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`,
+    the PDB folder or `pluto_t5_full_game`.
+
+    **Remaining work (resume from the branch handoff; do not start now):**
+    - Finish the CMake `BO1ZombiesDed` / Linux dedicated target and the POSIX
+      layer (sockets, threads, filesystem, console, timing).
+    - Get a clean gcc/CMake build in Ubuntu WSL.
+    - Symlinked `main` / `zone` / `mods` with `fs_basepath` / `fs_cdpath` /
+      `fs_homepath` under `/mnt/c` (no copies).
+    - Server start (`Server: zombie_cod5_prototype`, `sv_running 1`), then a
+      Windows client `connect` and round 1.
+    - Docs: compile/run, UDP 3074, WSL2 forwarding/firewall, exact zombie files.
+    - 800x600 evidence JPG.
+
+11. **Task 11d - Linux executable / full Linux client build (STOPPED /
+    DEFERRED - only start on an explicit user request; user instruction
+    2026-11-26):**
+
+    **Status: STOPPED / DEFERRED.** No implementation, no build and no JPG
+    requirement yet. This is separate from Task 11c's Linux dedicated server. A
+    full Linux client would need the renderer/window, input, audio (there is no
+    XAudio2 on Linux), shaders and Steam integration; do not assume it is a
+    build flag on Task 11c. Only an explicit user request can start it.
+
+    **Why:** the user stopped Linux work on 2026-11-26; the Windows task chain
+    continues. Do not start this task, do not add it to Task 20's full build,
+    and do not claim any part of it done.
+
+    **Order/process:** lettered task after Task 11c (no renumbering of existing
+    task IDs); if the user ever starts it, own fresh subagent on a separate
+    Linux branch, no simultaneous Windows game runs, no deletion outside
+    `%TEMP%\opencode` without confirmation; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-11. **Task 12 — known risks + GSC check**: go through the "Known risks" section
+12. **Task 12 — known risks + GSC check**: go through the "Known risks" section
    and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
    have full access). **JPG evidence:** the in-game state that shows each
    checked risk (e.g. 10-player scoreboard/HUD) alongside the GSC/log proof.
@@ -946,7 +1010,7 @@ port, record it and continue with the next.
    assert/Com_ERROR/Timing out; host + 9 clients exit 0, Player 10 stopped by the
    launcher at the host autoquit). Test-only logger `mods/task12audit`; no engine
    build and no gameplay fix in Task 12.
-12. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
+13. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
    assumptions; zombie scaling per number of players must work (10 players =>
    lots more zombies than the 4-player scenario); observe the max-value
    assumptions in the scripts; the game must not fail when 10 players are in
@@ -1041,7 +1105,7 @@ port, record it and continue with the next.
       10 rows (plus 6/8 if cheap), alongside the existing Task 13 HUD/scaling
       shots.
 
-13. **Task 14 — loading screen hand-off (no black screen)** (user instruction
+14. **Task 14 — loading screen hand-off (no black screen)** (user instruction
     2026-11-25): the loading progress bar tracks only the front-end/fastfile
     part of the load. At 100% the assets are in memory, but the game world does
     not exist yet and the client has no snapshot to draw, so the screen goes
@@ -1113,7 +1177,128 @@ port, record it and continue with the next.
     produced `task8_spawn_timeout t=33000 ... missing= Player 2`; `t14-10p-a`
     had 10/10 in-game, zero timeouts/asserts/Com_ERROR, only the 6 known
     `_gameskill.gsc` errors. Task 13's Tab layout is unchanged.
-14. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
+15. **Task 14b - minimal names-only "waiting for players to load:" list**
+    (REQUESTED, user instruction 2026-11-26; **not implemented**):
+
+    **Goal:** during the black loading screen, show a Tab/scoreboard-style
+    window with **only the connected player names**; no Points/Kills/Headshots
+    columns and no score column.
+
+    - Header exactly: **"waiting for players to load:"**; list the names as
+      they connect/load; handle 1/2/10 players and no duplicate names.
+    - Use minimal changes; prefer **GSC/UI/menu** (the Task 10 lobby list /
+      front-end GSC / `bo1_waitstatus`) and **avoid C++ if possible**; only
+      minimal cgame/client code if the UI cannot stay up through the load.
+    - This is the lightweight mainline replacement for the heavy Task 14 C++
+      status screen; Task 14's C++ changes will move to branch
+      `task14-loading-screen` (noted as pending; do not move now).
+    - Evidence when implemented: 800x600 `docs/shots/task14b-waiting-list.jpg`
+      showing the header + names only, and a log of the connected names; no fake
+      JPG.
+    - Status: **REQUESTED / not implemented**.
+
+    **Order/process:** between Task 14 and Task 19 (ping); own fresh subagent,
+    strictly sequential - **no parallel game runs**; no deletion outside
+    `%TEMP%\opencode` without explicit user confirmation; all edits/commits in
+    `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
+    PDB folder or `pluto_t5_full_game`.
+
+16. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
+    instruction 2026-11-26). User request:
+
+    > "add task to add Ping of each player to scoreboard in zombie mode (you can
+    > shring a place reserved for a name a little, and put ping on the most right
+    > side)"
+
+    **Goal:** the SP/zombie Tab scoreboard shows each player's current ping in
+    **ms** as the **rightmost column**, header `Ping`, right-aligned. The
+    local/host player may show `0` or its real ping; every remote player must
+    show its own ping.
+
+    **Layout:** shrink the name column a little to make room; keep the existing
+    Points, Kills and Headshots columns and the Task 17 row colours. Names may
+    be truncated with an ellipsis if needed; the ping column must not overlap
+    the other columns or clip at 800x600, and the 10-row board must still fit
+    (`cg_scoreboardItemHeight` 18 / `cg_scoreboardHeight` 330 at the defaults).
+
+    **Data path — investigate before changing anything:**
+    - `src/cgame/cg_sp_hud.cpp` is the SP/zombie scoreboard row and column
+      drawing. `CG_SP_GetScoreboardInfo` (around line 683) picks
+      `s_sbColumnsZombieSolo` (4 columns: name/points/kills/headshots) for the
+      LAN/`devmap` zombie game; `s_sbColumnsZombieOnline` (8 columns, used only
+      when `onlinegame`/`systemlink` is set) already carries a right-aligned
+      ping column `{ 3, 0.1f, "CGAME_SB_PING", 2 }`, and `CG_SP_DrawClientScore`
+      case 3 already prints `va("%i", score->ping)`. So this is most likely a
+      column-table/layout change, not a new column type - confirm which table is
+      active at runtime.
+    - The value likely already reaches cgame: `clientInfo_t.score.ping`
+      (`cgame_mp/cg_scoreboard_mp.h:43`) is filled by
+      `CG_CopyScoreFromClientState` (`cgame_mp/cg_snapshot_mp.cpp:1536`) from
+      the networked `clientState_s.score.ping`; the server writes it at
+      `game_mp/g_active_mp.cpp:2422` as
+      `SV_GetClientPing(clientNum) / g_ScoresPing_Interval` (field `score.ping`,
+      `qcommon/msg_mp.cpp:1991`), and cgame multiplies it back by
+      `cg_ScoresPing_Interval`. Check the host/local value (`SV_GetClientPing`
+      for the host) and the refresh rate (`CG_UpdateScoreData`).
+    - Prefer that existing field; **do not add a network field unless none
+      exists**. If a new scoreboard column is needed, add it to the column table
+      with the correct type/width/alignment and the server fill. Check
+      `src/cgame/cg_drawtools.cpp` for the colour/name width helpers (the
+      scoreboard code also uses `UI_TextWidth`/`UI_DrawText` directly).
+      Relevant headers: `cgame_mp/cg_scoreboard_mp.h`, `cgame_mp/cg_local_mp.h`.
+    - A one-line dvar toggle for the ping column is optional, not required.
+
+    **Acceptance:** at **6, 8 and 10 players** the Tab board shows a `Ping`
+    column at the far right with a plausible value on every row (header plus
+    Player 1..N); values update, or refresh at the normal scoreboard/snapshot
+    rate; no overlap or clipping at 800x600 and the 10-row board still fits; the
+    existing Points/Kills/Headshots values and the Task 17 colours are unchanged;
+    the host/local value is sane (0 or real).
+
+    **JPG evidence (global rule: every task from 5 on commits at least one
+    JPG):** a committed 800x600 JPG `docs/shots/task19-ping-scoreboard.jpg` with
+    all 10 rows and the `Ping` column (optionally 6/8-player shots too), linked
+    from `handoff.md` / `PROGRESS.md` when the task runs; plus a short log line
+    of the value source and refresh rate.
+
+    **Order/process:** own fresh subagent **after Task 14b (names-only waiting
+    list) and before Task 14c (window minimize button)**; the user moved the
+    ping column forward on 2026-11-26, so it no longer waits for Task 18. Main
+    order: `Task 14 -> Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 ...`.
+    Strictly sequential - **no parallel game runs**; no deletion outside
+    `%TEMP%\opencode` without explicit user confirmation; all edits/commits in
+    `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
+    PDB folder or `pluto_t5_full_game`.
+
+    **Cross-references:** Task 13 (scoreboard columns/visibility and the
+    bandwidth checks, which still apply if a new field is added), Task 17 (runs
+    later; it must keep this column's colours/layout), Task 18 (runs later; the
+    restored points must still show correctly next to the ping column), Task 7
+    (the 10-row fit at 800x600).
+17. **Task 14c - minimize button on the CoD window** (REQUESTED,
+    user instruction 2026-11-26; **not implemented**):
+
+    **Goal:** the Windows CoD window currently has only close (X); add a
+    **minimize** button while preserving 800x600 windowed mode,
+    borderless/fullscreen behavior, alt-tab and the close path.
+
+    - Likely window style in `src/gfx_d3d/r_init.cpp:1795`: decimal
+      `281542656` = `0x10C80000` (`WS_VISIBLE | WS_CAPTION | WS_SYSMENU`); add
+      `WS_MINIMIZEBOX` (`0x00020000`) in the windowed branch
+      (borderless/fullscreen are separate branches). Investigate before
+      implementing.
+    - Evidence when implemented: 800x600 JPG of the window/title bar with
+      minimize+close (or a clear window-style/log inspection if the title bar is
+      not captured); minimize works; normal windowed/fullscreen unchanged.
+    - Status: **REQUESTED / not implemented**.
+
+    **Order/process:** after Task 19 (ping) and before Task 15; own fresh
+    subagent, strictly sequential - **no parallel game runs**; no deletion
+    outside `%TEMP%\opencode` without explicit user confirmation; all
+    edits/commits in `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`,
+    `KisakBlack`, the PDB folder or `pluto_t5_full_game`.
+
+18. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
     instruction 2026-11-25): changing the sound device in **Options -> Audio**
     does not change the actual output device — the game keeps playing on the
     previous/default device. Observed during the Task 8 runs (2026-11-25): the
@@ -1187,12 +1372,13 @@ port, record it and continue with the next.
     Com_ERROR/assert/crash; config left on the GO GUID. Limitation: the user was
     off, so no listening test; the proof is the engine's active-device log.
 
-    **Order/process:** runs in its **own fresh subagent after Task 14** (unless
-    the user explicitly reorders), strictly sequential — **no parallel game
-    runs**; no deletion outside `%TEMP%\opencode`; all edits/commits in
-    `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
-    PDB folder or `pluto_t5_full_game`.
-15. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
+    **Order/process:** in the 2026-11-26 order it sits **after Task 14c**,
+    before Task 16; it ran in its own fresh subagent and is DONE (`2ed934e`).
+    Strictly sequential — **no parallel game runs**; no deletion outside
+    `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`.
+19. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
     instruction 2026-11-25): one client hangs while loading and never reaches
     the game — the run is kept alive by Task 8's fallbacks, but the crash itself
     remains.
@@ -1343,7 +1529,7 @@ port, record it and continue with the next.
       (full build) and Task 21 (packaging) remain ON HOLD - do not touch their
       hold markers. The user is off; this is a plan task only, no execution now.
 
-16. **Task 17 - match the Tab stats colours to the overhead player-name
+20. **Task 17 - match the Tab stats colours to the overhead player-name
     colours** (user instruction 2026-11-25). User request:
 
     > "every player has green color name above the palyer model. however in
@@ -1407,14 +1593,14 @@ port, record it and continue with the next.
     log/notes line of the chosen palette and the clientNum -> colour table.
 
     **Order/process:** own fresh subagent **after Task 16** and **before
-    Task 18 (points persistence)**, Task 19 (ping column), Task 20 (full build
-    verification, on hold) and Task 21 (packaging, on hold), strictly
-    sequential - **no parallel game runs**; no deletion
+    Task 18 (points persistence)**, Task 20 (full build verification, on hold)
+    and Task 21 (packaging, on hold), strictly sequential - **no parallel game
+    runs**; no deletion
     outside `%TEMP%\opencode` without explicit user confirmation; all
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-17. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
+21. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
     cvar-controlled)** (user instruction 2026-11-25). User request:
 
     > "sorry, the game should use some kind of guid saving and if player is
@@ -1786,8 +1972,8 @@ port, record it and continue with the next.
       lines; linked from `handoff.md` / `PROGRESS.md`.
 
     **Order/process:** own fresh subagent **after Task 17 (player colours)** and
-    **before Task 19 (ping column), Task 20 (full build verification, on hold)
-    and Task 21 (packaging, on hold, LAST)**, strictly
+    **before Task 20 (full build verification, on hold) and Task 21 (packaging,
+    on hold, LAST)**, strictly
     sequential - **no parallel game runs**; all edits/commits in `bo1zm10`;
     never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB
     folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
@@ -1800,78 +1986,7 @@ port, record it and continue with the next.
     the same player after the rejoin), Task 13 (scoreboard fields/columns). The
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
-18. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
-    instruction 2026-11-26). User request:
-
-    > "add task to add Ping of each player to scoreboard in zombie mode (you can
-    > shring a place reserved for a name a little, and put ping on the most right
-    > side)"
-
-    **Goal:** the SP/zombie Tab scoreboard shows each player's current ping in
-    **ms** as the **rightmost column**, header `Ping`, right-aligned. The
-    local/host player may show `0` or its real ping; every remote player must
-    show its own ping.
-
-    **Layout:** shrink the name column a little to make room; keep the existing
-    Points, Kills and Headshots columns and the Task 17 row colours. Names may
-    be truncated with an ellipsis if needed; the ping column must not overlap
-    the other columns or clip at 800x600, and the 10-row board must still fit
-    (`cg_scoreboardItemHeight` 18 / `cg_scoreboardHeight` 330 at the defaults).
-
-    **Data path — investigate before changing anything:**
-    - `src/cgame/cg_sp_hud.cpp` is the SP/zombie scoreboard row and column
-      drawing. `CG_SP_GetScoreboardInfo` (around line 683) picks
-      `s_sbColumnsZombieSolo` (4 columns: name/points/kills/headshots) for the
-      LAN/`devmap` zombie game; `s_sbColumnsZombieOnline` (8 columns, used only
-      when `onlinegame`/`systemlink` is set) already carries a right-aligned
-      ping column `{ 3, 0.1f, "CGAME_SB_PING", 2 }`, and `CG_SP_DrawClientScore`
-      case 3 already prints `va("%i", score->ping)`. So this is most likely a
-      column-table/layout change, not a new column type - confirm which table is
-      active at runtime.
-    - The value likely already reaches cgame: `clientInfo_t.score.ping`
-      (`cgame_mp/cg_scoreboard_mp.h:43`) is filled by
-      `CG_CopyScoreFromClientState` (`cgame_mp/cg_snapshot_mp.cpp:1536`) from
-      the networked `clientState_s.score.ping`; the server writes it at
-      `game_mp/g_active_mp.cpp:2422` as
-      `SV_GetClientPing(clientNum) / g_ScoresPing_Interval` (field `score.ping`,
-      `qcommon/msg_mp.cpp:1991`), and cgame multiplies it back by
-      `cg_ScoresPing_Interval`. Check the host/local value (`SV_GetClientPing`
-      for the host) and the refresh rate (`CG_UpdateScoreData`).
-    - Prefer that existing field; **do not add a network field unless none
-      exists**. If a new scoreboard column is needed, add it to the column table
-      with the correct type/width/alignment and the server fill. Check
-      `src/cgame/cg_drawtools.cpp` for the colour/name width helpers (the
-      scoreboard code also uses `UI_TextWidth`/`UI_DrawText` directly).
-      Relevant headers: `cgame_mp/cg_scoreboard_mp.h`, `cgame_mp/cg_local_mp.h`.
-    - A one-line dvar toggle for the ping column is optional, not required.
-
-    **Acceptance:** at **6, 8 and 10 players** the Tab board shows a `Ping`
-    column at the far right with a plausible value on every row (header plus
-    Player 1..N); values update, or refresh at the normal scoreboard/snapshot
-    rate; no overlap or clipping at 800x600 and the 10-row board still fits; the
-    existing Points/Kills/Headshots values and the Task 17 colours are unchanged;
-    the host/local value is sane (0 or real).
-
-    **JPG evidence (global rule: every task from 5 on commits at least one
-    JPG):** a committed 800x600 JPG `docs/shots/task19-ping-scoreboard.jpg` with
-    all 10 rows and the `Ping` column (optionally 6/8-player shots too), linked
-    from `handoff.md` / `PROGRESS.md` when the task runs; plus a short log line
-    of the value source and refresh rate.
-
-    **Order/process:** own fresh subagent **after Task 18 (points persistence)**
-    and **before Task 20 (full build verification, on hold) and Task 21
-    (packaging, on hold, LAST)**, strictly sequential - **no
-    parallel game runs**; no deletion outside `%TEMP%\opencode` without explicit
-    user confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
-    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
-    `pluto_t5_full_game`.
-
-    **Cross-references:** Task 13 (scoreboard columns/visibility and the
-    bandwidth checks, which still apply if a new field is added), Task 17 (the
-    row colours must stay as specified there), Task 18 (restored points must
-    still show correctly next to the ping column), Task 7 (the 10-row fit at
-    800x600).
-19. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
+22. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
     YET, user instruction 2026-11-26).**
 
     **Status: DEFERRED / ON HOLD - DO NOT EXECUTE YET.** This is a plan entry
@@ -1935,14 +2050,14 @@ port, record it and continue with the next.
     `build/`. Do not use `--clean-first` on a directory that contains user
     files; a fresh build directory is the safe path.
 
-    **Order/process:** own fresh subagent **after Task 19 (ping column)** and
-    **before Task 21 (packaging, on hold, LAST)**, strictly sequential - **no
-    parallel game runs**; no deletion outside `%TEMP%\opencode` without explicit
-    user confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
-    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    **Order/process:** own fresh subagent **after Task 18 (points persistence)**
+    and **before Task 21 (packaging, on hold, LAST)**, strictly sequential -
+    **no parallel game runs**; no deletion outside `%TEMP%\opencode` without
+    explicit user confirmation; all edits/commits in `bo1zm10`; never edit
+    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`. Both Task 20 and Task 21 are on hold until the user
-    says go. Order: `Task 18 -> Task 19 (ping) -> Task 20 (build everything, on
-    hold) -> Task 21 (packaging, on hold, LAST)`.
+    says go. Order: `Task 18 -> Task 20 (build everything, on hold) -> Task 21
+    (packaging, on hold, LAST)`.
 
     **Cross-references:** Task 9 (the full 10-player map queue this smoke list
     comes from), Task 10 (distribution approach), Task 21 (final packaging uses
@@ -1950,7 +2065,7 @@ port, record it and continue with the next.
     must be done first). If Task 9 changes the map set, adjust the Task 20 list
     to match.
 
-20. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
+23. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
     instruction 2026-11-26)** (LAST task, user instruction 2026-11-25): the
     final deliverable/consolidation. It extends the distribution part of
     Task 10 — Task 10 = lobby menu with 10 visible players; Task 21 = the
