@@ -111,7 +111,7 @@ build/run steps) first.
   `n=7 rn=3`, Player 7 spectator). Full write-up `docs/task16-crash.md` section
   8; JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600, 132,088 B, ten rows)
   and the older `task16-10p-clean-load.jpg`. **The Task 21 package predates this
-  fix; repackage to ship it.**
+  fix; repackage to ship it.** Fix commit **`e559c71`**.
 - **Task 16c (generated build info) DONE (2026-11-26, commit `14c389a`).**
   `cmake/build_info.cmake` + `cmake/bo1_build_info.h.in` generate
   `<build>/generated/bo1_build_info.h` from the git SHA/short/branch/dirty state

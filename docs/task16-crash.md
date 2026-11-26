@@ -322,7 +322,8 @@ fixed the crash, not the block.
 ### 8.5 Validation (final build)
 
 Build: incremental Win32 Release, MSVC 19.44.35230.0, exit 0
-(`%TEMP%\opencode\t16-final-build-2.log`). `build\Release\BO1Zombies.exe`
+(`%TEMP%\opencode\t16-final-build-2.log`). Fix commit **`e559c71`**.
+`build\Release\BO1Zombies.exe`
 **11,556,864 B**, 2026-11-26 19:55:12, SHA-256
 `4BFD2F5BC0BE4EF97238524D882AF1933B574AD3AF7FF653CD5656B899894FC4`; PDB
 13,692,928 B. The exe reports `BO1 5b1f80d-dirty ...` because the fix was still

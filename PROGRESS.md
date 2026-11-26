@@ -56,6 +56,7 @@ points, no error.
 Player 1..10, Points 3000, Ping 11-46); older `task16-10p-clean-load.jpg` stays.
 Logs `%TEMP%\opencode\t16-accept-1..10-*`, `t16-kl-b-*`, `t16-late-c-*`;
 failing dumps `build\run\t13-t16-{diag-p-c6,fix-a-c2,fix-b-c10}\main\bo1_threads.log`.
+Fix commit **`e559c71`**.
 
 **Limitations / ordering.** Headless-only: headed `Present` and loading video
 are unchanged; no LAN/WAN or headed-load stress. The Task 21 distribution

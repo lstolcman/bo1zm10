@@ -1538,7 +1538,7 @@ port, record it and continue with the next.
     client late-joins; JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600,
     132,088 B, ten Tab rows). Build `BO1Zombies.exe` 11,556,864 B, SHA-256
     `4BFD2F5B...894FC4`. The Task 21 distribution predates this fix and needs a
-    repackage.
+    repackage. Fix commit **`e559c71`**.
 
     **Symptom (observed during the Task 8 runs, 2026-11-25):** one client
     (observed: **Player 5, slot 4 / num 4**) hangs in the load. The server log
