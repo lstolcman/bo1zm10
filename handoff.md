@@ -107,8 +107,8 @@ build/run steps) first.
   completes) are kept. Build `BO1Zombies.exe` **11,556,864 B** 19:55:12,
   SHA-256 `4BFD2F5B...894FC4`. **10 consecutive 10p loads all 10/10**, zero
   timeout/Com_ERROR/assert/0xC0000005; 6p 6/6 x2 and 8p 8/8 x2; a killed client
-  frees its slot without a deadlock (a relaunched client late-joined: host
-  `n=7 rn=3`, Player 7 spectator). Full write-up `docs/task16-crash.md` section
+  frees its slot without a deadlock; a fresh 7th client late-joined: host
+  `n=7 rn=3`, Player 7 spectator. Full write-up `docs/task16-crash.md` section
   8; JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600, 132,088 B, ten rows)
   and the older `task16-10p-clean-load.jpg`. **The Task 21 package predates this
   fix; repackage to ship it.** Fix commit **`e559c71`**.

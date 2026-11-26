@@ -364,11 +364,13 @@ client's `BO1Zombies.exe` mid-run. The server freed the slot
 (`dbhash owner 0`, no asset-wait line). The harness's own `Watch-Clients` did not
 restart an **in-game** client that exited (it treats an in-game exit with code 0
 as the normal host-autoquit case; `Get-HelperExit` also overflows on
-`0xFFFFFFFF`), so recovery was exercised by relaunching the client through
-`tools\headless.ps1`; the server accepted it.
+`0xFFFFFFFF`), so an automatic client restart was **not** demonstrated. A
+separately launched replacement on the same slot (`t16-kl-b`) stayed at
+`Not connected to a server` in its own startup, so it is not counted. What was
+demonstrated is the engine side: no lobby deadlock, slot freed, round continues.
 
-**Late join.** `t16-late-c`: a 6-player run, Player 7 launched at ~70 s with
-`+wait 60 +connect 127.0.0.1:3074`; the client loaded (`CL_InitCGame: 7.62
+**Late join.** `t16-late-c`: a 6-player run, a fresh Player 7 launched at ~70 s
+with `+wait 60 +connect 127.0.0.1:3074`; the client loaded (`CL_InitCGame: 7.62
 seconds`) and the host shows `n=7 rn=3`, Player 7 `ss=spectator`, 3000 points,
 while the lobby kept running; no Com_ERROR/assert.
 

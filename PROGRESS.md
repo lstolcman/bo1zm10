@@ -46,10 +46,9 @@ Com_ERROR/assert/`0xC0000005`, zero asset-wait >10 s, host exit 0. `t16-accept-6
 6/6 and `t16-accept-8p-a/b` 8/8, same zero-error result. Killed client
 (`t16-kill-a`, `t16-kl-b`): server frees the slot (`CS_ZOMBIE` -> `CS_FREE`),
 the round and lobby continue, host exit 0; the harness `Watch-Clients` did not
-restart an in-game exit (harness logic/`Get-HelperExit` overflow), so a relaunch
-through `tools\headless.ps1` was used. Late join `t16-late-c`: a 6-player run,
-Player 7 launched at ~70 s; host shows `n=7 rn=3`, Player 7 `ss=spectator`, 3000
-points, no error.
+restart an in-game exit (harness logic/`Get-HelperExit` overflow); an automatic
+client restart was not demonstrated. The engine side was: the server freed the
+slot and the lobby continued. A fresh 7th client late-joined in `t16-late-c`.
 
 **Evidence files.** JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600,
 132,088 B, from `t16-accept-10` via headless `bo1_clientCommands`; ten Tab rows

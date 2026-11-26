@@ -1534,8 +1534,9 @@ port, record it and continue with the next.
     `docs/task16-crash.md` section 8.
     **Acceptance:** 10 consecutive 10-player loads, every one 10/10, zero
     `Timing out client`/`Com_ERROR`/assert/`0xC0000005`; 6p and 8p clean; a
-    killed client frees its slot without a lobby deadlock and a relaunched
-    client late-joins; JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600,
+    killed client frees its slot without a lobby deadlock, and late join works
+    (a fresh 7th client reached the running lobby as a spectator); JPG
+    `docs/shots/task16-asset-wait-fix.jpg` (800x600,
     132,088 B, ten Tab rows). Build `BO1Zombies.exe` 11,556,864 B, SHA-256
     `4BFD2F5B...894FC4`. The Task 21 distribution predates this fix and needs a
     repackage. Fix commit **`e559c71`**.
