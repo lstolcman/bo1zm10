@@ -44,10 +44,46 @@ Evidence: headed 800x600 shows FIND MATCH / PRIVATE MATCH / LEADERBOARDS /
 ZOMBIES SOUNDTRACK (`%TEMP%\opencode\online-headed.png`); the next headed run exited 0
 after 329 s; headless `online-items1` (exit 0) logged
 `Menus_Open: clearing stale focus flag on menu 'popup_gettingdata'` with no assert/crash.
-**Limitation:** the entries are visibility only. Find Match opens `findgame_category`
-(invalid-category warnings), Private Match calls the unported `xstartpartyhost`,
-Leaderboards is DemonWare-backed. No LAN browser/lobby wiring yet; the stock Zombies
-menu has no Server Browser entry (that is the MP/System Link path).
+**Limitation (Private Match is fixed in the next section):** Find Match still opens
+`findgame_category` with invalid-category warnings and Leaderboards is DemonWare-backed.
+The stock Zombies online menu has no Server Browser entry (that is the MP/System Link path).
+
+## Offline private match lobby + zombies-only main menu (DONE, 2026-11-27)
+
+Commit `8be4a55`. ZOMBIES -> ONLINE -> PRIVATE MATCH opened the stock
+`menu_xboxlive_privatelobby`, but only Lobby Chat and Cancel worked: Start Match,
+Change Map and the party list were hidden, the Leave Lobby warning had only Cancel,
+and the corner printed `Unknown cmd party_timerVisible / party_maxlocalplayers /
+party_readyPercentRequired`.
+
+Root cause: offline `GameHost()`, `InLobby()` and `PrivatePartyHostInLobby()` were
+stubs returning 0 (and `PrivatePartyHost()` only true inside `menu_xboxlive`), so every
+`gamehost inlobby` item and the warning's OK (`!inprivateparty || privatepartyhost`)
+stayed hidden; the party dvars the stock items set were never registered, so
+`Dvar_Command` failed and the UI printed `Unknown cmd`; `xpartygo` and the `xstart*`
+commands were missing; and `partyList` is fed by the Xbox party feeder.
+
+Fix: offline the local listen server is the party host (`xblive_privatematch` +
+`com_sv_running`), `partyList` is repointed to feeder 7, `xpartygo` starts
+`ui_mapname` through `SV_MapRestart` (bo1_lobbystart path), the missing party
+commands are no-ops, and the party dvars are registered with stock defaults.
+
+Evidence: `build\run\private-lobby5` (START MATCH / CHANGE MAP, no Unknown cmd,
+`bo1_36000.jpg`), `private-lobby2` (Start Match -> Kino der Toten,
+`bo1_70000.jpg`), `private-lobby3` (Leave Lobby? with Leave without Party and
+Cancel, `bo1_41000.jpg`). Headed runs exit 0.
+
+Commit `5e5fab1`. The zombies-only build still offered Campaign and Multiplayer in
+`main_text`. `UI_ModLockMainMenu_PatchMenus` (ui_main.cpp, next to the FOV patch)
+sets `dvarTest bo1_menu_locked`, `enableDvar "1"` and dvarFlags bit 1 on
+`main_button1`/`main_button2` in both loc_language variants, so the rows are grey
+and unfocusable; `main_text`'s transparent `disableColor` is set to a dim grey.
+Evidence: `build\run\mainmenu-lock2\main\screenshots\bo1_30000.jpg`; the log has
+`bo1_lockedmenu: main_text/1,2,4,5`. `bo1_menu_locked 1` re-enables both.
+
+Limitations: Start Match always loads `zombie_theater` (Change Map is not a map
+picker); the party list shows connected clients only (no Steam party/invite); the
+custom-game `xupdatepartystate`/`xpartyupdatedemo` are no-ops.
 
 ## Bug fix — headed front end black screen after "Press Any Key" (DONE, 2026-11-26)
 
