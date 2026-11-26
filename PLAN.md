@@ -531,11 +531,105 @@ port, record it and continue with the next.
    gamer is spawned **once the current round finishes** (all zombies killed).
    **JPG evidence:** clients playing through the dedicated server, and the late
    joiner spawned after the round ends.
-9. **Task 12 — known risks + GSC check**: go through the "Known risks" section
+9. **Task 11b - late-joining test on the dedicated server** (user instruction
+    2026-11-26; after Task 11, scoring part after Task 18):
+
+    **Goal:** prove the dedicated server starts a clean game, gives a joining
+    window, handles late joiners, and never leaks scores from a previous game -
+    while allowing a mid-game dropped/crashed player to recover their score.
+
+    - **Empty server -> initial state:** when the server has no players, reset
+      the game to a fresh initial state: **round 1**, all scores at the normal
+      initial value for the player count (the retail
+      `difficulty_init`/`zombie_score_start_<N>p` value; 10p 3200, 6p 3000,
+      1p 500 - capture the actual value, do not hardcode one number), no points,
+      kills or headshots carried over from the previous game. Verify this after
+      a game with earned points ends and the last player leaves; the next game
+      must show the initial scores, not the old ones.
+    - **First-join freeze / join window:** once the first player joins an empty
+      server, wait an initial window of about **20 s** (the exact block after
+      loading a game is unknown; investigate the real loading/
+      `all_players_connected`/`all_players_spawned` gate and make the window
+      configurable, e.g. `bo1_join_freeze_ms`, default 20000). Then start the
+      game. The idea matters more than the exact 20 s: a short grace period so
+      a group can join together. If other players join **within** the window,
+      they also start in round 1. If a player joins **after** the game has
+      started/round 1, they wait as a spectator (kbcoop late-join path) and
+      join at the next round. Do not deadlock if only one player joins; the
+      window must expire and start.
+    - **Scoring rules (must be explicit):**
+      - **Fresh game after an empty reset:** everyone gets the same initial
+        score; no scores from previous games; no GUID/HWID restore on a fresh
+        game.
+      - **Mid-game reconnect/crash only:** if a game is running and a player
+        was in the game, and that player drops/crashes/disconnects, their score
+        can be restored from their GUID/HWID record when they rejoin. This is
+        controlled by a cvar, **enabled by default** (suggest
+        `bo1_restore_points_on_reconnect 1`; Task 18 owns the final cvar name).
+        With the cvar off, the rejoin must use the fresh/initial or late-join
+        value, not the saved score.
+      - **No GUID/HWID + late join:** if no GUID/HWID identity was found for
+        a client and that client is late joining, they must receive the
+        **initial score/money** - the same amount as a round-1 joiner - so
+        they can buy any weapon; never leave them at 0. This is a new
+        cvar-controlled value, **default = the current initial score (money)
+        given** (the retail `zombie_score_start_<N>p`: 10p 3200, 6p 3000,
+        1p 500 - capture the actual value, do not hardcode a single number).
+        Suggested cvar `bo1_late_join_initial_score` (or `bo1_initial_score`);
+        Task 18/implementation may finalize the name. If the cvar is
+        unset/sentinel (-1/0), use the captured current initial score for the
+        active player count; a set value overrides it. This is intentionally
+        permissive because a missing GUID means no trustworthy saved score.
+      - The restore is per player identity (GUID/HWID), not display name; a
+        different player/identity must not inherit the score.
+    - **Test matrix (record exact logs):**
+      1. Empty server -> reset to round 1 + initial scores (after a previous
+         game with earned points).
+      2. One player joins -> ~20 s window -> round 1 starts, no deadlock.
+      3. Two or more players join within the window -> all start round 1
+         together.
+      4. A player joins after round 1 starts -> spectator/wait -> joins next
+         round.
+      5. A late joiner with no GUID/HWID gets the full initial score/money
+         (not 0), the same as a round-1 joiner; a cvar override changes the
+         amount, and the default matches the current starting money for the
+         player count.
+      6. During a running game, earn points, drop/crash a player, rejoin ->
+         score restored by GUID/HWID (cvar on); repeat with cvar off -> no
+         restore.
+      7. Empty the server again -> next game has initial scores, not the
+         previous game's.
+      8. Repeat the core scenarios at 2 and 10 players; record the 20 s window
+         behavior and any map/round-transition reconnects that look like late
+         joins.
+    - **Files/areas:** dedicated-server setup from Task 11, `mods/kbcoop`
+      late-join spectator/respawn path, the Task 18 points store/cvar and
+      GUID/HWID key, the spawn/loading gates in `mods/task8shots`
+      (`task8_spawn_timeout`, `all_players_connected`/`all_players_spawned`,
+      `bo1_expectedplayers`), and the round reset/`difficulty_init` grant. Do
+      not implement Task 11 or Task 18 here; this task verifies and fixes the
+      integration if a test exposes a gap.
+    - **Acceptance:** all eight scenarios pass; a per-scenario table with
+      server state, join timing, round, score source (initial/saved/none), cvar
+      value, and log paths; one 800x600 JPG
+      `docs/shots/task11b-late-join.jpg` showing the waiting/late-join state
+      (and optionally a scoreboard), committed and linked from
+      `handoff.md`/`PROGRESS.md`. The global JPG rule applies. JPGs must not be
+      faked; if a scenario cannot be automated, record the blocker.
+    - **Order:** `Task 11 -> Task 11b (Part A, server empty reset/freeze/late
+      join) -> Task 12 ...`; **Part B (GUID/HWID restore) runs after Task 18
+      (points persistence) and before Task 19 (ping)**. Re-run the reconnect
+      scenarios then; do not claim Part B passed before Task 18 exists.
+      Task 20/21 stay on hold.
+    - **Non-goals:** implementing the dedicated server (Task 11), implementing
+      GUID persistence (Task 18), packaging (Task 21, on hold), full build
+      (Task 20, on hold). No deletion outside `%TEMP%\opencode` without user
+      confirmation. The user is off; automate everything.
+10. **Task 12 — known risks + GSC check**: go through the "Known risks" section
    and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
    have full access). **JPG evidence:** the in-game state that shows each
    checked risk (e.g. 10-player scoreboard/HUD) alongside the GSC/log proof.
-10. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
+11. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
    assumptions; zombie scaling per number of players must work (10 players =>
    lots more zombies than the 4-player scenario); observe the max-value
    assumptions in the scripts; the game must not fail when 10 players are in
@@ -586,7 +680,7 @@ port, record it and continue with the next.
       10 rows (plus 6/8 if cheap), alongside the existing Task 13 HUD/scaling
       shots.
 
-11. **Task 14 — loading screen hand-off (no black screen)** (user instruction
+12. **Task 14 — loading screen hand-off (no black screen)** (user instruction
     2026-11-25): the loading progress bar tracks only the front-end/fastfile
     part of the load. At 100% the assets are in memory, but the game world does
     not exist yet and the client has no snapshot to draw, so the screen goes
@@ -638,7 +732,7 @@ port, record it and continue with the next.
     waiting screen mid-load (with the loading/loaded/left status) and the frame
     immediately after the hand-off showing the game — no black frame between
     them.
-12. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
+13. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
     instruction 2026-11-25): changing the sound device in **Options -> Audio**
     does not change the actual output device — the game keeps playing on the
     previous/default device. Observed during the Task 8 runs (2026-11-25): the
@@ -690,7 +784,7 @@ port, record it and continue with the next.
     runs**; no deletion outside `%TEMP%\opencode`; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
     PDB folder or `pluto_t5_full_game`.
-13. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
+14. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
     instruction 2026-11-25): one client hangs while loading and never reaches
     the game — the run is kept alive by Task 8's fallbacks, but the crash itself
     remains.
@@ -749,7 +843,7 @@ port, record it and continue with the next.
     `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-14. **Task 17 - match the Tab stats colours to the overhead player-name
+15. **Task 17 - match the Tab stats colours to the overhead player-name
     colours** (user instruction 2026-11-25). User request:
 
     > "every player has green color name above the palyer model. however in
@@ -820,7 +914,7 @@ port, record it and continue with the next.
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-15. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
+16. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
     cvar-controlled)** (user instruction 2026-11-25). User request:
 
     > "sorry, the game should use some kind of guid saving and if player is
@@ -1195,7 +1289,7 @@ port, record it and continue with the next.
     the same player after the rejoin), Task 13 (scoreboard fields/columns). The
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
-16. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
+17. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
     instruction 2026-11-26). User request:
 
     > "add task to add Ping of each player to scoreboard in zombie mode (you can
@@ -1266,7 +1360,7 @@ port, record it and continue with the next.
     row colours must stay as specified there), Task 18 (restored points must
     still show correctly next to the ping column), Task 7 (the 10-row fit at
     800x600).
-17. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
+18. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
     YET, user instruction 2026-11-26).**
 
     **Status: DEFERRED / ON HOLD - DO NOT EXECUTE YET.** This is a plan entry
@@ -1345,7 +1439,7 @@ port, record it and continue with the next.
     must be done first). If Task 9 changes the map set, adjust the Task 20 list
     to match.
 
-18. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
+19. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
     instruction 2026-11-26)** (LAST task, user instruction 2026-11-25): the
     final deliverable/consolidation. It extends the distribution part of
     Task 10 — Task 10 = lobby menu with 10 visible players; Task 21 = the
