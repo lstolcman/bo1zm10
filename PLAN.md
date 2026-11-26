@@ -1209,8 +1209,9 @@ port, record it and continue with the next.
       latches off at the first HUD frame + clear intro fade. 9 source files,
       315 inserted lines (Task 14 was 852/16); no Task 14 branch content was
       merged. 1p/2p/10p verified (10 names + `start_of_round rn=1 n=10`, all
-      exit 0; only the 6 known `_gameskill.gsc` errors). Commit recorded in
-      `PROGRESS.md` / `handoff.md`.
+      exit 0; only the 6 known `_gameskill.gsc` errors). Commit `eb61fe6`;
+      doc/JPG `docs/task14b-waiting-list.md`,
+      `docs/shots/task14b-waiting-list.jpg`.
 
     **Order/process:** before Task 19 (ping); own fresh subagent,
     strictly sequential - **no parallel game runs**; no deletion outside

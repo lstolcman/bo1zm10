@@ -128,6 +128,7 @@ two rows, `Player 1` and `Player 2`, no columns/clipping.
   same validated hunks as Task 14 commit `373495d`.
 - **Build:** incremental Win32 Release exit 0 (`t14b-build-1.log`);
   `build\Release\BO1Zombies.exe` **11,489,792 B**, 2026-11-26 11:41:43.
+- **Commit:** `eb61fe6` (`task14b: names-only waiting-for-players loading list`).
 - **Evidence (no `Com_ERROR:`/`BO1_HEADLESS ASSERT`/`Timing out client`; all
   exit 0):**
   - `t14b-1p-a`: host `bo1_waitnames: 1 names (1 loading): 'Player 1'`; client

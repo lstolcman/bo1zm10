@@ -1,9 +1,9 @@
 # Task 14b — names-only "waiting for players to load:" list
 
-Status: **DONE (2026-11-26)**. This is the small mainline replacement for the
-heavy Task 14 loading/waiting status screen (which stays on branch
-`task14-loading-screen`). During the black zombie loading gap the client now
-draws one centred panel with the exact header
+Status: **DONE (2026-11-26)**, commit `eb61fe6`. This is the small mainline
+replacement for the heavy Task 14 loading/waiting status screen (which stays on
+branch `task14-loading-screen`). During the black zombie loading gap the client
+now draws one centred panel with the exact header
 
 ```
 waiting for players to load:

@@ -72,8 +72,8 @@ list refresh is 500 ms server-side and an unchanged list is re-sent every ~2 s;
 
 **Logs:** `%TEMP%\opencode\t14b-{1p-a,wait-c,10p-a}-*`, build
 `t14b-build-1.log`; runner scripts `t14b-2p.ps1`, `t14b-10p.ps1`,
-`t14b-1p.ps1` (temp-only). Commit: Task 14b commit on `main` (hash in the
-follow-up docs commit).
+`t14b-1p.ps1` (temp-only). Commit: **`eb61fe6`** (`task14b: names-only
+waiting-for-players loading list`).
 
 ## 2026-11-26 — Task 15 (Options -> Audio device selection now applies)
 
