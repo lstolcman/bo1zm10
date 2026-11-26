@@ -378,3 +378,20 @@ void __cdecl Sys_LeaveCriticalSection(CriticalSection critSect)
     LeaveCriticalSection(&s_criticalSection[critSect]);
 }
 
+// zombies (Task 16): read-only view of the owning thread. A leaked Enter shows up as an owner that stays set while
+// every thread waits; reading the two fields is safe on 32-bit because they are aligned and never mutated under us
+// except by the owner (a torn read of a thread id only makes one evidence line wrong).
+unsigned int __cdecl Sys_DebugCriticalSectionOwner(CriticalSection critSect)
+{
+    if ( (unsigned int)critSect >= CRITSECT_COUNT )
+        return 0;
+    return (unsigned int)s_criticalSection[critSect].OwningThread;
+}
+
+int __cdecl Sys_DebugCriticalSectionRecursion(CriticalSection critSect)
+{
+    if ( (unsigned int)critSect >= CRITSECT_COUNT )
+        return 0;
+    return (int)s_criticalSection[critSect].RecursionCount;
+}
+

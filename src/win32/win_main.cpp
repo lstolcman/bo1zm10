@@ -1,10 +1,13 @@
 #include "win_main.h"
 #include "win_net.h"
+#include "win_common.h"
 #include <game_mp/g_main_mp.h>
 #include <sound/snd_driver_xaudio2.h>
 #include "win_localize.h"
 #include <monkey/monkey.h>
 #include <qcommon/threads.h>
+#include <database/db_registry.h>
+#include <database/db_file_load.h>
 #include "win_syscon.h"
 #include <live/live_steam.h>
 #include "win_input.h"
@@ -431,6 +434,20 @@ static void Sys_HeadlessDumpThreads(int pass)
     if (snap == INVALID_HANDLE_VALUE)
         return;
     Sys_HeadlessThreadLog("BO1_HEADLESS THREADDUMP %d at %u ms (main thread %u)\n", pass, Sys_Milliseconds(), (unsigned int)s_mainThreadId);
+    {
+        // zombies (Task 16): a stuck DB_FindXAssetHeader caller is often already blocked inside EnterCriticalSection,
+        // before any of its own wait lines. Dump the lock and loader state here, from the watchdog thread, so the
+        // evidence exists even when the main thread never reaches its asset-wait log.
+        extern int __cdecl SV_BO1DebugThreadPhase(); // server_mp/sv_main_mp.cpp
+        const unsigned int dbHashOwner = Sys_DebugCriticalSectionOwner(CRITSECT_DBHASH);
+        Sys_HeadlessThreadLog(
+            "BO1_HEADLESS LOCKS dbhash owner %u(%s) rec %d; ready %d ready2 %d loadingAssets %u init %d "
+            "stopServer %d dbPhase %d zone '%s' svPhase %d\n",
+            dbHashOwner, Sys_GetThreadNameById(dbHashOwner), Sys_DebugCriticalSectionRecursion(CRITSECT_DBHASH),
+            Sys_IsDatabaseReady() ? 1 : 0, Sys_IsDatabaseReady2() ? 1 : 0, g_loadingAssets,
+            DB_GetInitializing() ? 1 : 0, Sys_IsDatabaseStopServer() ? 1 : 0,
+            DB_BO1DebugThreadPhase(), DB_BO1DebugThreadZone(), SV_BO1DebugThreadPhase());
+    }
     THREADENTRY32 te;
     te.dwSize = sizeof(te);
     for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te))

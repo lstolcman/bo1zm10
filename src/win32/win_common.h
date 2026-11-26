@@ -115,3 +115,6 @@ void __cdecl Sys_InitializeCriticalSections();
 void __cdecl Sys_EnterCriticalSection(CriticalSection critSect);
 bool __cdecl Sys_TryEnterCriticalSection(CriticalSection critSect);
 void __cdecl Sys_LeaveCriticalSection(CriticalSection critSect);
+// zombies (Task 16): headless-only evidence - who currently owns a critical section, without taking it
+unsigned int __cdecl Sys_DebugCriticalSectionOwner(CriticalSection critSect);
+int __cdecl Sys_DebugCriticalSectionRecursion(CriticalSection critSect);

@@ -2957,6 +2957,17 @@ static void Com_StartMapLoadCinematic(const char *mapName)
 {
     if (IsDedicatedServer())
         return;
+    // zombies (Task 16): a headless client has no window, so nobody can see the loading video. Its Bink plane
+    // uploads run on the render thread through D3D9Ex on a hidden desktop and are the MEASURED stall source: the
+    // render thread blocks in IDirect3DTexture9::LockRect while the main thread blocks in CreateVertexBuffer
+    // (R_LoadWorld) or waits for the resource lock in DB_EnumXAssets, so the client never reaches CA_ACTIVE. Keep
+    // the still loading art instead. Headed clients still play the video exactly as before.
+    if (Sys_IsHeadless())
+    {
+        Com_Printf(16, "headless: not playing the loading video '%s_load' (no window); keeping the still loading art\n",
+            mapName);
+        return;
+    }
     if (!Com_MapLoadCinematicExists(mapName))
     {
         Com_Printf(16, "no loading video for '%s', keeping the still loading art\n", mapName);

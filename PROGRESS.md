@@ -3,6 +3,67 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 16 remaining headless flake: D3D9Ex Present stall (DONE)
+
+**Result.** Task 16 is **DONE**. The `0xC0000005` crash was already fixed
+(`78bef4b`); the remaining `Timing out client #N(Player X), state was 4/5` flake
+is fixed too. It was **not** an asset wait: the headless client's Direct3D 9Ex
+`IDirect3DSwapChain9::Present` (called by `RB_SwapBuffers` from the render
+thread's remote-screen-update `SCR_UpdateScreen`, which holds
+`CRITSECT_DBHASH`) blocked inside the driver on the private desktop
+(`WinSta0\bo1_headless`). The client's own main thread then waited for DBHASH
+(`DB_FindXAssetHeader`) or for the same D3D device (`CreateVertexBuffer` in
+`R_LoadWorld`/`R_VertexStream2_Init`), never finished `CG_Init`, and the server
+timed it out. Full write-up `docs/task16-crash.md` section 8.
+
+**Evidence (thread dumps, all headless, `bo1_threaddump 45000`).**
+`t16-10p-dump-c-c5` (Player 5): main in `DB_FindXAssetHeader` ->
+`EnterCriticalSection`, render in `RB_SwapBuffers`. `t16-diag-p-c6` (Player 6):
+main in `R_AllocDynamicVertexBuffer`/`R_LoadWorld`, render in
+`Unlock_Bink_textures2` -> `LockRect`, DBHASH owner Main. `t16-fix-a-c2` (Player
+2): main in `CreateVertexBuffer`, render in `Present`. `t16-fix-b-c10` (Player
+10): DBHASH owner Backend, render in `Present` inside `SCR_UpdateScreen`. The
+intermediate fixes were tested and rejected as the root fix: polling
+`TryEnterCriticalSection` (11 clean runs, reverted), `DONOTWAIT` Bink locks alone
+(still failed), skipping the loading video alone (still failed).
+
+**Fix (all headless-only; headed keeps retail).** (1) `RB_SwapBuffers` skips
+`Present` for `Sys_IsHeadlessClient()`; the frame is still rendered and
+screenshots read the back buffer (`r_screenshot.cpp`). (2) `Com_StartMapLoadCinematic`
+does not start the invisible loading video on headless (still art instead; also
+removes the original Bink crash path). (3) `R_Cinematic_UnlockBinkPlane` uses
+`D3DLOCK_DISCARD | D3DLOCK_DONOTWAIT` on headless and skips a plane it cannot
+lock. (4) Headless diagnostics kept: `BO1_HEADLESS LOCKS dbhash owner ...` in the
+thread dump, DB thread phase/zone, a 10 s asset-wait state line, and a timed
+`Sys_DatabaseCompleted` wait log.
+
+**Validation.** Final build `BO1Zombies.exe` **11,556,864 B**, 2026-11-26
+19:55:12, SHA-256 `4BFD2F5BC0BE4EF97238524D882AF1933B574AD3AF7FF653CD5656B899894FC4`
+(`%TEMP%\opencode\t16-final-build-2.log`, exit 0). **10 consecutive 10-player
+loads** `t16-accept-1..10`: all 10/10 at round 1, all ten clients
+`connection state 10`, zero `Timing out client`, zero
+Com_ERROR/assert/`0xC0000005`, zero asset-wait >10 s, host exit 0. `t16-accept-6p-a/b`
+6/6 and `t16-accept-8p-a/b` 8/8, same zero-error result. Killed client
+(`t16-kill-a`, `t16-kl-b`): server frees the slot (`CS_ZOMBIE` -> `CS_FREE`),
+the round and lobby continue, host exit 0; the harness `Watch-Clients` did not
+restart an in-game exit (harness logic/`Get-HelperExit` overflow), so a relaunch
+through `tools\headless.ps1` was used. Late join `t16-late-c`: a 6-player run,
+Player 7 launched at ~70 s; host shows `n=7 rn=3`, Player 7 `ss=spectator`, 3000
+points, no error.
+
+**Evidence files.** JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600,
+132,088 B, from `t16-accept-10` via headless `bo1_clientCommands`; ten Tab rows
+Player 1..10, Points 3000, Ping 11-46); older `task16-10p-clean-load.jpg` stays.
+Logs `%TEMP%\opencode\t16-accept-1..10-*`, `t16-kl-b-*`, `t16-late-c-*`;
+failing dumps `build\run\t13-t16-{diag-p-c6,fix-a-c2,fix-b-c10}\main\bo1_threads.log`.
+
+**Limitations / ordering.** Headless-only: headed `Present` and loading video
+are unchanged; no LAN/WAN or headed-load stress. The Task 21 distribution
+`2026-11-26-16-43-48-0b329ed` was built from `0b329ed` **before** this fix and
+does not contain it - **repackage needed**; the Task 20 `build_verification`
+tree was not touched. The harness's in-game watchdog restart gap is a test
+limitation, not an engine one.
+
 ## 2026-11-26 — Task 21 final packaging + README (DONE)
 
 **Result.** Package
@@ -90,8 +151,9 @@ from the clean 10p-e run, both labelled); `docs/shots/task21-package-layout.jpg`
 **Limitations.** One map (Nacht) with 10 players in this package; optional mods
 not re-tested in combination; LAN/Internet on two machines not run; dedicated
 headless is loopback-only in this build; `screenshotJpeg` writes to the package
-`main\screenshots`, not `fs_homepath`. **Next:** Task 16's remaining headless
-asset-wait fix; Task 18/11b Part B stay parked.
+`main\screenshots`, not `fs_homepath`. **Next:** Task 16 is DONE (see the new
+section at the top); this package predates its fix and needs a rebuild; Task
+18/11b Part B stay parked.
 
 ## 2026-11-26 — Task 20 full build verification (DONE)
 
@@ -175,7 +237,8 @@ facts and the Task 16c `BO1_BUILD_*` values.
 
 **Limitations.** Boot/return-to-menu only (not the 10-player soak), no per-zone
 JPGs, `zombietron` hook exception, `GetFileAttributesA`/`MAX_PATH` lookup,
-Task 16 WIP and Task 18 parked untouched. **Task 21 packaging shipped this
+Task 16 was WIP when this tree was built (DONE now; its fix is not in this tree)
+and Task 18 parked untouched. **Task 21 packaging shipped this
 build id and is DONE (2026-11-26); see the Task 21 section above.**
 
 ## 2026-11-26 — Task 18 and Task 11b Part B stopped and parked as a feature
@@ -363,7 +426,8 @@ is `BO1Zombies.pdb` (or `BO1Zombies_profile.pdb`) and symbolization works.
 rendered from the clean client report (header, folder/zip, MDMP, exit 3, privacy
 facts; user name redacted); `docs/task16b-crash-report-sample.txt` (5 KB, real
 header/manifest, redacted). Code commit `a951fd5`; docs/JPG follow. Task 16
-remains WIP for the headless asset-wait flake; Task 16c DONE; next Task 17.
+was WIP for the headless flake at the time (DONE later on 2026-11-26; see the
+top section); Task 16c DONE; next Task 17.
 Limitations: TaskDialog v6 manifest absent (MessageBox observed), fatal
 Com_Error keeps the engine error UI, source lines best effort under /LTCG, GPU
 VRAM best effort, `bo1_crash_dump_full` not exercised, ANSI MAX_PATH paths.
@@ -428,8 +492,9 @@ Win32`. Headed run
 `tools\headed.ps1 -Commands "+set bo1_zombies 1 +set fs_mods task10lobby +set
 bo1_autoquit 35000"`, exit 0 after 39 s, no WerFault/Application Error; no
 `bo1_testclient_*`/`bo1_clientCommands` on the headed host. Doc
-`docs/task16c-build-info.md`. Commit `14c389a`; Task 16 remains WIP for the
-headless asset-wait flake, Task 16b is DONE (see the section above), Task 20/21 ON HOLD. Limitations:
+`docs/task16c-build-info.md`. Commit `14c389a`; Task 16 was WIP for the
+headless flake at the time (DONE later on 2026-11-26; see the top section),
+Task 16b is DONE (see the section above), Task 20/21 ON HOLD. Limitations:
 dirty is tracked-only; the header is refreshed at build start (a commit made
 during a build appears next build); detached HEAD records `HEAD`; PDB path
 unchanged; Task 16b must read the `BO1_BUILD_*` values at crash time, never run
@@ -482,13 +547,13 @@ in `DB_FindXAssetHeader`/`CG_Init`, render in `RB_SwapBuffers`, cinematic
 worker in `RB_Resource_Flush`), followed by the server's `Timing out
 client`/`EXE_TIMEDOUT`; no server deadlock and no VCRUNTIME crash.
 
-**State.** Task 16 stays **IN PROGRESS / WIP**: the crash root cause is fixed,
-but the plan's literal acceptance (10 consecutive 10p loads, zero timeouts) is
-blocked by the known headless asset-wait artifact. Full write-up
+**State.** This section documents the crash fix; Task 16 was **DONE later on
+2026-11-26** when the remaining flake was found to be a headless D3D9Ex
+`Present` stall, not the asset wait described here (see the section at the top
+and `docs/task16-crash.md` section 8). Full write-up
 `docs/task16-crash.md`; JPG `docs/shots/task16-10p-clean-load.jpg` (800x600,
-130,900 B, 10 rows). Next: make the headless retry happen before the server
-timeout / resolve the pure-client asset wait, then rerun the 10-consecutive 10p
-stress. Task 16c/16b remain REQUESTED; Task 20/21 ON HOLD; no Task 17/18 work.
+130,900 B, 10 rows). Task 16c/16b are DONE; Task 20/21 are DONE (the package
+predates the Task 16 fix and needs a rebuild); no Task 17/18 work here.
 
 ## 2026-11-26 — Task 14c follow-up: keep the minimize button across vid_restart
 

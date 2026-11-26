@@ -5242,12 +5242,20 @@ void RB_SwapBuffers()
         const long long bo1PresentStart = bo1Perf ? RB_BO1PresentBegin() : 0;
         if (rg.renderHiResShot || dx.resizeWindow)
             hr = 0;
+        else if (Sys_IsHeadlessClient())
+            hr = 0; // zombies (Task 16): no window is ever shown; see the comment below
         else
             hr = dx.windows[dx.targetWindowIndex].swapChain->Present(0, 0, 0, 0, 0);
         if ( bo1Perf )
             RB_BO1PresentEnd(bo1PresentStart);
         // zombies: a headless client's 9Ex swap chain (r_init.cpp) sits on a desktop that is never shown, so every
-        // Present reports S_PRESENT_OCCLUDED - a success code; the frame is rendered and the back buffer kept
+        // Present reports S_PRESENT_OCCLUDED - a success code; the frame is rendered and the back buffer kept.
+        // Task 16 (remaining flake): on that private desktop Present can also BLOCK inside the driver (MEASURED:
+        // RB_SwapBuffers in present while the main thread waited in CreateVertexBuffer on the same device lock,
+        // and the render thread held CRITSECT_DBHASH around the remote screen update), which stalled the client
+        // load until the server timed it out. Nothing can see a headless client's frames - its screenshots read
+        // the back buffer directly (r_screenshot.cpp GetBackBuffer/GetRenderTargetData) - so skip Present there.
+        // Headed clients still Present exactly as before.
         if ( hr == S_PRESENT_OCCLUDED && Sys_IsHeadlessClient() )
             hr = 0;
         if ( !hr && RB_BO1TestLostDeviceBegin() )

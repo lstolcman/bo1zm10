@@ -534,6 +534,22 @@ volatile unsigned int g_zoneInfoCount;
 bool g_archiveBuf;
 XZoneInfoInternal g_zoneInfo[32];
 
+// zombies (Task 16): headless-only evidence. The database thread publishes its phase so a main thread waiting for an
+// asset can say whether the loader is idle (missing asset / claimed lock), loading a zone, or waiting for the server.
+static volatile int s_bo1DbThreadPhase;
+static volatile int s_bo1DbThreadZoneIndex;
+static char s_bo1DbThreadZone[64];
+
+int __cdecl DB_BO1DebugThreadPhase()
+{
+    return s_bo1DbThreadPhase;
+}
+
+const char *__cdecl DB_BO1DebugThreadZone()
+{
+    return s_bo1DbThreadZone;
+}
+
 volatile unsigned int g_mainThreadBlocked;
 char g_debugZoneName[64];
 
@@ -1307,6 +1323,30 @@ const char *__cdecl DB_FindXAssetNameFromHash(XAssetType type, unsigned int hash
     return 0;
 }
 
+// zombies (Task 16): headless-only evidence for the pure-client asset wait. Called from the main thread only, so it has
+// no locks of its own; it reads the database/server thread table and the DBHASH critical section owner without taking
+// anything. The two ready flags are polled exactly as the wait loop does (Sys_IsDatabaseReady* also pumps the router).
+static void DB_BO1LogAssetWait(const char *where, XAssetType type, const char *name, bool entryFound,
+                               int entryZoneIndex, unsigned int waitedMs)
+{
+    extern int __cdecl SV_BO1DebugThreadPhase(); // server_mp/sv_main_mp.cpp, evidence only
+    const unsigned int dbTid = Sys_GetThreadIdForContext(13);
+    const unsigned int serverTid = Sys_GetThreadIdForContext(10);
+    const unsigned int renderTid = Sys_GetThreadIdForContext(1);
+    const unsigned int dbHashOwner = Sys_DebugCriticalSectionOwner(CRITSECT_DBHASH);
+    Com_Printf(10,
+        "bo1_headless: asset wait %u ms (%s) for %s '%s': entry=%s zone=%d ready=%d ready2=%d loadingAssets=%u "
+        "zoneInfo=%u initializing=%d stopServer=%d dbPhase=%d zone='%s' svPhase=%d dbhash=%u(%s)/rec=%d "
+        "tids main=%u db=%u server=%u render=%u\n",
+        waitedMs, where, g_assetNames[type], name,
+        entryFound ? "found" : "missing", entryZoneIndex,
+        Sys_IsDatabaseReady() ? 1 : 0, Sys_IsDatabaseReady2() ? 1 : 0,
+        g_loadingAssets, g_zoneInfoCount, DB_GetInitializing() ? 1 : 0, Sys_IsDatabaseStopServer() ? 1 : 0,
+        DB_BO1DebugThreadPhase(), DB_BO1DebugThreadZone(), SV_BO1DebugThreadPhase(),
+        dbHashOwner, Sys_GetThreadNameById(dbHashOwner), Sys_DebugCriticalSectionRecursion(CRITSECT_DBHASH),
+        Sys_GetThreadIdForContext(0), dbTid, serverTid, renderTid);
+}
+
 XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, char *name, bool errorIfMissing, int waitTime)
 {
     XAssetEntryPoolEntry *assEntry; // eax
@@ -1365,6 +1405,7 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, char *name, bool error
     }
     do
     {
+        unsigned int waitLogNext = 0; // zombies (Task 16): headless periodic evidence for a long asset wait
         while (1)
         {
             Sys_EnterCriticalSection(CRITSECT_DBHASH);
@@ -1425,6 +1466,18 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, char *name, bool error
             DB_Sleep(0);
             if (suspendedThread)
                 Sys_SuspendDiscReads(THREAD_OWNER_DATABASE);
+        }
+        if (Sys_IsHeadless() && Sys_IsMainThread() && start)
+        {
+            unsigned int waited = Sys_Milliseconds() - start;
+            // A normal map zone loads in ~6-7 s and is looked up many times; only a wait of 10 s or more is
+            // evidence of the Task 16 stall, and then once per 10 s (the threshold keeps the load log small).
+            if (waited >= 10000 && (!waitLogNext || (int)(Sys_Milliseconds() - waitLogNext) >= 0))
+            {
+                waitLogNext = Sys_Milliseconds() + 10000;
+                DB_BO1LogAssetWait("loop", type, use_so_name ? so_name : name, assetEntry != 0,
+                    assetEntry ? assetEntry->zoneIndex : -1, waited);
+            }
         }
     } while (waitTime == -1 || (int)(Sys_Milliseconds() - start) < waitTime);
     ProfLoad_End();
@@ -4066,7 +4119,11 @@ void __cdecl    DB_Thread(unsigned int threadContext)
         Com_ErrorAbort();
     while ( 1 )
     {
+        s_bo1DbThreadPhase = 0; // zombies (Task 16): idle, waiting for a wake
+        s_bo1DbThreadZoneIndex = -1;
+        s_bo1DbThreadZone[0] = 0;
         Sys_WaitStartDatabase();
+        s_bo1DbThreadPhase = 1; // zombies (Task 16): loading the queued zones
         DB_TryLoadXFile();
     }
 }
@@ -4094,6 +4151,9 @@ void DB_TryLoadXFile()
         for ( j = 0; j < zoneInfoCount; ++j )
         {
             PROF_SCOPED_RUNTIME_NAME(g_zoneInfo[j].name);
+            // zombies (Task 16): headless evidence - the zone the database thread is on right now
+            s_bo1DbThreadZoneIndex = (int)j;
+            I_strncpyz(s_bo1DbThreadZone, g_zoneInfo[j].name, sizeof(s_bo1DbThreadZone));
             if ( !DB_TryLoadXFileInternal(g_zoneInfo[j].name, g_zoneInfo[j].flags) )
             {
                 v0 = strstr(g_zoneInfo[j].name, "_xpatch");
@@ -4132,6 +4192,7 @@ void DB_TryLoadXFile()
         Sys_LockWrite(&s_dbReorder.critSect);
         DB_EndReorderZone();
         Sys_UnlockWrite(&s_dbReorder.critSect);
+        s_bo1DbThreadPhase = 2; // zombies (Task 16): after the load, waiting for the server frame
         Sys_DatabaseCompleted();
     }
     else if ( g_loadingAssets )

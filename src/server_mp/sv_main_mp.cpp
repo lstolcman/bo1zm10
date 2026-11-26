@@ -1244,6 +1244,13 @@ void __cdecl SV_InitServerThread()
 
 int g_startServer;
 int g_checkServerTime;
+// zombies (Task 16): headless-only evidence - what the server thread is doing when a client says the database thread
+// is waiting for serverCompletedEvent.
+static volatile int s_bo1ServerThreadPhase; // 0 wait start, 1 run frame, 2 between frames
+int __cdecl SV_BO1DebugThreadPhase()
+{
+    return s_bo1ServerThreadPhase;
+}
 void     SV_ServerThread(unsigned int threadContext)
 {
     void *Value; // eax
@@ -1286,6 +1293,7 @@ void     SV_ServerThread(unsigned int threadContext)
         {
             PROF_SCOPED("wait start server");
             g_checkServerTime = timeout + Sys_Milliseconds();
+            s_bo1ServerThreadPhase = 0; // zombies (Task 16): waiting for the main thread's wake
             if (sv_assistWorkers->current.enabled)
             {
                 start = Sys_WaitStartServer(0);
@@ -1302,6 +1310,7 @@ void     SV_ServerThread(unsigned int threadContext)
                 start = Sys_WaitStartServer(timeout);
                 g_startServer = start;
             }
+            s_bo1ServerThreadPhase = 1; // zombies (Task 16): handling the network loop / running the frame
             CurrentThreadId = GetCurrentThreadId();
             v9 = 0;
         }

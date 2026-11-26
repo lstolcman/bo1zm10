@@ -1,11 +1,12 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 21 final packaging is **DONE**; package
+Updated: 2026-11-26 (Task 16 is **DONE**: its `0xC0000005` crash and the
+remaining headless `Timing out client` flake are both fixed, with 10 consecutive
+clean 10-player loads. Task 21 final packaging is **DONE**; package
 `2026-11-26-16-43-48-0b329ed`, 91 files, 10/10 players from the package, JPG
-committed. Task 20 is DONE and Task 21 shipped its exact build id. The only
-open Windows item is Task 16's remaining headless asset-wait follow-up; its
-`0xC0000005` crash is fixed. Task 18 and Task 11b Part B are STOPPED and parked
-as a future feature. Tasks 8-13, 14b, 19, 14c, 15, 16b, 16c, 17 and 11b Part A
+committed. **That package predates the Task 16 headless fix, so a repackage is
+needed to ship it.** Task 18 and Task 11b Part B are STOPPED and parked as a
+future feature. Tasks 8-13, 14b, 19, 14c, 15, 16, 16b, 16c, 17 and 11b Part A
 are DONE on `main`. Task 14's heavy C++ loading/waiting status screen is MOVED
 off `main` to branch `task14-loading-screen` (`d5467d1`). The Task 18 WIP is on
 branch `task18-points-persistence` (`e56df26`, handoff
@@ -13,7 +14,7 @@ branch `task18-points-persistence` (`e56df26`, handoff
 `todos/feature/points-persistence-and-loadout.md` (reference-only, never
 staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-No packaging task remains). Read
+No Windows task remains open). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
@@ -29,14 +30,16 @@ build/run steps) first.
   reference note is `todos/feature/points-persistence-and-loadout.md`.
   **Task 20 is DONE (2026-11-26) and Task 21 (packaging, LAST) is DONE
   (2026-11-26); it shipped Task 20's `runtime\` under the same build id.**
-  **Task 16 is IN PROGRESS / WIP only for the headless asset-wait harness
-  timeout**: its `0xC0000005` root cause is found and fixed (commit `78bef4b`),
-  but the 10-consecutive zero-timeout 10p acceptance is still blocked by the
-  known headless asset-wait flake (no crash). That is the only open Windows
-  item. **Task 16b is DONE (2026-11-26, code commit `a951fd5`)**, **Task 16c is
-  DONE**, and **Task 17 is DONE (2026-11-26)**. Task 11b is a lettered track
-  (Part A DONE, Part B parked with Task 18). Task 14 (heavy C++ status screen)
-  is not mainline: it is on branch `task14-loading-screen`.
+  **Task 16 is DONE (2026-11-26):** its `0xC0000005` crash was fixed in
+  `78bef4b`, and the remaining headless `Timing out client` flake was a
+  D3D9Ex `Present` device stall on the headless private desktop, fixed by
+  skipping `Present` (and the invisible loading video) for headless clients;
+  10 consecutive 10-player loads passed 10/10. **The Task 21 package predates
+  this fix; repackage to ship it.** **Task 16b is DONE (2026-11-26, code commit
+  `a951fd5`)**, **Task 16c is DONE**, and **Task 17 is DONE (2026-11-26)**. Task
+  11b is a lettered track (Part A DONE, Part B parked with Task 18). Task 14
+  (heavy C++ status screen) is not mainline: it is on branch
+  `task14-loading-screen`.
 - **Task 20 (full "build everything" verification) DONE (2026-11-26).** Build id
   **`2026-11-26-16-43-48-0b329ed`**, source `main` @ `0b329ed` clean, output
   `C:\dev\projects\github\bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`
@@ -81,30 +84,34 @@ build/run steps) first.
   `docs/task17-player-colors.md`; build `BO1Zombies.exe` 11,552,256 B. Test-only
   `mods/task17shots` (inert without `task17_overhead 1`); temp runner
   `%TEMP%\opencode\task17-run.ps1`. Commit `7e98695`.
-- **Task 16 (WIP) — crash fixed, headless asset-wait remains.** The crash was a
-  **write to address 0** inside the local 32-bit `VCRUNTIME140.dll` `memcpy`
-  (`+0xECE3`), called from `Unlock_Bink_textures2` (`src/gfx_d3d/r_cinematic.cpp`)
-  on the render thread. `LockRect`'s HRESULT was ignored and the
-  `_D3DLOCKED_RECT lr` uninitialised, so a failed lock (lost/reset device while
-  the Bink unlock callback was queued during map load) copied through
-  `lr.pBits=0/5/0xA`, `lr.Pitch=0`. Six WER dumps (2026-11-25 23:53 through
-  2026-11-26 12:17) have the signature; the newest stack is
-  `Unlock_Bink_textures2 +0x49A843 -> Unlock_Bink_textures_Callback +0x49A9FB ->
-  RB_Resource_Update +0x5466B2 -> RB_RenderThread +0x52E39E -> Sys_ThreadMain
-  +0x64A7C7`. Fix `78bef4b`: `R_Cinematic_UnlockBinkPlane` guards all four
-  plane locks (texture/plane/source, zeroed `lr`, HRESULT, `pBits`; unlock only
-  after success; one warning) and `Sys_HeadlessExceptionFilter` now scans the
-  exe stack range for a DLL fault with a recursion guard. Build
-  `BO1Zombies.exe` **11,490,304 B**, 13:50:53. Post-fix 72 client loads (4x10p,
-  4x6p, 1x8p): zero `0xC0000005`/crash/Application Error/assert/Com_ERROR;
-  10p 10/10 once and 9/10 three times; 6p 6/6 three times and 5/6 once; 8p 8/8.
-  The missing clients are the **headless asset-wait** artifact
-  (`bo1_headless: main thread waits ... remote screen update -1`), then server
-  `Timing out client`/`EXE_TIMEDOUT`; no server deadlock. Full write-up:
-  `docs/task16-crash.md`; JPG `docs/shots/task16-10p-clean-load.jpg` (800x600,
-  130,900 B). **Remaining:** make the headless retry happen before the server
-  timeout / resolve the pure-client asset wait, then rerun the literal 10
-  consecutive 10p acceptance. Do not claim Task 16 DONE yet.
+- **Task 16 (DONE, 2026-11-26) — crash and headless `Present` stall fixed.** The
+  crash was a **write to address 0** inside the local 32-bit `VCRUNTIME140.dll`
+  `memcpy` (`+0xECE3`), called from `Unlock_Bink_textures2`
+  (`src/gfx_d3d/r_cinematic.cpp`) on the render thread. `LockRect`'s HRESULT was
+  ignored and the `_D3DLOCKED_RECT lr` uninitialised, so a failed lock
+  (lost/reset device while the Bink unlock callback was queued during map load)
+  copied through `lr.pBits=0/5/0xA`, `lr.Pitch=0`. Six WER dumps (2026-11-25
+  23:53 through 2026-11-26 12:17) have the signature. Fix `78bef4b`:
+  `R_Cinematic_UnlockBinkPlane` guards all four plane locks and
+  `Sys_HeadlessExceptionFilter` scans the exe stack range for a DLL fault.
+  The **remaining `Timing out client` flake was not an asset wait**: the render
+  thread's `RB_SwapBuffers` -> `IDirect3DSwapChain9::Present` blocked inside the
+  driver on the headless private desktop while it held `CRITSECT_DBHASH` in
+  `SCR_UpdateScreen`; the main thread then waited on DBHASH/`CreateVertexBuffer`
+  and never finished `CG_Init`. Measured thread dumps in
+  `build\run\t13-t16-{diag-p-c6,fix-a-c2,fix-b-c10}\main\bo1_threads.log`.
+  Fix: headless clients skip `Present` (`rb_backend.cpp`), skip the invisible
+  loading video (`common.cpp`), and use a `D3DLOCK_DONOTWAIT` Bink plane lock
+  (`r_cinematic.cpp`); headed clients keep the retail path. Headless-only
+  diagnostics (DBHASH owner in the thread dump, 10 s asset-wait state, timed DB
+  completes) are kept. Build `BO1Zombies.exe` **11,556,864 B** 19:55:12,
+  SHA-256 `4BFD2F5B...894FC4`. **10 consecutive 10p loads all 10/10**, zero
+  timeout/Com_ERROR/assert/0xC0000005; 6p 6/6 x2 and 8p 8/8 x2; a killed client
+  frees its slot without a deadlock (a relaunched client late-joined: host
+  `n=7 rn=3`, Player 7 spectator). Full write-up `docs/task16-crash.md` section
+  8; JPG `docs/shots/task16-asset-wait-fix.jpg` (800x600, 132,088 B, ten rows)
+  and the older `task16-10p-clean-load.jpg`. **The Task 21 package predates this
+  fix; repackage to ship it.**
 - **Task 16c (generated build info) DONE (2026-11-26, commit `14c389a`).**
   `cmake/build_info.cmake` + `cmake/bo1_build_info.h.in` generate
   `<build>/generated/bo1_build_info.h` from the git SHA/short/branch/dirty state
@@ -181,9 +188,10 @@ build/run steps) first.
   on the branch. The mainline waiting screen is **Task 14b, DONE (2026-11-26)**.
 - **Task 14b** (names-only "waiting for players to load:" list) is **DONE
   (2026-11-26)**; **Task 14c** (minimize button on the CoD window, incl. the
-  `R_ResizeWindow` follow-up) is **DONE (2026-11-26)**. Task 16 remains the open
-  WIP item (headless asset-wait); Task 18 is stopped/parked, so the next
-  executable task is **Task 20**, then Task 21.
+  `R_ResizeWindow` follow-up) is **DONE (2026-11-26)**. Task 16 is **DONE
+  (2026-11-26)**; Task 18 is stopped/parked, so no executable Windows task
+  remains (Task 20 and Task 21 are DONE; the package needs a rebuild to include
+  the Task 16 fix).
 - **Stuck-helper rule:** poll every 60 s; if no game/helper progress, kill only
   agent-started stale helper/wait-probe processes, verify the committed outcome
   and continue. Never wait indefinitely on a session whose outcome is already
@@ -258,7 +266,9 @@ All source commits in `bo1zm10`; `pluto_t5_full_game` read in place only.
   plus the `BO1_BUILD_*` values).
 - **Limitations.** Boot/return-to-menu only, not the 10-player soak; no
   per-zone JPGs; `zombietron` hook exception; `GetFileAttributesA`/`MAX_PATH`
-  lookup; Task 16 WIP and Task 18 parked untouched. Task 21 shipped it (DONE).
+  lookup; Task 16 was still WIP when this tree was built (it is DONE now, but
+  its headless fix is **not** in this tree) and Task 18 parked untouched. Task 21
+  shipped it (DONE).
 
 ## Task 21 — final packaging + README (DONE, 2026-11-26)
 
@@ -329,8 +339,9 @@ paths in every `.ps1`/`.bat`/`.cfg`/`.md`/`.txt`; no `.git`.
   dedicated server is loopback-only in this build (the README says so and points
   LAN play at the windowed host); `screenshotJpeg` writes to the package
   `main\screenshots`, not `fs_homepath`.
-- **Next:** Task 16's remaining headless asset-wait fix (the `0xC0000005` crash
-  is fixed) is the only open Windows item; Task 18/11b Part B stay parked.
+- **Next:** Task 16 is **DONE (2026-11-26)**, but this distribution was built
+  from `0b329ed` before the headless `Present` fix. **A repackage (Task 21
+  rerun) is needed** to ship the current `main`; Task 18/11b Part B stay parked.
 
 ## Task 14c — minimize button on the CoD window (DONE, 2026-11-26)
 
@@ -1114,8 +1125,9 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 16 is IN PROGRESS / WIP** (crash fixed in
-  `78bef4b`, headless asset-wait flake remains). **Task 16c (generated build
+- Next: **Task 16 is DONE (2026-11-26)** (crash fixed in `78bef4b`; the
+  headless `Present` stall fixed in the follow-up, 10 consecutive 10p clean).
+  **Task 16c (generated build
   info) is DONE (2026-11-26, commit `14c389a`, `docs/task16c-build-info.md`, JPG
   `docs/shots/task16c-build-info.jpg`); Task 16b (crash report bundle) is DONE
   (2026-11-26, code commit `a951fd5`, `docs/task16b-crash-report.md`, JPG

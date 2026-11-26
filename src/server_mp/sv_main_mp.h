@@ -477,6 +477,8 @@ void __cdecl SV_UpdateBots();
 void __cdecl SV_InitThreadVariables();
 void __cdecl SV_InitServerThread();
 void     SV_ServerThread(unsigned int threadContext);
+// zombies (Task 16): headless-only evidence - 0 waiting for a wake, 1 running a frame, 2 between frames
+int __cdecl SV_BO1DebugThreadPhase();
 void __cdecl SV_PostFrame();
 void SV_RunEventLoop();
 void __cdecl SV_WaitServer();

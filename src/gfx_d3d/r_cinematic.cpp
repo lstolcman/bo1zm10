@@ -140,23 +140,45 @@ void __cdecl R_CinematicInitSound(const _GUID *guid)
 // copied through that garbage pointer and crashed with 0xC0000005 in VCRUNTIME140 memcpy (Task 16: Bink plane
 // upload callback queued while the renderer was resetting during a map load). Skip the plane instead: the next
 // frame after the device is back uploads normally.
+//
+// Task 16 (remaining flake): the same upload also runs on the render thread inside RB_Resource_Update, which holds
+// the resource queue lock. MEASURED (t16-diag-p, Player 6): LockRect itself blocked there (EIP in ntdll, return
+// address after IDirect3DTexture9::LockRect) while the main thread held CRITSECT_DBHASH in DB_EnumXAssets and
+// waited for that resource lock in RB_Resource_CallbackParam (R_FinishLoadingModels) - the client never finished
+// CG_Init and the server timed it out. A headless client has no visible loading video, so its plane lock must never
+// wait: D3DLOCK_DONOTWAIT returns D3DERR_WASSTILLDRAWING instead of blocking and the plane is skipped. Every headed
+// run keeps the retail D3DLOCK_DISCARD-only flags.
 static void R_Cinematic_UnlockBinkPlane(IDirect3DTexture9 *texture, const BINKPLANE *plane, int width, int height)
 {
     _D3DLOCKED_RECT lr;
     HRESULT hr;
     int i;
+    unsigned int lockFlags = 0x2000u; // D3DLOCK_DISCARD
+    unsigned int lockStart = 0;
 
     if (!texture || !plane || !plane->Buffer || width <= 0 || height <= 0)
         return;
     memset(&lr, 0, sizeof(lr));
-    hr = texture->LockRect(0, &lr, 0, 0x2000u);
+    if (Sys_IsHeadless())
+    {
+        lockFlags |= 0x4000u; // D3DLOCK_DONOTWAIT
+        lockStart = Sys_Milliseconds();
+    }
+    hr = texture->LockRect(0, &lr, 0, lockFlags);
     if (hr < 0 || !lr.pBits)
     {
         static int warned;
         if (!warned)
         {
             warned = 1;
-            Com_PrintWarning(8, "Unlock_Bink_textures2: LockRect failed (0x%08X); skipping the Bink plane copy\n", hr);
+            if (Sys_IsHeadless())
+                Com_Printf(10,
+                    "bo1_headless: Bink plane LockRect skipped after %u ms (flags 0x%X, hr 0x%08X); "
+                    "the loading video frame is dropped\n",
+                    Sys_Milliseconds() - lockStart, lockFlags, (unsigned int)hr);
+            else
+                Com_PrintWarning(8, "Unlock_Bink_textures2: LockRect failed (0x%08X); skipping the Bink plane copy\n",
+                    (unsigned int)hr);
         }
         return;
     }

@@ -1,10 +1,12 @@
 # Task 16 — client-load `0xC0000005` crash (Bink texture unlock)
 
-Status: **root cause found and fixed**, but Task 16 stays **IN PROGRESS / WIP** because
-the headless asset-wait flake still prevents the plan's literal "10 consecutive
-10-player loads with zero `Timing out client`" acceptance. The crash itself did not
-recur after the fix (64 post-fix client loads); the remaining timeouts are the known
-headless asset-wait artifact, not `0xC0000005`.
+Status: **DONE (2026-11-26)**. The `0xC0000005` root cause and fix are in sections 1-7. The
+remaining headless pure-client flake (`Timing out client ... state was 4`) was a
+D3D9Ex **Present/device-lock stall** on the headless client's private desktop,
+not the VCRUNTIME crash; its root cause and fix are in section 8. Post-fix
+acceptance: **10 consecutive 10-player loads, 10/10 every time, zero
+`Timing out client`/crash/assert**, plus clean 6- and 8-player runs and a late
+join.
 
 ## 1. Crash signature
 
@@ -190,12 +192,16 @@ from `t16-10p-dump-b`; all ten rows Player 1..Player 10, 3000 points, pings
 
 ## 7. Limitations / what remains
 
-- **Not DONE:** the literal acceptance is 10 consecutive 10-player loads with zero
-  timeouts. The best clean 10p run is 10/10, but 3 of 4 10p attempts lost one client
-  to the headless asset wait (`remote screen update -1`), so Task 16 is WIP.
-- The remaining flake is **headless-harness specific**: a pure client blocks in the
-  asset wait while the server is already in round 1; a headed/real client does not
-  use that `remote screen update` path. It is not the `0xC0000005` crash.
+- **Resolved 2026-11-26 by section 8:** the literal acceptance is met (10
+  consecutive 10-player loads, 10/10 every time, zero timeouts). The "remaining
+  flake" described here was a headless D3D9Ex Present/device-lock stall, not the
+  asset wait it looked like; section 8 has the measured root cause and the fix.
+- The remaining flake was **headless-harness specific**: a pure client blocked in
+  the asset wait while the server was already in round 1; a headed/real client
+  does not use that `remote screen update` path. It was not the `0xC0000005`
+  crash. Section 8.2 shows the actual blocker was `Present` on the headless
+  9Ex swap chain, which the main thread then waited on through DBHASH or the D3D
+  device lock.
 - The crash fix is defensive: if `LockRect` fails for any reason (lost/reset device,
   invalid texture), the plane upload is skipped. It does not reset the device or
   change the lost-device loop; a client whose device stays lost can still stall.
@@ -207,3 +213,188 @@ from `t16-10p-dump-b`; all ten rows Player 1..Player 10, 3000 points, pings
   the filter change and has no stack lines.
 - The separate `xaudio2_7.dll+0x3DA72` shutdown crash and the `__debugbreak` assert
   dumps are out of scope (Task 16b/other).
+
+## 8. Remaining flake — headless D3D9Ex `Present` device stall (fixed 2026-11-26)
+
+Task 16 is **DONE**. The crash in sections 1-7 stayed fixed (no `0xC0000005`
+after `78bef4b`), but the headless pure-client load still lost one client now and
+then with `Timing out client #N(Player X), state was 4` (or 5). It looked like the
+headless asset wait because the main thread was in `DB_FindXAssetHeader` and the
+database thread was idle, but the measured blocker was the **headless client's
+Direct3D 9Ex `Present`** on its private desktop: it blocked inside the driver, and
+the client's own main thread then blocked behind it.
+
+### 8.1 Symptom and conditions
+
+- Dedicated host + pure clients (`+set bo1_pureclient 1`), map
+  `zombie_cod5_prototype`, 6/8/10 players, loopback.
+- One client stops during its map load; its last log lines are around
+  `LOADING... game media` (`CG_Init`) or `vertex stream 2: needs 150620 bytes`
+  (`R_LoadWorld`). The process stays alive, never reaches `CA_ACTIVE`, and the
+  server later logs `Timing out client` / `EXE_TIMEDOUT`.
+- Intermittent: reproduced on Players 1, 2, 5, 6 and 10 in different runs; the
+  same build and harness pass most runs. Load times vary (the map zone 6-10 s).
+- It is headless-only in practice: a headed/real client keeps a visible window and
+  does not use the private-desktop 9Ex swap chain.
+
+### 8.2 Measured root cause
+
+Headless clients run on the private desktop `WinSta0\bo1_headless` with a
+Direct3D 9Ex device (`R_PreCreateWindow`, `src/gfx_d3d/r_init.cpp`). `Present`
+there can block inside `nvwgf2um`/ntdll instead of returning
+`S_PRESENT_OCCLUDED`. The render thread is inside the remote-screen-update branch
+of `RB_RenderThread`, which holds `CRITSECT_DBHASH` while it calls
+`SCR_UpdateScreen` (`src/gfx_d3d/rb_backend.cpp:5875-5914`). While `Present`
+blocks, everything behind it stops:
+
+- The main thread can be in `DB_FindXAssetHeader` waiting for `CRITSECT_DBHASH`
+  (the thread dump shows `dbhash owner <render tid>(Backend) rec 1`).
+- Or the main thread is in `R_LoadWorld` -> `R_VertexStream2_Init` ->
+  `IDirect3DDevice9::CreateVertexBuffer`, waiting for the same device lock.
+- Or the main thread holds `CRITSECT_DBHASH` in `DB_EnumXAssets` and waits for
+  the resource queue lock (`RB_Resource_CallbackParam`) that the render thread
+  holds while its Bink plane `LockRect` is stuck in the same device.
+
+Measured thread dumps (headless, `bo1_threaddump 45000`, two dumps per client):
+
+| run | failing client | main thread | render thread | `dbhash` owner |
+|---|---|---|---|---|
+| `t13-t16-10p-dump-c-c5` | Player 5 | `DB_FindXAssetHeader` -> `EnterCriticalSection` | `RB_SwapBuffers` | (not measured; old build) |
+| `t13-t16-diag-p-c6` | Player 6 | `R_AllocDynamicVertexBuffer` <- `R_LoadWorld` <- `CG_Init` | `Unlock_Bink_textures2` -> `LockRect` (holds resource lock) | Main (rec 1) |
+| `t13-t16-fix-a-c2` | Player 2 | `R_AllocDynamicVertexBuffer` <- `R_LoadWorld` | `RB_SwapBuffers` (Present) | 0 |
+| `t13-t16-fix-b-c10` | Player 10 | `R_VertexStream2_Init` -> `CreateVertexBuffer` | `RB_SwapBuffers` (Present, inside `SCR_UpdateScreen`) | Backend (rec 1) |
+
+The frames above come from `llvm-symbolizer` on the matching build's PDB; the full
+raw dumps are in `build\run\t13-t16-diag-p-c6\main\bo1_threads.log`,
+`...\t13-t16-fix-a-c2\main\bo1_threads.log` and
+`...\t13-t16-fix-b-c10\main\bo1_threads.log` (the `BO1_HEADLESS LOCKS` line was
+added for this diagnosis and is kept).
+
+The old `0xC0000005` crash was the same device stress seen from the Bink side: the
+failed `LockRect` left `_D3DLOCKED_RECT` uninitialised. The guard in section 5
+fixed the crash, not the block.
+
+### 8.3 What did not fix it (kept as evidence)
+
+- **Polling `TryEnterCriticalSection` for the main thread's DBHASH wait** made 11
+  consecutive runs clean (`t16-diag-a..k`) but is not a root-cause fix and was
+  reverted; it only hides a lock convoy.
+- **`D3DLOCK_DONOTWAIT` for the Bink plane locks alone** (`t16-fix-a`, Player 2)
+  still timed out: the block was in `Present`, not in the plane lock.
+- **Skipping the loading video on headless clients alone** (`t16-fix-b`, Player
+  10) still timed out: `Present` still blocked. The video is still skipped for
+  headless clients because it is invisible and is the original Bink crash path,
+  but it was not the fix.
+
+### 8.4 Fix (all changes are headless-only; headed clients keep retail behaviour)
+
+1. **Do not `Present` on a headless client** — `RB_SwapBuffers`,
+   `src/gfx_d3d/rb_backend.cpp:5243-5256`. A headless client has no window that
+   can show a frame, and its screenshots read the back buffer directly
+   (`r_screenshot.cpp`: `GetBackBuffer`/`GetRenderTargetData`). Skipping
+   `Present` removes the blocking driver call; the frame is still rendered and
+   the back buffer still holds it. This is **the fix**: with it, the 10-player
+   series passed 10/10 ten times in a row.
+2. **No loading video on a headless client** — `Com_StartMapLoadCinematic`,
+   `src/qcommon/common.cpp:2956-2975`. Headless keeps the still loading art. The
+   video is invisible and its Bink plane uploads are the path that produced the
+   original `0xC0000005`; this is defence in depth, not the Present fix.
+3. **Non-blocking Bink plane lock on headless** — `R_Cinematic_UnlockBinkPlane`,
+   `src/gfx_d3d/r_cinematic.cpp:151-183`: `D3DLOCK_DISCARD |
+   D3DLOCK_DONOTWAIT`; a failed/would-block lock skips the plane and logs one
+   `bo1_headless: Bink plane LockRect skipped after ...` line. Headed keeps
+   `D3DLOCK_DISCARD` only.
+4. **Headless diagnostics** (kept, low noise):
+   - `DB_FindXAssetHeader`: `Sys_IsDatabaseReady/2`, loading/zone counts,
+     DB-reorder init, `g_databaseStopServer`, the DB thread phase and zone, the
+     server phase, the four thread ids and the `CRITSECT_DBHASH` owner/recursion,
+     once a wait exceeds **10 s** and then every 10 s (`db_registry.cpp:1329-1350,
+     1470-1481`).
+   - `Sys_DatabaseCompleted`: a timed wait that says every 2 s if the database
+     thread is still waiting for `serverCompletedEvent` (`threads.cpp:593-614`).
+   - The thread-dump header now prints `BO1_HEADLESS LOCKS dbhash owner ...`
+     (`win_main.cpp:433-450`), so a blocked `EnterCriticalSection` is identifiable
+     even before the main thread reaches its own wait log.
+   - DB/server thread phase globals (`db_registry.cpp:4122,4195`;
+     `sv_main_mp.cpp:1247-1252`) and read-only critical-section owner accessors
+     (`win_common.cpp:381-405`).
+
+### 8.5 Validation (final build)
+
+Build: incremental Win32 Release, MSVC 19.44.35230.0, exit 0
+(`%TEMP%\opencode\t16-final-build-2.log`). `build\Release\BO1Zombies.exe`
+**11,556,864 B**, 2026-11-26 19:55:12, SHA-256
+`4BFD2F5BC0BE4EF97238524D882AF1933B574AD3AF7FF653CD5656B899894FC4`; PDB
+13,692,928 B. The exe reports `BO1 5b1f80d-dirty ...` because the fix was still
+uncommitted when it was built.
+
+**10 consecutive 10-player loads** (same build and harness, `t16-accept-1..10`,
+100 s host, per-slot `fs_h`, thread dumps at 45 s):
+
+| run | round 1 | CA_ACTIVE | `Timing out client` | Com_ERROR/assert/0xC0000005 | wait >10 s |
+|---|---|---|---|---|---|
+| `t16-accept-1` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-2` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-3` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-4` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-5` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-6` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-7` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-8` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-9` | 10 | yes | 0 | 0 | 0 |
+| `t16-accept-10` | 10 | yes | 0 | 0 | 0 |
+
+Every run: host exit 0, `task8_spawn n=10`, `start_of_round rn=1 n=10`, all ten
+clients log `connection state 10`, and the Player 1 Tab shot is produced. Zero
+`asset wait`/`db thread waits` lines (nothing waited 10 s). The 6- and 8-player
+runs are clean too: `t16-accept-6p-a/b` 6/6 and `t16-accept-8p-a/b` 8/8, round 1
+n=6/8, no timeout/error.
+
+**Before the fix** (same diagnostics build, original `Present`): `t16-diag-p`
+9/10 (Player 6), `t16-fix-a` 9/10 (Player 2) and `t16-fix-b` 9/10 (Player 10);
+`t16-10p-dump-c` (Player 5) and Task 21's `t21-10p-d` (Player 1) are the earlier
+occurrences. The two intermediate builds that only added `DONOTWAIT` or the video
+skip still failed, which is why they are not the fix.
+
+**Deliberately killed client / lobby.** `t16-kill-a` and `t16-kl-b` killed a
+client's `BO1Zombies.exe` mid-run. The server freed the slot
+(`Timing out client #2(Player 3)`, `CS_ZOMBIE` -> `CS_FREE`), the round continued
+(`start_of_round n=6`), the host exited 0, and no thread deadlocked
+(`dbhash owner 0`, no asset-wait line). The harness's own `Watch-Clients` did not
+restart an **in-game** client that exited (it treats an in-game exit with code 0
+as the normal host-autoquit case; `Get-HelperExit` also overflows on
+`0xFFFFFFFF`), so recovery was exercised by relaunching the client through
+`tools\headless.ps1`; the server accepted it.
+
+**Late join.** `t16-late-c`: a 6-player run, Player 7 launched at ~70 s with
+`+wait 60 +connect 127.0.0.1:3074`; the client loaded (`CL_InitCGame: 7.62
+seconds`) and the host shows `n=7 rn=3`, Player 7 `ss=spectator`, 3000 points,
+while the lobby kept running; no Com_ERROR/assert.
+
+### 8.6 Evidence
+
+- JPG `docs/shots/task16-asset-wait-fix.jpg` — **800x600, 132,088 B**, from the
+  clean `t16-accept-10` run (headless Player 1, `bo1_clientCommands` ->
+  `screenshotJpeg`): ten Tab rows `Player 1`..`Player 10`, Points 3000,
+  Kills/Headshots 0, Ping 11-46. The older `task16-10p-clean-load.jpg` stays.
+- Logs: `%TEMP%\opencode\t16-accept-1..10-{host,c1..c10}.log` (the final series),
+  `t16-kl-b-*`, `t16-late-c-*`; the failing dumps above are preserved under
+  `build\run\`.
+- `docs/shots/task16-asset-wait-fix.jpg` is copied from
+  `%TEMP%\opencode\t16-10p-scoreboard.jpg`.
+
+### 8.7 Side effects / limitations
+
+- All three behaviour changes are gated on `Sys_IsHeadless()` /
+  `Sys_IsHeadlessClient()`: a headed client still plays the loading video and
+  still calls `Present`, and a non-headless `LockRect` keeps the old flags.
+- A headless client no longer presents, so `r_vsync` and GPU present timing are
+  irrelevant there; `mjpeg`/back-buffer screenshots still work (all final runs
+  produced their JPG).
+- The fix was validated on loopback with 6/8/10 pure clients; no WAN/LAN run and
+  no headed-load stress were part of this task.
+- The Task 21 distribution `2026-11-26-16-43-48-0b329ed` was built from
+  `0b329ed` **before** this fix; it does **not** contain it and must be
+  repackaged. The `build_verification` tree is untouched by this task.
+- The harness's in-game restart gap (above) is a test-harness limitation; the
+  pre-game hang watchdog behaviour from Task 8/13 is unchanged.

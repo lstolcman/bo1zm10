@@ -101,6 +101,10 @@ bool __cdecl Sys_IsDatabaseThread();
 bool __cdecl Sys_IsMainThread();
 const char *__cdecl Sys_GetCurrentThreadName();
 int __cdecl Sys_GetThreadContext();
+// zombies (Task 16): headless-only evidence - engine thread table without asserting on a foreign thread
+unsigned int __cdecl Sys_GetThreadIdForContext(int context);
+const char *__cdecl Sys_GetThreadNameById(unsigned int threadId);
+bool __cdecl Sys_IsDatabaseStopServer();
 void __cdecl Sys_SetValue(int valueIndex, void *data);
 void *__cdecl Sys_GetValue(int valueIndex);
 void __cdecl Sys_SetWorkerCmdEvent();

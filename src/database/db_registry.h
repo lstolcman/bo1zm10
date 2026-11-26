@@ -279,6 +279,10 @@ bool __cdecl IsConfigFile(char *name);
 void __cdecl DB_Update();
 void __cdecl DB_SetInitializing(bool inUse);
 bool __cdecl DB_GetInitializing();
+// zombies (Task 16): headless-only evidence - what the database thread is doing right now, read by the main thread
+// while it waits for an asset. phase: 0 idle (waiting for a wake), 1 loading zones, 2 waiting for the server frame.
+int __cdecl DB_BO1DebugThreadPhase();
+const char *__cdecl DB_BO1DebugThreadZone();
 bool __cdecl DB_IsXAssetDefault(XAssetType type, const char *name);
 int __cdecl DB_GetAllXAssetOfType_FastFile(XAssetType type, XAssetHeader *assets, int maxCount);
 void __cdecl DB_BeginRecoverLostDevice();

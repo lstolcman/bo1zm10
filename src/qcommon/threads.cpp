@@ -8,6 +8,8 @@
 #include <gfx_d3d/r_cinematic.h>
 #include <gfx_d3d/rb_resource.h>
 #include <win32/win_common.h>
+#include <win32/win_main.h>
+#include <win32/win_shared.h>
 
 const char *s_threadNames[15] =
 {
@@ -594,7 +596,24 @@ void __cdecl Sys_DatabaseCompleted()
 {
     g_databaseStopServer = 1;
     if ( serverCompletedEvent )
-        Sys_WaitForSingleObject(&serverCompletedEvent);
+    {
+        // zombies (Task 16): evidence only - the normal wait is infinite, so poll it and say every 2 s that the
+        // database thread is still waiting for the server to finish a frame. A server thread stuck inside its frame
+        // (e.g. Sys_WaitAllowServerNetworkLoop) is exactly the cycle this line exposes.
+        if ( Sys_IsHeadless() )
+        {
+            unsigned int waitStart = Sys_Milliseconds();
+            while ( !Sys_WaitForSingleObjectTimeout(&serverCompletedEvent, 2000) )
+            {
+                Com_Printf(10, "bo1_headless: db thread waits %u ms for serverCompletedEvent (stopServer %d, server tid %u)\n",
+                    Sys_Milliseconds() - waitStart, g_databaseStopServer, (unsigned int)threadId[10]);
+            }
+        }
+        else
+        {
+            Sys_WaitForSingleObject(&serverCompletedEvent);
+        }
+    }
     Sys_SetEvent(&databaseCompletedEvent);
 }
 
@@ -702,6 +721,34 @@ int __cdecl Sys_GetThreadContext()
     if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\qcommon\\threads.cpp", 2277, 0, "%s", "0") )
         __debugbreak();
     return 15;
+}
+
+// zombies (Task 16): headless asset-wait evidence. These never assert: they are called from the main thread while a
+// different thread may be the one being described.
+unsigned int __cdecl Sys_GetThreadIdForContext(int context)
+{
+    if ( context < 0 || context >= 15 )
+        return 0;
+    return threadId[context];
+}
+
+const char *__cdecl Sys_GetThreadNameById(unsigned int id)
+{
+    int i; // [esp+0h] [ebp-4h]
+
+    if ( !id )
+        return "none";
+    for ( i = 0; i < 15; ++i )
+    {
+        if ( threadId[i] == id )
+            return s_threadNames[i];
+    }
+    return "other";
+}
+
+bool __cdecl Sys_IsDatabaseStopServer()
+{
+    return g_databaseStopServer != 0;
 }
 
 void __cdecl Sys_SetValue(int valueIndex, void *data)
