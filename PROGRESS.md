@@ -3,6 +3,85 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 14c follow-up: keep the minimize button across vid_restart
+
+Gap left by Task 14c: `R_CreateWindow` got `WS_MINIMIZEBOX`, but
+`R_ResizeWindow`'s windowed branch (`src/gfx_d3d/r_init.cpp:796-801`) still set
+`style = 13107200` (`0x00C80000` = caption + sysmenu, no minimize box) and ran
+`SetWindowLongA(hwnd, -16, style)`, so a video-settings change/`vid_restart`
+removed the button until the game restarted.
+
+**Change.** The normal-window `else` branch only: `style = 13107200 |
+WS_MINIMIZEBOX;` (`0x00C80000` -> `0x00CA0000`) with a Task 14c comment
+(`r_init.cpp:799-801`). Borderless (`WS_POPUP`) and fullscreen
+(`0x80000000`, exStyle 8) branches untouched; `R_CreateWindow` untouched. The
+path: video dvar is latched -> `vid_restart` -> `CL_Vid_Restart_f`
+(`cl_main_mp.cpp:1638-1646`) -> `R_CheckResizeWindow` (`dx.resizeWindow = 1`) ->
+`RB_SwapBuffers` (`rb_backend.cpp:5263-5267`) -> `R_ResizeWindow`. `SetWindowPos`
+uses `0x60` (`SWP_FRAMECHANGED|SWP_SHOWWINDOW`), so `WS_VISIBLE` stays set and
+the runtime style is `0x14CA0000`.
+
+**Build.** Incremental Win32 Release, `cmake --build build --config Release`,
+exit 0, `BO1Zombies.exe` **11,490,816 B** (fix 13:07:51; control 13:24:09;
+final rebuild 13:27:13). The saved fix build and the final rebuild have the same
+`.text` SHA256 `93FFFCDC…F72DBB6B`; the whole-file SHA differs only because the
+link timestamp/debug directory changes per link.
+
+**Test setup.** Temp harness `%TEMP%\opencode\task14c-resize.ps1` (same
+`PrintWindow`/`PostMessage` helpers as `task14c-window.ps1`, plus resize
+waiting). `tools\headed.ps1 -Mode 800x600`, commands
+`+set bo1_zombies 1 +set bo1_expectedplayers 1 +set r_borderless 0 +set
+r_customMode none +set r_mode 800x600 +set bo1_testclient_realwindow 1 +devmap
+zombie_cod5_prototype +exec t14c-resize`. The build-output cfg
+`build\Release\main\t14c-resize.cfg` (not committed) sets
+`bo1_clientCommands "30000:r_mode 800x600;32000:vid_restart;40000:r_mode
+1024x768;42000:vid_restart;50000:r_mode 800x600;52000:vid_restart"`.
+`r_borderless 0` was required because a Task 14c borderless run had archived
+`r_borderless 1` in `build\Release\players\config.cfg`; the first attempt
+started borderless (style `0x94000000`), never reached CA_ACTIVE and the
+borderless map load sat at `LOADING... game media` until the timeout. With
+`r_borderless 0` the normal-window path ran. `r_customMode none` (and
+`r_mode 800x600`) selects the normal `r_mode` path so the resize changes the
+client size. No parallel runs; all input is `PostMessage`/`ShowWindow`.
+
+**Clean run `t14c-resize-after2` (RESULT: PASS, exit 0 after 88 s).** Initial
+window `style=0x14CA0000`, client `800x600`. Then `Resizing 1024 x 768 window at
+(0, 0)` -> client `1024x768`, window `1040x807`, style `0x14CA0000`; then
+`Resizing 800 x 600 window at (114, 25)` -> client `800x600`, window `816x639`,
+style `0x14CA0000`. Two `Resizing` lines; exactly one `Game window successfully
+created.` line, so `vid_restart` did not re-create the HWND and the style came
+from `R_ResizeWindow`'s `SetWindowLongA`. All 6 `bo1_clientCommands` lines ran
+(30,033 / 32,012 / 40,031 / 42,011 / 50,007 / 52,020 ms after CA_ACTIVE). Two
+minimize/restore cycles after the resizes: `IsIconic` true in 107 / 119 ms,
+held the full 3 s (`style=0x34CA0000`, client `0x0`, window
+`(-32000,-32000) 160x28`), restored to `800x600` / `0x14CA0000`, CPU 125 / 93.8
+ms/s. `WM_CLOSE` exited after 2 s, headed reports exit code 0. Engine log
+17,431 lines / 832,487 B: no `Com_ERROR:`, `BO1_HEADLESS ASSERT`,
+`0xC0000005`, `Device lost`, `Timing out client` or `EXE_TIMEDOUT`. Transcript
+`%TEMP%\opencode\task14c-window\t14c-resize-after2-transcript.log`.
+
+**Pre-fix control `t14c-resize-before2` (RESULT: PASS in control mode, 74 s).**
+Same harness and cfg against a rebuild with `style = 13107200;` restored:
+initial window `0x14CA0000` (R_CreateWindow still fixed), after the first resize
+`style=0x14C80000` and after the second `0x14C80000`; client `1024x768` then
+`800x600`; one create line; 6 client commands; exit 0. This shows the test
+detects the missing bit (the pre-fix build loses `0x00020000` on the resize).
+Transcript `...\14c-resize-before2-transcript.log`.
+
+**Evidence JPG.** `docs/shots/task14c-titlebar-vidrestart.jpg` — **816x639**,
+98,919 B, full-window `PrintWindow` capture after the second resize and second
+restore: minimize dash + disabled maximize + close X, game frame with HUD `770`
+/ `7 / 8`. Source `%TEMP%\opencode\task14c-window\t14c-resize-after2-after2-full.png`.
+
+**Docs/state.** `docs/task14c-window.md` gained the `R_ResizeWindow` section,
+before/after styles, the resize run + control transcripts and the new JPG; the
+old "button disappears after vid_restart" limitation is replaced by the fixed
+statement. `PLAN.md` Task 14c stays DONE with the follow-up note; next executable
+task remains **Task 16** (Task 16c/16b still REQUESTED). Note: one early
+exploratory post-fix run had the second minimize self-restore after ~1 s (style
+stayed `0x14CA0000`); it did not reproduce in the clean run, whose 100 ms-sampled
+3 s holds both passed. No Task 20/21 work.
+
 ## 2026-11-26 — Task 14c (minimize button on the CoD window)
 
 Goal: the Windows game window had only close (X); add a minimize button while

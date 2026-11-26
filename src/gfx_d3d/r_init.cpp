@@ -796,7 +796,9 @@ void __cdecl R_ResizeWindow()
     else
     {
         exStyle = 0;
-        style = 13107200;
+        // Task 14c follow-up: keep the minimize button after vid_restart / a video-setting change, the
+        // same normal-window style R_CreateWindow uses (0x00C80000 -> 0x00CA0000).
+        style = 13107200 | WS_MINIMIZEBOX;
     }
     rc.left = 0;
     rc.right = wndParms.displayWidth;

@@ -1,6 +1,7 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 14c DONE; Task 19 DONE; Task 14b DONE; Tasks 8-13,
+Updated: 2026-11-26 (Task 14c DONE incl. the `R_ResizeWindow` follow-up; Task 19
+DONE; Task 14b DONE; Tasks 8-13,
 14b, 19, 14c and 15, and 11b Part A done on `main`. Task 14's heavy C++
 loading/waiting status screen
 is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
@@ -62,8 +63,9 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
   `d5467d1`). They were reverted from `main` on 2026-11-26; the doc and JPGs live
   on the branch. The mainline waiting screen is **Task 14b, DONE (2026-11-26)**.
 - **Task 14b** (names-only "waiting for players to load:" list) is **DONE
-  (2026-11-26)**; **Task 14c** (minimize button on the CoD window) is **DONE
-  (2026-11-26)** — next executable task is **Task 16**.
+  (2026-11-26)**; **Task 14c** (minimize button on the CoD window, incl. the
+  `R_ResizeWindow` follow-up) is **DONE (2026-11-26)** — next executable task
+  is **Task 16**.
 - **Stuck-helper rule:** poll every 60 s; if no game/helper progress, kill only
   agent-started stale helper/wait-probe processes, verify the committed outcome
   and continue. Never wait indefinitely on a session whose outcome is already
@@ -102,11 +104,34 @@ in-game Nacht frame after restore) and `docs/shots/task14c-titlebar.jpg`
 (816x639, 102,434 B, full window: minimize dash + disabled maximize + close X).
 Doc: `docs/task14c-window.md`. Transcripts/logs
 `%TEMP%\opencode\task14c-window\t14c-{c,before,borderless2,fullscreen2}-*`.
-Commit `edf53a2`. Limitations: `R_ResizeWindow`'s windowed branch re-applies
-`0x00C80000` without
-`WS_MINIMIZEBOX` on `vid_restart`, so a resolution change hides the button until
-restart; maximize was not added; minimize behaves like Alt+Tab (engine
-`isMinimized` 5 ms sleep). Next: **Task 16**.
+Commit `edf53a2`.
+
+**Resize-path follow-up (2026-11-26).**
+`R_ResizeWindow`'s normal-window branch (`r_init.cpp:796-801`) re-applied
+`13107200` (`0x00C80000`, no minimize box), so a `vid_restart`/resolution change
+removed the button until restart. It now sets
+`13107200 | WS_MINIMIZEBOX` (`0x00CA0000`). Unattended headed run
+`t14c-resize-after2` (800x600, `+set r_borderless 0 +set r_customMode none +set
+r_mode 800x600 +set bo1_testclient_realwindow 1 +exec t14c-resize`; cfg
+`build\Release\main\t14c-resize.cfg` schedules `r_mode`/`vid_restart` at
+30/32/40/42/50/52 s after CA_ACTIVE): `Resizing 1024 x 768 window`, then
+`Resizing 800 x 600 window`; runtime style `0x14CA0000` after both; client
+`1024x768` then `800x600`; exactly one `Game window successfully created.` (the
+HWND was not re-created); two 3 s minimize/restore cycles held; exit 0 after
+88 s; 17,431-line log, no `Com_ERROR`/assert/`0xC0000005`/device-lost/timeout.
+Pre-fix control `t14c-resize-before2` (same test, `style = 13107200`) measured
+`0x14C80000` after both resizes, so the test detects the regression. Build exit
+0, `BO1Zombies.exe` 11,490,816 B (13:07:51; final rebuild 13:27:13, same .text
+SHA256). JPG `docs/shots/task14c-titlebar-vidrestart.jpg` (816x639, 98,919 B,
+title bar after the 1024x768 -> 800x600 resize + second restore). Transcript:
+`%TEMP%\opencode\task14c-window\t14c-resize-after2-transcript.log`. Next: **Task
+16**.
+
+Limitations: maximize was not added; minimize behaves like Alt+Tab (engine
+`isMinimized` 5 ms sleep); fullscreen/borderless switches can still re-create
+the window and have no minimize box by design. One early exploratory run had
+the second minimize self-restore after ~1 s; it did not reproduce in the clean
+run.
 
 ## Task 19 — ping column on the zombie Tab scoreboard (DONE, 2026-11-26)
 

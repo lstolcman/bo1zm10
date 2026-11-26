@@ -311,7 +311,9 @@ DONE (2026-11-26)** (`docs/task19-ping.md`, JPG
 `docs/shots/task19-ping-scoreboard.jpg`); Task 14c (window minimize button) is
 **DONE (2026-11-26)** (`docs/task14c-window.md`, JPGs
 `docs/shots/task14c-window-minimize.jpg` and
-`docs/shots/task14c-titlebar.jpg`), and the next executable task is **Task 16**,
+`docs/shots/task14c-titlebar.jpg`; the `R_ResizeWindow` follow-up now keeps the
+button across `vid_restart`, JPG `docs/shots/task14c-titlebar-vidrestart.jpg`),
+and the next executable task is **Task 16**,
 then Task 16c (generated
 build info) and Task 16b (crash report bundle), in that order. Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
@@ -1327,13 +1329,14 @@ port, record it and continue with the next.
     restored points must still show correctly next to the ping column), Task 7
     (the 10-row fit at 800x600).
 17. **Task 14c - minimize button on the CoD window** (DONE 2026-11-26, commit
-    `edf53a2`):
+    `edf53a2`; resize-path follow-up DONE 2026-11-26):
 
     **Goal:** the Windows CoD window currently has only close (X); add a
     **minimize** button while preserving 800x600 windowed mode,
     borderless/fullscreen behavior, alt-tab and the close path.
 
-    **Status: DONE (2026-11-26).** The normal-window `else` branch in
+    **Status: DONE (2026-11-26); resize-path follow-up DONE (2026-11-26).** The
+    normal-window `else` branch in
     `R_CreateWindow` (`src/gfx_d3d/r_init.cpp:1795`) now sets
     `WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX` (code style
     `0x10C80000` -> `0x10CA0000`; runtime `GWL_STYLE` `0x14C80000` ->
@@ -1344,20 +1347,30 @@ port, record it and continue with the next.
     `WM_SYSCOMMAND` to `DefWindowProc` except 61760
     (`win_wndproc.cpp:323-329`), and `WM_ACTIVATE` -> `VID_AppActivate`
     (`:443`, `:499-511`) handles the iconic/minimized state.
+    **Follow-up:** `R_ResizeWindow`'s windowed branch (`r_init.cpp:796-801`)
+    also sets `WS_MINIMIZEBOX` now (`13107200 | WS_MINIMIZEBOX`, `0x00C80000` ->
+    `0x00CA0000`), so a `vid_restart`/resolution change keeps the button. A
+    headed unattended run changed `r_mode` 800x600 -> 1024x768 -> 800x600 with
+    two `vid_restart`s: runtime style `0x14CA0000` after both resizes, client
+    `1024x768` then `800x600`, one `Game window successfully created.` line (the
+    HWND was not re-created), two `Resizing … window` lines; two 3 s
+    minimize/restore cycles held; exit 0, no errors. A pre-fix control build
+    lost the bit (`0x14C80000`) on the same test.
     **Evidence:** `docs/task14c-window.md`; JPGs
     `docs/shots/task14c-window-minimize.jpg` (800x600, 93,472 B, in-game Nacht
-    frame after restore) and `docs/shots/task14c-titlebar.jpg`
+    frame after restore), `docs/shots/task14c-titlebar.jpg`
     (816x639 full window, 102,434 B, minimize dash + disabled maximize + close
-    X). Run `t14c-c` (headed 800x600, `bo1_expectedplayers 1`, Nacht):
+    X) and `docs/shots/task14c-titlebar-vidrestart.jpg` (816x639, 98,919 B,
+    same title bar after the 1024x768 -> 800x600 `vid_restart` resize). Run
+    `t14c-c` (headed 800x600, `bo1_expectedplayers 1`, Nacht):
     minimize (`WM_SYSCOMMAND`/`SC_MINIMIZE`) `IsIconic` true in 109/104 ms,
     still iconic after 3 s, process alive; `SW_RESTORE` back to exactly
     800x600, style `0x14CA0000`, CPU 78/125 ms/s, frames differ; two cycles;
     `WM_CLOSE` exited 0 after 1 s. Zero `Com_ERROR`/assert/`0xC0000005`/
     device-lost/timeout. Build exit 0, `BO1Zombies.exe` 11,490,816 B. Borderless
     `0x94000000`/exstyle 0 and fullscreen `0x14000000`/exStyle 8 unchanged, no
-    minimize box. Limitation: `R_ResizeWindow`'s windowed branch still
-    re-applies a style without `WS_MINIMIZEBOX` on `vid_restart`, and maximize
-    was not added; minimize behaves like alt-tab (engine `isMinimized` sleep).
+    minimize box. Maximize was not added; minimize behaves like alt-tab (engine
+    `isMinimized` sleep).
     **Next executable task: Task 16.**
 
     **Order/process:** after Task 19 (ping) and before Task 15; own fresh
