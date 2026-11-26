@@ -651,8 +651,9 @@ port, record it and continue with the next.
     - **Empty server -> initial state:** when the server has no players, reset
       the game to a fresh initial state: **round 1**, all scores at the normal
       initial value for the player count (the retail
-      `difficulty_init`/`zombie_score_start_<N>p` value; 10p 3200, 6p 3000,
-      1p 500 - capture the actual value, do not hardcode one number), no points,
+      `difficulty_init`/`zombie_score_start_<N>p` value; 10p 3000 (5p+ fallback;
+      the old 10a 3200 was not reproduced), 6p 3000, 1p 500 - capture the actual
+      value, do not hardcode one number), no points,
       kills or headshots carried over from the previous game. Verify this after
       a game with earned points ends and the last player leaves; the next game
       must show the initial scores, not the old ones.
@@ -683,8 +684,9 @@ port, record it and continue with the next.
         **initial score/money** - the same amount as a round-1 joiner - so
         they can buy any weapon; never leave them at 0. This is a new
         cvar-controlled value, **default = the current initial score (money)
-        given** (the retail `zombie_score_start_<N>p`: 10p 3200, 6p 3000,
-        1p 500 - capture the actual value, do not hardcode a single number).
+        given** (the retail `zombie_score_start_<N>p`: 10p 3000 (5p+ fallback;
+        the old 10a 3200 was not reproduced), 6p 3000, 1p 500 - capture the
+        actual value, do not hardcode a single number).
         Suggested cvar `bo1_late_join_initial_score` (or `bo1_initial_score`);
         Task 18/implementation may finalize the name. If the cvar is
         unset/sentinel (-1/0), use the captured current initial score for the
@@ -1156,11 +1158,19 @@ port, record it and continue with the next.
     > game should re-add the points they had (this is to be under thecvar?)
     > maybe add it as a task to investigate and implement"
 
+    **Score-value audit (Task 12, 2026-11-26):** the loaded 10p
+    `difficulty_init` grant is **3000**, not 3200 (only the 1p-4p
+    `zombie_score_start_*` rows exist; 5p+ uses the 3000 fallback). The 3200 in
+    this task is the **user-specified brand-new-player default** and must be
+    reconciled in implementation: round-1 joiners get the captured 3000, while a
+    brand-new persisted identity may use 3200; document the choice and do not
+    hardcode one number.
+
     **Goal:** the **server** remembers each player's zombie stats by a stable
     identity (GUID) and restores them when that player rejoins. At minimum
     **points**; kills/headshots/downs too if the scoreboard fields carry correct
-    values. A **brand-new player** gets the initial points (3200 in the current
-    build); a **returning player** gets their saved values; a **normal
+    values. A **brand-new player** gets the initial points (user-specified 3200;
+    see the audit note above); a **returning player** gets their saved values; a **normal
     death/round respawn** keeps the current points (no reset, no refarm of the
     initial points). The feature is **cvar-controlled** and server-authoritative
     (a client must not be able to set or spoof the saved values; the restore
@@ -1327,8 +1337,9 @@ port, record it and continue with the next.
       Win10/11 target and the Win7 future-portability note).
     - Same machine, disconnect + rejoin -> points restored (the main Task 18
       acceptance, now against the HWID key).
-    - A new machine (or a different `bo1_hwid_override`) starts at the initial
-      3200, with no cross-contamination of the first machine's record.
+    - A new machine (or a different `bo1_hwid_override`) starts at the
+      brand-new initial (3200 user default / 3000 captured; see the audit note),
+      with no cross-contamination of the first machine's record.
     - 6/8/10 local headless clients get **distinct** identities via the
       override, and each keeps its own points across a rejoin.
     - Logs show `source`, `name` and `hash8` only - no raw serials and no full
@@ -1490,9 +1501,11 @@ port, record it and continue with the next.
     **Behaviour / acceptance:**
     - Disconnect a player with **N** points, reconnect -> the **same N** points
       (points earned after the restore are saved again on the next save); **not
-      0** and not a fresh 3200.
-    - A **brand-new** player (no saved record) -> the initial points (3200 in
-      the current build), exactly once.
+      0** and not a fresh initial grant (3200 user default / 3000 captured - see
+      the Task 12 audit note).
+    - A **brand-new** player (no saved record) -> the initial points (3200
+      user-specified default / 3000 captured retail; see the audit note),
+      exactly once.
     - A normal **death / round respawn** keeps the current points - no reset and
       no refarm of the initial points.
     - **Server restart** restores the saved values when persistence is on (or
