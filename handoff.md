@@ -17,9 +17,52 @@ staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
 No Windows task remains open. Two changes landed after this summary was written:
 the QUIT-to-main-menu fix (`7630ce8`) and **`bo1_zombies` now defaulting to 1** (both
-sections below); the Task 21 package predates both and the Task 16 headless fix.
+sections below); a third is **the headed front-end black-screen fix**
+(`bo1_expectedplayers`, section below). The Task 21 package predates all three and
+the Task 16 headless fix.
 Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
+
+## Bug fix — headed front end black screen after "Press Any Key" (DONE, 2026-11-26)
+
+Reported: the user's hand-typed headed line (`fs_b`/`fs_h` = `build\Release`,
+`fs_cdpath` = `pluto_t5_full_game`, `fs_mods "kbcoop task8shots task10lobby"`, no
+`bo1_expectedplayers`) showed `Press Any Key`, then a black screen and no main
+menu. Reproduced: splash at ~5-9 s, black from ~9.4 s, still black at 75 s; the
+log stopped after `bo1_frontend: no menu on the SP front end for 2500 ms; opening
+'main'` and never logged `dec20_Enabled 1` / `bo1_openmainmenu`. A temporary GSC
+probe showed `getnumexpectedplayers=4` against `getnumconnectedplayers=1`, the
+`all_players_connected` flag never set, `spawnPlayer` never spawned, and
+`frontend_player_connect` waited in `wait_for_first_player` forever.
+
+- Root cause: `bo1_expectedplayers` (default **4**) was honoured on the SP front
+  end too. `_callbackglobal::spawnPlayer` waits in `synchronize_players` for
+  `_load_common::all_players_connected` (`ncon == nexp`), a single local client
+  never reaches 4, so `spawned_player`/`first_player_ready` never fired; no
+  `Start3DCinematic`, no `dec20`, no menu. The same default also left a solo map
+  unspawned (`bo1_waitnames` stayed shown, `hud=0`, `pm_type 4`). Launchers/tests
+  passed `+set bo1_expectedplayers 1`/6/8/10, which hid it.
+- Fix: `G_f_getnumexpectedplayers` (`src/game_sp/g_scr_sp_players.cpp`) handles
+  `SP_IsFrontendMap()` first and returns the front end's own client count (min 1);
+  `bo1_expectedplayers` still applies to real maps. `bo1_expectedplayers` default
+  **4 -> 1** in `src/qcommon/common.cpp` (bare launch / `Play.bat` are solo; the
+  launchers set the party size explicitly).
+- Validation (build `build\Release\BO1Zombies.exe` 11,564,032 B, final clean
+  banner `BO1 3179c0b 2026-11-26T22:21:38Z Release Win32`, commit `3179c0b`):
+  headed user line **exactly** -> splash at 19 s, key at 20 s, main menu at
+  24.8-27.9 s (`dec20_Enabled 1`, `bo1_openmainmenu`); headless front end with
+  explicit 4 -> menu, exit 0; headless `+devmap zombie_cod5_prototype` with 1 ->
+  `bo1_waitnames: hidden`, exit 0; headed devmap with the new default 1 -> in-game
+  Nacht (chalk/500 HUD), `bo1_waitnames: hidden t=14443 conn=10 hud=1`. The final
+  `3179c0b` build reruns the front end with the default (`bo1_expectedplayers 1`,
+  `dec20_Enabled 1`, `bo1_openmainmenu`, exit 0). No
+  `Com_ERROR`/assert/`0xC0000005`/Application Error.
+- Evidence: `docs/bug-frontend-black-screen.md`, JPGs
+  `docs/shots/bug-frontend-black-screen-{before,splash,after,solo}.jpg`; raw frames
+  `%TEMP%\opencode\{black-repro,fix1,fix2,solo1}\`.
+- Limitations: a 4/10-player host must still set `bo1_expectedplayers` (the
+  distribution launcher does); the default 1 means a bare 4-player host starts a
+  1-player round (late joiners spectator).
 
 ## bo1_zombies now defaults to 1 (DONE, 2026-11-26)
 

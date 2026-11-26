@@ -2367,9 +2367,12 @@ void Com_InitDvars()
     bo1_pureclient = _Dvar_RegisterBool("bo1_pureclient", 0, 0x10u, "zombies: headless client without a local server (joins a remote one via +connect)");
     // zombies: the party size the round is started for. Retail reads it from the SP party
     // (Party_CountMembers, SP 0x005ae190) in getnumexpectedplayers / numremoteclients; KB has no
-    // party, so the dvar stands in for it - 4 is the retail co-op lobby size, 10-player co-op
-    // sets 10 (the engine client arrays are 32 wide, sv_maxclients 30 / com_maxclients 32).
-    bo1_expectedplayers = _Dvar_RegisterInt("bo1_expectedplayers", 4, 1, 32, 0, "zombies: player count the round is started for (retail: SP party); 10 for 10-player co-op");
+    // party, so the dvar stands in for it. Default 1: a bare launch (and Play.bat) is solo; the
+    // launchers pass the party size (4 is the retail co-op lobby size, 10 for 10-player co-op; the
+    // engine client arrays are 32 wide, sv_maxclients 30 / com_maxclients 32). A larger default left
+    // a solo run waiting for party members that never joined (spawnPlayer's synchronize_players:
+    // no spawn, black screen / no menu).
+    bo1_expectedplayers = _Dvar_RegisterInt("bo1_expectedplayers", 1, 1, 32, 0, "zombies: player count the round is started for (retail: SP party); the launchers set it (1 solo, 10 for 10-player co-op)");
     legacy_zombiemode = _Dvar_RegisterBool("legacy_zombiemode", 0, 0x40u, "Current game is a legacy zombie game");
     zombieStopSplitScreen = _Dvar_RegisterBool(
                                                         "zombieStopSplitScreen",

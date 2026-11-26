@@ -137,6 +137,25 @@ static bool SP_IsFrontendMap()
 // zombies: getnumexpectedplayers (SP 0x005e6b20).
 static void G_f_getnumexpectedplayers()
 {
+    // zombies: the SP front end is a menu map, not a round. Only the local client that shows the
+    // menu spawns there, so bo1_expectedplayers (the co-op party/round count, default 4) must not
+    // be honoured here: spawnPlayer's synchronize_players compares it with
+    // getnumconnectedplayers and then waits for all_players_connected, which needs the same two
+    // counts to match. With the default 4 the front end waited for 3 players that never join it,
+    // never spawned, and stayed on a black screen with no menu (2026-11-26). Count the front
+    // end's own clients instead; 1 before the local client is CON_CONNECTED keeps the count
+    // non-zero, so all_players_connected can still reach 1 == 1.
+    if (SP_IsFrontendMap())
+    {
+        int frontendCount = 0;
+        for (int i = 0; i < sv_maxclients->current.integer; ++i)
+        {
+            if (svs.clients[i].header.state > CS_ZOMBIE)
+                ++frontendCount;
+        }
+        Scr_AddInt(frontendCount > 0 ? frontendCount : 1, SCRIPTINSTANCE_SERVER);
+        return;
+    }
     // zombies: bo1_expectedplayers is the party count retail reads from Party_CountMembers
     // (SP 0x005ae190), which KB has not ported: with it set, 10-player rounds scale and the
     // onlinegame/systemlink branch below is no longer reached from a co-op game.
@@ -146,7 +165,7 @@ static void G_f_getnumexpectedplayers()
         Scr_AddInt(expected, SCRIPTINSTANCE_SERVER);
         return;
     }
-    if (!SP_IsFrontendMap() && (Dvar_GetBool("onlinegame") || Dvar_GetBool("systemlink")))
+    if (Dvar_GetBool("onlinegame") || Dvar_GetBool("systemlink"))
     {
         // SP uses max(Party_CountMembers(&g_partyData), 1) here. KB has no party implementation.
         Scr_Error("getnumexpectedplayers: SP party count is not ported (SP 0x005ae190)", false);
