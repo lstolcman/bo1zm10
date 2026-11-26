@@ -37,6 +37,7 @@
 #include <game_sp/g_sp_savegame.h>
 #include "ui_main.h"
 #include <client/client.h>
+#include <live/live_steam.h>
 
 cmd_function_s UI_SetLocalVarBool_f_VAR;
 cmd_function_s UI_SetLocalVarInt_f_VAR;
@@ -2982,10 +2983,43 @@ bool __cdecl Item_IsConditionSatisfied(
     return Item_IsOutcomeAccepted(v4, eventScript->fireOnTrue);
 }
 
+// zombies: this build has no Steam/DemonWare (BO1_LIVE/BO1_DW are not defined), so the retail SP
+// front end's ZOMBIES -> ONLINE button always takes the "not signed in" branch and only opens
+// error_netconnect_popmenu. Without a live backend, run the stock success transition instead so the
+// stock menu_xboxlive screen (Find Match / Private Match / Leaderboards) is reachable. The entries
+// are stock menu data; their own actions still need the online backend.
+static const char *const s_bo1OfflineOnlineAction =
+    "play \"uin_navigation_click\" ; "
+    "setDvar next_menu_name \"menu_xboxlive\" ; "
+    "setDvar menu_parent_3d_tv_name \"main_online\" ; "
+    "setDvar onlinegame \"1\" ; "
+    "setDvar systemlink \"0\" ; "
+    "setDvar xblive_autojoin \"0\" ; "
+    "setDvar ui_gametype \"zom\" ; "
+    "setDvar ui_mapname \"zombie_theater\" ; "
+    "open blackout_3d_tv ;";
+
+static bool UI_BO1OfflineOnlineClick(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName)
+{
+    if ( !eventName || I_stricmp(eventName, "action") || !item || !item->window.name || !item->parent
+        || !item->parent->window.name || I_stricmp(item->parent->window.name, "main_online")
+        || I_stricmp(item->window.name, "online_button1") )
+        return false;
+#ifdef BO1_LIVE
+    if ( LiveSteam_IsClientSignedInOnline() )
+        return false; // a real online session keeps the retail scripts
+#endif
+    Com_Printf(16, "bo1_offline_online: ZOMBIES -> ONLINE opened without Steam (stock menu_xboxlive)\n");
+    Item_RunScript(localClientNum, dc, item, s_bo1OfflineOnlineAction);
+    return true;
+}
+
 void __cdecl Item_RunEventScript(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName)
 {
     GenericEventHandler *eventHandler; // [esp+4h] [ebp-4h]
 
+    if ( UI_BO1OfflineOnlineClick(localClientNum, dc, item, eventName) )
+        return;
     if ( item->onEvent )
     {
         for ( eventHandler = item->onEvent; eventHandler; eventHandler = eventHandler->next )
@@ -4336,16 +4370,15 @@ void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
         Menu_LoseFocusDueToOpen(localClientNum, dc, dc->menuStack[i].menu);
     for ( ia = 0; ia < dc->menuCount; ++ia )
     {
-        if ( (Window_GetDynamicFlags(dc->contextIndex, &dc->Menus[ia]->window) & 2) != 0
-            && !Assert_MyHandler(
-                        "C:\\projects_pc\\cod\\codsrc\\src\\ui\\ui_shared.cpp",
-                        7381,
-                        0,
-                        "%s",
-                        "!(Window_GetDynamicFlags( dc->contextIndex, &dc->Menus[i]->window ) & WINDOWDYNAMIC_HASFOCUS)") )
-        {
-            __debugbreak();
-        }
+        if ( (Window_GetDynamicFlags(dc->contextIndex, &dc->Menus[ia]->window) & 2) == 0 )
+            continue;
+        // zombies: a menu that a script closed can keep WINDOWDYNAMIC_HASFOCUS, and the stock SP front
+        // end's blackout_3d_tv -> menu_xboxlive transition then tripped the retail assert here (breakpoint
+        // 0x80000003). The focus flag is stale by definition once the menu is out of the stack: clear it
+        // and continue the transition instead of trapping.
+        Com_PrintWarning(13, "Menus_Open: clearing stale focus flag on menu '%s'\n",
+            dc->Menus[ia]->window.name ? dc->Menus[ia]->window.name : "");
+        Window_RemoveDynamicFlags(dc->contextIndex, &dc->Menus[ia]->window, 2);
     }
     Menus_AddToStack(localClientNum, dc, menu);
     if ( dc->enableSlideAndFadeEffectForMenu )

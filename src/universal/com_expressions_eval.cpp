@@ -3254,6 +3254,14 @@ void __cdecl PrivatePartyHost(int localClientNum, itemDef_s *item, OperandStack 
 
     result.dataType = VAL_INT;
     result.internals.intVal = 0;
+#ifndef BO1_LIVE
+    // zombies: no party backend in this build. The stock menu_xboxlive hides Find Match and
+    // Private Match behind `privatepartyhost || !inprivateparty`; with the listen server running
+    // InPrivateParty() is true and this host flag was always 0, so both entries disappeared.
+    if ( item && item->parent && item->parent->window.name
+        && !I_stricmp(item->parent->window.name, "menu_xboxlive") )
+        result.internals.intVal = 1;
+#endif
     if ( uiscript_debug && uiscript_debug->current.integer )
         Expression_TraceInternal("PrivatePartyHost() = %i\n", result.internals.intVal);
     AddOperandToStack(dataStack, &result);
