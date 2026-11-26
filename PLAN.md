@@ -248,11 +248,14 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-26): Tasks 1-11 DONE.** Task 11 built/ran the real
-dedicated Windows server (10 players in a zombie round) and verified the
-running-game late join (9 players + a 10th spectator spawned after the round).
-Next: **Task 11b Part A** (empty reset / join window / late-join matrix), then
-Task 12. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+**Current state (2026-11-26): Tasks 1-11 DONE, Task 11b Part A DONE.** Task 11 built/ran
+the real dedicated Windows server (10 players in a zombie round) and verified the
+running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
+Part A adds the empty-server reset, the configurable first-join window and the
+`bo1_late_join_initial_score` money cvar; its matrix (1/2/9+1 players, empty reset, late
+join, cvar override) passed. **Part B (GUID/HWID restore, cvar on/off, per identity) is
+NOT TESTED until Task 18.** Next: Task 12. Task 20 (full build) and Task 21 (packaging)
+remain ON HOLD.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -613,6 +616,34 @@ port, record it and continue with the next.
     **Goal:** prove the dedicated server starts a clean game, gives a joining
     window, handles late joiners, and never leaks scores from a previous game -
     while allowing a mid-game dropped/crashed player to recover their score.
+
+    **Part A status (2026-11-26): DONE. Part B: NOT TESTED until Task 18.**
+    Full write-up and the per-scenario table: `docs/task11b-late-join.md`; JPG
+    `docs/shots/task11b-late-join.jpg` (800x600, 119,500 B: 10-row scoreboard,
+    Player 10 3000, `SPECTATING`). What was added: (1) a dedicated-only empty
+    reset in `SV_Frame` (`bo1_empty_reset`, `bo1_empty_reset_delay_ms` 2000) that
+    queues `map <name>` when the last client leaves, so the next game is round 1
+    with the fresh `difficulty_init` grant; (2) `bo1_join_freeze_ms` (default
+    20000) in `task8shots`' `task8_spawn`: the window opens on the first player,
+    the retail `all_players_connected` still closes it early for a full group,
+    and on expiry the connected players start round 1 (no deadlock with one
+    player); the lowered `bo1_expectedplayers` is restored at once so the next
+    game does not start on the first connect; (3) `bo1_late_join_initial_score`
+    in `kbcoop_apply_join_points`: unset/0/-1 uses the captured
+    `difficulty_init` money (500 at 1-2 players, 3000 at 9), a positive value
+    overrides it (`source=initial-cvar`), a saved session record still wins, and
+    a no-record joiner is never left at 0. Evidence runs:
+    `t11b-reset-055603` (1p 500->550 earned, empty reset, 2p 500/500; window
+    20,000 ms), `t11b-two-055941` (2p round 1; Player 3 spectator at 97.45 s,
+    next round 500), `t11b-cvar-060239` (override 1234), `t11b-ten-060921`
+    (9/9 window closed at 36.95 s, round 1 3000; Player 10 late, round 2 n=10
+    3000), `t11b-ten-062023` (empty reset after all ten left), and
+    `t11b-control-061619` (`bo1_empty_reset 0`: the next client joined the same
+    level, no new round/spawn). Zero `BO1_HEADLESS ASSERT`/`Com_ERROR` in the
+    evidence runs; the 6 `_gameskill.gsc:573/578` runtime errors in the ten run
+    are the known Task 8/9 class. Part B (Task 18: GUID/HWID, restore cvar
+    on/off, per identity) is **not implemented and not tested**; do not claim it
+    passed.
 
     - **Empty server -> initial state:** when the server has no players, reset
       the game to a fresh initial state: **round 1**, all scores at the normal

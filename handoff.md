@@ -1,9 +1,72 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 11 DONE: the real Windows dedicated server ran a
-10-player zombie round and a 9-player game with a 10th client that spectated and
-spawned after round 1). Read `PLAN.md` (goals, tasks, code locations) and
-`COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-26 (Task 11b Part A DONE: dedicated empty reset, 20 s join window,
+late-join money cvar and the 1/2/10-player matrix; Part B pending Task 18). Read
+`PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements, build/run
+steps) first.
+
+## Task 11b Part A — empty reset, join window, late-join money (DONE, 2026-11-26)
+
+Full write-up and per-scenario table: `docs/task11b-late-join.md`. Evidence JPG:
+`docs/shots/task11b-late-join.jpg` (800x600, 119,500 B: 10-row scoreboard, Player 1-10
+3000 points, `SPECTATING` / Player 2 / "Press SPACE for 3rd person view"). **Part B
+(GUID/HWID mid-game restore, cvar on/off, per identity) is NOT TESTED — Task 18.**
+
+- **Empty-server reset (engine).** `SV_EmptyResetCheck` in
+  `src/server_mp/sv_main_mp.cpp` runs from `SV_Frame` on the dedicated path. After the
+  last client (`CS_CONNECTED` or above) leaves, it waits `bo1_empty_reset_delay_ms`
+  (default 2000), then queues `map <mapname>` through the command buffer. The reload is a
+  fresh level: round 1, new `difficulty_init` grant, no old points/kills/headshots.
+  `bo1_empty_reset 0` disables it. Logs
+  `bo1_empty_reset: empty for 2000 ms; restarting 'zombie_cod5_prototype' for a fresh game`.
+  Control `t11b-control-061619` (`bo1_empty_reset 0`): no reset line and no new
+  `task8_spawn`/round 1; the next connect went into the same level.
+- **First-join window (GSC).** `mods/task8shots` `task8_spawn` now uses
+  `bo1_join_freeze_ms` (default **20000**) from the first player. It still breaks early
+  when retail `all_players_connected` fires (full expected group); on expiry it logs
+  `task8_join_window expired`, lowers `bo1_expectedplayers` to the connected count, sets
+  the flag and **restores the configured expected value immediately**
+  (`task8_spawn_timeout ... restore_expected=10`). Without the restore the next game
+  started as soon as one client connected. One player alone starts round 1 at the window
+  end; no deadlock.
+- **Late-join money cvar.** `mods/kbcoop` `kbcoop_apply_join_points` reads
+  `bo1_late_join_initial_score`: positive = override (`source=initial-cvar`), unset/0/-1
+  = the captured `difficulty_init` money (`source=initial`), a saved session record still
+  wins (`source=restore`). Never grants 0 to a no-record joiner; falls back to the
+  game's `zombie_score_start_<N>p` table.
+- **Test evidence (`mods/task11ded`, inert unless `task11_kill_zombies 1`).** Adds
+  `task11b_scores` at every round boundary, `task11b_earn` (one script `DoDamage` kill
+  attributed to a player; 500 -> 550, kills=1, the retail kill-score path), a
+  spectator-state waiting shot and a post-spawn scoreboard shot. Normal play stays
+  `fs_mods kbcoop,task8shots`.
+- **Matrix results (Part A):**
+  - `t11b-reset-055603`: 1p round 1 500; earned kill 500 -> 550; client left;
+    empty reset; 2p round 1 500/500 (old 550 gone). Window 20,000 ms.
+  - `t11b-solo-055255`: `open t=15950` -> `expired t=35950 n=1/10`, round 1 n=1 500.
+  - `t11b-two-055941`: `open t=17700` -> `expired t=37700 n=2/10`, round 1 n=2
+    500/500; Player 3 late at 97.45 s (spectator, score 0), `kbcoop_points apply
+    source=initial points=500 cvar=0`, `late_spawn score=500`, round 2 n=3, all 500.
+  - `t11b-cvar-060239`: same with `bo1_late_join_initial_score 1234`;
+    `source=initial-cvar points=1234`, late_spawn and round 2 Player 3 s=1234.
+  - `t11b-ten-060921`: `open t=22850 n=1/9` -> `closed t=36950 n=9/9` (full group),
+    round 1 n=9 all 3000; Player 10 late at 66.95 s -> spectator -> `source=initial
+    points=3000` -> round 2 n=10 all 3000.
+  - `t11b-ten-062023`: all ten stopped; empty reset fired; fresh map loaded. (The fresh
+    2p round after it did not start: one client load flaked.)
+  - Zero `BO1_HEADLESS ASSERT`/`Com_ERROR` in the evidence runs. The six
+    `_gameskill.gsc:573/578` runtime errors in the ten run are the known Task 8/9 class.
+- **Limitations:** the ten-player window was configured to 120000 ms because 10 renderer
+  clients on one PC need longer to load; the 20 s default was verified at 1/2 players
+  (exact 20,000 ms open -> expired). Client load flakes remain: `t11b-ten-060536` had
+  8/9 and `t11b-ten-062023` timed out Player 10 in `CS_CLIENTLOADING`
+  (`Timing out client #9(Player 10), state was 4`); the clean late-join run is
+  `t11b-ten-060921`. No separate dedicated exe; the reset is in the existing dedicated
+  path. **Task 20/21 remain on hold; Task 18 is not implemented.**
+- **Logs:** `%TEMP%\opencode\t11b-reset-055603-host.log`,
+  `t11b-solo-055255-host.log`, `t11b-two-055941-host.log`,
+  `t11b-cvar-060239-host.log`, `t11b-ten-060921-host.log`,
+  `t11b-ten-062023-host.log`, `t11b-control-061619-host.log`; client logs
+  `%TEMP%\opencode\t11b-<tag>-c1..c10.log`.
 
 ## Task 11 — Windows dedicated server + running-game late join (DONE, 2026-11-26)
 
@@ -56,9 +119,11 @@ view after round 1, all 10 rows, Player 10 3000 points). Working copies in
 - **LAN note:** the headless wrapper binds `127.0.0.1`; for real LAN clients use
   the plain dedicated launcher with `net_ip 0.0.0.0` and allow UDP 3074. The
   evidence ran on loopback on one machine.
-- **Task 11b was NOT implemented:** the empty-server reset, 20 s join window,
-  score-source matrix and GUID restore remain for Part A (now) / Part B (after
-  Task 18). Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+- **Task 11b Part A (2026-11-26):** the empty-server reset, 20 s join window and
+  no-GUID late-join money cvar are implemented and tested (see the Task 11b
+  section at the top); the score-source matrix at 1/2/9+1 players passed. **Part B
+  (GUID/HWID restore) remains after Task 18.** Task 20 (full build) and Task 21
+  (packaging) remain ON HOLD.
 
 ## Task 10 — SP front-end lobby, 10 players (DONE, 2026-11-26)
 
@@ -216,10 +281,13 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 11 done; Task 11b Part A next)
+## Current session state (2026-11-26, Task 11b Part A done; Part B after Task 18)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
-  Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commit follow it.
+  Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
+  **Task 11b Part A is DONE** (empty reset, join window, money cvar, 1/2/9+1-player
+  matrix; `docs/task11b-late-join.md`); Part B (GUID/HWID restore) waits for
+  Task 18. Next is Task 12.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -233,10 +301,12 @@ The user was off; all input was automated with SendInput. No
   (`187c612`, ON HOLD, LAST). Packaging is Task 21, not 19.
 - Late-join points: `mods/kbcoop` captures the `difficulty_init` initial grant
   (10p 3200, 6p 3000, from the game) and gives it to a fresh late joiner; a
-  reconnect restores the session record instead. `task8-10a` Player 3's 0 points
-  was this missing grant. Headshots: the 0/18 was melee/body kills (18 x 130 =
-  2340 points), not a column bug; `task8shots` logs `task8_headshots` for the next
-  run. Details below.
+  reconnect restores the session record instead. **Task 11b Part A** adds
+  `bo1_late_join_initial_score` (positive override, unset/0/-1 = captured grant,
+  never 0 for a no-record joiner; `source=initial-cvar`/`source=initial`).
+  `task8-10a` Player 3's 0 points was this missing grant. Headshots: the 0/18
+  was melee/body kills (18 x 130 = 2340 points), not a column bug;
+  `task8shots` logs `task8_headshots` for the next run. Details below.
 - `mods/task8shots`: safe spawn wrap, server-side infinite life
   (`EnableInvulnerability`, `ps.otherFlags` bit 1, every 50 ms), unfreeze,
   `snapacknowledged` notify (fixes the 1-zombie round-1 stall; 13/16/19 zombies for
@@ -311,21 +381,19 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 11b Part A** (dedicated-server empty reset / join window /
-  late-join matrix). Task 8, Task 9, Task 10 and Task 11 are DONE: Task 9 covers
-  all eleven zombie zones with 10 players and a JPG per map
-  (`docs/task9-results.md`); Task 10 adds the SP front-end LAN lobby and
-  `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11 adds the dedicated-server
-  play + running-game late-join evidence (`docs/task11-dedicated.md`, JPGs
-  `docs/shots/task11-dedicated-play.jpg` and
-  `docs/shots/task11-late-join.jpg`). New plan tasks: Task 11b
-  dedicated-server late-join (`6b107bd`; Part A after Task 11, Part B after
-  Task 18) and Task 16b crash dump/agent handoff (`ed2cdf5`). Task 18 is
-  Win10/11-first with Win7 alternatives as research (`85cef5d`); no Win7
-  build/run is required. Task 20 (full build) and Task 21 (packaging) remain on
-  hold; do not execute them. Each task remains in its own subagent; commits
-  follow the detailed-message rule in
-  `AGENTS.md`.
+- Next: **Task 12** (known risks + GSC check). Task 8, Task 9, Task 10, Task 11
+  and Task 11b Part A are DONE: Task 9 covers all eleven zombie zones with 10
+  players and a JPG per map (`docs/task9-results.md`); Task 10 adds the SP
+  front-end LAN lobby and `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11 adds
+  the dedicated-server play + running-game late-join evidence
+  (`docs/task11-dedicated.md`, JPGs `docs/shots/task11-dedicated-play.jpg` and
+  `docs/shots/task11-late-join.jpg`); Task 11b Part A adds the empty reset, join
+  window and money cvar (`docs/task11b-late-join.md`, JPG
+  `docs/shots/task11b-late-join.jpg`). Task 11b **Part B** (GUID/HWID restore)
+  runs after Task 18. Task 18 is Win10/11-first with Win7 alternatives as
+  research (`85cef5d`); no Win7 build/run is required. Task 20 (full build) and
+  Task 21 (packaging) remain on hold; do not execute them. Each task remains in
+  its own subagent; commits follow the detailed-message rule in `AGENTS.md`.
 
 ## What is done
 

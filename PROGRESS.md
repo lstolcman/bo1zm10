@@ -3,6 +3,75 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 11b Part A (dedicated empty reset, join window, late-join money)
+
+Goal: a dedicated server must start round 1 fresh when empty, give a joining group
+~20 s, start everyone inside that window in round 1, let later joiners spectate until
+the next round, and give a no-GUID late joiner the full initial money (never 0). GUID
+restore is Part B (Task 18) and is **not tested**.
+
+**Implemented**
+
+- `src/server_mp/sv_main_mp.cpp`: new `SV_EmptyResetCheck()` called from `SV_Frame`.
+  Dedicated only. Tracks `CS_CONNECTED`+ clients; after the last one leaves and
+  `bo1_empty_reset_delay_ms` (default 2000) elapses, queues `map <mapname>` through the
+  command buffer. `bo1_empty_reset` (default 1) turns it off. The map reload gives a
+  fresh level: round 1, new `difficulty_init` grant, no old points/kills/headshots.
+  Logs `bo1_empty_reset: first client connected`, `server is empty`,
+  `empty for 2000 ms; restarting ...`.
+- `mods/task8shots/maps/task8shots/_shots.gsc`: `task8_spawn` now opens
+  `bo1_join_freeze_ms` (default 20000) when the first player is present. Retail
+  `all_players_connected` still closes it early for a full group. On expiry it logs
+  `task8_join_window expired`, lowers `bo1_expectedplayers` to the connected count,
+  raises the flag and **restores the configured expected value** (`restore_expected`),
+  so the next game does not start on the first connect. One player starts round 1 at
+  the window end; no deadlock. `bo1_join_freeze_ms 0` keeps the old
+  `task8_connect_timeout_ms` timer.
+- `mods/kbcoop/maps/kbcoop/_kbcoop.gsc`: `kbcoop_apply_join_points` reads
+  `bo1_late_join_initial_score`. Positive -> override (`source=initial-cvar`); unset/0/
+  -1 -> captured `difficulty_init` (`source=initial`); a saved session record still wins
+  (`source=restore`). Never grants 0 to a no-record joiner; falls back to the game's
+  `zombie_score_start_<N>p` table. Logs `cvar=`.
+- `mods/task11ded/maps/task11ded/_task11ded.gsc` (test-only): `task11b_scores` at round
+  boundaries, `task11b_earn` (one `DoDamage` kill attributed to a player, exercising the
+  retail kill-score path), spectator-state waiting screenshot, post-spawn scoreboard.
+
+**Evidence runs**
+
+- `t11b-reset-055603` (1p -> empty reset -> 2p): window `open t=15900` ->
+  `expired t=35900` (20,000 ms); round 1 n=1 500; earn `before=500 after=550 kills=1`;
+  empty reset; new map; round 1 n=2 500/500 (old 550 gone). Scenario 1/2/7 pass.
+- `t11b-solo-055255` (clean 1p window): `open t=15950` -> `expired t=35950`, round 1
+  n=1 500. Scenario 2 pass.
+- `t11b-two-055941`: `open t=17700` -> `expired t=37700 n=2/10`, round 1 n=2 500/500;
+  Player 3 late at 97.45 s `ss=spectator score=0`, `kbcoop_points apply source=initial
+  points=500 cvar=0`, `late_spawn score=500`, round 2 n=3 all 500. Scenarios 3/4/5a/8a.
+- `t11b-cvar-060239`: same shape with `bo1_late_join_initial_score 1234`;
+  `source=initial-cvar points=1234`; late spawn and round 2 Player 3 `s=1234`.
+  Scenario 5b pass.
+- `t11b-ten-060921`: 9 clients, `open t=22850 n=1/9` -> `closed t=36950 n=9/9` (full
+  group); round 1 n=9 all 3000; Player 10 late at 66.95 s -> spectator ->
+  `source=initial points=3000`; round 2 n=10 all 3000. Scenario 8b pass.
+- `t11b-ten-062023`: all ten stopped; `bo1_empty_reset` fired and a fresh map loaded
+  (scenario 8c). The fresh 2p round after it did not start because one client load
+  flaked.
+- `t11b-control-061619` (`bo1_empty_reset 0`): two players round 1, both left; the next
+  connect went into the same level (no reset line, no new round/spawn). The third
+  client's own load flaked before the late grant, but the absent reset is visible.
+- Zero `BO1_HEADLESS ASSERT`/`Com_ERROR` in all evidence runs. The ten run has the six
+  known `_gameskill.gsc:573/578` runtime errors (Task 8/9 class).
+
+**JPG:** `docs/shots/task11b-late-join.jpg` (800x600, 119,500 B) from
+`t11b-ten-060921` Player 10: 10-row scoreboard (Player 1-10, 3000), `SPECTATING` /
+Player 2 / "Press SPACE for 3rd person view". Working copy
+`%TEMP%\opencode\task11b-late-join.jpg`.
+
+**Limitations:** the ten-player window used the same cvar at 120000 ms (10 renderer
+clients on one PC need longer than 20 s); the 20 s default was verified at 1/2 players.
+Client load flakes remain (`t11b-ten-060536` 8/9; `t11b-ten-062023` Player 10
+`CS_CLIENTLOADING` timeout). **Part B (GUID/HWID restore, cvar on/off, per identity) is
+not implemented and not tested; it runs after Task 18.** Task 20/21 stay on hold.
+
 ## 2026-11-25 — session 2 (unattended, overnight)
 
 - **Task 1 (compile)** started.

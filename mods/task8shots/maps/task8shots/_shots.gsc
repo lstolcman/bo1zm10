@@ -66,6 +66,17 @@
 //    "all_players_connected" itself and, if needed, "all_players_spawned" (the
 //    introscreen fade-in gate) 15 s later. "task8_wait" logs the wait every 5 s.
 //
+// 1c) FIRST-JOIN FREEZE / JOIN WINDOW (Task 11b Part A, 2026-11-26): from the
+//    FIRST player on an empty server, task8_spawn waits bo1_join_freeze_ms
+//    (default 20000) for the rest of the group, then starts round 1 with the
+//    connected players. Players already inside the window start round 1
+//    together; a later joiner goes through kbcoop's late-join spectator path.
+//    The retail all_players_connected flag still ends the wait early when the
+//    full bo1_expectedplayers group is in, so a complete group starts at once.
+//    One player alone starts round 1 when the window expires (no deadlock).
+//    "task8_join_window" logs open / expired / closed / legacy_timeout.
+//    Explicit bo1_join_freeze_ms 0 restores the 1b timer behaviour.
+//
 // 2) DISTINCT WALK DIRECTIONS - players sharing a spawn point get a yaw fan
 //    (-40/0/+40 deg around the struct's own yaw, -20/+20 for a pair), so the
 //    headless "+forward" walkers leave the stack in different directions. No
@@ -384,6 +395,7 @@ task8_arm()
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn_timeout", "arm t=" + GetTime() );
 	SetDvar( "task8_wait", "arm t=" + GetTime() );
+	SetDvar( "task8_join_window", "arm t=" + GetTime() );
 	SetDvar( "task8_points", "arm t=" + GetTime() );
 	SetDvar( "task8_slots", "arm t=" + GetTime() );
 	SetDvar( "task8_guard", "arm t=" + GetTime() );
@@ -840,26 +852,60 @@ task8_spawn()
 	//   - a bounded watcher forces all_players_spawned (the introscreen fade-in
 	//     gate) if the retail function is still confused by the lost client.
 	// A client that reconnects later can still late-join through kbcoop.
+	// FIRST-JOIN FREEZE / JOIN WINDOW (Task 11b Part A): once the first player has joined an empty
+	// server, give a group bo1_join_freeze_ms (default 20000) to connect together, then start round 1
+	// with whoever is in. The retail all_players_connected flag still wins when the expected group
+	// fills first (a full 10-player group is not delayed by the window). With explicit
+	// bo1_join_freeze_ms 0 the old task8_connect_timeout_ms behaviour is kept (timer restarts on
+	// every new join). A player that joins after the window expired is a kbcoop late joiner and
+	// spectates until the next round; one player alone can therefore never deadlock the lobby.
 	expected = GetDvarInt( "bo1_expectedplayers" );
 	if ( expected < 1 )
 		expected = 1;
+	configured_expected = expected;
 	tmo = GetDvarInt( "task8_connect_timeout_ms" );
 	if ( tmo <= 0 )
 		tmo = 30000;
+	freeze = GetDvarInt( "bo1_join_freeze_ms" );
+	if ( GetDvar( "bo1_join_freeze_ms" ) == "" )
+		freeze = 20000;
+	if ( freeze < 0 )
+		freeze = 0;
 	players = getplayers();
 	nlast = players.size;
 	tprog = GetTime();
+	window_start = -1;
 	lastlog = GetTime() - 100000;
 	while ( true )
 	{
 		if ( task8_flag_on( "all_players_connected" ) )
 			break;
-		if ( GetTime() - tprog >= tmo )
+		players = getplayers();
+		if ( freeze > 0 )
+		{
+			if ( window_start < 0 && players.size > 0 )
+			{
+				window_start = GetTime();
+				SetDvar( "task8_join_window", "open t=" + window_start + " n=" + players.size
+					+ "/" + expected + " freeze_ms=" + freeze );
+			}
+			if ( window_start >= 0 && GetTime() - window_start >= freeze )
+			{
+				SetDvar( "task8_join_window", "expired t=" + GetTime() + " opened=" + window_start
+					+ " n=" + players.size + "/" + expected + " freeze_ms=" + freeze + " flag=0" );
+				break;
+			}
+		}
+		else if ( GetTime() - tprog >= tmo )
+		{
+			SetDvar( "task8_join_window", "legacy_timeout t=" + GetTime() + " n=" + players.size
+				+ "/" + expected + " timeout_ms=" + tmo );
 			break;
+		}
 		if ( GetTime() - lastlog >= 5000 )
 		{
 			SetDvar( "task8_wait", "t=" + GetTime() + " n=" + players.size + "/" + expected
-				+ " flag=0" );
+				+ " flag=0 window=" + window_start + " freeze_ms=" + freeze );
 			lastlog = GetTime();
 		}
 		wait 0.05;
@@ -871,6 +917,9 @@ task8_spawn()
 		}
 	}
 	players = getplayers();
+	if ( task8_flag_on( "all_players_connected" ) && freeze > 0 && window_start >= 0 )
+		SetDvar( "task8_join_window", "closed t=" + GetTime() + " opened=" + window_start
+			+ " n=" + players.size + "/" + expected + " freeze_ms=" + freeze + " flag=1" );
 	if ( !task8_flag_on( "all_players_connected" ) )
 	{
 		missingstr = "none";
@@ -896,10 +945,21 @@ task8_spawn()
 		}
 		SetDvar( "task8_spawn_timeout", "t=" + GetTime() + " expected=" + expected
 			+ " n=" + players.size + " missing=" + missingstr
-			+ " timeout_ms=" + tmo + " nojoin_ms=" + ( GetTime() - tprog ) );
+			+ " timeout_ms=" + tmo + " nojoin_ms=" + ( GetTime() - tprog )
+			+ " window_start=" + window_start + " freeze_ms=" + freeze
+			+ " restore_expected=" + configured_expected );
 		if ( players.size > 0 )
 			SetDvar( "bo1_expectedplayers", "" + players.size );
 		flag_set( "all_players_connected" );
+		// The lowered party size is only needed for the current gate. Restore the configured
+		// group size at once, or the next game (after the empty-server map restart) would start
+		// as soon as ONE client connects and every other player would be a late joiner.
+		if ( configured_expected > players.size )
+		{
+			SetDvar( "bo1_expectedplayers", "" + configured_expected );
+			SetDvar( "task8_spawn_timeout", "restored_expected t=" + GetTime()
+				+ " value=" + configured_expected + " n=" + players.size );
+		}
 		level thread task8_spawned_watch();
 	}
 

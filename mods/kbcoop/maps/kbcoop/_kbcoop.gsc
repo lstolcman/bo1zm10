@@ -122,6 +122,9 @@ respawn_between_rounds()
 //   kbcoop_join_points_disable 1  -> turn the whole grant/restore off (default 0 = on)
 //   kbcoop_join_points_initial N  -> override the captured value (default 0 = capture from the game)
 //   kbcoop_join_points_persist 0  -> do not restore a session record; always use the initial value (default 1 = on)
+//   bo1_late_join_initial_score N -> late-join initial money override (Task 11b Part A). Unset/0/-1 = the
+//                                    captured difficulty_init grant for the current player count; a positive
+//                                    value overrides it. Never grants 0. GUID/HWID restore stays Task 18.
 //   kbcoop_points_debug 0         -> do not write the kbcoop_points evidence dvar (default 1 = log)
 // ---------------------------------------------------------------------------------------------------------------
 kbcoop_points_init()
@@ -141,7 +144,8 @@ kbcoop_points_init()
 	level.kbcoop_saved_points = [];
 	level.kbcoop_has_record = [];
 	SetDvar( "kbcoop_points", "init t=" + GetTime() + " persist=" + level.kbcoop_join_points_persist
-		+ " initial_override=" + level.kbcoop_join_points_initial );
+		+ " initial_override=" + level.kbcoop_join_points_initial
+		+ " late_join_initial_score=" + GetDvarInt( "bo1_late_join_initial_score" ) );
 	level thread kbcoop_capture_initial_points();
 }
 
@@ -230,13 +234,39 @@ kbcoop_apply_join_points()
 		value = level.kbcoop_saved_points[ key ];
 		source = "restore";
 	}
-	if ( !IsDefined( value ) || value < 0 )
+	else
+	{
+		// Task 11b Part A: no saved record (no GUID yet - Task 18). A positive
+		// bo1_late_join_initial_score overrides the captured grant; 0/-1/unset
+		// keeps the value difficulty_init actually gave the round-1 players.
+		override = GetDvarInt( "bo1_late_join_initial_score" );
+		if ( override > 0 )
+		{
+			value = override;
+			source = "initial-cvar";
+		}
+	}
+	if ( source != "restore" && ( !IsDefined( value ) || value <= 0 ) )
+	{
+		// Never leave a late joiner at 0: the capture normally runs before any
+		// join, but fall back to the game's own score table for this player count.
+		// A saved session record is authoritative even when it is 0 (Task 8/18).
+		fallback_key = "zombie_score_start_" + get_players().size + "p";
+		if ( IsDefined( level.zombie_vars ) && IsDefined( level.zombie_vars[ fallback_key ] ) )
+			value = level.zombie_vars[ fallback_key ];
+	}
+	if ( !IsDefined( value ) || value < 0 || ( value <= 0 && source != "restore" ) )
+	{
+		SetDvar( "kbcoop_points", "no_grant t=" + GetTime() + " player=" + self.playername
+			+ " key=" + key + " source=" + source + " value=" + value );
 		return;
+	}
 	self kbcoop_set_score( value );
 	self.kbcoop_points_ready = true;
 	if ( GetDvarInt( "kbcoop_points_quiet" ) == 0 )
 		SetDvar( "kbcoop_points", "apply t=" + GetTime() + " player=" + self.playername + " key=" + key
-			+ " source=" + source + " points=" + value );
+			+ " source=" + source + " points=" + value
+			+ " cvar=" + GetDvarInt( "bo1_late_join_initial_score" ) );
 }
 
 // One-second heartbeat: keeps the session record current so an abrupt disconnect loses at most one second. It runs

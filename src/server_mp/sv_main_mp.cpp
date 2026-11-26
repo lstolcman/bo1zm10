@@ -1504,6 +1504,76 @@ void __cdecl SV_PreFrame()
     }
 }
 
+// Task 11b Part A (2026-11-26): a DEDICATED server that has run a game and then loses every
+// client keeps the old round and scores in its zombie level; the next group would join a
+// half-played game and would be treated as late joiners. Restart the map once the server has
+// been empty for bo1_empty_reset_delay_ms, so the next game starts at round 1 with the retail
+// difficulty_init grant. bo1_empty_reset 0 turns it off. The restart is queued through the
+// normal command buffer ("map <name>"), the same path SV_CheckOverflow uses; the map reload
+// resets level, round and every per-game score. The flag is armed by the first connected
+// client, so a server that boots with nobody on it is not restarted in a loop.
+static void SV_EmptyResetCheck()
+{
+    static const dvar_t *emptyReset;
+    static const dvar_t *emptyResetDelay;
+    static int hadPlayers;
+    static int emptySince;
+    static int restartQueued;
+
+    if ( !emptyReset )
+    {
+        emptyReset = _Dvar_RegisterBool("bo1_empty_reset", 1, 0,
+            "dedicated: restart the map (fresh round 1 + initial scores) after the last player leaves");
+        emptyResetDelay = _Dvar_RegisterInt("bo1_empty_reset_delay_ms", 2000, 0, 600000, 0,
+            "dedicated: how long the server must stay empty before bo1_empty_reset restarts the map");
+    }
+    if ( !IsDedicatedServer() || !emptyReset->current.enabled )
+        return;
+    if ( !com_sv_running->current.enabled || sv.state == SS_LOADING || sv.restarting )
+        return;
+
+    int connected = 0;
+    for ( int i = 0; i < com_maxclients->current.integer; ++i )
+    {
+        if ( svs.clients[i].header.state >= CS_CONNECTED )
+        {
+            connected = 1;
+            break;
+        }
+    }
+
+    if ( connected )
+    {
+        if ( !hadPlayers )
+        {
+            hadPlayers = 1;
+            restartQueued = 0;
+            Com_Printf(0, "bo1_empty_reset: first client connected; empty reset armed (delay %d ms)\n",
+                emptyResetDelay->current.integer);
+        }
+        emptySince = 0;
+        return;
+    }
+
+    if ( !hadPlayers || restartQueued )
+        return;
+    if ( !emptySince )
+    {
+        emptySince = Sys_Milliseconds();
+        Com_Printf(0, "bo1_empty_reset: server is empty; restarting in %d ms\n",
+            emptyResetDelay->current.integer);
+    }
+    if ( Sys_Milliseconds() - emptySince < emptyResetDelay->current.integer )
+        return;
+
+    hadPlayers = 0;
+    restartQueued = 1;
+    emptySince = 0;
+    Com_Printf(0, "bo1_empty_reset: empty for %d ms; restarting '%s' for a fresh game\n",
+        emptyResetDelay->current.integer, sv_mapname->current.string);
+    Cbuf_AddText(0, va("map %s\n", sv_mapname->current.string));
+}
+
 int __cdecl SV_Frame(int controllerIndex, int msec)
 {
     Hunk_CheckTempMemoryClear();
@@ -1524,6 +1594,7 @@ int __cdecl SV_Frame(int controllerIndex, int msec)
         // before it is for SP demo playback, which KB does not have). Zombiemode only.
         if ( SP_LoadGame_RunLoader() )
             return msec;
+        SV_EmptyResetCheck();
         if ( !sv_pure->current.enabled && fs_numServerIwds )
             FS_ShutdownServerIwdNames();
         if ( SV_CheckPaused() )

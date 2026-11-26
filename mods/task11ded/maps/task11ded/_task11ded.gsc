@@ -19,8 +19,16 @@
 // Dvars:
 //   task11_kill_zombies 1        arm the round cleaner + late-join evidence (default 0)
 //   task11_late_wait_ms N        wait at most N ms after start_of_round for the late joiner (default 90000)
-//   task11_kill_delay_ms N       wait N ms after the late joiner is seen before killing the round (default 20000)
+//   task11_kill_delay_ms N       wait N ms after the late joiner is seen in spectator state before killing
+//                                the round (default 20000)
 //   task11_shot_prefix NAME      screenshot file prefix (default task11_late_join)
+//   task11_wait_shot 1           schedule the spectator / waiting screenshots when the late joiner reaches
+//                                spectator state (default 1)
+//   task11_scores 1              log task11b_scores at every start_of_round/end_of_round (default 1)
+//   task11_earn_player NAME      Task 11b scenario 1: at the first start_of_round kill one zombie with a
+//                                script DoDamage attributed to this player, so the retail kill score path
+//                                really changes the score (default "" = off)
+//   task11_earn_delay_ms N       wait N ms after start_of_round before the attributed kill (default 5000)
 //
 // The retail round end is a level notify ("end_of_round", maps\_zombiemode::round_think after
 // round_wait); retail spectators_respawn can spawn the late joiner in that same server frame, and
@@ -36,7 +44,113 @@ main_start()
 	SetDvar( "task11_status", "armed t=" + GetTime() + " map=" + GetDvar( "mapname" ) );
 	SetDvar( "task11_status", "hook t=" + GetTime() + " map=" + GetDvar( "mapname" )
 		+ " kill=" + GetDvarInt( "task11_kill_zombies" ) );
+	SetDvar( "task11b_scores", "arm t=" + GetTime() );
+	SetDvar( "task11b_earn", "arm t=" + GetTime() );
 	level thread task11_watch();
+	scores_dvar = GetDvar( "task11_scores" );
+	if ( scores_dvar != "" && GetDvarInt( "task11_scores" ) == 0 )
+	{
+		SetDvar( "task11b_scores", "disabled t=" + GetTime() );
+	}
+	else
+	{
+		level thread task11b_score_watch();
+	}
+	if ( GetDvar( "task11_earn_player" ) != "" )
+		level thread task11b_earn_watch();
+}
+
+// Task 11b evidence: every player's score/kills/headshots at each round boundary. This is how the
+// scenario table proves "round 1 + initial score" after an empty reset and "no previous-game score".
+task11b_score_watch()
+{
+	for ( ;; )
+	{
+		level waittill( "start_of_round" );
+		task11b_log_scores( "start_of_round" );
+		level waittill( "end_of_round" );
+		task11b_log_scores( "end_of_round" );
+	}
+}
+
+task11b_log_scores( label )
+{
+	rn = -1;
+	if ( IsDefined( level.round_number ) )
+		rn = level.round_number;
+	players = getplayers();
+	line = "task11b_scores t=" + GetTime() + " event=" + label + " rn=" + rn + " n=" + players.size;
+	i = 0;
+	while ( i < players.size )
+	{
+		k = 0;
+		hs = 0;
+		s = 0;
+		if ( IsDefined( players[i].kills ) )
+			k = players[i].kills;
+		if ( IsDefined( players[i].headshots ) )
+			hs = players[i].headshots;
+		if ( IsDefined( players[i].score ) )
+			s = players[i].score;
+		line = line + " | " + players[i].playername + " s=" + s + " k=" + k + " hs=" + hs;
+		i = i + 1;
+	}
+	SetDvar( "task11b_scores", line );
+}
+
+// Task 11b scenario 1: a real score change from a real zombie death. The damage is scripted (a
+// test has no mouse), but the attacker is the player and the kill runs the retail
+// auto_adjust_enemy_died score path, so the points are the game's, not a test constant.
+task11b_earn_watch()
+{
+	level waittill( "start_of_round" );
+	delay = GetDvarInt( "task11_earn_delay_ms" );
+	if ( delay <= 0 )
+		delay = 5000;
+	wait delay / 1000.0;
+	target_name = GetDvar( "task11_earn_player" );
+	target = undefined;
+	players = getplayers();
+	i = 0;
+	while ( i < players.size )
+	{
+		if ( players[i].playername == target_name )
+			target = players[i];
+		i = i + 1;
+	}
+	if ( !IsDefined( target ) )
+	{
+		SetDvar( "task11b_earn", "t=" + GetTime() + " player=" + target_name + " result=no_player" );
+		return;
+	}
+	start = GetTime();
+	zombies = GetAiSpeciesArray( "axis", "all" );
+	while ( zombies.size < 1 && GetTime() - start < 30000 )
+	{
+		wait 0.5;
+		zombies = GetAiSpeciesArray( "axis", "all" );
+	}
+	if ( zombies.size < 1 )
+	{
+		SetDvar( "task11b_earn", "t=" + GetTime() + " player=" + target_name + " result=no_zombie" );
+		return;
+	}
+	before = 0;
+	if ( IsDefined( target.score ) )
+		before = target.score;
+	z = zombies[0];
+	z.no_powerups = true;
+	z DoDamage( z.health + 100, z.origin, target, undefined, "riflebullet", "none" );
+	wait 0.5;
+	after = 0;
+	if ( IsDefined( target.score ) )
+		after = target.score;
+	kills = 0;
+	if ( IsDefined( target.kills ) )
+		kills = target.kills;
+	SetDvar( "task11b_earn", "t=" + GetTime() + " player=" + target_name + " result=kill"
+		+ " before=" + before + " after=" + after + " kills=" + kills );
+	// Do not leave the round cleaner with nothing to do: this one death is not the round end.
 }
 
 task11_watch()
@@ -86,8 +200,40 @@ task11_watch()
 	}
 
 	level thread task11_track_late( late_name );
+	level thread task11_wait_spectator( late_name );
 	level thread task11_kill_round( late_name );
 	level thread task11_watch_round_end( late_name );
+}
+
+// A late joiner that has finished loading is in sessionstate "spectator". The client cannot take a
+// screenshot before CA_ACTIVE, so schedule the waiting shot here, then let the round cleaner end
+// the round. If the state never arrives, release the cleaner after 90 s anyway.
+task11_wait_spectator( late_name )
+{
+	start = GetTime();
+	while ( GetTime() - start < 90000 )
+	{
+		players = getplayers();
+		i = 0;
+		while ( i < players.size )
+		{
+			if ( players[i].playername == late_name && players[i].sessionstate == "spectator" )
+			{
+				SetDvar( "task11_status", "late_spectator t=" + GetTime() + " player=" + late_name
+					+ " ss=spectator h=" + players[i].health + " score=" + players[i].score
+					+ " o=" + players[i].origin );
+				if ( GetDvar( "task11_wait_shot" ) == "" || GetDvarInt( "task11_wait_shot" ) != 0 )
+					task11_schedule_wait_shot( players[i] );
+				level.task11b_spectator_at = GetTime();
+				return;
+			}
+			i = i + 1;
+		}
+		wait 0.25;
+	}
+	SetDvar( "task11_status", "late_spectator_timeout t=" + GetTime() + " player=" + late_name
+		+ " waited_ms=" + ( GetTime() - start ) );
+	level.task11b_spectator_at = GetTime();
 }
 
 // Logs every sessionstate change of the late joiner (spectator -> playing is the Task 11 proof).
@@ -127,6 +273,10 @@ task11_track_late( late_name )
 // sees the connect, so the delay covers that window).
 task11_kill_round( late_name )
 {
+	// Wait for task11_wait_spectator: the waiting screenshot must exist before the round ends.
+	start = GetTime();
+	while ( !IsDefined( level.task11b_spectator_at ) && GetTime() - start < 90000 )
+		wait 0.25;
 	delay = GetDvarInt( "task11_kill_delay_ms" );
 	if ( delay < 0 )
 		delay = 20000;
@@ -186,7 +336,8 @@ task11_watch_round_end( late_name )
 					+ " ss=" + players[i].sessionstate + " h=" + players[i].health
 					+ " al=" + IsAlive( players[i] ) + " score=" + players[i].score
 					+ " o=" + players[i].origin );
-				task11_schedule_late_shot( players[i] );
+				if ( !IsDefined( level.task11b_wait_shot_scheduled ) )
+					task11_schedule_late_shot( players[i] );
 				return;
 			}
 			i = i + 1;
@@ -194,6 +345,23 @@ task11_watch_round_end( late_name )
 		wait 0.25;
 	}
 	SetDvar( "task11_status", "late_spawn_timeout t=" + GetTime() + " player=" + late_name );
+}
+
+// Task 11b: the waiting/late-join evidence. Scheduled when the late joiner first reaches the
+// spectator state (the client is CA_ACTIVE then, so bo1_clientCommands starts here). The round
+// cleaner ends round 1 about 20 s later and kbcoop spawns the player; the later entries take the
+// post-spawn scoreboard. One list only: Sys_HeadlessClientCommandsFrame never restarts a list.
+task11_schedule_wait_shot( player )
+{
+	prefix = GetDvar( "task11_shot_prefix" );
+	if ( prefix == "" )
+		prefix = "task11_late_join";
+	cmd = "2000:screenshotJpeg " + prefix
+		+ ";3500:+scores;5000:screenshotJpeg " + prefix + "_scores;6500:-scores"
+		+ ";30000:+scores;31500:screenshotJpeg " + prefix + "_spawn;33000:-scores";
+	player SetClientDvar( "bo1_clientCommands", cmd );
+	level.task11b_wait_shot_scheduled = true;
+	SetDvar( "task11_status", "late_wait_shot t=" + GetTime() + " player=" + player.playername + " cmd=" + cmd );
 }
 
 // Push the evidence screenshots to the late joiner's own client. bo1_clientCommands is a CLIENT
