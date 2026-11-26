@@ -1574,6 +1574,163 @@ static void SV_EmptyResetCheck()
     Cbuf_AddText(0, va("map %s\n", sv_mapname->current.string));
 }
 
+// ---- Task 14: loading/waiting status -------------------------------------
+// A zombie client leaves the fastfile progress screen as soon as its map data is in memory, and the
+// screen then stays black until the first real world frame. With the Task 8 / 11b group gate the black
+// time is longer still: the round does not start until every expected player has loaded, and a hung
+// client is only dropped after the bounded wait. Task 14 draws a status screen over that gap; this
+// function supplies the authoritative "who are we waiting for" text.
+//
+// The server knows the real client names in CS_CONNECTED / CS_CLIENTLOADING (the Task 8 GSC only sees
+// getplayers(), i.e. active players, and infers the missing names from "Player N"). The text is sent as
+// the reliable server command "v bo1_waitstatus \"...\"" to every client from CS_CLIENTLOADING on; the
+// client applies it immediately in CL_ParseCommandString, so even a client that is still loading can
+// show it (cgame would only apply it with its first snapshot). A listen server also sets the dvar
+// directly, which its local client reads.
+//
+// The two fields are separated by '|': main line, detail line. Both are plain ASCII.
+static char s_bo1WaitStatus[256];
+static int s_bo1WaitStatusNextCheck;
+static int s_bo1WaitStatusLastSend;
+
+static int SV_BO1ReadyPlayers()
+{
+    int count = 0;
+    for ( int i = 0; i < com_maxclients->current.integer; ++i )
+    {
+        const client_t *cl = &svs.clients[i];
+        // the same condition as retail getnumconnectedplayers(): the client parsed its first snapshot
+        if ( cl->header.state == CS_ACTIVE && cl->connectState == 10 /*CA_ACTIVE*/ )
+            ++count;
+    }
+    return count;
+}
+
+// Appends up to three real names of clients that are connected but not in the game yet. Returns how
+// many such clients there are. Names come from the server's client_t, never from a guess.
+static int SV_BO1AppendLoadingNames(char *dst, int dstSize)
+{
+    int loading = 0;
+    int shown = 0;
+    dst[0] = 0;
+    for ( int i = 0; i < com_maxclients->current.integer; ++i )
+    {
+        const client_t *cl = &svs.clients[i];
+        if ( cl->header.state != CS_CLIENTLOADING && cl->header.state != CS_CONNECTED )
+            continue;
+        ++loading;
+        if ( shown >= 3 )
+            continue;
+        char name[40];
+        I_strncpyz(name, cl->name, sizeof(name));
+        char *p = name;
+        for ( ; *p; ++p )
+        {
+            if ( *p == '"' || *p == '|' || (unsigned char)*p < 32 )
+                *p = '\'';
+        }
+        if ( !name[0] )
+            I_strncpyz(name, "a player", sizeof(name));
+        if ( shown )
+            I_strncat(dst, dstSize, ", ");
+        I_strncat(dst, dstSize, name);
+        ++shown;
+    }
+    if ( loading > shown )
+        I_strncat(dst, dstSize, " and more");
+    return loading;
+}
+
+static void SV_BO1SetWaitStatus(const char *text, int force)
+{
+    if ( !force && !strcmp(text, s_bo1WaitStatus) )
+        return;
+    I_strncpyz(s_bo1WaitStatus, text, sizeof(s_bo1WaitStatus));
+    // listen server: the local client shares this dvar table
+    Dvar_SetStringByName("bo1_waitstatus", (char *)text);
+    // remote clients: reliable "v" command; CL_ParseCommandString applies it before cgame exists
+    SV_SendServerCommand(NULL, SV_CMD_RELIABLE, "v bo1_waitstatus \"%s\"", text);
+}
+
+void __cdecl SV_BO1UpdateWaitStatus()
+{
+    if ( !com_sv_running->current.enabled )
+        return;
+    const int now = Sys_Milliseconds();
+    if ( now < s_bo1WaitStatusNextCheck )
+        return;
+    s_bo1WaitStatusNextCheck = now + 500;
+
+    // only the Task 8/11b group gate has something to wait for; a normal server keeps the screen as-is
+    const dvar_t *expectedDvar = Dvar_FindVar("bo1_expectedplayers");
+    const dvar_t *roundDvar = Dvar_FindVar("task8_round");
+    const dvar_t *timeoutDvar = Dvar_FindVar("task8_spawn_timeout");
+    const dvar_t *windowDvar = Dvar_FindVar("task8_join_window");
+    if ( !expectedDvar || !roundDvar || !timeoutDvar )
+    {
+        if ( s_bo1WaitStatus[0] )
+            SV_BO1SetWaitStatus("", 1);
+        return;
+    }
+    const int expected = expectedDvar->current.integer;
+    if ( expected < 1 )
+    {
+        if ( s_bo1WaitStatus[0] )
+            SV_BO1SetWaitStatus("", 1);
+        return;
+    }
+
+    const char *timeoutText = timeoutDvar->current.string ? timeoutDvar->current.string : "";
+    const char *roundText = roundDvar->current.string ? roundDvar->current.string : "";
+    const char *windowText = windowDvar && windowDvar->current.string ? windowDvar->current.string : "";
+    // Task 8 writes task8_spawn_timeout twice: the "missing= ..." line, then "restored_expected ...".
+    // Either, or the join window's expired/legacy_timeout line, means the bounded wait is over.
+    const bool timedOut = strstr(timeoutText, "missing=") != 0
+        || strstr(timeoutText, "restored_expected") != 0
+        || strstr(windowText, "expired") != 0
+        || strstr(windowText, "legacy_timeout") != 0;
+    const bool roundStarted = strstr(roundText, "start_of_round") != 0;
+    const int ready = SV_BO1ReadyPlayers();
+
+    char text[256];
+    char names[160];
+    text[0] = 0;
+
+    if ( roundStarted )
+    {
+        // the round is live: no waiting screen any more
+    }
+    else if ( timedOut )
+    {
+        const int loading = SV_BO1AppendLoadingNames(names, sizeof(names));
+        if ( loading > 0 )
+            Com_sprintf(text, sizeof(text),
+                "starting without %s|they did not finish loading and will join next round", names);
+        else
+            Com_sprintf(text, sizeof(text),
+                "starting without the players who did not join|they will join next round");
+    }
+    else if ( ready < expected )
+    {
+        const int loading = SV_BO1AppendLoadingNames(names, sizeof(names));
+        if ( loading > 0 )
+            Com_sprintf(text, sizeof(text),
+                "waiting for %s to finish loading...|%d/%d ready - round starts when all are ready, or after the timeout",
+                names, ready, expected);
+        else
+            Com_sprintf(text, sizeof(text),
+                "waiting for players to connect...|%d/%d ready - round starts when all are ready, or after the timeout",
+                ready, expected);
+    }
+
+    if ( strcmp(text, s_bo1WaitStatus) )
+        SV_BO1SetWaitStatus(text, 0);
+    else if ( text[0] && now - s_bo1WaitStatusLastSend >= 2000 )
+        SV_BO1SetWaitStatus(text, 1); // a client that reached CS_CLIENTLOADING late still gets it
+    if ( text[0] )
+        s_bo1WaitStatusLastSend = now;
+}
+
 int __cdecl SV_Frame(int controllerIndex, int msec)
 {
     Hunk_CheckTempMemoryClear();
@@ -1595,6 +1752,7 @@ int __cdecl SV_Frame(int controllerIndex, int msec)
         if ( SP_LoadGame_RunLoader() )
             return msec;
         SV_EmptyResetCheck();
+        SV_BO1UpdateWaitStatus();
         if ( !sv_pure->current.enabled && fs_numServerIwds )
             FS_ShutdownServerIwdNames();
         if ( SV_CheckPaused() )

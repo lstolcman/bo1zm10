@@ -3,6 +3,70 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 14 (loading/waiting status screen, no unexplained black screen)
+
+Goal: the player must never see an unexplained black screen between the fastfile progress
+screen and the first game frame. Chosen fix: option (b), a centred status screen over the
+gap, swapped at the first real frame; option (a) (keeping the retail UI loading menu through
+`CA_ACTIVE`) would need UI menu/lifecycle changes because the UI is shut down/rebuilt in
+`CL_DownloadsComplete` and the zombie map does not use the MP connect menu.
+
+**Where the black came from.** The client leaves the fastfile progress screen in
+`CA_LOADING`; `CL_InitCGame` loads the level fastfiles and runs `CG_Init`, then `CA_PRIMED`
+waits for the first snapshot, and `CL_CGameRendering` does not call cgame before
+`CA_ACTIVE`. The connect path calls `SCR_ClearScreen()`. The group gate (`task8_spawn`:
+`all_players_connected`/`all_players_spawned`) keeps the intro fade black for the whole join
+window. Baseline: a pure client ~1.5 s black + 1.5 s fade; a listen host with
+`bo1_expectedplayers 3` and one client black for the 15 s window.
+
+**Implementation.** `SCR_DrawLoadStatus` (`src/client_mp/cl_scrn_mp.cpp`, called at the end
+of `SCR_DrawScreenField`) draws `LOADING MAP` + the stage list (`[x] fastfiles / map data`,
+`[>] level setup / cgame init`, `[ ] first snapshot`, `[ ] first game frame`) and
+`map data: N%` from `DB_GetLoadedFraction()`; `CA_PRIMED` marks the first snapshot;
+`CA_ACTIVE` shows `STARTING GAME` and stays until `CG_BO1IsHudDrawn()` (latched first HUD
+frame) and the SP fade alpha < 0.12, so the intro fade is covered. `SV_BO1UpdateWaitStatus`
+(`src/server_mp/sv_main_mp.cpp`, from `SV_Frame` every 500 ms) reads the real
+`svs.clients[]` names in `CS_CONNECTED`/`CS_CLIENTLOADING`, writes `bo1_waitstatus`
+(`main|detail`) and broadcasts a reliable `v bo1_waitstatus "..."` to clients from
+`CS_CLIENTLOADING`; `CL_ParseCommandString` applies that one dvar immediately so a loading
+client sees it; a listen host reads the server dvar directly. Task 8
+`task8_spawn_timeout` (`missing=`) / `task8_join_window expired` switches the text to
+`starting without Player N (they will join next round)`; `task8_round start_of_round`
+clears it. No name is invented: if no client is connected the text is generic. Test-only
+`bo1_loadstatus_hold_ms` (default 0) holds the screen for screenshots only.
+
+**Evidence.**
+- `t14-wait4` (dedicated host expected 2, join freeze 20 s; headed Player 1 800x600;
+  Player 2 headless `-Client` suspended in `CS_CLIENTLOADING` for 32 s): host
+  `task8_spawn_timeout t=33000 expected=2 n=1 missing= Player 2 ...`; Player 1
+  `waiting for Player 2 ... 1/2 ready` at t=17663, `starting without Player 2` at
+  t=32215, `hidden t=42247`; `task8_round start_of_round t=43250 rn=1 n=1`.
+  JPG `docs/shots/task14-loading-status.jpg` (800x600, 23,072 B).
+- `t14-handoff2` (solo, no hold, `bo1_shots "9000-20000/200"`): `bo1_12800..13800`
+  status, `bo1_14000` first game frame, `bo1_14600` clear game frame; client log
+  `hidden t=17089 conn=10 stage=3 hud=1`; no black frame between. JPG
+  `docs/shots/task14-first-frame.jpg` (800x600, 91,315 B).
+- `t14-10p-a` (Task 12 runner, dedicated + 10 pure clients, 150 s): `task8_spawn n=10
+  counts=1/3/3/3`, `start_of_round t=54350 rn=1 n=10`, no `task8_spawn_timeout`;
+  `Timing out client 0`, `BO1_HEADLESS ASSERT 0`, `Com_ERROR: 0`, only 6 known
+  `_gameskill.gsc` script errors; all 10 in-game. Player 1 status 0/10 -> 8/10 with real
+  names, hidden at t=44220. JPG `docs/shots/task14-10p-startup.jpg` (800x600,
+  128,863 B): all ten Tab rows at 3000 points; the Task 13 layout is unchanged.
+- PrintWindow note: it can lag the presented frame during the fade (it showed the last
+  status text for a few frames after the client log said hidden); the game's own
+  `bo1_shots` back-buffer captures are authoritative. The waiting JPG is a PrintWindow
+  frame over the black gap; the first-frame and 10p JPGs are game back-buffer shots.
+
+**Files:** `src/client_mp/cl_scrn_mp.cpp`, `src/server_mp/sv_main_mp.cpp/.h`,
+`src/client_mp/cl_parse_mp.cpp`, `src/cgame_mp/cg_draw_mp.cpp/.h`,
+`src/cgame_mp/cg_main_mp.cpp`, `src/cgame/cg_sp_hud.cpp/.h`,
+`docs/task14-loading.md`, `docs/shots/task14-{loading-status,first-frame,10p-startup}.jpg`.
+Win32 Release rebuild: `BO1Zombies.exe` 11,489,280 B
+(`%TEMP%\opencode\t14-build-7.log`). Logs `%TEMP%\opencode\t14-wait4-host.log` +
+`-p1/-p2.log`, `t14-handoff2-c1.log`, `t14-10p-a-host.log` + `-c1..c10.log`; runners
+`task14-{probe,headprobe,waitprobe}.ps1` (temp-only). Task 11b Part B, Task 16b, Task 20
+and Task 21 were not touched; 20/21 remain ON HOLD.
+
 ## 2026-11-26 — Task 13 (snapshot/bandwidth, 10p zombie scaling, 6/8/10 Tab layout)
 
 Goal: verify the snapshot/bandwidth assumptions and the zombie scaling at 10 players

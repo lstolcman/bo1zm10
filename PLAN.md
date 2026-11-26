@@ -248,7 +248,7 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-26): Tasks 1-13 DONE, Task 11b Part A DONE.** Task 11 built/ran
+**Current state (2026-11-26): Tasks 1-14 DONE, Task 11b Part A DONE.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
 running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
 Part A adds the empty-server reset, the configurable first-join window and the
@@ -261,9 +261,14 @@ zombie budget 19 at 10p. Task 13 measured the scaling and snapshots
 `task13-10p-scaling.jpg`): 10p reached round 6 with budget **88** (not 78; the float
 multiplier correction), kept the retail **24-live** AI cap (decision: keep 24), held
 the cap in a 20 s drain (`zt 64->52`), peaked at **258/1024** snapshot entities and
-541-1,238 B compressed per client, and drew all 6/8/10 Tab rows correctly. **Part B
+541-1,238 B compressed per client, and drew all 6/8/10 Tab rows correctly. Task 14
+added the in-between status screen (`docs/task14-loading.md`, JPGs
+`docs/shots/task14-loading-status.jpg`, `task14-first-frame.jpg`,
+`task14-10p-startup.jpg`): no unexplained black screen, real missing-player names
+from `svs.clients[]`, and the Task 8 timeout printed as "starting without Player N";
+normal 10p startup was unchanged (10/10, no timeouts/asserts/Com_ERROR). **Part B
 (GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.** Next:
-Task 14. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+Task 15. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -925,6 +930,26 @@ port, record it and continue with the next.
     waiting screen mid-load (with the loading/loaded/left status) and the frame
     immediately after the hand-off showing the game — no black frame between
     them.
+
+    **Task 14 status (2026-11-26): DONE.** Chosen fix: option (b), a centred
+    status screen over the black gap, swapped at the first HUD frame with a clear
+    screen fade. `SCR_DrawLoadStatus` (`cl_scrn_mp.cpp`) shows `LOADING MAP` +
+    `fastfiles / map data -> level setup / cgame init -> first snapshot -> first
+    game frame` with live `map data: N%`, then `STARTING GAME`; it stays until
+    `CG_BO1IsHudDrawn()` (latched) and the SP fade alpha < 0.12, so the intro
+    fade is covered too. `SV_BO1UpdateWaitStatus` (`sv_main_mp.cpp`) reads the
+    real `svs.clients[]` names in `CS_CONNECTED`/`CS_CLIENTLOADING`, writes
+    `bo1_waitstatus` and broadcasts `v bo1_waitstatus`; `CL_ParseCommandString`
+    applies it before cgame exists. The Task 8 timeout (`task8_spawn_timeout ...
+    missing= Player N`, `task8_join_window expired`) switches the text to
+    `starting without Player N (they will join next round)`. Test-only
+    `bo1_loadstatus_hold_ms` (default 0) holds the screen for evidence only.
+    Evidence: `docs/task14-loading.md`, JPGs `docs/shots/task14-loading-status.jpg`
+    (waiting for Player 2, 1/2 ready), `task14-first-frame.jpg` (first clear game
+    frame) and `task14-10p-startup.jpg` (10 rows, normal 10p run). `t14-wait4`
+    produced `task8_spawn_timeout t=33000 ... missing= Player 2`; `t14-10p-a`
+    had 10/10 in-game, zero timeouts/asserts/Com_ERROR, only the 6 known
+    `_gameskill.gsc` errors. Task 13's Tab layout is unchanged.
 13. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
     instruction 2026-11-25): changing the sound device in **Options -> Audio**
     does not change the actual output device — the game keeps playing on the

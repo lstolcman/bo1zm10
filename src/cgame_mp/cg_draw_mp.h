@@ -45,6 +45,9 @@ bool __cdecl IsHardcoreMode(int localClientNum);
 bool __cdecl CG_AreAllPlayerNamesVisible();
 void __cdecl CG_Draw2D(int localClientNum);
 void __cdecl CG_Draw2DInternal(int localClientNum);
+// zombies (Task 14): has cgame drawn the in-game HUD yet? false during the intro/fade/black world.
+bool __cdecl CG_BO1IsHudDrawn();
+void __cdecl CG_BO1ResetHudDrawn();
 void __cdecl CG_DrawChatMessages(int localClientNum);
 void __cdecl CG_CheckTimedMenus(int localClientNum);
 void __cdecl CG_CheckForPlayerInput(int localClientNum);
