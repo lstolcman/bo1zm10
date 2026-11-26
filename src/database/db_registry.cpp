@@ -3124,31 +3124,11 @@ void __cdecl DB_GetXAsset(XAssetType type, XAssetHeader header)
 // fs_cdpath from the process command line ('+set fs_cdpath "D:\Games\Call of Duty Black Ops"'; the last one wins). The
 // first zone (code_pre_gfx_mp) is opened before the file system has registered the dvar, so it cannot be read from it
 // yet. (Not sys_cmdline: Com_Init cuts that buffer up in place.)
+// Task 20: the command-line parse now lives in Sys_CmdlineInstallDir (src/win32/win_common.cpp) and is shared with the
+// loose-file fallback (localization.txt, codlogo.bmp); the behaviour here is unchanged.
 static bool DB_CmdlineInstallDir(char *out, size_t size)
 {
-    static const char name[] = "fs_cdpath";
-    const size_t len = sizeof(name) - 1;
-    const char *cmdline = GetCommandLineA();
-    bool found = false;
-
-    for ( const char *p = strstr(cmdline, name); p; p = strstr(p + len, name) )
-    {
-        const char *v = p + len;
-        const bool startsWord = p == cmdline || p[-1] == ' ' || p[-1] == '+' || p[-1] == '"';
-        if ( !startsWord || (*v != ' ' && *v != '"') )
-            continue;
-        while ( *v == ' ' )
-            ++v;
-        const bool quoted = *v == '"';
-        if ( quoted )
-            ++v;
-        size_t n = 0;
-        while ( *v && *v != (quoted ? '"' : ' ') && n + 1 < size )
-            out[n++] = *v++;
-        out[n] = 0;
-        found = n != 0;
-    }
-    return found;
+    return Sys_CmdlineInstallDir(out, size);
 }
 
 static void DB_UseInstallZoneIfMissing(char *filename, unsigned int size, const char *zoneDir, const char *zoneName, const char *ext)

@@ -15,6 +15,10 @@
 Notes:
 
 - The engine is **32-bit** (`CMAKE_GENERATOR_PLATFORM WIN32`), C++20.
+- **`localization.txt` does not have to sit next to the exe** (Task 20): `Win_InitLocalization` reads it from the
+  working directory first, then from the game install (`fs_cdpath`, else `+set fs_cdpath` on the command line). The
+  same fallback covers the optional `codlogo.bmp` syscon icon; `cod.bmp` is not read. A fresh release folder therefore
+  needs no copy of any game file.
 - MSVC 19.44 means the `gfx_d3d/rb_draw3d.cpp` `/Od` workaround in `CMakeLists.txt`
   (for the 19.43 c2.dll crash) does not trigger.
 - CMake builds are configured for `Debug;Release;Profile` (Profile = Release + Tracy
@@ -60,8 +64,8 @@ delete `gamedir.txt`.
 ## Troubleshooting
 
 - **CMake: "DirectX SDK (June 2010) not found"** — pass `-DDXSDK_DIR=` with the SDK root.
-- **DLL error on launch** — run `setup.ps1` (copies `binkw32.dll`, Steam DLLs,
-  `localization.txt`, `codlogo.bmp` next to the exe).
+- **DLL error on launch** — run `setup.ps1` (copies `binkw32.dll`, Steam DLLs next to the exe).
+  `localization.txt`/`codlogo.bmp` are optional there: they are read from the game install when missing (Task 20).
 - **Can't connect to the server** — check `net_ip`/`net_port` (the server increments
   the port if busy, the client won't).
 - **Steam auth** — without a running Steam client the exe is ticketless

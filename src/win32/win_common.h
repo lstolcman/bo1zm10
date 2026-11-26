@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <universal/mem_userhunk.h>
 
 enum CriticalSection : __int32
@@ -93,6 +94,13 @@ void __cdecl Sys_Mkdir(const char *path);
 char *__cdecl Sys_Cwd();
 const char *__cdecl Sys_DefaultCDPath();
 char *__cdecl Sys_DefaultInstallPath();
+// Task 20: the game install (fs_cdpath once the file system has registered it, else '+set fs_cdpath' on the process
+// command line) and the optional loose files that stay in the install instead of next to the exe (localization.txt,
+// codlogo.bmp). bo1zmax reads the install in place, so its folders contain no game files.
+bool __cdecl Sys_CmdlineInstallDir(char *out, size_t size);
+const char *__cdecl Sys_InstallDir();
+bool __cdecl Sys_ResolveLooseFile(const char *name, char *out, size_t size);
+void __cdecl Sys_LooseFile_LogStartup();
 HunkUser **__cdecl Sys_ListFiles(char *directory, char *extension, char *filter, int *numfiles, int wantsubs);
 void __cdecl Sys_ListFilteredFiles(
                 HunkUser *user,

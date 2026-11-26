@@ -1,4 +1,5 @@
 #include "win_syscon.h"
+#include "win_common.h"
 #include <universal/q_shared.h>
 #include "win_main.h"
 #include <client/cl_console.h>
@@ -101,7 +102,11 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
             cHeight = -MulDiv(8, v3, 72);
             s_wcd.hfBufferFont = CreateFontA(cHeight, 0, 0, 0, 300, 0, 0, 0, 1u, 0, 0, 0, 0x31u, "Courier New");
             ReleaseDC(s_wcd.hWnd, hdc);
-            lParam = LoadImageA(0, "codlogo.bmp", 0, 0, 0, 0x10u);
+            // Task 20: codlogo.bmp is only the syscon icon and is optional. Read it from the working directory, then the
+            // game install; LoadImageA returns 0 when neither has it and the console is simply created without a logo.
+            char logoPath[260];
+            Sys_ResolveLooseFile("codlogo.bmp", logoPath, sizeof(logoPath));
+            lParam = LoadImageA(0, logoPath, 0, 0, 0, 0x10u);
             if ( lParam )
             {
                 s_wcd.codLogo = CreateWindowExA(0, "Static", 0, 0x5000000Eu, 5, 5, 0, 0, s_wcd.hWnd, (HMENU)1, hInstance, 0);
@@ -145,6 +150,8 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
             SetWindowTextA(s_wcd.hwndBuffer, target);
         }
     }
+    // Task 20: print a pending codlogo.bmp install-copy note (the localization note was printed by Com_Init)
+    Sys_LooseFile_LogStartup();
 }
 
 LRESULT __stdcall ConWndProc(HWND__ *hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)

@@ -1,4 +1,5 @@
 #include "win_localize.h"
+#include "win_common.h"
 #include <universal/com_fileaccess.h>
 #include <universal/assertive.h>
 #include <stringed/stringed_hooks.h>
@@ -21,10 +22,16 @@ int Win_InitLocalization()
     FILE *fp; // [esp+4h] [ebp-Ch]
     int i; // [esp+8h] [ebp-8h]
     int lang; // [esp+Ch] [ebp-4h] BYREF
+    char loosePath[260];
 
     localization.language = 0;
     localization.strings = 0;
-    fp = FS_FileOpenReadText("localization.txt");
+    // Task 20: localization.txt is optional in the exe folder (bo1zmax ships no game file). It is still read from the
+    // working directory when it is there; otherwise the game install (fs_cdpath / '+set fs_cdpath') supplies it. The
+    // fallback note is printed once the engine log exists (Sys_LooseFile_LogStartup in Com_Init).
+    fp = 0;
+    if ( Sys_ResolveLooseFile("localization.txt", loosePath, sizeof(loosePath)) )
+        fp = FS_FileOpenReadText(loosePath);
 
     if (!fp)
     {

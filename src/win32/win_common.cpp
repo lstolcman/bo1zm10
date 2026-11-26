@@ -3,8 +3,11 @@
 #include <Windows.h>
 #include <io.h>
 #include <direct.h>
+#include <cstring>
 #include <universal/q_shared.h>
+#include <universal/com_files.h>
 #include <universal/com_shared.h>
+#include <qcommon/common.h>
 
 char cwd[256];
 char exePath[256];
@@ -53,6 +56,93 @@ char *__cdecl Sys_DefaultInstallPath()
         }
     }
     return exePath;
+}
+
+// Task 20: 'fs_cdpath' from the process command line ('+set fs_cdpath "D:\Games\Call of Duty Black Ops"'; the last
+// one wins). The first zone (code_pre_gfx_mp) and localization.txt are opened before the file system has registered
+// the dvar, so the dvar cannot be read there yet. (Not sys_cmdline: Com_Init cuts that buffer up in place.)
+// This is the parse DB_CmdlineInstallDir used for zone\ (src/database/db_registry.cpp); both call this function.
+bool __cdecl Sys_CmdlineInstallDir(char *out, size_t size)
+{
+    static const char name[] = "fs_cdpath";
+    const size_t len = sizeof(name) - 1;
+    const char *cmdline = GetCommandLineA();
+    bool found = false;
+
+    for ( const char *p = strstr(cmdline, name); p; p = strstr(p + len, name) )
+    {
+        const char *v = p + len;
+        const bool startsWord = p == cmdline || p[-1] == ' ' || p[-1] == '+' || p[-1] == '"';
+        if ( !startsWord || (*v != ' ' && *v != '"') )
+            continue;
+        while ( *v == ' ' )
+            ++v;
+        const bool quoted = *v == '"';
+        if ( quoted )
+            ++v;
+        size_t n = 0;
+        while ( *v && *v != (quoted ? '"' : ' ') && n + 1 < size )
+            out[n++] = *v++;
+        out[n] = 0;
+        found = n != 0;
+    }
+    return found;
+}
+
+// Task 20: the game install directory. fs_cdpath wins once the file system exists; before that (WinMain's
+// Win_InitLocalization) the command line is parsed. Returns "" when neither is set.
+const char *__cdecl Sys_InstallDir()
+{
+    static char s_installDir[260];
+
+    if ( fs_cdpath && *fs_cdpath->current.string )
+        I_strncpyz(s_installDir, fs_cdpath->current.string, sizeof(s_installDir));
+    else
+    {
+        s_installDir[0] = 0;
+        Sys_CmdlineInstallDir(s_installDir, sizeof(s_installDir));
+    }
+    return s_installDir;
+}
+
+// Resolve an optional loose file: the working directory first (retail behaviour), then the game install. Returns
+// false when neither has it; 'out' still holds the relative name so the caller's existing error message is unchanged.
+// A file taken from the install is remembered and printed once by Sys_LooseFile_LogStartup (after the log exists).
+#define BO1_LOOSE_FILE_NOTES 4
+static char s_looseFileNotes[BO1_LOOSE_FILE_NOTES][320];
+static int s_looseFileNoteCount;
+
+bool __cdecl Sys_ResolveLooseFile(const char *name, char *out, size_t size)
+{
+    char installPath[260];
+    const char *install;
+
+    I_strncpyz(out, name, size);
+    if ( GetFileAttributesA(name) != INVALID_FILE_ATTRIBUTES )
+        return true;
+    install = Sys_InstallDir();
+    if ( !install[0] )
+        return false;
+    Com_sprintf(installPath, sizeof(installPath), "%s\\%s", install, name);
+    if ( GetFileAttributesA(installPath) == INVALID_FILE_ATTRIBUTES )
+        return false;
+    I_strncpyz(out, installPath, size);
+    if ( s_looseFileNoteCount < BO1_LOOSE_FILE_NOTES )
+        Com_sprintf(s_looseFileNotes[s_looseFileNoteCount++], sizeof(s_looseFileNotes[0]),
+                    "bo1_loosefile: '%s' is not in the working directory; using the game install copy '%s'",
+                    name, installPath);
+    return true;
+}
+
+// Print the pending fallback notes once the engine log is open (a WinMain/console-time note has no log yet, so it
+// waits here). Nothing is printed for a file that was found next to the exe or for an optional missing file.
+void __cdecl Sys_LooseFile_LogStartup()
+{
+    if ( !FS_Initialized() )
+        return;
+    for ( int i = 0; i < s_looseFileNoteCount; ++i )
+        Com_Printf(16, "%s\n", s_looseFileNotes[i]);
+    s_looseFileNoteCount = 0;
 }
 
 HunkUser **__cdecl Sys_ListFiles(char *directory, char *extension, char *filter, int *numfiles, int wantsubs)

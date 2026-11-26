@@ -1994,6 +1994,10 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
 
     FS_InitFilesystem(1);
 
+    // Task 20: the engine log is open now; print any loose file that was taken from the game install instead of the
+    // working directory (localization.txt is opened in WinMain, before this log existed).
+    Sys_LooseFile_LogStartup();
+
     Con_InitChannels();
     TaskManager2_Init();
 
