@@ -42,8 +42,15 @@ stock retail script plus only `task10_lobby_watch`. Runs `fixtest-1` (no mods)
 and `fixtestmod2` (task10lobby) both land on the main menu; `lobbytest-1` keeps
 the splash -> menu and the `bo1_lobbylist` LOBBY list. Evidence
 `docs/shots/bug-quit-main-menu-{before,after,after-nomod}.jpg`; write-up
-`docs/bug-quit-main-menu.md`. **The Task 21 package predates this fix and the
-new `task10lobby.iwd`; repackage to ship it.**
+`docs/bug-quit-main-menu.md`. The fix commit is **`7630ce8`**; the relinked
+`build\Release\BO1Zombies.exe` is **11,563,008 B**, banner `BO1 7630ce8 ...`,
+and the shipped-binary rerun `finalcheck-1` is clean (menu at `top
+'main_text'`). **The Task 21 package predates this fix and the new
+`task10lobby.iwd`; repackage to ship it.** A hung no-args
+`build\Release\BO1Zombies.exe` (pid 11240, launched from Explorer, idle) held
+the exe during the first relink: it was renamed to
+`BO1Zombies.hung-11240.exe` (not killed); delete that leftover only with the
+user's confirmation.
 
 ## Task 22 — sound device GUID resolution + rescan (DONE, 2026-11-26)
 

@@ -63,11 +63,17 @@ stuck.
 | `fixtest-1` | fix build, no mods | quit -> main menu directly (`top 'main_text'`), JPG `bug-quit-main-menu-after-nomod.jpg` |
 | `fixtestmod2` | fix build, `task10lobby` (new script) | quit -> main menu directly, `task10_players Player 1`, JPG `bug-quit-main-menu-after.jpg` |
 | `lobbytest-1` | fix build, `task10lobby`, boot | splash -> key -> `main_text`; `bo1_lobbylist: feeder 7, maxRows 10, connected players 1`; `menu_players` on top and the LOBBY list renders |
+| `finalcheck-1` | **shipped** `build\Release\BO1Zombies.exe` (`7630ce8`), `task10lobby` | quit -> main menu (`top 'main_text'`), banner `BO1 7630ce8 ... Release Win32`, exit 0 — the JPG `bug-quit-main-menu-after.jpg` is this frame |
 
 All runs exited 0, no `Com_ERROR` (only the intentional
 `PLATFORM_DISCONNECTED_FROM_SERVER` disconnect), no `BO1_HEADLESS ASSERT`,
 no `0xC0000005`, no WerFault; the game install was unchanged. Logs:
-`%TEMP%\opencode\{quitpost-1,beforefix-1,fixtest-1,fixtest-mod-2,lobbytest-1}.log`.
+`%TEMP%\opencode\{quitpost-1,beforefix-1,fixtest-1,fixtest-mod-2,lobbytest-1,finalcheck-1}.log`.
+
+**Build:** `build\Release\BO1Zombies.exe` **11,563,008 B**, banner
+`BO1 7630ce8 2026-11-26T21:06:04Z Release Win32` (the fix commit). The first
+runs used `BO1Zombies_fix.exe` (same size, same source); `finalcheck-1` reran
+the canonical `BO1Zombies.exe` after the relink.
 
 ## Evidence JPGs (800x600)
 
