@@ -23,6 +23,32 @@ the Task 16 headless fix.
 Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
+## Offline ZOMBIES -> ONLINE menu (DONE, 2026-11-27)
+
+The user reported that ZOMBIES -> ONLINE on the main menu only showed "No network
+connection detected." That is the stock `error_netconnect_popmenu`: the SP front end's
+`main_online/online_button1` tests `isSignedInToLive` (hardcoded 0 without BO1_LIVE)
+and `isDemonwareFetchingDone` (false without BO1_DW), then opens the popup instead of
+`menu_xboxlive`. The first headed attempt also hit the retail `Menus_Open` focus assert
+(`ui_shared.cpp(7381)`, `0x80000003`) when `popup_gettingdata` kept
+`WINDOWDYNAMIC_HASFOCUS`.
+
+Fix (commit `94f822d`, pushed): `Item_RunEventScript` intercepts the offline
+`main_online/online_button1` click and runs the stock transition to `menu_xboxlive`
+(`onlinegame 1`, `systemlink 0`, `xblive_autojoin 0`, `ui_gametype zom`,
+`ui_mapname zombie_theater`, `open blackout_3d_tv`); `PrivatePartyHost()` returns 1 for
+`menu_xboxlive` when BO1_LIVE is not defined; `Menus_Open` clears the stale focus flag
+instead of trapping.
+
+Evidence: headed 800x600 shows FIND MATCH / PRIVATE MATCH / LEADERBOARDS /
+ZOMBIES SOUNDTRACK (`%TEMP%\opencode\online-headed.png`); the next headed run exited 0
+after 329 s; headless `online-items1` (exit 0) logged
+`Menus_Open: clearing stale focus flag on menu 'popup_gettingdata'` with no assert/crash.
+**Limitation:** the entries are visibility only. Find Match opens `findgame_category`
+(invalid-category warnings), Private Match calls the unported `xstartpartyhost`,
+Leaderboards is DemonWare-backed. No LAN browser/lobby wiring yet; the stock Zombies
+menu has no Server Browser entry (that is the MP/System Link path).
+
 ## Bug fix — headed front end black screen after "Press Any Key" (DONE, 2026-11-26)
 
 Reported: the user's hand-typed headed line (`fs_b`/`fs_h` = `build\Release`,
