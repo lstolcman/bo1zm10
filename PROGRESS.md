@@ -1409,3 +1409,27 @@ in the requested order. The full per-map method, table and caveats are in
 - Commits: `45d2687` (pilot Nacht + shot scheduler), `e088f30` (dedicated
   asylum/sumpf), plus the remaining-map evidence commit. Task 20 (full build)
   and Task 21 (packaging) were not run and remain on hold.
+
+## 2026-11-26 - Task 9 DONE; plan additions Task 11b/16b/19; Task 20/21 on hold
+
+- Task 9: all eleven zombie zones tested with 10 players, one 800x600 JPG per
+  map, no stacked-player crash; full table/method in `docs/task9-results.md`;
+  commits `45d2687`, `e088f30`, `12c206f`.
+- Task 11b plan (`6b107bd`): dedicated-server empty reset to round 1/initial
+  scores, first-join ~20 s window (`bo1_join_freeze_ms`, default 20000), early
+  joiners start round 1, late joiners wait for the next round, and no scores
+  carried between games. GUID/HWID mid-game drop/crash restore is cvar-controlled
+  and default-on; a no-GUID late joiner gets the full initial money from
+  `bo1_late_join_initial_score` (default = the captured current starting money,
+  never 0). Part A after Task 11; Part B after Task 18.
+- Task 16b plan (`ed2cdf5`): every client/dedicated-server crash must write a
+  non-overwriting bundle with local/UTC time, build git SHA + dirty flag,
+  exception/stack, runtime context, last ~200 log lines and a complete agent
+  handoff procedure. Current `win_mini_dumper.cpp:127` is stubbed behind
+  `#if 0`, so no `.dmp` is written today; the task implements and tests it.
+- Task 19 ping plan (`023133c`): rightmost `Ping` column, slightly narrower name
+  column, 10-row fit at 800x600; the online zombie column table already carries a
+  ping column, so investigate reuse before adding a network field.
+- Task 20 full build (`8d2f9bd`) and Task 21 packaging (`187c612`) are **ON HOLD
+  - DO NOT EXECUTE** until the user says go; packaging remains LAST.
+- Next: Task 10 (SP front-end lobby menu with all 10 players visible).

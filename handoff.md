@@ -125,16 +125,20 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-25-26, Task 8 closing)
+## Current session state (2026-11-25-26, Task 9 done; Task 10 next)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
-  Task 8 is closing; latest head `c546d4d`. Project rules: detailed commit
-  messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes landed:
-  model wrapper `456d761`, deadlock fix `298a779`, late-join points `c546d4d`.
-  Plan additions: Task 15 sound selector (`0f979f4`), Task 16 client-load crash
-  (`6d1de1c`), Task 17 player colours (`860c844`), Task 18 points persistence
-  (`981ab5c`; packaging is Task 19), Task 18 plan now Win10/11-first with Win7
-  alternatives as research (`85cef5d`).
+  Task 8 and Task 9 are DONE; latest head `12c206f`. Project rules: detailed
+  commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
+  landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
+  `c546d4d`. Plan additions: Task 15 sound selector (`0f979f4`), Task 16
+  client-load crash (`6d1de1c`), Task 16b crash dump + agent handoff
+  (`ed2cdf5`; current `win_mini_dumper.cpp` is stubbed `#if 0`), Task 17 player
+  colours (`860c844`), Task 18 points persistence (`981ab5c`; Win10/11-first
+  with Win7 alternatives `85cef5d`), Task 19 ping column (`023133c`), Task 11b
+  dedicated-server late-join test (`6b107bd`; Part A after Task 11, Part B after
+  Task 18), Task 20 full build (`8d2f9bd`, ON HOLD) and Task 21 packaging
+  (`187c612`, ON HOLD, LAST). Packaging is Task 21, not 19.
 - Late-join points: `mods/kbcoop` captures the `difficulty_init` initial grant
   (10p 3200, 6p 3000, from the game) and gives it to a fresh late joiner; a
   reconnect restores the session record instead. `task8-10a` Player 3's 0 points
@@ -208,8 +212,8 @@ The user was off; all input was automated with SendInput. No
 - Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab and the console (`~`) confirmed by
   the user in 6d/6e; crouch (C) and prone (Ctrl) confirmed. Jump (Space) is wired
   (`common.cpp:1611` -> `+gostand`; `cl_input_mp.cpp:2591-2600` presses the jump
-  button, same as `+moveup` at `:1830-1836`); a runtime z-probe check is still
-  pending in Task 8 finalization.
+  button, same as `+moveup` at `:1830-1836`); runtime z-probe verified three
+  jumps (z 3.125 -> 41.918 -> 3.125) in the Task 8 finalization.
 - Launcher: `C:\Users\Ryzen3600\AppData\Local\Temp\opencode\task8-run.ps1`
   (`-Players 6|8|10`); `task8fast{6,8,10}.cfg` in `build\Release\main` (build-only).
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
@@ -217,10 +221,13 @@ The user was off; all input was automated with SendInput. No
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
 - Next: **Task 10** (SP front-end lobby menu, 10 players). Task 8 and Task 9
   are DONE: Task 9 covers all eleven zombie zones with 10 players and a JPG per
-  map (`docs/task9-results.md`). Task 18 is Win10/11-first with Win7
+  map (`docs/task9-results.md`). New plan tasks: Task 11b dedicated-server
+  late-join (`6b107bd`; Part A after Task 11, Part B after Task 18) and Task 16b
+  crash dump/agent handoff (`ed2cdf5`). Task 18 is Win10/11-first with Win7
   alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
-  (full build) and Task 21 (packaging) remain on hold. Each task remains in its
-  own subagent; commits follow the detailed-message rule in `AGENTS.md`.
+  (full build) and Task 21 (packaging) remain on hold; do not execute them. Each
+  task remains in its own subagent; commits follow the detailed-message rule in
+  `AGENTS.md`.
 
 ## What is done
 
