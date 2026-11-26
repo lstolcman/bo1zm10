@@ -1,30 +1,39 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 17 player colours DONE; Task 18 points persistence is
-next. Task 16 still WIP on the
-headless asset-wait flake; Task 19 DONE; Task 14b DONE; Tasks 8-13,
-14b, 19, 14c and 15, 16b, 16c, 17 and 11b Part A done on `main`. Task 14's heavy
-C++ loading/waiting status screen
-is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
-B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
+Updated: 2026-11-26 (Task 18 and Task 11b Part B are STOPPED and parked as a
+future feature; Task 20 full build verification is the next executable task,
+then Task 21 packaging. Task 16 still WIP on the headless asset-wait harness
+timeout; its `0xC0000005` crash is fixed. Tasks 8-13, 14b, 19, 14c, 15, 16b,
+16c, 17 and 11b Part A are DONE on `main`. Task 14's heavy C++ loading/waiting
+status screen is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`).
+The Task 18 WIP is on branch `task18-points-persistence` (`e56df26`, handoff
+`docs/task18-points-handoff.md`); the reference note is
+`todos/feature/points-persistence-and-loadout.md` (reference-only, never
+staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 16c (generated build info) is DONE (2026-11-26); Task 16b (crash report
-bundle) is DONE (2026-11-26, code commit `a951fd5`); Task 17 (player colours) is
-DONE (2026-11-26). Task 20/21 ON HOLD). Read
+Task 20/21 are ENABLED (2026-11-26)). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
 ## Plan state (2026-11-26)
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
-  Task 16c -> Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. **Task 16
-  is IN PROGRESS / WIP**: its `0xC0000005` root cause is found and fixed
-  (commit `78bef4b`), but the 10-consecutive zero-timeout 10p acceptance is
-  blocked by the known headless asset-wait flake (no crash). **Task 16b is DONE
-  (2026-11-26, code commit `a951fd5`)** and **Task 17 is DONE (2026-11-26)**, so
-  the next executable task is **Task 18 (points persistence)**. Task 20/21 stay
-  ON HOLD and last; Task 11b is a lettered track
-  (Part B after Task 18). Task 14
+  Task 16c -> Task 16b -> Task 17 -> Task 18 (STOPPED / parked feature) ->
+  Task 20 -> Task 21`. **Task 18 (points persistence) and Task 11b Part B are
+  STOPPED / parked as a future feature (user instruction 2026-11-26); do not
+  start them without an explicit user request.** `main` has no Task 18
+  implementation; the WIP is branch `task18-points-persistence` at `e56df26`
+  with the resumable handoff `docs/task18-points-handoff.md`, and the
+  reference note is `todos/feature/points-persistence-and-loadout.md`.
+  **The next executable task is Task 20 (full build verification), then Task
+  21 (packaging, LAST); Task 20 does not include the stopped Task 18 WIP.**
+  **Task 16 is IN PROGRESS / WIP only for the headless asset-wait harness
+  timeout**: its `0xC0000005` root cause is found and fixed (commit `78bef4b`),
+  but the 10-consecutive zero-timeout 10p acceptance is still blocked by the
+  known headless asset-wait flake (no crash). **Task 16b is DONE (2026-11-26,
+  code commit `a951fd5`)**, **Task 16c is DONE**, and **Task 17 is DONE
+  (2026-11-26)**. Task 20/21 are **ENABLED (2026-11-26)** and stay LAST; Task
+  11b is a lettered track (Part A DONE, Part B parked with Task 18). Task 14
   (heavy C++ status screen) is not mainline: it is on branch
   `task14-loading-screen`.
 - **Task 17 (overhead/Tab player colours) DONE (2026-11-26).** Shared
@@ -119,7 +128,8 @@ build/run steps) first.
   `bo1_crashreport_zip`/`_open`, 60 s dialog timeout (exit 3 after 73 s). The
   PDB CodeView name fix (`$<TARGET_PDB_FILE_NAME:BO1Zombies>`) makes function
   symbolization work. Task 17 is DONE (2026-11-26, `docs/task17-player-colors.md`);
-  Task 18 is next.
+  Task 18 is STOPPED / parked as a future feature (2026-11-26), so Task 20 is
+  next.
 - **Task 19 DONE (2026-11-26)**: ping column on the zombie Tab board. Name
   `0.625` -> `0.525`, Ping `0.1f` `CGAME_SB_PING` alignment 2 as the rightmost
   column; solo table count 5; header right-aligned; 20-unit extra right inset
@@ -147,8 +157,9 @@ build/run steps) first.
   on the branch. The mainline waiting screen is **Task 14b, DONE (2026-11-26)**.
 - **Task 14b** (names-only "waiting for players to load:" list) is **DONE
   (2026-11-26)**; **Task 14c** (minimize button on the CoD window, incl. the
-  `R_ResizeWindow` follow-up) is **DONE (2026-11-26)** — next executable task
-  is **Task 16**.
+  `R_ResizeWindow` follow-up) is **DONE (2026-11-26)**. Task 16 remains the open
+  WIP item (headless asset-wait); Task 18 is stopped/parked, so the next
+  executable task is **Task 20**, then Task 21.
 - **Stuck-helper rule:** poll every 60 s; if no game/helper progress, kill only
   agent-started stale helper/wait-probe processes, verify the committed outcome
   and continue. Never wait indefinitely on a session whose outcome is already
@@ -538,7 +549,9 @@ Working copy `%TEMP%\opencode\task12-risks-10p.jpg`.
 Full write-up and per-scenario table: `docs/task11b-late-join.md`. Evidence JPG:
 `docs/shots/task11b-late-join.jpg` (800x600, 119,500 B: 10-row scoreboard, Player 1-10
 3000 points, `SPECTATING` / Player 2 / "Press SPACE for 3rd person view"). **Part B
-(GUID/HWID mid-game restore, cvar on/off, per identity) is NOT TESTED — Task 18.**
+(GUID/HWID mid-game restore, cvar on/off, per identity) is NOT IMPLEMENTED and
+NOT TESTED; it is STOPPED / parked with Task 18 (2026-11-26) - do not claim it
+passed.**
 
 - **Empty-server reset (engine).** `SV_EmptyResetCheck` in
   `src/server_mp/sv_main_mp.cpp` runs from `SV_Frame` on the dedicated path. After the
@@ -592,7 +605,8 @@ Full write-up and per-scenario table: `docs/task11b-late-join.md`. Evidence JPG:
   8/9 and `t11b-ten-062023` timed out Player 10 in `CS_CLIENTLOADING`
   (`Timing out client #9(Player 10), state was 4`); the clean late-join run is
   `t11b-ten-060921`. No separate dedicated exe; the reset is in the existing dedicated
-  path. **Task 20/21 remain on hold; Task 18 is not implemented.**
+  path. **Task 20/21 are ENABLED (2026-11-26); Task 20 is next after the stopped
+  Task 18, then Task 21. Task 18 is not implemented on `main`.**
 - **Logs:** `%TEMP%\opencode\t11b-reset-055603-host.log`,
   `t11b-solo-055255-host.log`, `t11b-two-055941-host.log`,
   `t11b-cvar-060239-host.log`, `t11b-ten-060921-host.log`,
@@ -653,8 +667,9 @@ view after round 1, all 10 rows, Player 10 3000 points). Working copies in
 - **Task 11b Part A (2026-11-26):** the empty-server reset, 20 s join window and
   no-GUID late-join money cvar are implemented and tested (see the Task 11b
   section at the top); the score-source matrix at 1/2/9+1 players passed. **Part B
-  (GUID/HWID restore) remains after Task 18.** Task 20 (full build) and Task 21
-  (packaging) remain ON HOLD.
+  (GUID/HWID restore) is STOPPED / parked with Task 18 (2026-11-26); it is not
+  implemented and not tested.** Task 20 (full build) and Task 21 (packaging) are
+  ENABLED (2026-11-26); Task 20 runs next after the stopped Task 18, then Task 21.
 
 ## Task 10 — SP front-end lobby, 10 players (DONE, 2026-11-26)
 
@@ -835,7 +850,8 @@ The user was off; all input was automated with SendInput. No
   (2026-11-26)** (`docs/task19-ping.md`, JPG
   `docs/shots/task19-ping-scoreboard.jpg`); Task 14c is DONE, Task 16 is WIP,
   Task 16c (generated build info) and Task 16b (crash report bundle, code
-  `a951fd5`) are DONE; next is Task 17.
+  `a951fd5`) are DONE; Task 17 is DONE and Task 18 is STOPPED / parked, so
+  next is Task 20.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -844,9 +860,10 @@ The user was off; all input was automated with SendInput. No
   (`ed2cdf5`; `win_mini_dumper.cpp` was stubbed `#if 0` before `a951fd5`), Task 17 player
   colours (`860c844`), Task 18 points persistence (`981ab5c`; Win10/11-first
   with Win7 alternatives `85cef5d`), Task 19 ping column (`023133c`), Task 11b
-  dedicated-server late-join test (`6b107bd`; Part A after Task 11, Part B after
-  Task 18), Task 20 full build (`8d2f9bd`, ON HOLD) and Task 21 packaging
-  (`187c612`, ON HOLD, LAST). Packaging is Task 21, not 19.
+  dedicated-server late-join test (`6b107bd`; Part A after Task 11, Part B
+  STOPPED / parked with Task 18), Task 20 full build (`8d2f9bd`, ENABLED,
+  next) and Task 21 packaging
+  (`187c612`, ENABLED, LAST). Packaging is Task 21, not 19.
 - Late-join points: `mods/kbcoop` captures the `difficulty_init` initial grant
   (10p **3000**, 6p 3000, from the game; the old Task 8 3200 is not reproduced —
   the 5p+ `zombie_score_start_<N>p` fallback is 3000) and gives it to a fresh
@@ -933,13 +950,15 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 14c** is DONE; **Task 16 is IN PROGRESS / WIP** (crash fixed in
+- Next: **Task 16 is IN PROGRESS / WIP** (crash fixed in
   `78bef4b`, headless asset-wait flake remains). **Task 16c (generated build
   info) is DONE (2026-11-26, commit `14c389a`, `docs/task16c-build-info.md`, JPG
   `docs/shots/task16c-build-info.jpg`); Task 16b (crash report bundle) is DONE
   (2026-11-26, code commit `a951fd5`, `docs/task16b-crash-report.md`, JPG
   `docs/shots/task16b-crash-report.jpg`); Task 17 is DONE (2026-11-26,
-  `docs/task17-player-colors.md`), Task 18 is next.**
+  `docs/task17-player-colors.md`). Task 18 is STOPPED / parked as a future
+  feature, so **Task 20 (full build verification) is next, then Task 21
+  (packaging)**.
   Task 19 (ping column) is DONE
   (2026-11-26). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13 and Task 15 are DONE: Task 9
@@ -959,16 +978,20 @@ The user was off; all input was automated with SendInput. No
   heavy C++ status screen is MOVED to branch `task14-loading-screen`** (`d5467d1`;
   commits `373495d`, `8db0d04`, `d5467d1`), not on `main`; its
   `docs/task14-loading.md` and JPGs live on that branch. Task 11b
-  **Part B** (GUID/HWID restore) runs after Task 18. **Task 11c is STOPPED / WIP**
+  **Part B** (GUID/HWID restore) is **STOPPED / parked with Task 18** (not
+  implemented, not tested). **Task 11c is STOPPED / WIP**
   on branch `task11c-linux-dedicated` (resumable handoff
   `docs/task11c-linux-handoff.md` there; not merged to main); **Task 11d (full
   Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b and
   Task 14c are DONE. **Task 16c (generated build info) is DONE (2026-11-26,
   commit `14c389a`); Task 16b (crash report bundle) is DONE (code `a951fd5`);
-  Task 17 (player colours) is DONE (2026-11-26); Task 18 is next.**
+  Task 17 (player colours) is DONE (2026-11-26); Task 18 is STOPPED / parked as
+  a future feature.**
   Task 18 is Win10/11-first with
-  Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
-  (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
+  Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task
+  20 (full build) and Task 21 (packaging) are **ENABLED (2026-11-26)**; Task 20
+  runs next after the stopped Task 18, then Task 21 - do not include the Task 18
+  WIP. Each task
   remains in its own subagent; commits follow the detailed-message rule in
   `AGENTS.md`.
 

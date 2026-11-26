@@ -257,11 +257,22 @@ subagent, strictly sequential; no parallel runs, not enough resources)
 
 **Current mainline order (user instruction 2026-11-26):** `Task 14b ->
 Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 -> Task 16c -> Task 16b ->
-Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 20/21 are **ENABLED for
-implementation (2026-11-26)** and stay LAST: Task 20 writes
+Task 17 -> Task 18 (STOPPED / parked feature) -> Task 20 -> Task 21`.
+**Task 18 (points persistence) is STOPPED and parked as a future feature
+(user instruction 2026-11-26); do not start it without an explicit user
+request.** `main` has no Task 18 implementation; the WIP stays on branch
+`task18-points-persistence` (`e56df26`, handoff
+`docs/task18-points-handoff.md`) and the reference note is
+`todos/feature/points-persistence-and-loadout.md` (reference-only, never
+staged). **Task 11b Part B is STOPPED / parked with Task 18**; Part A remains
+DONE. **Task 20 (full build verification) is ENABLED and is the next
+executable task, then Task 21 (packaging, LAST)**; Task 20 does not include the
+stopped Task 18 WIP: Task 20 writes
 `bo1zmax_full_game\build_verification\<id>\`, Task 21
 `bo1zmax_full_game\distribution\<id>\`.
-Task 11b is a lettered track (Part B after Task 18). **Task 11c (Linux
+**Task 16 is IN PROGRESS / WIP only for the headless asset-wait harness
+timeout; the `0xC0000005` crash is fixed** (details in the Task 16 section).
+Task 11b is a lettered track (Part B parked with Task 18). **Task 11c (Linux
 dedicated server) is STOPPED / WIP** and **Task 11d (full Linux client) is
 STOPPED / DEFERRED** - both
 only start again on an explicit user request, not on this Windows chain; their
@@ -277,7 +288,9 @@ Task 16c (generated build info) is **DONE (2026-11-26, commit `14c389a`)**;
 Task 16b (crash report bundle) is **DONE (2026-11-26, code commit `a951fd5`,
 `docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`)**;
 Task 17 (player colours) is **DONE (2026-11-26)**; Task 18 (points persistence)
-is next.
+is **STOPPED / parked as a future feature (2026-11-26)**, so **Task 20 (full
+build verification) is the next executable task and Task 21 (packaging)
+follows it**.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
 DONE; Task 16 is WIP (crash root cause fixed in `78bef4b`, headless asset-wait
@@ -314,7 +327,9 @@ retail Apply script works, and a UI-only change is applied on `snd_restart` or
 at the next level load. Menu- and level-load switches to GO:PODCAST were verified
 by the device log; the `+set sd_xa2_device_guid` workaround and the default
 device still work. **Part B
-(GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.**
+(GUID/HWID restore, cvar on/off, per identity) is NOT IMPLEMENTED and NOT
+TESTED; it is STOPPED / parked with Task 18 (2026-11-26) and must not be
+claimed as passing.**
 Task 14b (names-only waiting list) is **DONE (2026-11-26)**; **Task 19 (ping) is
 DONE (2026-11-26)** (`docs/task19-ping.md`, JPG
 `docs/shots/task19-ping-scoreboard.jpg`); Task 14c (window minimize button) is
@@ -331,14 +346,16 @@ Task 17 (overhead/Tab player colours) is DONE (2026-11-26,
 `docs/task17-player-colors.md`, JPGs `docs/shots/task17-player-colors.jpg` and
 `docs/shots/task17-overhead-colors.jpg`, plus the toggle-0 pair
 `task17-tab-green.jpg` / `task17-overhead-green.jpg`); Task 18 (points
-persistence) is next.** Task 11c is
+persistence) is **STOPPED / parked as a future feature (2026-11-26)**, and Task
+11b Part B is **STOPPED / parked with it.** Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
 Windows chain. Task 20 (full build -> `bo1zmax_full_game\build_verification\<id>\`)
 and Task 21 (packaging -> `bo1zmax_full_game\distribution\<id>\`) are **ENABLED
 for implementation (2026-11-26)**; the layout was refined and approved with the
-user, and they run after Task 18.
+user. Task 18 is stopped, so **Task 20 runs next after Task 17/the stopped
+Task 18, and Task 21 follows Task 20**.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -362,7 +379,9 @@ device selection does not apply)**, **Task 16 (stuck player / client-load
 `0xC0000005` crash)**, **Task 17 (player colours)**, **Task 18 (points
 persistence)** and **Task 21 (packaging, on hold, the LAST task)** named behind
 them in order; **Task 20 (full build verification) is also on hold**. *(This is a
-2026-11-25 snapshot; the current mainline order is the one stated above.)* Current
+2026-11-25 snapshot; the current mainline order is the one stated above. Updated
+2026-11-26: Task 18 and Task 11b Part B are STOPPED / parked as a future feature;
+Task 20 and Task 21 are ENABLED and Task 20 runs next, then Task 21.)* Current
 version: last commit in `git log` (pushed to origin =
 git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
@@ -581,8 +600,10 @@ port, record it and continue with the next.
      Space jump was verified at runtime (probe z 3.125 -> 41.918 -> 3.125 over
      three jumps). Headshots were verified end-to-end; the 0/18 was melee/body
      kills, not a column bug. Task 18 plan is Win10/11-first with Win7
-     alternatives as research (`85cef5d`); packaging is Task 21 (enabled
-     2026-11-26, runs after Task 18; Task 20 is the full build verification).
+     alternatives as research (`85cef5d`); Task 18 is now **STOPPED / parked as
+     a future feature (2026-11-26)**, so the next executable task is Task 20
+     (full build verification) and then Task 21 (packaging, enabled
+     2026-11-26).
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -697,13 +718,15 @@ port, record it and continue with the next.
    `BO1_HEADLESS ASSERT`/`Com_ERROR:` on both evidence runs; all processes exited
    0. Task 11b (empty reset/join window/scoring matrix) was NOT implemented.
 9. **Task 11b - late-joining test on the dedicated server** (user instruction
-    2026-11-26; after Task 11, scoring part after Task 18):
+    2026-11-26; after Task 11; its scoring/GUID restore part is parked with
+    Task 18):
 
     **Goal:** prove the dedicated server starts a clean game, gives a joining
     window, handles late joiners, and never leaks scores from a previous game -
     while allowing a mid-game dropped/crashed player to recover their score.
 
-    **Part A status (2026-11-26): DONE. Part B: NOT TESTED until Task 18.**
+    **Part A status (2026-11-26): DONE. Part B: STOPPED / parked with Task 18
+    (2026-11-26) - not implemented, not tested, do not claim it passed.**
     Full write-up and the per-scenario table: `docs/task11b-late-join.md`; JPG
     `docs/shots/task11b-late-join.jpg` (800x600, 119,500 B: 10-row scoreboard,
     Player 10 3000, `SPECTATING`). What was added: (1) a dedicated-only empty
@@ -728,8 +751,9 @@ port, record it and continue with the next.
     level, no new round/spawn). Zero `BO1_HEADLESS ASSERT`/`Com_ERROR` in the
     evidence runs; the 6 `_gameskill.gsc:573/578` runtime errors in the ten run
     are the known Task 8/9 class. Part B (Task 18: GUID/HWID, restore cvar
-    on/off, per identity) is **not implemented and not tested**; do not claim it
-    passed.
+    on/off, per identity) is **not implemented and not tested**; it is
+    **STOPPED / parked with Task 18 (2026-11-26)**. Do not claim it passed and
+    do not start it without an explicit user request.
 
     - **Empty server -> initial state:** when the server has no players, reset
       the game to a fresh initial state: **round 1**, all scores at the normal
@@ -812,10 +836,12 @@ port, record it and continue with the next.
       `handoff.md`/`PROGRESS.md`. The global JPG rule applies. JPGs must not be
       faked; if a scenario cannot be automated, record the blocker.
     - **Order:** `Task 11 -> Task 11b (Part A, server empty reset/freeze/late
-      join) -> Task 12 ...`; **Part B (GUID/HWID restore) runs after Task 18
-      (points persistence) and before Task 20 (full build)**. Re-run
-      the reconnect scenarios then; do not claim Part B passed before Task 18
-      exists. Task 20/21 run after Task 18 (enabled 2026-11-26).
+      join) -> Task 12 ...`; **Part B (GUID/HWID restore) is STOPPED / parked
+      with Task 18 (points persistence, stopped 2026-11-26)**. Do not claim Part
+      B passed and do not start it without an explicit user request. Task 20
+      (full build) and Task 21 (packaging) are **ENABLED (2026-11-26)** but do
+      not include the Task 18 WIP: Task 20 runs next after Task 17/the stopped
+      Task 18, then Task 21.
     - **Non-goals:** implementing the dedicated server (Task 11), implementing
       GUID persistence (Task 18), packaging (Task 21), full build
       (Task 20). No deletion outside `%TEMP%\opencode` without user
@@ -1098,8 +1124,10 @@ port, record it and continue with the next.
    Harness findings: `g_inactivity 120` kicks passive clients (use 500 ms
    `+back` pulses every 20 s); the 10p round-6 budget is 88, not 78; one
    10p attempt hit the known client-load flake. Task 17 (colour identity),
-   Task 18 (GUID/HWID) and Task 11b Part B were not touched; Task 20/21 are
-   enabled for implementation (2026-11-26) and run after Task 18.
+   Task 18 (GUID/HWID) and Task 11b Part B were not touched; Task 18 and Part
+   B are now **STOPPED / parked (2026-11-26)**. Task 20/21 are enabled for
+   implementation (2026-11-26); Task 20 runs next after Task 17/the stopped
+   Task 18, then Task 21.
 
     **Tab player list with more than 4 players (scoreboard checks):**
     - The client-side scorebar colours were fixed in Task 3:
@@ -1868,8 +1896,9 @@ port, record it and continue with the next.
     - **Order:** runs **after Task 16c** (whose generated build info it quotes)
       and before Task 17; no renumbering. Task 16c in turn runs after Task 16.
       Task 20 (full build) and Task 21 (packaging) are enabled for
-      implementation (2026-11-26) and run after Task 18 - this task does not
-      touch them. The user is off; this is a plan task only, no
+      implementation (2026-11-26); with Task 18 stopped/parked, Task 20 runs
+      next after Task 17/the stopped Task 18 and Task 21 follows. This task
+      does not touch them. The user is off; this is a plan task only, no
       execution now.
 
 20. **Task 17 - match the Tab stats colours to the overhead player-name
@@ -1957,16 +1986,59 @@ port, record it and continue with the next.
     log/notes line of the chosen palette and the clientNum -> colour table.
 
     **Order/process:** own fresh subagent **after Task 16b (which follows
-    Task 16c)** and **before Task 18 (points persistence)**, Task 20 (full build
-    verification)
-    and Task 21 (packaging), strictly sequential - **no parallel game
+    Task 16c)**; it ran before the now-stopped **Task 18 (points
+    persistence)**, and **Task 20 (full build verification) is next, then Task
+    21 (packaging)**, strictly sequential - **no parallel game
     runs**; no deletion
     outside `%TEMP%\opencode` without explicit user confirmation; all
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
 21. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
-    cvar-controlled)** (user instruction 2026-11-25). User request:
+    cvar-controlled)** (user instruction 2026-11-25).
+
+    **Status: STOPPED - future feature (user instruction 2026-11-26). Do not
+    start without an explicit user request.** Task 18 and Task 11b Part B are
+    parked together as a future feature; this is a deliberate stop, not a claim
+    that the feature works. `main` has **no** Task 18 implementation.
+
+    **Current behavior on `main` (unchanged, session-only):** the kbcoop GSC
+    keeps a name-keyed, points-only in-memory record
+    (`mods/kbcoop/maps/kbcoop/_kbcoop.gsc`, `level.kbcoop_saved_points`), saved
+    on a ~1 s heartbeat and restored only if the player is still at 0 points. A
+    server restart loses it; duplicate names collide; the observed Player 3
+    rejoin in the 10-player `task8-10a` run showed **0** points. Kills,
+    headshots and downs are not persisted. Weapons, perks and ammo are not saved
+    at all: a rejoin is a new entity with the normal zombie spawn loadout, and
+    mid-round the player usually spectates until the round ends. Points are
+    kept; gear is lost exactly like a normal death - this is not a full
+    character save.
+
+    **The detailed spec below is reference material for the future feature, not
+    an active task.** Do not start it, do not merge the WIP into `main`, and do
+    not claim any part of it DONE.
+
+    **WIP (separate branch, not merged):** branch
+    **`task18-points-persistence`** at **`e56df26`**, pushed to origin, **not
+    merged to `main`**; the resumable handoff is
+    **`docs/task18-points-handoff.md`** on that branch (exact changed files,
+    build green at the stopped state `BO1Zombies.exe` **11,572,224 B**, the
+    `t18-smoke-a` dedicated smoke, HWID
+    `source=computed name=smbios+disk hash8=b8055d42` and the override/fallback
+    tests, and the full untested list). **Untested at the stop:** client->server
+    `bo1_hwid` userinfo, store save/load, restore, rejoin, server restart,
+    brand-new player, `bo1_persist_points 0`, corrupt/missing file, normal
+    death/round respawn, 6/8/10 players, and the JPG/evidence run. None of those
+    passed; do not say otherwise.
+
+    **Reference note:** `todos/feature/points-persistence-and-loadout.md`
+    (reference-only, not part of the task set, never staged).
+
+    **Open decision:** the user default of **3200** for a brand-new player vs
+    the captured **3000** `difficulty_init` audit value is unresolved and
+    belongs to the future implementation; do not hardcode one number.
+
+    User request:
 
     > "sorry, the game should use some kind of guid saving and if player is
     > disconnect, the game should remember the points, and when they rejoin the
@@ -2336,12 +2408,14 @@ port, record it and continue with the next.
       disconnect and after the rejoin, or two crops in one image), plus the log
       lines; linked from `handoff.md` / `PROGRESS.md`.
 
-    **Order/process:** own fresh subagent **after Task 17 (player colours)** and
-    **before Task 20 (full build verification) and Task 21 (packaging, LAST)**,
-    strictly
-    sequential - **no parallel game runs**; all edits/commits in `bo1zm10`;
-    never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB
-    folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
+    **Order/process:** **STOPPED / parked (2026-11-26) after Task 17; do not
+    start it without an explicit user request.** With Task 18 stopped, **Task
+    20 (full build verification) is the next executable task and Task 21
+    (packaging, LAST) follows it**; Task 20 does not include any Task 18 code.
+    If the user ever restarts Task 18, it runs in its own fresh subagent,
+    strictly sequential - **no parallel game runs**; all edits/commits in
+    `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
+    PDB folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
     without explicit user confirmation.
 
     **Cross-references:** Task 11 (late join - a returning late joiner must get
@@ -2352,13 +2426,16 @@ port, record it and continue with the next.
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
 22. **Task 20 - full "build everything" verification -> `bo1zmax_full_game`**
-    (**ENABLED for implementation 2026-11-26**; runs after Task 18, in its own
-    subagent).
+    (**ENABLED for implementation 2026-11-26**; **next executable task** after
+    Task 17/the stopped Task 18, in its own subagent; does **not** include the
+    parked Task 18 WIP).
 
     **Status: ENABLED / READY (user instruction 2026-11-26: "enable task 20,21
     to implementation").** The layout below was refined with the user on
     2026-11-26 and approved; the old "ON HOLD - DO NOT EXECUTE" marker is
-    lifted. Run it after Task 18, before Task 21. User instructions that fixed
+    lifted. **Task 18 is STOPPED / parked as a future feature (2026-11-26), so
+    Task 20 runs next after Task 17/the stopped Task 18 and does not include
+    the Task 18 WIP; Task 21 follows Task 20.** User instructions that fixed
     the layout:
 
     > "task 20 output - final goes to bo1zmax - build_verification/timestamp/..."
@@ -2473,8 +2550,9 @@ port, record it and continue with the next.
     per-map JPG sets (Task 9), clearing the existing `build/`, and any change to
     `mapkit` or the test mods.
 
-    **Order/process:** own fresh subagent **after Task 18 (points persistence)**
-    and **before Task 21**, strictly sequential - **no parallel game runs**; all
+    **Order/process:** own fresh subagent **next, after Task 17/the stopped
+    Task 18 (points persistence is parked and not part of this build)**, and
+    **before Task 21**, strictly sequential - **no parallel game runs**; all
     source edits/commits in `bo1zm10`, release files only in
     `bo1zmax_full_game`; never edit `bo1z-mp`, `bo1-zombies-decompiled`,
     `KisakBlack`, the PDB folder or `pluto_t5_full_game`; no deletion outside
@@ -2615,8 +2693,9 @@ port, record it and continue with the next.
     `pluto_t5_full_game`.
 
     **Cross-references:** Task 20 (build, runtime tree and `<id>`), Task 10
-    (lobby `.iwd` + relative-path rules), Task 18 (points persistence docs),
-    Task 16c (build info quoted in `build-info.txt`), Task 15 (sound),
+    (lobby `.iwd` + relative-path rules), Task 18 (points persistence is
+    STOPPED/parked; no Task 18 code is in this package), Task 16c (build info
+    quoted in `build-info.txt`), Task 15 (sound),
     Task 14b/16 (troubleshooting), Task 9 (map coverage), `mods/README.md` (the
     mod table the package README links).
 

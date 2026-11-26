@@ -3,6 +3,53 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 18 and Task 11b Part B stopped and parked as a feature
+
+**Decision.** The user stopped Task 18 (persistent points across disconnect/
+rejoin) and Task 11b Part B (GUID/HWID restore), and parked both as one future
+feature. This is a deliberate stop, not a passed test or a partial "done".
+`main` has **no Task 18 code**. The WIP is preserved on branch
+**`task18-points-persistence`** at **`e56df26`** (pushed, not merged), with a
+resumable handoff at **`docs/task18-points-handoff.md`** on that branch; the
+reference-only note is
+**`todos/feature/points-persistence-and-loadout.md`** (never staged, not part
+of the task set). The next executable task is **Task 20 (full build
+verification)**, then Task 21 (packaging); Task 20 does not include the Task 18
+WIP.
+
+**What still exists on `main`.** Only the old kbcoop record in
+`mods/kbcoop/maps/kbcoop/_kbcoop.gsc`: a **session-only, name-keyed,
+points-only** in-memory store (`level.kbcoop_saved_points`), written on a ~1 s
+heartbeat and restored only if the player is still at 0 points. A server
+restart loses it; duplicate names collide; `self.guid` is not exposed to GSC in
+practice, so the name (or entity number) is the key. The motivating evidence is
+the 10-player `task8-10a` run: Player 3's helper exited, the watchdog restarted
+it, it rejoined at 114 s, and the Tab board showed **Player 3 = 0 points** while
+the others had the initial points. A first-time late joiner can still get the
+captured initial value (Task 11b Part A); a returning player cannot.
+
+**Scope.** Points only. Kills, headshots and downs are not persisted. Weapons,
+perks and ammo are not saved at all: a rejoin is a new entity with the normal
+zombie spawn loadout, and mid-round it usually spectates until the round ends.
+Points are kept; gear is lost exactly like a normal death. This is not a full
+character/loadout save and must not be described as one. The future feature
+note records three options: (A) stable key + server file for points, (B) add
+verified stats, (C) a separate full loadout save.
+
+**State at the stop.** The WIP branch had a green Win32 Release build,
+`BO1Zombies.exe` **11,572,224 B**, and one clean dedicated smoke
+**`t18-smoke-a`** (exit 0, `Server: zombie_cod5_prototype`, store missing ->
+empty, `kbcoop_points ... persist=1 store=1 new_points=3200`, no
+Com_ERROR/assert/script compile error). HWID identity tests printed
+`bo1_hwid: source=computed name=smbios+disk hash8=b8055d42` on two separate
+starts, plus the override and fallback runs. **Untested at the stop:** the
+client->server `bo1_hwid` userinfo, the first store write, save/load, the
+restore, a rejoin, a server restart, a brand-new player, `bo1_persist_points 0`,
+a corrupt/missing file, a normal death/round respawn, 6/8/10 players, and the
+JPG/acceptance evidence. None of those passed; the test mod `task18shots` was
+never loaded. The 3200 user default vs the captured 3000 `difficulty_init`
+audit value remains an open decision for the future implementation.
+
 ## 2026-11-26 — Task 17 player colours (DONE)
 
 **Problem.** Every zombie co-op player's overhead name tag was the same green
