@@ -269,9 +269,9 @@ is **DONE (2026-11-26)**; **Task 19 (ping) is DONE (2026-11-26)**; Task 14c
 (window minimize button) is **DONE (2026-11-26)**; **Task 16 is IN PROGRESS /
 WIP** (crash root cause fixed on 2026-11-26; the headless asset-wait flake still
 blocks the literal 10-consecutive clean-load acceptance, see the Task 16 section).
-Task 16c (generated build info) and
-Task 16b (crash report bundle) are **REQUESTED / not implemented**; 16c runs
-before 16b because 16b quotes the generated build SHA.
+Task 16c (generated build info) is **DONE (2026-11-26, commit `14c389a`)**;
+Task 16b (crash report bundle) is **REQUESTED / not implemented** and runs next,
+because 16b quotes the generated build SHA.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
 DONE; Task 16 is WIP (crash root cause fixed in `78bef4b`, headless asset-wait
@@ -317,8 +317,9 @@ DONE (2026-11-26)** (`docs/task19-ping.md`, JPG
 `docs/shots/task14c-titlebar.jpg`; the `R_ResizeWindow` follow-up now keeps the
 button across `vid_restart`, JPG `docs/shots/task14c-titlebar-vidrestart.jpg`),
 and **Task 16 is IN PROGRESS / WIP** (crash fixed; the headless asset-wait flake
-remains), then Task 16c (generated
-build info) and Task 16b (crash report bundle), in that order. Task 11c is
+remains). **Task 16c (generated build info) is DONE (2026-11-26, commit
+`14c389a`, `docs/task16c-build-info.md`, JPG `docs/shots/task16c-build-info.jpg`);
+Task 16b (crash report bundle) is next.** Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
@@ -1543,10 +1544,32 @@ port, record it and continue with the next.
     `pluto_t5_full_game`.
 
     **Task 16c - generated build info: git SHA + build date in every binary
-    (REQUESTED / not implemented - user instruction 2026-11-26):**
+    (DONE 2026-11-26 - commit `14c389a`):**
 
-    - **Status:** REQUESTED / not implemented. Plan only. Task 16b consumes these
-      values and runs after this task.
+    - **Status:** **DONE (2026-11-26)**. Implemented, built and verified clean,
+      dirty and missing-git; docs `docs/task16c-build-info.md`, JPG
+      `docs/shots/task16c-build-info.jpg` (800x600, 106,312 B). Task 16b consumes
+      these values and runs after this task; the retail 2010/2011 strings stay for
+      compatibility, clearly separated from the generated line.
+    - **Result:** `cmake/build_info.cmake` + `cmake/bo1_build_info.h.in` generate
+      `<build>/generated/bo1_build_info.h`; the `bo1_build_info` build target
+      refreshes it from `git rev-parse HEAD`/`--short=7`/`--abbrev-ref HEAD` and
+      `git status --porcelain --untracked-files=no` on every build and only
+      rewrites on content change; `com_buildinfo.cpp` recompiles via
+      `OBJECT_DEPENDS`. Clean build at `14c389a`: SHA
+      `14c389a1d448033c3548341981cf44f72869127f`, short `14c389a`, branch `main`,
+      dirty 0, UTC `2026-11-26T13:41:35Z`, Release, Win32, MSVC 19.44.35230.0
+      (CMake 4.5.1); `BO1Zombies.exe` 11,493,376 B. A tracked docs edit without a
+      CMake re-run rebuilt as `14c389a-dirty` (`BO1_BUILD_GIT_DIRTY 1`); removing
+      it returned dirty 0. `-DBO1_BI_GIT=`/`-DBO1_GIT_EXECUTABLE=` gives
+      SHA/short/branch `unknown`, dirty 0 and
+      `BO1_BUILD_GIT_STATUS "git unavailable: BO1_GIT_EXECUTABLE is empty"`.
+      Runtime: second startup line `BO1 <short>[-dirty] <UTC> <config> <arch>`,
+      `bo1_buildinfo` (all fields), `bo1_version` and the `version` suffix
+      `| port build ...`, `BO1 build: ...` first in `main\bo1_emergency.log`, and
+      the menu label `COD_T5_R MP.61 [CL:794515] 14c389a 2026-11-26`. Task 16b
+      must call `Com_GetBO1BuildInfo()`/the `BO1_BUILD_*` macros at crash time,
+      never run git.
     - **Problem:** the build identity is fixed retail data, so no report can say
       which port commit produced the binary:
       - `src/universal/com_buildinfo.h:3-6`:

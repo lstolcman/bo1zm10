@@ -7,8 +7,8 @@ loading/waiting status screen
 is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
 B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 16c (generated build info) and Task 16b (crash report bundle) are
-REQUESTED and run after Task 16 in that order. Task 20/21 ON HOLD). Read
+Task 16c (generated build info) is DONE (2026-11-26); Task 16b (crash report
+bundle) is REQUESTED and runs next. Task 20/21 ON HOLD). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
@@ -46,13 +46,29 @@ build/run steps) first.
   130,900 B). **Remaining:** make the headless retry happen before the server
   timeout / resolve the pure-client asset wait, then rerun the literal 10
   consecutive 10p acceptance. Do not claim Task 16 DONE yet.
-- **Task 16c (generated build info) and Task 16b (crash report bundle) are
-  REQUESTED / not implemented.** 16c runs first: it generates full/short git
-  SHA, `-dirty`, branch, build date/time and config at build time (the current
-  `src/universal/com_buildinfo.h:3-6` values are the fixed 2010 retail
-  `794515/61/CODPCAB-V64/Fri Nov 05 11:33:52 2010`) and exposes them to the
-  startup log, `version`/`bo1_buildinfo` and the crash report. 16b then writes
-  every crash to
+- **Task 16c (generated build info) DONE (2026-11-26, commit `14c389a`).**
+  `cmake/build_info.cmake` + `cmake/bo1_build_info.h.in` generate
+  `<build>/generated/bo1_build_info.h` from the git SHA/short/branch/dirty state
+  and build date; the `bo1_build_info` build target refreshes it on every build
+  (only on content change) and `com_buildinfo.cpp` recompiles via
+  `OBJECT_DEPENDS`. Clean build at `14c389a`: SHA
+  `14c389a1d448033c3548341981cf44f72869127f`, short `14c389a`, branch `main`,
+  dirty 0, UTC `2026-11-26T13:41:35Z`, Release, Win32, MSVC 19.44.35230.0
+  (CMake 4.5.1); `BO1Zombies.exe` 11,493,376 B. A tracked docs edit without a
+  CMake re-run rebuilt as `14c389a-dirty` (`BO1_BUILD_GIT_DIRTY 1`); removing it
+  returned dirty 0. `-DBO1_BI_GIT=` gives SHA/short/branch `unknown`, dirty 0 and
+  `BO1_BUILD_GIT_STATUS "git unavailable: BO1_GIT_EXECUTABLE is empty"`.
+  Runtime: second startup line `BO1 <short>[-dirty] <UTC> <config> <arch>`,
+  `bo1_buildinfo` (all fields), `bo1_version`, the `version` suffix
+  `| port build ...`, `BO1 build: ...` first in `main\bo1_emergency.log`, and the
+  menu label `COD_T5_R MP.61 [CL:794515] 14c389a 2026-11-26`. The retail
+  `7.0.61 ... Nov 2010` / SP `7.0.152 ... Sep 2011` strings stay for
+  compatibility and are labelled apart. Doc `docs/task16c-build-info.md`; JPG
+  `docs/shots/task16c-build-info.jpg` (800x600, 106,312 B, real `Press Any Key`
+  frame with the version line). Task 16b must call
+  `Com_GetBO1BuildInfo()`/the `BO1_BUILD_*` macros at crash time, never git.
+- **Task 16b (crash report bundle) is REQUESTED / not implemented.** It runs
+  next: it writes every crash to
   `C:\Users\<username>\Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
   (Documents known folder, OneDrive-safe; fallbacks `%USERPROFILE%\Documents`
   and `%LOCALAPPDATA%`, `bo1_crash_dump_dir` override) with a **binary**
@@ -775,9 +791,9 @@ The user was off; all input was automated with SendInput. No
   with the device enum, the retail Apply script works, and a UI-only change is
   applied on `snd_restart` or at the next level load. **Task 19 (ping) is DONE
   (2026-11-26)** (`docs/task19-ping.md`, JPG
-  `docs/shots/task19-ping-scoreboard.jpg`); next is Task 14c (minimize button),
-  then Task 16, Task 16c (generated build info) and Task 16b (crash report
-  bundle), in that order.
+  `docs/shots/task19-ping-scoreboard.jpg`); Task 14c is DONE, Task 16 is WIP, and
+  Task 16c (generated build info) is DONE; next is Task 16b (crash report
+  bundle).
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -876,9 +892,10 @@ The user was off; all input was automated with SendInput. No
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
 - Next: **Task 14c** is DONE; **Task 16 is IN PROGRESS / WIP** (crash fixed in
-  `78bef4b`, headless asset-wait flake remains), then **Task 16c** (generated
-  build info) and **Task 16b** (crash report bundle), in that order. Task 19
-  (ping column) is DONE
+  `78bef4b`, headless asset-wait flake remains). **Task 16c (generated build
+  info) is DONE (2026-11-26, commit `14c389a`, `docs/task16c-build-info.md`, JPG
+  `docs/shots/task16c-build-info.jpg`); Task 16b (crash report bundle) is next.**
+  Task 19 (ping column) is DONE
   (2026-11-26). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13 and Task 15 are DONE: Task 9
   covers all eleven zombie
@@ -900,10 +917,10 @@ The user was off; all input was automated with SendInput. No
   **Part B** (GUID/HWID restore) runs after Task 18. **Task 11c is STOPPED / WIP**
   on branch `task11c-linux-dedicated` (resumable handoff
   `docs/task11c-linux-handoff.md` there; not merged to main); **Task 11d (full
-  Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b is
-  DONE; Task 14c is REQUESTED, not implemented. Task 16c (generated build info)
-  and Task 16b (crash report bundle) are also REQUESTED / not implemented and
-  run after Task 16 in that order. Task 18 is Win10/11-first with
+  Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b and
+  Task 14c are DONE. **Task 16c (generated build info) is DONE (2026-11-26,
+  commit `14c389a`); Task 16b (crash report bundle) is REQUESTED and runs next.**
+  Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
   remains in its own subagent; commits follow the detailed-message rule in

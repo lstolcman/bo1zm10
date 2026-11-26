@@ -3,6 +3,73 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 16c generated build info (DONE)
+
+**Problem.** Every binary showed only the fixed retail identity
+(`7.0.61 CL(794515) CODPCAB-V64 Fri Nov 05 11:33:52 2010`; the zombie `version`
+dvar used the SP `7.0.152 CL(966072) ... Thu Sep 01 16:06:17 2011`), so no log or
+crash report could say which port commit/dirty state produced it.
+
+**Implementation.** New `cmake/build_info.cmake` + `cmake/bo1_build_info.h.in`
+write `<build>/generated/bo1_build_info.h` (never the source tree) from
+`git rev-parse HEAD`, `--short=7`, `--abbrev-ref HEAD`,
+`git status --porcelain --untracked-files=no`, UTC + local timestamps, arch and
+compiler. The `bo1_build_info` custom target refreshes it on every build and
+rewrites only when the content changes; `com_buildinfo.cpp` has `OBJECT_DEPENDS`
+on it, so a commit/dirty change recompiles that file without a CMake re-run.
+`BO1_GIT_EXECUTABLE` defaults to `AUTO`; an empty value simulates no git and yields
+`unknown`. `BO1_BUILD_CONFIG` comes from
+`target_compile_definitions(BO1Zombies PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")`
+(`configure_file()` cannot expand `$<CONFIG>`). `com_buildinfo.cpp/.h` add
+`Com_GetBO1BuildInfo()` (`BO1 <short>[-dirty] <UTC> <config> <arch>`),
+`Com_GetBO1BuildLabel()` and the `bo1_buildinfo` command; the retail
+`Com_GetBuildVersion()`/`COD_T5_R MP`/128-byte buffer are unchanged. `common.cpp`
+prints a second startup line, appends `| port build <line>` to `version` and adds
+`bo1_version`; `ui_main.cpp` appends the short label to `UI_DrawBuildNumber`;
+`win_main.cpp` writes `BO1 build: <line>` first in `main\bo1_emergency.log`.
+
+**Clean check (commit `14c389a`).** Configure
+`cmake -S . -B build -DBO1_GIT_EXECUTABLE=C:/dev/software/git/cmd/git.exe` (git is
+not on this machine's PATH). Build `cmake --build build --config Release` exit 0;
+`BO1Zombies.exe` **11,493,376 B** (14:41:46; final clean rebuild 14:43:09). Header:
+SHA `14c389a1d448033c3548341981cf44f72869127f` = `git rev-parse HEAD`, short
+`14c389a`, dirty 0, branch `main`, UTC `2026-11-26T13:41:35Z`, local
+`2026-11-26T14:41:35+0100`, Release, Win32, MSVC 19.44.35230.0 (CMake 4.5.1).
+Headless `+exec t16c` (`bo1_buildinfo`) exit 0 after 14 s; log
+`task16c-clean-run.log` lines 9239-9249 show every field; emergency log
+`BO1 build: BO1 14c389a 2026-11-26T13:41:35Z Release Win32`.
+
+**Dirty check.** Added a comment to tracked `docs/task16-crash.md`; rebuild without
+a CMake re-run wrote `14c389a...-dirty` (`BO1_BUILD_GIT_DIRTY 1`, UTC
+`2026-11-26T13:42:23Z`), recompiled `com_buildinfo.cpp` and relinked (exit 0,
+11,493,376 B). Headless run exit 0 after 10 s:
+`bo1_buildinfo: BO1 14c389a-dirty 2026-11-26T13:42:23Z Release Win32`, git short
+`14c389a (dirty: tracked files modified/staged)`; emergency log same. Removed the
+comment with the edit tool, rebuilt clean (dirty 0, UTC `2026-11-26T13:42:58Z`,
+exe 14:43:09). Untracked `todos/` and the four `task8*` files were present
+throughout and did not set dirty.
+
+**Missing git.** `cmake -P cmake/build_info.cmake ... -DBO1_BI_GIT=` prints
+`bo1_build_info: git unavailable: BO1_GIT_EXECUTABLE is empty` and writes SHA/short/
+branch `unknown`, dirty 0, status `git unavailable: BO1_GIT_EXECUTABLE is empty`.
+A fresh configure in a temp build dir cannot run from this shell (new configure
+needs the VS compiler environment); the script-mode run is the same query/write
+code the build target uses.
+
+**JPG/commit.** `docs/shots/task16c-build-info.jpg` (800x600, 106,312 B) from the
+real headed `Press Any Key` frame `t16c-menu_0048_f2.png` (917,770 B); its version
+line reads `... win-x86 | port build BO1 14c389a 2026-11-26T13:42:58Z Release
+Win32`. Headed run
+`tools\headed.ps1 -Commands "+set bo1_zombies 1 +set fs_mods task10lobby +set
+bo1_autoquit 35000"`, exit 0 after 39 s, no WerFault/Application Error; no
+`bo1_testclient_*`/`bo1_clientCommands` on the headed host. Doc
+`docs/task16c-build-info.md`. Commit `14c389a`; Task 16 remains WIP for the
+headless asset-wait flake, Task 16b is next, Task 20/21 ON HOLD. Limitations:
+dirty is tracked-only; the header is refreshed at build start (a commit made
+during a build appears next build); detached HEAD records `HEAD`; PDB path
+unchanged; Task 16b must read the `BO1_BUILD_*` values at crash time, never run
+git.
+
 ## 2026-11-26 — Task 16 crash root cause: Bink LockRect + uninitialised lr (WIP)
 
 **Crash.** Six WER dumps (`%LOCALAPPDATA%\CrashDumps\BO1Zombies.exe.*.dmp`,
