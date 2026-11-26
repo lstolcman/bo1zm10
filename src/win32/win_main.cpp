@@ -1972,7 +1972,6 @@ void __cdecl Sys_Init()
     bo1_dvardump = _Dvar_RegisterBool("bo1_dvardump", false, 0, "zombies: print every dvar (type, flags, reset, current) when bo1_autoquit fires");
     bo1_menudump = _Dvar_RegisterString("bo1_menudump", "", 0, "zombies: headless client - menus whose scripts bo1_shots prints");
     bo1_shots = _Dvar_RegisterString("bo1_shots", "", 0, "zombies: headless client - back buffer screenshots at these ms after init (\"20000 40000\")");
-    _Dvar_RegisterInt("bo1_loadstatus_hold_ms", 0, 0, 60000, 0, "Task 14: keep the loading/waiting status screen up this many ms after it would hide (0 = off; evidence screenshots only)");
     bo1_menusweep_stepms = _Dvar_RegisterInt("bo1_menusweep_stepms", 150, 1, 60000, 0, "x6c35: headless client - real ms between bo1_menusweep steps");
     bo1_menusweep_shotms = _Dvar_RegisterInt("bo1_menusweep_shotms", 0, 0, 60000, 0, "x6c35: headless client - ms each bo1_menusweep entry is open before its screenshot (0 = none)");
     bo1_clientCommands = _Dvar_RegisterString("bo1_clientCommands", "", 0, "Headless client commands at real ms after CA_ACTIVE (1000:+scores;2000:screenshotJpeg scores)");

@@ -6,9 +6,6 @@
 #include <client/client.h>
 #include <cgame/cg_draw_debug.h>
 #include <cgame_mp/cg_main_mp.h>
-#include <cgame_mp/cg_draw_mp.h>
-#include <cgame/cg_sp_hud.h>
-#include <database/db_file_load.h>
 #include <client/cl_console.h>
 #include <devgui/devgui.h>
 #include <client/cl_keys.h>
@@ -22,7 +19,6 @@
 #include <cgame/cg_compass.h>
 #include <bgame/bg_misc.h>
 #include <ui_mp/ui_main_mp.h>
-#include <client_mp/cl_ui_mp.h>
 #include <qcommon/threads.h>
 #include <win32/win_main.h>
 #include <sound/snd_public_async.h>
@@ -737,235 +733,6 @@ DemoType __cdecl CL_GetDemoType()
     return DEMO_TYPE_NONE;
 }
 
-// ---- Task 14: loading / waiting status screen ----------------------------
-// The map data progress screen ends as soon as the client's fastfiles are in memory. The world does
-// not exist yet, and with the group gate it does not start until the expected players have loaded, so
-// the screen is black - on a client for ~1-3 s, on a listen server often for the whole join window.
-// Task 14 keeps a status screen over exactly that interval: the stage list while the client loads,
-// then the server's bo1_waitstatus text (real missing-player names from SV_BO1UpdateWaitStatus), and
-// it hands off in the same frame cgame first draws its HUD (CG_BO1IsHudDrawn), so there is no frame
-// without either status text or the game. It does not skip or delay any load work.
-static const float s_bo1ColorWhite[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float s_bo1ColorDim[4] = { 0.66f, 0.70f, 0.76f, 1.0f };
-static const float s_bo1ColorAccent[4] = { 1.0f, 0.82f, 0.30f, 1.0f };
-
-static int s_bo1LastLogConn = -2;
-static int s_bo1LastLogHud = -2;
-static char s_bo1LastLogWait[256];
-static bool s_bo1StatusWasShown;
-static bool s_bo1HoldUsed;
-static int s_bo1HoldUntil;
-static bool s_bo1HandoffDone;
-
-static void SCR_BO1DrawStatusText(Font_s *font, const char *text, float y, float scale,
-                                  const float *color, float maxWidth)
-{
-    if ( font == NULL || text == NULL || text[0] == 0 )
-        return;
-    // keep long player lists inside the 640-unit virtual screen
-    int width = UI_TextWidth(text, 0x7FFFFFFF, font, scale);
-    if ( width > maxWidth && width > 0 )
-        scale *= maxWidth / (float)width;
-    width = UI_TextWidth(text, 0x7FFFFFFF, font, scale);
-    // horzAlign 2 anchors at the centre: shift by half the text width to centre the text itself
-    UI_DrawText(&scrPlaceView[0], (char *)text, 0x7FFFFFFF, font, -0.5f * (float)width, y,
-        2, 2, scale, color, 3);
-}
-
-static int SCR_BO1LoadStage(int connstate)
-{
-    if ( connstate <= CA_LOADING )
-        return DB_GetLoadedFraction() < 0.999 ? 0 : 1; // fastfiles -> level setup / cgame init
-    if ( connstate == CA_PRIMED )
-        return 2; // first snapshot
-    return 3;     // first game frame
-}
-
-static void SCR_DrawLoadStatus(int localClientNum)
-{
-    if ( !Dvar_GetBool("zombiemode") )
-        return;
-    if ( !cls.uiStarted )
-        return;
-
-    const int connstate = CL_GetLocalClientConnectionState(localClientNum);
-    if ( connstate < CA_LOADING )
-    {
-        // a new connect/level starts a new hand-off (and a new status log)
-        s_bo1HandoffDone = false;
-        s_bo1StatusWasShown = false;
-        return; // the connect screen already explains this part
-    }
-
-    const char *waitStatus = Dvar_GetString("bo1_waitstatus");
-    if ( waitStatus == NULL )
-        waitStatus = "";
-    const bool hasWait = waitStatus[0] != 0;
-
-    // main|detail, both optional
-    char mainText[256];
-    char detailText[256];
-    mainText[0] = 0;
-    detailText[0] = 0;
-    if ( hasWait )
-    {
-        const char *bar = strchr(waitStatus, '|');
-        if ( bar )
-        {
-            const int mainLen = (int)(bar - waitStatus);
-            const int copyLen = mainLen < (int)sizeof(mainText) - 1 ? mainLen : (int)sizeof(mainText) - 1;
-            memcpy(mainText, waitStatus, copyLen);
-            mainText[copyLen] = 0;
-            I_strncpyz(detailText, bar + 1, sizeof(detailText));
-        }
-        else
-        {
-            I_strncpyz(mainText, waitStatus, sizeof(mainText));
-        }
-    }
-    // The server counts a client as loading until its CA_ACTIVE report arrives, so for a moment the
-    // only "loading" name can be the player reading this screen. That exact self-only line is not a
-    // wait for someone else: show the normal stage screen instead of "waiting for Player 1".
-    bool selfOnly = false;
-    char selfName[64];
-    selfName[0] = 0;
-    const clientConnection_t *clc = CL_GetLocalClientConnection(localClientNum);
-    if ( clc == NULL || !CL_GetClientName(localClientNum, clc->clientNum, selfName, sizeof(selfName), false)
-        || selfName[0] == 0 )
-    {
-        const char *nameDvar = Dvar_GetString("name");
-        if ( nameDvar )
-            I_strncpyz(selfName, nameDvar, sizeof(selfName));
-    }
-    if ( hasWait && selfName[0] && mainText[0] )
-    {
-        char selfPhrase[160];
-        Com_sprintf(selfPhrase, sizeof(selfPhrase), "waiting for %s to finish loading...", selfName);
-        if ( !strcmp(mainText, selfPhrase) )
-            selfOnly = true;
-    }
-    const bool waiting = hasWait && !selfOnly;
-    const bool hudDrawn = CG_BO1IsHudDrawn();
-    const int now = (int)Sys_Milliseconds();
-
-    // One hand-off per level. After it, later scripted fades must not bring the loading screen back.
-    // the intro fade is black for a while after the first snapshot; keep the status text over it
-    const float fadeAlpha = CG_SP_GetScreenFadeAlpha(localClientNum);
-    const bool screenClear = s_bo1HandoffDone || fadeAlpha < 0.12f;
-
-    bool show = (connstate < CA_ACTIVE) || hasWait || !hudDrawn || !screenClear;
-    // test-only: bo1_loadstatus_hold_ms keeps this screen up for a fixed time after it would hide,
-    // so the 800x600 evidence screenshot has a stable frame. Default 0; a normal load is untouched.
-    const int holdMs = Dvar_GetInt("bo1_loadstatus_hold_ms");
-    if ( !show && holdMs > 0 && !s_bo1HoldUsed )
-    {
-        s_bo1HoldUntil = now + holdMs;
-        s_bo1HoldUsed = true;
-        Com_Printf(16, "bo1_loadstatus: test hold %d ms at t=%d\n", holdMs, now);
-    }
-    if ( !show && s_bo1HoldUntil != 0 && now < s_bo1HoldUntil )
-        show = true;
-    if ( s_bo1HoldUntil != 0 && now >= s_bo1HoldUntil )
-        s_bo1HoldUntil = 0;
-
-    if ( !show )
-    {
-        s_bo1HandoffDone = true;
-        if ( s_bo1StatusWasShown )
-        {
-            Com_Printf(16, "bo1_loadstatus: hidden t=%d conn=%d stage=%d hud=%d wait='%s'\n",
-                now, connstate, SCR_BO1LoadStage(connstate), hudDrawn ? 1 : 0, waitStatus);
-            s_bo1StatusWasShown = false;
-        }
-        s_bo1LastLogConn = connstate;
-        s_bo1LastLogHud = hudDrawn ? 1 : 0;
-        I_strncpyz(s_bo1LastLogWait, waitStatus, sizeof(s_bo1LastLogWait));
-        return;
-    }
-
-    const int stage = SCR_BO1LoadStage(connstate);
-    if ( connstate != s_bo1LastLogConn || (hudDrawn ? 1 : 0) != s_bo1LastLogHud
-        || strcmp(waitStatus, s_bo1LastLogWait) )
-    {
-        Com_Printf(16, "bo1_loadstatus: shown t=%d conn=%d stage=%d hud=%d wait='%s'\n",
-            now, connstate, stage, hudDrawn ? 1 : 0, waitStatus);
-        s_bo1LastLogConn = connstate;
-        s_bo1LastLogHud = hudDrawn ? 1 : 0;
-        I_strncpyz(s_bo1LastLogWait, waitStatus, sizeof(s_bo1LastLogWait));
-    }
-    s_bo1StatusWasShown = true;
-
-    const Font_s *titleFont = UI_GetFontHandle(&scrPlaceView[0], 2, 1.0f); // big font
-    const Font_s *bodyFont = UI_GetFontHandle(&scrPlaceView[0], 1, 0.5f);  // text font
-    if ( titleFont == NULL || bodyFont == NULL )
-        return;
-
-    const bool startingWithout = waiting && !strncmp(mainText, "starting without", 16);
-    const char *title;
-    if ( startingWithout )
-        title = "STARTING WITHOUT A PLAYER";
-    else if ( waiting )
-        title = "WAITING FOR PLAYERS";
-    else if ( connstate >= CA_ACTIVE )
-        title = "STARTING GAME";
-    else
-        title = "LOADING MAP";
-
-    SCR_BO1DrawStatusText((Font_s *)titleFont, title, -110.0f, 0.62f, s_bo1ColorWhite, 620.0f);
-
-    if ( waiting )
-    {
-        SCR_BO1DrawStatusText((Font_s *)bodyFont, mainText, -35.0f, 0.55f,
-            startingWithout ? s_bo1ColorAccent : s_bo1ColorWhite, 620.0f);
-        SCR_BO1DrawStatusText((Font_s *)bodyFont, detailText, 20.0f, 0.36f, s_bo1ColorDim, 620.0f);
-        SCR_BO1DrawStatusText((Font_s *)bodyFont,
-            "the screen changes as soon as the game is ready", 80.0f, 0.30f, s_bo1ColorDim, 620.0f);
-    }
-    else
-    {
-        char line[128];
-        const char *mapName = Dvar_GetString("mapname");
-        if ( mapName && mapName[0] )
-            Com_sprintf(line, sizeof(line), "%s", mapName);
-        else
-            Com_sprintf(line, sizeof(line), "map data");
-        SCR_BO1DrawStatusText((Font_s *)bodyFont, line, -70.0f, 0.36f, s_bo1ColorDim, 620.0f);
-
-        const char *labels[4] =
-        {
-            "fastfiles / map data",
-            "level setup / cgame init",
-            "first snapshot",
-            "first game frame",
-        };
-        for ( int i = 0; i < 4; ++i )
-        {
-            const char mark = i < stage ? 'x' : (i == stage ? '>' : ' ');
-            Com_sprintf(line, sizeof(line), "[%c] %s", mark, labels[i]);
-            SCR_BO1DrawStatusText((Font_s *)bodyFont, line, -20.0f + 26.0f * i,
-                i == stage ? 0.46f : 0.38f, i == stage ? s_bo1ColorAccent : s_bo1ColorDim, 620.0f);
-        }
-        if ( stage == 0 )
-        {
-            Com_sprintf(line, sizeof(line), "map data: %d%%", (int)(DB_GetLoadedFraction() * 100.0));
-            SCR_BO1DrawStatusText((Font_s *)bodyFont, line, 105.0f, 0.38f, s_bo1ColorDim, 620.0f);
-        }
-        else if ( !waiting )
-        {
-            SCR_BO1DrawStatusText((Font_s *)bodyFont,
-                "the screen changes as soon as the first game frame is drawn", 105.0f, 0.30f,
-                s_bo1ColorDim, 620.0f);
-        }
-    }
-
-    if ( s_bo1HoldUntil != 0 && now < s_bo1HoldUntil )
-    {
-        char hold[96];
-        Com_sprintf(hold, sizeof(hold), "test hold: %d ms left", s_bo1HoldUntil - now);
-        SCR_BO1DrawStatusText((Font_s *)bodyFont, hold, 150.0f, 0.28f, s_bo1ColorDim, 620.0f);
-    }
-}
-
 void __cdecl SCR_DrawScreenField(int localClientNum, int refreshedUI)
 {
     connstate_t clcState; // [esp+8h] [ebp-4h]
@@ -1081,7 +848,6 @@ LABEL_31:
             SCR_DrawLoadingAndLogo();
         }
     }
-    SCR_DrawLoadStatus(localClientNum); // Task 14: no black frame without a stage/cause
 }
 
 void SCR_DrawDemoRecording()

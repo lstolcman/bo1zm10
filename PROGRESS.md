@@ -75,7 +75,18 @@ back to the first usable one. A listen-host in-game apply briefly stops audio,
 like the menu Apply. Task 20/21 untouched and ON HOLD; Task 11b Part B still
 waits for Task 18.
 
-## 2026-11-26 — Task 14 (loading/waiting status screen, no unexplained black screen)
+## 2026-11-26 — Task 14 MOVED to branch `task14-loading-screen` (loading/waiting status screen, no unexplained black screen)
+
+**Status: MOVED off `main` (2026-11-26).** The feature was implemented in
+`373495d`, `8db0d04` and `d5467d1`, then moved to branch `task14-loading-screen`
+(head `d5467d1`) because the user wants the heavy C++ engine change (too many
+engine files) off `main`. Those three commits, `docs/task14-loading.md` and the
+JPGs were reverted from `main` and exist only on that branch. Everything below
+describes what the **branch** contains; none of that code or evidence is on
+`main`. The mainline waiting screen is **Task 14b (REQUESTED, not
+implemented)** - a minimal names-only "waiting for players to load:" list that
+should prefer GSC/UI over C++. Task 14c (window minimize button) is also
+REQUESTED, not implemented.
 
 Goal: the player must never see an unexplained black screen between the fastfile progress
 screen and the first game frame. Chosen fix: option (b), a centred status screen over the
@@ -107,7 +118,7 @@ client sees it; a listen host reads the server dvar directly. Task 8
 clears it. No name is invented: if no client is connected the text is generic. Test-only
 `bo1_loadstatus_hold_ms` (default 0) holds the screen for screenshots only.
 
-**Evidence.**
+**Evidence (on branch `task14-loading-screen`, not on `main`).**
 - `t14-wait4` (dedicated host expected 2, join freeze 20 s; headed Player 1 800x600;
   Player 2 headless `-Client` suspended in `CS_CLIENTLOADING` for 32 s): host
   `task8_spawn_timeout t=33000 expected=2 n=1 missing= Player 2 ...`; Player 1
@@ -129,12 +140,13 @@ clears it. No name is invented: if no client is connected the text is generic. T
   `bo1_shots` back-buffer captures are authoritative. The waiting JPG is a PrintWindow
   frame over the black gap; the first-frame and 10p JPGs are game back-buffer shots.
 
-**Files:** `src/client_mp/cl_scrn_mp.cpp`, `src/server_mp/sv_main_mp.cpp/.h`,
+**Files (all on branch `task14-loading-screen`, reverted from `main`):**
+`src/client_mp/cl_scrn_mp.cpp`, `src/server_mp/sv_main_mp.cpp/.h`,
 `src/client_mp/cl_parse_mp.cpp`, `src/cgame_mp/cg_draw_mp.cpp/.h`,
 `src/cgame_mp/cg_main_mp.cpp`, `src/cgame/cg_sp_hud.cpp/.h`,
 `docs/task14-loading.md`, `docs/shots/task14-{loading-status,first-frame,10p-startup}.jpg`.
-Win32 Release rebuild: `BO1Zombies.exe` 11,489,280 B
-(`%TEMP%\opencode\t14-build-8.log`). Logs `%TEMP%\opencode\t14-wait4-host.log` +
+Branch Win32 Release rebuild: `BO1Zombies.exe` 11,489,280 B
+(`%TEMP%\opencode\t14-build-7.log`). Logs `%TEMP%\opencode\t14-wait4-host.log` +
 `-p1/-p2.log`, `t14-handoff2-c1.log`, `t14-10p-a-host.log` + `-c1..c10.log`; runners
 `task14-{probe,headprobe,waitprobe}.ps1` (temp-only). Task 11b Part B, Task 16b, Task 20
 and Task 21 were not touched; 20/21 remain ON HOLD.

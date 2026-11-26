@@ -254,18 +254,22 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current mainline order (user instruction 2026-11-26):** `Task 14 -> Task 14b ->
+**Current mainline order (user instruction 2026-11-26):** `Task 14b ->
 Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 -> Task 16b -> Task 17 ->
 Task 18 -> Task 20 -> Task 21`. Task 20/21 stay ON HOLD and LAST. Task 11b is a
 lettered track (Part B after Task 18). **Task 11c (Linux dedicated server) is
 STOPPED / WIP** and **Task 11d (full Linux client) is STOPPED / DEFERRED** - both
 only start again on an explicit user request, not on this Windows chain; their
-work stays off `main` (11c: branch `task11c-linux-dedicated`). Task 14b and Task
-14c are **REQUESTED / not implemented**; Task 19 (ping) moved between them.
+work stays off `main` (11c: branch `task11c-linux-dedicated`). **Task 14 (the heavy
+C++ loading/waiting status screen) is MOVED off `main` to branch
+`task14-loading-screen`** (last commit `d5467d1`; feature commits `373495d`,
+`8db0d04`, `d5467d1`); `main` no longer carries that C++ or its evidence. Task 14b
+and Task 14c are **REQUESTED / not implemented**; Task 19 (ping) moved between them.
 
-**Current state (2026-11-26): Tasks 1-15 DONE, Task 11b Part A DONE. Task 11c is
-STOPPED / WIP on branch `task11c-linux-dedicated` (not main); Task 11d is
-STOPPED / DEFERRED.** Task 11 built/ran
+**Current state (2026-11-26): Tasks 1-13 and 15 DONE on `main`, Task 11b Part A
+DONE. Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
+on main). Task 11c is STOPPED / WIP on branch `task11c-linux-dedicated` (not
+main); Task 11d is STOPPED / DEFERRED.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
 running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
 Part A adds the empty-server reset, the configurable first-join window and the
@@ -279,11 +283,11 @@ zombie budget 19 at 10p. Task 13 measured the scaling and snapshots
 multiplier correction), kept the retail **24-live** AI cap (decision: keep 24), held
 the cap in a 20 s drain (`zt 64->52`), peaked at **258/1024** snapshot entities and
 541-1,238 B compressed per client, and drew all 6/8/10 Tab rows correctly. Task 14
-added the in-between status screen (`docs/task14-loading.md`, JPGs
-`docs/shots/task14-loading-status.jpg`, `task14-first-frame.jpg`,
-`task14-10p-startup.jpg`): no unexplained black screen, real missing-player names
-from `svs.clients[]`, and the Task 8 timeout printed as "starting without Player N";
-normal 10p startup was unchanged (10/10, no timeouts/asserts/Com_ERROR). Task 15
+built an in-between loading/waiting status screen, but its heavy C++ was **MOVED
+off `main`** to branch `task14-loading-screen` (`d5467d1`; commits `373495d`,
+`8db0d04`, `d5467d1`); the doc and JPGs (`docs/task14-loading.md`,
+`docs/shots/task14-*.jpg`) live on that branch, not on `main`. The mainline
+waiting screen is the lightweight Task 14b (REQUESTED, not implemented). Task 15
 fixed Options -> Audio (`docs/task15-audio.md`, JPG
 `docs/shots/task15-audio-device.jpg`): the port never registered the menu's
 `ui_sd_xa2_device_name`, so the dropdown went nowhere; it is now registered, the
@@ -294,7 +298,8 @@ device still work. **Part B
 (GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.**
 Task 14b (names-only waiting list) and Task 14c (window minimize button) are
 REQUESTED and **not implemented**; Task 19 (ping) now sits between them. Next
-executable mainline task: **Task 19 (ping), then Task 16**. Task 11c is
+executable mainline task: **Task 19 (ping), then Task 16** (Task 14b/14c stay
+REQUESTED until the user schedules them). Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
@@ -521,8 +526,9 @@ port, record it and continue with the next.
       `task8_spawn_timeout ... missing= Player N`, lowers
       `bo1_expectedplayers` and raises the retail `all_players_connected` /
       `all_players_spawned` gates itself; the launcher restarts a dead/hung
-      client. The on-screen "waiting for Player N to finish loading" text is
-      folded into Task 14.
+      client. The on-screen "waiting for Player N to finish loading" text was
+      folded into Task 14 (now on branch `task14-loading-screen`); the mainline
+      version is Task 14b (REQUESTED, not implemented).
 
      **Task 8 status (2026-11-26): DONE.** The 10-minute evidence exists for 6, 8
      and 10 players: `task8-6d` (6p, no JPG), `task8-6e` (6p 4-minute JPG),
@@ -1158,25 +1164,18 @@ port, record it and continue with the next.
     immediately after the hand-off showing the game — no black frame between
     them.
 
-    **Task 14 status (2026-11-26): DONE.** Chosen fix: option (b), a centred
-    status screen over the black gap, swapped at the first HUD frame with a clear
-    screen fade. `SCR_DrawLoadStatus` (`cl_scrn_mp.cpp`) shows `LOADING MAP` +
-    `fastfiles / map data -> level setup / cgame init -> first snapshot -> first
-    game frame` with live `map data: N%`, then `STARTING GAME`; it stays until
-    `CG_BO1IsHudDrawn()` (latched) and the SP fade alpha < 0.12, so the intro
-    fade is covered too. `SV_BO1UpdateWaitStatus` (`sv_main_mp.cpp`) reads the
-    real `svs.clients[]` names in `CS_CONNECTED`/`CS_CLIENTLOADING`, writes
-    `bo1_waitstatus` and broadcasts `v bo1_waitstatus`; `CL_ParseCommandString`
-    applies it before cgame exists. The Task 8 timeout (`task8_spawn_timeout ...
-    missing= Player N`, `task8_join_window expired`) switches the text to
-    `starting without Player N (they will join next round)`. Test-only
-    `bo1_loadstatus_hold_ms` (default 0) holds the screen for evidence only.
-    Evidence: `docs/task14-loading.md`, JPGs `docs/shots/task14-loading-status.jpg`
-    (waiting for Player 2, 1/2 ready), `task14-first-frame.jpg` (first clear game
-    frame) and `task14-10p-startup.jpg` (10 rows, normal 10p run). `t14-wait4`
-    produced `task8_spawn_timeout t=33000 ... missing= Player 2`; `t14-10p-a`
-    had 10/10 in-game, zero timeouts/asserts/Com_ERROR, only the 6 known
-    `_gameskill.gsc` errors. Task 13's Tab layout is unchanged.
+    **Task 14 status (2026-11-26): MOVED off `main` to branch
+    `task14-loading-screen`** (branch head `d5467d1`; feature commits `373495d`,
+    `8db0d04`, `d5467d1`). The user asked to keep this heavy C++ engine change
+    (too many engine files) off `main`. On the branch: option (b), a centred
+    `SCR_DrawLoadStatus` screen over the black gap, swapped at the first HUD
+    frame; `SV_BO1UpdateWaitStatus` lists the real `svs.clients[]` names and the
+    Task 8 timeout as "starting without Player N"; test-only
+    `bo1_loadstatus_hold_ms`; evidence `docs/task14-loading.md` and JPGs
+    `docs/shots/task14-{loading-status,first-frame,10p-startup}.jpg`. None of
+    that code, doc or evidence is on `main` (the three commits were reverted).
+    The mainline waiting screen is **Task 14b (REQUESTED, not implemented)**, the
+    lightweight names-only list below.
 15. **Task 14b - minimal names-only "waiting for players to load:" list**
     (REQUESTED, user instruction 2026-11-26; **not implemented**):
 
@@ -1190,14 +1189,15 @@ port, record it and continue with the next.
       front-end GSC / `bo1_waitstatus`) and **avoid C++ if possible**; only
       minimal cgame/client code if the UI cannot stay up through the load.
     - This is the lightweight mainline replacement for the heavy Task 14 C++
-      status screen; Task 14's C++ changes will move to branch
-      `task14-loading-screen` (noted as pending; do not move now).
+      status screen. Task 14's C++ changes were **moved** to branch
+      `task14-loading-screen` on 2026-11-26 (`d5467d1`; commits `373495d`,
+      `8db0d04`, `d5467d1`) and are no longer on `main`.
     - Evidence when implemented: 800x600 `docs/shots/task14b-waiting-list.jpg`
       showing the header + names only, and a log of the connected names; no fake
       JPG.
     - Status: **REQUESTED / not implemented**.
 
-    **Order/process:** between Task 14 and Task 19 (ping); own fresh subagent,
+    **Order/process:** before Task 19 (ping); own fresh subagent,
     strictly sequential - **no parallel game runs**; no deletion outside
     `%TEMP%\opencode` without explicit user confirmation; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
@@ -1264,7 +1264,8 @@ port, record it and continue with the next.
     **Order/process:** own fresh subagent **after Task 14b (names-only waiting
     list) and before Task 14c (window minimize button)**; the user moved the
     ping column forward on 2026-11-26, so it no longer waits for Task 18. Main
-    order: `Task 14 -> Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 ...`.
+    order: `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 ...` (Task 14 is
+    on branch `task14-loading-screen`, not main).
     Strictly sequential - **no parallel game runs**; no deletion outside
     `%TEMP%\opencode` without explicit user confirmation; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
@@ -2106,7 +2107,8 @@ port, record it and continue with the next.
     (Task 15) until it is fixed, infinite life/`devmap` for the Task 8 soak,
     late join, and points persistence (`bo1_persist_points`, Task 18).
 
-    **Troubleshooting:** black screen/loading waits (Task 14), client load
+    **Troubleshooting:** black screen/loading waits (Task 14b; the heavy Task 14
+    C++ status screen is on branch `task14-loading-screen`), client load
     crash/timeouts (Task 16), sound device (Task 15), firewall/port, missing
     assets, wrong working directory, 800x600 rendering.
 
