@@ -136,94 +136,58 @@ void __cdecl R_CinematicInitSound(const _GUID *guid)
     }
 }
 
+// zombies: a failed LockRect (lost or reset D3D device) leaves _D3DLOCKED_RECT uninitialized. The retail code
+// copied through that garbage pointer and crashed with 0xC0000005 in VCRUNTIME140 memcpy (Task 16: Bink plane
+// upload callback queued while the renderer was resetting during a map load). Skip the plane instead: the next
+// frame after the device is back uploads normally.
+static void R_Cinematic_UnlockBinkPlane(IDirect3DTexture9 *texture, const BINKPLANE *plane, int width, int height)
+{
+    _D3DLOCKED_RECT lr;
+    HRESULT hr;
+    int i;
+
+    if (!texture || !plane || !plane->Buffer || width <= 0 || height <= 0)
+        return;
+    memset(&lr, 0, sizeof(lr));
+    hr = texture->LockRect(0, &lr, 0, 0x2000u);
+    if (hr < 0 || !lr.pBits)
+    {
+        static int warned;
+        if (!warned)
+        {
+            warned = 1;
+            Com_PrintWarning(8, "Unlock_Bink_textures2: LockRect failed (0x%08X); skipping the Bink plane copy\n", hr);
+        }
+        return;
+    }
+    if ((unsigned int)lr.Pitch == (unsigned int)width)
+    {
+        memcpy(lr.pBits, plane->Buffer, height * width);
+    }
+    else
+    {
+        const unsigned __int8 *srcBits = (const unsigned __int8 *)plane->Buffer;
+        for (i = 0; i < height; ++i)
+            memcpy((unsigned __int8 *)lr.pBits + lr.Pitch * i, &srcBits[width * i], width);
+    }
+    texture->UnlockRect(0);
+}
+
 void __cdecl Unlock_Bink_textures2(IDirect3DDevice9 *d3d_device, BINKTEXTURESET *set_textures)
 {
-    signed int m; // [esp+0h] [ebp-30h]
-    signed int k; // [esp+4h] [ebp-2Ch]
-    signed int j; // [esp+8h] [ebp-28h]
-    int i; // [esp+Ch] [ebp-24h]
-    unsigned __int8 *srcBits; // [esp+14h] [ebp-1Ch]
-    unsigned __int8 *srcBitsa; // [esp+14h] [ebp-1Ch]
-    unsigned __int8 *srcBitsb; // [esp+14h] [ebp-1Ch]
-    unsigned __int8 *srcBitsc; // [esp+14h] [ebp-1Ch]
-    char *dstBits; // [esp+18h] [ebp-18h]
-    char *dstBitsa; // [esp+18h] [ebp-18h]
-    char *dstBitsb; // [esp+18h] [ebp-18h]
-    char *dstBitsc; // [esp+18h] [ebp-18h]
-    int srcWidth; // [esp+1Ch] [ebp-14h]
-    int srcWidtha; // [esp+1Ch] [ebp-14h]
-    int srcWidthb; // [esp+1Ch] [ebp-14h]
-    int srcWidthc; // [esp+1Ch] [ebp-14h]
-    signed int srcHeight; // [esp+20h] [ebp-10h]
-    signed int srcHeighta; // [esp+20h] [ebp-10h]
-    signed int srcHeightb; // [esp+20h] [ebp-10h]
-    signed int srcHeightc; // [esp+20h] [ebp-10h]
     BINKFRAMEPLANESET *bp_src; // [esp+24h] [ebp-Ch]
-    _D3DLOCKED_RECT lr; // [esp+28h] [ebp-8h] BYREF
 
     bp_src = &set_textures->bink_buffers.Frames[set_textures->bink_buffers.FrameNum];
-    set_textures->tex_draw.Ytexture->LockRect(0, &lr, 0, 0x2000u);
-    srcWidth = set_textures->bink_buffers.YABufferWidth;
-    srcHeight = set_textures->bink_buffers.YABufferHeight;
-    srcBits = (unsigned __int8 *)bp_src->YPlane.Buffer;
-    dstBits = (char *)lr.pBits;
-    if (lr.Pitch == srcWidth)
-    {
-        memcpy((unsigned __int8 *)lr.pBits, srcBits, srcHeight * srcWidth);
-    }
-    else
-    {
-        for (i = 0; i < srcHeight; ++i)
-            memcpy((unsigned __int8 *)&dstBits[lr.Pitch * i], &srcBits[srcWidth * i], srcWidth);
-    }
-    set_textures->tex_draw.Ytexture->UnlockRect(0);
-    set_textures->tex_draw.cRtexture->LockRect(0, &lr, 0, 0x2000u);
-    srcWidtha = set_textures->bink_buffers.cRcBBufferWidth;
-    srcHeighta = set_textures->bink_buffers.cRcBBufferHeight;
-    srcBitsa = (unsigned __int8 *)bp_src->cRPlane.Buffer;
-    dstBitsa = (char *)lr.pBits;
-    if (lr.Pitch == srcWidtha)
-    {
-        memcpy((unsigned __int8 *)lr.pBits, srcBitsa, srcHeighta * srcWidtha);
-    }
-    else
-    {
-        for (j = 0; j < srcHeighta; ++j)
-            memcpy((unsigned __int8 *)&dstBitsa[lr.Pitch * j], &srcBitsa[srcWidtha * j], srcWidtha);
-    }
-    set_textures->tex_draw.cRtexture->UnlockRect(0);
-    set_textures->tex_draw.cBtexture->LockRect(0, &lr, 0, 0x2000u);
-    srcWidthb = set_textures->bink_buffers.cRcBBufferWidth;
-    srcHeightb = set_textures->bink_buffers.cRcBBufferHeight;
-    srcBitsb = (unsigned __int8 *)bp_src->cBPlane.Buffer;
-    dstBitsb = (char *)lr.pBits;
-    if (lr.Pitch == srcWidthb)
-    {
-        memcpy((unsigned __int8 *)lr.pBits, srcBitsb, srcHeightb * srcWidthb);
-    }
-    else
-    {
-        for (k = 0; k < srcHeightb; ++k)
-            memcpy((unsigned __int8 *)&dstBitsb[lr.Pitch * k], &srcBitsb[srcWidthb * k], srcWidthb);
-    }
-    set_textures->tex_draw.cBtexture->UnlockRect(0);
+    R_Cinematic_UnlockBinkPlane(set_textures->tex_draw.Ytexture, &bp_src->YPlane,
+        set_textures->bink_buffers.YABufferWidth, set_textures->bink_buffers.YABufferHeight);
+    R_Cinematic_UnlockBinkPlane(set_textures->tex_draw.cRtexture, &bp_src->cRPlane,
+        set_textures->bink_buffers.cRcBBufferWidth, set_textures->bink_buffers.cRcBBufferHeight);
+    R_Cinematic_UnlockBinkPlane(set_textures->tex_draw.cBtexture, &bp_src->cBPlane,
+        set_textures->bink_buffers.cRcBBufferWidth, set_textures->bink_buffers.cRcBBufferHeight);
     if (set_textures->tex_draw.Atexture)
     {
-        set_textures->tex_draw.Atexture->LockRect(0, &lr, 0, 0x2000u);
-        srcWidthc = set_textures->bink_buffers.YABufferWidth;
-        srcHeightc = set_textures->bink_buffers.YABufferHeight;
-        srcBitsc = (unsigned __int8 *)bp_src->APlane.Buffer;
-        dstBitsc = (char *)lr.pBits;
-        if (lr.Pitch == srcWidthc)
-        {
-            memcpy((unsigned __int8 *)lr.pBits, srcBitsc, srcHeightc * srcWidthc);
-        }
-        else
-        {
-            for (m = 0; m < srcHeightc; ++m)
-                memcpy((unsigned __int8 *)&dstBitsc[lr.Pitch * m], &srcBitsc[srcWidthc * m], srcWidthc);
-        }
-        set_textures->tex_draw.Atexture->UnlockRect(0);
+        R_Cinematic_UnlockBinkPlane(set_textures->tex_draw.Atexture, &bp_src->APlane,
+            set_textures->bink_buffers.YABufferWidth, set_textures->bink_buffers.YABufferHeight);
     }
 }
 

@@ -266,8 +266,10 @@ C++ loading/waiting status screen) is MOVED off `main` to branch
 `task14-loading-screen`** (last commit `d5467d1`; feature commits `373495d`,
 `8db0d04`, `d5467d1`); `main` no longer carries that C++ or its evidence. Task 14b
 is **DONE (2026-11-26)**; **Task 19 (ping) is DONE (2026-11-26)**; Task 14c
-(window minimize button) is **DONE (2026-11-26)** and the next executable task is
-**Task 16**. Task 16c (generated build info) and
+(window minimize button) is **DONE (2026-11-26)**; **Task 16 is IN PROGRESS /
+WIP** (crash root cause fixed on 2026-11-26; the headless asset-wait flake still
+blocks the literal 10-consecutive clean-load acceptance, see the Task 16 section).
+Task 16c (generated build info) and
 Task 16b (crash report bundle) are **REQUESTED / not implemented**; 16c runs
 before 16b because 16b quotes the generated build SHA.
 
@@ -313,8 +315,8 @@ DONE (2026-11-26)** (`docs/task19-ping.md`, JPG
 `docs/shots/task14c-window-minimize.jpg` and
 `docs/shots/task14c-titlebar.jpg`; the `R_ResizeWindow` follow-up now keeps the
 button across `vid_restart`, JPG `docs/shots/task14c-titlebar-vidrestart.jpg`),
-and the next executable task is **Task 16**,
-then Task 16c (generated
+and **Task 16 is IN PROGRESS / WIP** (crash fixed; the headless asset-wait flake
+remains), then Task 16c (generated
 build info) and Task 16b (crash report bundle), in that order. Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
@@ -1463,6 +1465,23 @@ port, record it and continue with the next.
     instruction 2026-11-25): one client hangs while loading and never reaches
     the game — the run is kept alive by Task 8's fallbacks, but the crash itself
     remains.
+
+    **Status: IN PROGRESS / WIP (2026-11-26).** Root cause found and fixed:
+    `Unlock_Bink_textures2` (`src/gfx_d3d/r_cinematic.cpp`) ignored the
+    `IDirect3DTexture9::LockRect` HRESULT and copied through the uninitialised
+    `_D3DLOCKED_RECT` when the device could not lock (the crash is a **write to
+    address 0** in the local 32-bit `VCRUNTIME140.dll` `memcpy+0xECE3`, called
+    from the Bink unlock callback on the render thread). The fix guards all four
+    plane locks (skip when `LockRect` fails or `pBits`/the source is NULL); the
+    crash filter now scans the exe range for a DLL fault. Evidence:
+    `docs/task16-crash.md`, 6 matching WER dumps, post-fix 64 client loads with
+    zero `0xC0000005`/crash lines. **Not DONE:** 3 of 4 post-fix 10p attempts
+    (and 1 of 4 6p) lost one client to the known **headless asset-wait** flake
+    (`bo1_headless: main thread waits ... remote screen update -1`, server
+    `Timing out client`/`EXE_TIMEDOUT`); the best clean 10p run was 10/10 and 8p
+    was 8/8. The literal "10 consecutive 10p loads with zero timeouts"
+    acceptance is therefore not met; the remaining work is the headless
+    asset-wait/retry path, not the VCRUNTIME crash.
 
     **Symptom (observed during the Task 8 runs, 2026-11-25):** one client
     (observed: **Player 5, slot 4 / num 4**) hangs in the load. The server log

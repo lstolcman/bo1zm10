@@ -237,8 +237,14 @@ void __cdecl Sys_HeadlessLogAssert(const char *filename, int line, const char *m
 }
 
 // headless: record where a crash happened, then let WER (no UI, see WinMain) write Application Error 1000 and end it
+static volatile LONG s_inExceptionFilter;
+
 static LONG __stdcall Sys_HeadlessExceptionFilter(_EXCEPTION_POINTERS *info)
 {
+    // a fault inside this filter (bad pointer, log write) must not re-enter it forever: the second call goes straight
+    // to WER / the previous filter
+    if (InterlockedExchange(&s_inExceptionFilter, 1))
+        return EXCEPTION_CONTINUE_SEARCH;
     const EXCEPTION_RECORD *rec = info->ExceptionRecord;
     HMODULE module = NULL;
     char modulePath[MAX_PATH] = "?";
@@ -257,11 +263,14 @@ static LONG __stdcall Sys_HeadlessExceptionFilter(_EXCEPTION_POINTERS *info)
         (unsigned int)rec->ExceptionAddress - (unsigned int)module,
         (unsigned int)GetCurrentThreadId());
     // the return addresses on the faulting stack that point into this module, innermost first (a stack scan, so
-    // stale words can appear): feed the offsets to llvm-symbolizer for a call stack
-    if (module && module == GetModuleHandleA(NULL))
+    // stale words can appear): feed the offsets to llvm-symbolizer for a call stack. Scan against the EXE's range
+    // even when a DLL faulted (e.g. VCRUNTIME140 memcpy): the caller of that DLL function is in this module, and
+    // the old "faulting module must be the exe" gate suppressed exactly the stack that explains such a crash.
+    HMODULE exeModule = GetModuleHandleA(NULL);
+    if (exeModule)
     {
-        const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)((const char *)module + ((const IMAGE_DOS_HEADER *)module)->e_lfanew);
-        unsigned int base = (unsigned int)module;
+        const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)((const char *)exeModule + ((const IMAGE_DOS_HEADER *)exeModule)->e_lfanew);
+        unsigned int base = (unsigned int)exeModule;
         unsigned int end = base + nt->OptionalHeader.SizeOfImage;
         const unsigned int *sp = (const unsigned int *)info->ContextRecord->Esp;
         char line[1024];
