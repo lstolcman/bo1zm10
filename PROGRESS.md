@@ -1482,7 +1482,7 @@ game with 10. Result: **done**, evidence `docs/shots/task10-lobby-10players.jpg`
 Goal: a Windows dedicated server that clients join and play zombies on, with the
 SP-lobby gather/start model and a late joiner that spectates and spawns once the
 current round ends (all zombies killed). Result: **done**; evidence
-`docs/shots/task11-dedicated-play.jpg` (800x600, 128,502 B) and
+`docs/shots/task11-dedicated-play.jpg` (800x600, 128,490 B) and
 `docs/shots/task11-late-join.jpg` (800x600, 124,873 B); write-up
 `docs/task11-dedicated.md`.
 
@@ -1502,9 +1502,9 @@ current round ends (all zombies killed). Result: **done**; evidence
 - **Gather/start:** the dedicated server loads the zombie map; clients
   `+connect`; the retail `difficulty_init` waits for `all_players_connected`
   with `bo1_expectedplayers` (server-side gather). `bo1_expectedplayers 10`
-  with 10 clients produced `task8_spawn t=41350 n=10 counts=1/3/3/3`,
+  with 10 clients produced `task8_spawn t=42450 n=10 counts=1/3/3/3`,
   `task8_probe t=45050 n=10` all `h=100 al=1 ss=playing`,
-  `start_of_round t=51600 rn=1 n=10`, and `task8_zombies ... ec=19` (19
+  `start_of_round t=52650 rn=1 n=10`, and `task8_zombies ... ec=19` (19
   zombies, no 4-player cap). No `BO1_HEADLESS ASSERT`/`Com_ERROR:`; host and
   all 10 clients exited 0. A server-console `bo1_lobbystart <map>` can force a
   start (`SV_MapRestart` reconnects the clients).
@@ -1532,6 +1532,6 @@ current round ends (all zombies killed). Result: **done**; evidence
 - **Not done:** Task 11b (empty reset, ~20 s join window, score-source matrix,
   GUID restore) remains for Part A/Part B. Task 20 (full build) and Task 21
   (packaging) remain ON HOLD and were not run.
-- **Logs:** `%TEMP%\opencode\t11-play10-a-host.log` (+ `-c1..c10`),
+- **Logs:** `%TEMP%\opencode\t11-play10-b-host.log` (+ `-c1..c10`),
   `%TEMP%\opencode\t11-late-e-host.log` (+ `-c1..c10`); launcher
   `%TEMP%\opencode\task11-run.ps1` (temp-only, not committed).

@@ -11,7 +11,7 @@ ends (all zombies killed)**. Evidence JPGs (800x600):
 
 | evidence | path | bytes | shows |
 |---|---|---|---|
-| dedicated play | `docs/shots/task11-dedicated-play.jpg` | 128,502 | 10-row Tab scoreboard (`Player 1`..`Player 10`, 3000 points), a zombie in the Nacht spawn room, own HUD/ammo — a client playing through the dedicated server |
+| dedicated play | `docs/shots/task11-dedicated-play.jpg` | 128,490 | 10-row Tab scoreboard (`Player 1`..`Player 10`, 3000 points), a zombie in the Nacht spawn room, own HUD/ammo - a client playing through the dedicated server |
 | late join | `docs/shots/task11-late-join.jpg` | 124,873 | the late joiner's first-person view after the round ended, all 10 scoreboard rows (`Player 10` 3000 points), other players/name tags — spawned after round 1 |
 
 Working copies: `%TEMP%\opencode\task11-dedicated-play.jpg`, `%TEMP%\opencode\task11-late-join.jpg`.
@@ -98,18 +98,18 @@ The dedicated server has no local UI, so the gather is server-side:
    `bo1_lobbystart <map>` sets `mapname` and calls `SV_MapRestart`, which reconnects the
    connected clients instead of dropping them (Task 10). It was not needed in the evidence run.
 
-**10-player evidence** (`t11-play10-a`, host log `%TEMP%\opencode\t11-play10-a-host.log`):
+**10-player evidence** (`t11-play10-b`, host log `%TEMP%\opencode\t11-play10-b-host.log`):
 
 ```
 Server: zombie_cod5_prototype
 Client 0..9 connecting from 127.0.0.1:29160..30060
 Going from CS_FREE to CS_CONNECTED (num 0..9)
 Going from CS_CONNECTED to CS_CLIENTLOADING for Player 1 .. Player 10
-dvar set task8_spawn task8_spawn t=41350 n=10 structs=4 wraponly=0 counts=1/3/3/3 | s0=Player 1 ... | s9=Player 10 ...
+dvar set task8_spawn task8_spawn t=42450 n=10 structs=4 wraponly=0 counts=1/3/3/3 | s0=Player 1 ... | s9=Player 10 ...
 dvar set task8_probe  task8_probe  t=45050 n=10 rn=1 | Player 1 ... h=100 al=1 ss=playing | ... | Player 10 ... h=100 al=1 ss=playing
 dvar set task8_probe2 task8_probe2 t=45050 n=10 rn=1 | Player 6 ... | Player 7 ... | Player 8 ... | Player 9 ... | Player 10 ...
-dvar set task8_round  start_of_round t=51600 rn=1 n=10 unfrozen=10
-dvar set task9_shot   scheduled t=51600 zone=zombie_cod5_prototype client=Player 1 found=1 ...
+dvar set task8_round  start_of_round t=52650 rn=1 n=10 unfrozen=10
+dvar set task9_shot   scheduled t=52650 zone=zombie_cod5_prototype client=Player 1 found=1 ...
 dvar set task8_zombies task8_zombies t=90050 rn=1 zt=0 ec=19 n=10
 bo1_autoquit: 200001 ms after init; sv_running 1, mapname 'zombie_cod5_prototype', level.time 202100. Quitting.
 ```
@@ -117,7 +117,7 @@ bo1_autoquit: 200001 ms after init; sv_running 1, mapname 'zombie_cod5_prototype
 There is **no 4-player cap**: all 10 are in `getplayers()`, the spawn table has 10 entries
 (`1/3/3/3` over the four Nacht spawn structs), and round 1 has **19 live zombies** (`ec=19`,
 the retail 10-player round-1 budget). Zero `BO1_HEADLESS ASSERT`, zero `Com_ERROR:`, host and
-all clients exited 0. The 10 `script runtime error` lines are the known
+all clients exited 0. The 6 `script runtime error` lines are the known
 `maps/_gameskill.gsc:573` class from Task 8/9, not a Task 11 regression.
 
 ## Late join while a round is running
@@ -259,8 +259,8 @@ client that joins after the round starts follows the late-join path.
 
 - `mods/task11ded/` — test-only late-join round cleaner + screenshot scheduler.
 - `docs/shots/task11-dedicated-play.jpg`, `docs/shots/task11-late-join.jpg` — 800x600 JPGs.
-- Host logs: `%TEMP%\opencode\t11-play10-a-host.log`, `%TEMP%\opencode\t11-late-e-host.log`;
-  client logs `%TEMP%\opencode\t11-play10-a-c1..c10.log`, `%TEMP%\opencode\t11-late-e-c1..c10.log`.
+- Host logs: `%TEMP%\opencode\t11-play10-b-host.log`, `%TEMP%\opencode\t11-late-e-host.log`;
+  client logs `%TEMP%\opencode\t11-play10-b-c1..c10.log`, `%TEMP%\opencode\t11-late-e-c1..c10.log`.
 - Launcher (temp-only, not committed): `%TEMP%\opencode\task11-run.ps1`;
   generated server/client cfgs are build-only under `build\Release\main\task11-*`.
 - Engine references: `src/win32/win_main.cpp` (`StartingDedicatedServer`, headless dedicated

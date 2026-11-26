@@ -8,7 +8,7 @@ spawned after round 1). Read `PLAN.md` (goals, tasks, code locations) and
 ## Task 11 — Windows dedicated server + running-game late join (DONE, 2026-11-26)
 
 Full write-up: `docs/task11-dedicated.md`. Evidence JPGs (800×600):
-`docs/shots/task11-dedicated-play.jpg` (128,502 B: 10-row scoreboard, zombie
+`docs/shots/task11-dedicated-play.jpg` (128,490 B: 10-row scoreboard, zombie
 world, HUD) and `docs/shots/task11-late-join.jpg` (124,873 B: the late joiner's
 view after round 1, all 10 rows, Player 10 3000 points). Working copies in
 `%TEMP%\opencode\`.
@@ -29,11 +29,11 @@ view after round 1, all 10 rows, Player 10 3000 points). Working copies in
   `start_of_round` fires. No client UI/ready trigger is needed; the admin can
   force a start with the server-console `bo1_lobbystart <map>`
   (`SV_MapRestart` keeps the clients). `bo1_expectedplayers` 10 was used.
-- **10-player dedicated run (`t11-play10-a`):** `Server: zombie_cod5_prototype`;
+- **10-player dedicated run (`t11-play10-b`):** `Server: zombie_cod5_prototype`;
   all 10 `CS_FREE -> CS_CONNECTED -> CS_CLIENTLOADING`;
-  `task8_spawn t=41350 n=10 ... counts=1/3/3/3`;
+  `task8_spawn t=42450 n=10 ... counts=1/3/3/3`;
   `task8_probe t=45050 n=10` all `h=100 al=1 ss=playing`;
-  `start_of_round t=51600 rn=1 n=10 unfrozen=10`; `task8_zombies ... ec=19`
+  `start_of_round t=52650 rn=1 n=10 unfrozen=10`; `task8_zombies ... ec=19`
   (19 zombies, no 4-player cap); `task9_shot` scheduled to Player 1; zero
   `BO1_HEADLESS ASSERT`/`Com_ERROR:`, host + all clients exit 0. JPG
   `task11-dedicated-play.jpg`.
