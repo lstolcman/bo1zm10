@@ -1,9 +1,70 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 8 finalized and committed: probe anchor, corpse un3
-hint fix + rebuild, short 10p reconnect run, corrected 10p JPG, Space jump
-runtime check; Task 18 plan retargeted to Win10/11). Read `PLAN.md` (goals,
-tasks, code locations) and `COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-26 (Task 9 DONE: all eleven zombie zones tested with 10
+players, one 800x600 JPG per map; dedicated-server path for asylum/sumpf,
+round-relative screenshots via SetClientDvar, Moon assert notes and the
+zombietron/DOA result). Read `PLAN.md` (goals, tasks, code locations) and
+`COMPILING.md` (requirements, build/run steps) first.
+
+## Task 9 — all zombie maps, 10 players (DONE, 2026-11-26)
+
+Unattended, fully headless. Order as requested; every zone has a committed
+800x600 JPG `docs/shots/task9-<zone>.jpg` and the full table/method is in
+`docs/task9-results.md`.
+
+| zone | players | task8_spawn | start_of_round | JPG |
+|---|---|---|---|---|
+| `zombie_cod5_prototype` | 10/10 | t=28750 n=10 c=1/3/3/3 | t=39000 rn=1 n=10 | 115,921 B |
+| `zombie_cod5_asylum` | 10/10 | t=128250 n=10 c=1/3/3/3/0/0/0/0 | t=138500 rn=1 n=10 | 106,032 B |
+| `zombie_cod5_sumpf` | 10/10 | t=124150 n=10 c=1/3/3/3 | t=134400 rn=1 n=10 | 152,474 B |
+| `zombie_cod5_factory` | 10/10 | t=43550 n=10 c=1/3/3/3 | t=53800 rn=1 n=10 | 174,125 B |
+| `zombie_pentagon` | 10/10 | t=51650 n=10 c=1/3/3/3 | t=61900 rn=1 n=10 | 159,064 B |
+| `zombie_theater` | 10/10 | t=50350 n=10 c=1/3/3/3 | t=60600 rn=1 n=10 | 152,343 B |
+| `zombie_moon` | 10/10 | t=45850 n=10 c=1/3/3/3 | t=50800 rn=1 n=10 | 182,712 B |
+| `zombie_cosmodrome` | 10/10 | t=139950 n=10 c=1/3/3/3 | t=157750 rn=1 n=10 | 159,796 B |
+| `zombie_coast` | 10/10 | t=45750 n=10 c=1/3/3/3 | t=56000 rn=1 n=10 | 124,544 B |
+| `zombie_temple` | 10/10 | t=50150 n=10 c=1/3/3/3 | t=60350 rn=1 n=10 | 249,725 B |
+| `zombietron` | 10/10 in-game | none (no hook) | none (no start_of_round) | 217,148 B |
+
+Key points:
+
+- **No stacked-player crash on any map.** The task8shots spawn override uses
+  the safe `i % structs` wrap, `EnableInvulnerability` every 50 ms and
+  `player_intersection_tracker_override`; all ten players were placed
+  (1/3/3/3, asylum 1/3/3/3/0/0/0/0 on 8 structs), reported `h=100 al=1
+  ss=playing`, and moved 227.9-1257.4 units from their spawn origins. No server
+  assert, no `Com_ERROR:`, no crash; every host/client exit 0.
+- **Asylum/sumpf need a dedicated server.** The listen-server host's local
+  client hangs at `LOADING... game media` (host log silent; helper kills at
+  300 s). A dedicated server loads both; 10 pure clients join. This is a
+  recorded workaround, not an engine fix.
+- **Round-relative shot fix (mods/task8shots).** `task9_schedule_shots()` with
+  `task9_final 1` sets `bo1_clientCommands` at the first `start_of_round`:
+  `+scores` at +2.5 s, `screenshotJpeg task9_<map>` at +4.5 s, `-scores` at
+  +7.0 s, clean `_play` shot at +9.5 s. Dedicated mode pushes the same string
+  to `task9_client` (Player 1) with `SetClientDvar` (the retail
+  `_zombiemode::onPlayerConnect_clientDvars` 'v' path), because a server
+  `SetDvar` does not reach a remote client.
+- **Connect wait.** `task8_connect_timeout_ms 120000`; the earlier 30 s value
+  started the round at n=1 on the slow maps before the clients loaded.
+- **Known non-fatal issues.** `_gameskill.gsc:573` runtime errors (6-16/map,
+  pre-existing Task 8 class); Moon's screenshot client logged 18,643 known
+  `cscr_animtree.cpp(1979)` pure-client anim asserts (no crash; DOA-style actor
+  anims are absent on a pure client); clients log
+  `Com_ERROR: Server Disconnected - Kicked from server due to inactivity.` on
+  their normal autoquit; one client stalled in its load on asylum/sumpf/
+  cosmodrome and was restarted by the watchdog.
+- **zombietron is Dead Ops Arcade, not a normal zombie map.** It loads, 10/10
+  clients join, but `_zombiemode_ffotd` never runs (`task8_hook` absent), there
+  is no `start_of_round`, no spawn override/invuln/probes, and 19 `bo1_death`
+  events happen in ~90 s. The JPG shows the top-down arena and four corner HUD
+  panels, not a 10-row zombie scoreboard.
+- Evidence: `docs/task9-results.md`; host logs
+  `%TEMP%\opencode\task9-ded-<zone>-host.log` (+ `task9-pilot-nacht-host.log`),
+  client logs `%TEMP%\opencode\task9-*-c1..c10.log`; launcher
+  `%TEMP%\opencode\task9-run.ps1` (temp-only, not committed). Task 20/21 remain
+  on hold and were not run.
+
 
 ## Task 8 finalization (unattended, 2026-11-26, base head `37184c0`)
 
@@ -61,7 +122,8 @@ The user was off; all input was automated with SendInput. No
   jumps; peaks 36.9/41.9/41.6 units). Exit 0, no Application Error. The first
   solo attempt (autoquit 90 s) hit a shutdown crash in
   `xaudio2_7.dll+0x3DA72`; the 60 s rerun exited normally.
-- Task 8 is DONE; Task 9 (all zombie maps, 10 players) is next.
+- Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
+  see the Task 9 section above).
 
 ## Current session state (2026-11-25-26, Task 8 closing)
 
@@ -153,12 +215,12 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 9** (all zombie maps, 10 players). Task 8 is DONE: the late-join
-  points fix (`c546d4d`) and the finalization above cover the probe anchor, the
-  un3 hint, the short 10p reconnect run, the corrected JPG and the Space jump
-  runtime check. Task 18 is Win10/11-first with Win7 alternatives as research
-  (`85cef5d`); no Win7 build/run is required. Each task remains in its own
-  subagent; commits follow the detailed-message rule in `AGENTS.md`.
+- Next: **Task 10** (SP front-end lobby menu, 10 players). Task 8 and Task 9
+  are DONE: Task 9 covers all eleven zombie zones with 10 players and a JPG per
+  map (`docs/task9-results.md`). Task 18 is Win10/11-first with Win7
+  alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
+  (full build) and Task 21 (packaging) remain on hold. Each task remains in its
+  own subagent; commits follow the detailed-message rule in `AGENTS.md`.
 
 ## What is done
 

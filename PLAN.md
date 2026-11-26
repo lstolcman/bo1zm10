@@ -514,6 +514,25 @@ port, record it and continue with the next.
     continue with the next one. **JPG evidence:** one JPG per map showing the
     10-player state (`task9-<zone>.jpg`), shot through the harness even in the
     headless runs.
+
+    **DONE (2026-11-26).** All eleven zones were run with 10 players:
+    Nacht, asylum, sumpf, factory, Five, Kino, Moon, Ascension, Call of the
+    Dead and Shangri-La each reached `task8_spawn n=10` (three players per
+    struct, `counts=1/3/3/3`; asylum has 8 structs and reports
+    `1/3/3/3/0/0/0/0`) and `start_of_round rn=1 n=10`; all ten players were
+    `h=100 al=1 ss=playing` and moved up to 227.9-1257.4 units from their
+    spawn origins. No server assert, no `Com_ERROR:` and no crash related to
+    the stacked players; every host/client exited 0. The 800x600 JPGs are
+    committed as `docs/shots/task9-<zone>.jpg`. Asylum/sumpf need the
+    **dedicated-server** path: their listen-server host hangs at
+    `LOADING... game media` (dedicated loads both). `zombietron` is Dead Ops
+    Arcade, not a normal zombie map: it loads, the 10 clients join, but it
+    never runs `_zombiemode_ffotd`/`start_of_round` and uses the top-down
+    arcade HUD (JPG `docs/shots/task9-zombietron.jpg`). The full per-map
+    table and known non-fatal issues (Moon's 18,643 pure-client
+    `cscr_animtree.cpp(1979)` asserts, the `_gameskill.gsc:573` errors and the
+    client "Server Disconnected" exit message) are in
+    `docs/task9-results.md`.
 7. **Task 10 — SP front-end lobby menu, 10 players**: 10 players must be able to
    join the lobby and all 10 must be visible in the lobby list. Edit the menu
    data; the client needs additional patched GSC files for that. Create a

@@ -1338,3 +1338,74 @@ The first solo attempt (autoquit 90 s) hit a shutdown crash in
 `xaudio2_7.dll+0x3DA72`; the 60 s rerun was clean.
 
 Task 8 is done; next is Task 9 (all zombie maps, 10 players).
+
+## 2026-11-26 - Task 9 DONE: every zombie map with 10 players
+
+Unattended, all headless. Every zone in `zone\Common` was run with 10 players
+in the requested order. The full per-map method, table and caveats are in
+`docs/task9-results.md`; the 800x600 JPGs are `docs/shots/task9-<zone>.jpg`.
+
+### Method and fixes
+
+- **Players**: Nacht pilot = headless listen host (`User 1`) + 9 headless pure
+  clients. Asylum, sumpf and the remaining eight zones = dedicated server + 10
+  headless pure clients (`Player 1`..`Player 10`). The listen host's local client
+  hangs at `LOADING... game media` on asylum/sumpf (host log silent, helper kills
+  at 300 s); the dedicated server loads both, so that path is the workaround.
+- **Spawn/stack check**: `mods/task8shots` `level.Player_Spawn_func` override
+  (safe `i % structs` wrap), `EnableInvulnerability` every 50 ms and
+  `player_intersection_tracker_override`. Placement is 1/3/3/3 over the four
+  structs (asylum: 1/3/3/3/0/0/0/0 on 8 structs).
+- **Connect wait**: `task8_connect_timeout_ms 120000` (was 30 s). The first
+  listen-host sweep started the round at n=1 on pentagon/theater/moon/
+  cosmodrome/coast/temple because the 10 clients needed ~55 s; the 120 s wait
+  fixed the order and all final runs reached `task8_spawn n=10` and
+  `start_of_round rn=1 n=10`.
+- **Screenshots**: `task9_final 1` calls `task9_schedule_shots()` at the first
+  `start_of_round`: `+scores` at +2.5 s, `screenshotJpeg task9_<map>` at
+  +4.5 s, `-scores` at +7.0 s, clean `_play` at +9.5 s. The 800x600 client is
+  the host's local client (listen mode) or `Player 1` (dedicated mode). In
+  dedicated mode the server pushes `bo1_clientCommands` to `Player 1` with
+  `SetClientDvar` (retail `_zombiemode::onPlayerConnect_clientDvars` 'v' path);
+  a server `SetDvar` would only change the server process.
+- **Watchdog**: a client that stalled >30 s in its map load was killed and
+  relaunched once. It fired for Player 8 (asylum), Player 6 (sumpf) and
+  Player 6 (cosmodrome); each joined before the 120 s spawn timeout.
+
+### Results
+
+| zone | players | task8_spawn | start_of_round | JPG (800x600) |
+|---|---|---|---|---|
+| `zombie_cod5_prototype` | 10/10 | t=28750 n=10 c=1/3/3/3 | t=39000 rn=1 n=10 | 115,921 B |
+| `zombie_cod5_asylum` | 10/10 | t=128250 n=10 c=1/3/3/3/0/0/0/0 | t=138500 rn=1 n=10 | 106,032 B |
+| `zombie_cod5_sumpf` | 10/10 | t=124150 n=10 c=1/3/3/3 | t=134400 rn=1 n=10 | 152,474 B |
+| `zombie_cod5_factory` | 10/10 | t=43550 n=10 c=1/3/3/3 | t=53800 rn=1 n=10 | 174,125 B |
+| `zombie_pentagon` | 10/10 | t=51650 n=10 c=1/3/3/3 | t=61900 rn=1 n=10 | 159,064 B |
+| `zombie_theater` | 10/10 | t=50350 n=10 c=1/3/3/3 | t=60600 rn=1 n=10 | 152,343 B |
+| `zombie_moon` | 10/10 | t=45850 n=10 c=1/3/3/3 | t=50800 rn=1 n=10 | 182,712 B |
+| `zombie_cosmodrome` | 10/10 | t=139950 n=10 c=1/3/3/3 | t=157750 rn=1 n=10 | 159,796 B |
+| `zombie_coast` | 10/10 | t=45750 n=10 c=1/3/3/3 | t=56000 rn=1 n=10 | 124,544 B |
+| `zombie_temple` | 10/10 | t=50150 n=10 c=1/3/3/3 | t=60350 rn=1 n=10 | 249,725 B |
+| `zombietron` | 10/10 in-game | none (no `_zombiemode` hook) | none | 217,148 B |
+
+- **No stacked-player crash on any map**: no server `BO1_HEADLESS ASSERT`, no
+  `Com_ERROR:` on the server, no crash; every host/client exit 0. All ten
+  players report `h=100 al=1 ss=playing` after the spawn and moved from their
+  spawn origins (max `m` 227.875 on Moon to 1257.41 on Ascension).
+- **Known non-fatal**: `_gameskill.gsc:573` script runtime errors (6-16/map,
+  same Task 8 class); Moon's screenshot client logged 18,643 known
+  `cscr_animtree.cpp(1979)` pure-client anim asserts (no crash; dog anims);
+  clients log `Com_ERROR: Server Disconnected - Kicked from server due to
+  inactivity.` on their normal autoquit.
+- **zombietron is Dead Ops Arcade** (top-down arena), not a normal zombie map:
+  the 10 clients connect, but `task8_hook`/`start_of_round` never run, there is
+  no spawn override/invuln/probe, and 19 `bo1_death` events happen in ~90 s.
+  The JPG shows the arcade arena and four corner HUD panels, not a 10-row zombie
+  scoreboard.
+- Evidence: `docs/task9-results.md`, `docs/shots/task9-*.jpg`; host logs
+  `%TEMP%\opencode\task9-ded-<zone>-host.log` (+ `task9-pilot-nacht-host.log`),
+  client logs `%TEMP%\opencode\task9-*-c1..c10.log`; launcher
+  `%TEMP%\opencode\task9-run.ps1` (temp-only, not committed).
+- Commits: `45d2687` (pilot Nacht + shot scheduler), `e088f30` (dedicated
+  asylum/sumpf), plus the remaining-map evidence commit. Task 20 (full build)
+  and Task 21 (packaging) were not run and remain on hold.

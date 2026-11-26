@@ -26,3 +26,14 @@ A task is not done until its JPG(s) are committed and linked in the docs.
 | `task4-2players-nacht.jpg` | 4 (DONE 2026-11-25) | 2 players on Nacht: Player 2 in the doorway with the green name tag, Player 1's pistol + HUD (500 points, 8/24); level 34.4 s. |
 | `task5-4players-nacht.jpg` | 5 (DONE 2026-11-25) | 4 players on Nacht: Player 2 (left), Player 4 (centre-right) and Player 3 (right) with green name tags; the visible Player 1 stands away from the group after the 180.0 degree turn; level 36.75 s. |
 | `task5-4players-scoreboard.jpg` | 5 (DONE 2026-11-25) | The zombie scoreboard with Player 1 / Player 2 / Player 3 / Player 4, 500 points each, 0 kills, 0 headshots; level 42.75 s. |
+| `task9-zombie_cod5_prototype.jpg` | 9 (DONE 2026-11-26) | Nacht der Untoten with 10 players: all ten Tab rows (User 1 + Player 2-10, 3000 points) over the spawn room. |
+| `task9-zombie_cod5_asylum.jpg` | 9 (DONE 2026-11-26) | Verrueckt with 10 players: all ten Tab rows (Player 1-10, 3000 points) over the asylum interior. |
+| `task9-zombie_cod5_sumpf.jpg` | 9 (DONE 2026-11-26) | Shi No Numa with 10 players: all ten Tab rows over the swamp hut, several player models visible. |
+| `task9-zombie_cod5_factory.jpg` | 9 (DONE 2026-11-26) | Der Riese with 10 players: all ten Tab rows over the mainframe room, several player models visible. |
+| `task9-zombie_pentagon.jpg` | 9 (DONE 2026-11-26) | Five with 10 players: all ten Tab rows over the war room. |
+| `task9-zombie_theater.jpg` | 9 (DONE 2026-11-26) | Kino der Toten with 10 players: all ten Tab rows over the theater lobby. |
+| `task9-zombie_moon.jpg` | 9 (DONE 2026-11-26) | Moon with 10 players: all ten Tab rows over the lunar receiving area; known non-fatal pure-client anim asserts. |
+| `task9-zombie_cosmodrome.jpg` | 9 (DONE 2026-11-26) | Ascension with 10 players: all ten Tab rows over the cosmodrome floor, several player models visible. |
+| `task9-zombie_coast.jpg` | 9 (DONE 2026-11-26) | Call of the Dead with 10 players: all ten Tab rows over the snowy exterior, several player models visible. |
+| `task9-zombie_temple.jpg` | 9 (DONE 2026-11-26) | Shangri-La with 10 players: all ten Tab rows over the temple steps. |
+| `task9-zombietron.jpg` | 9 (DONE 2026-11-26) | Dead Ops Arcade (zombietron): top-down arena and the four corner arcade HUD panels; this zone does not run a normal zombie round/scoreboard. |
