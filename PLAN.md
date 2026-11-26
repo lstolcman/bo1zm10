@@ -274,7 +274,8 @@ Task 16b (crash report bundle) are **REQUESTED / not implemented**; 16c runs
 before 16b because 16b quotes the generated build SHA.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
-DONE. Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
+DONE; Task 16 is WIP (crash root cause fixed in `78bef4b`, headless asset-wait
+flake remains). Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
 on main). Task 11c is STOPPED / WIP on branch `task11c-linux-dedicated` (not
 main); Task 11d is STOPPED / DEFERRED.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
