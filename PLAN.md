@@ -248,14 +248,17 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-26): Tasks 1-11 DONE, Task 11b Part A DONE.** Task 11 built/ran
+**Current state (2026-11-26): Tasks 1-12 DONE, Task 11b Part A DONE.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
 running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
 Part A adds the empty-server reset, the configurable first-join window and the
 `bo1_late_join_initial_score` money cvar; its matrix (1/2/9+1 players, empty reset, late
-join, cvar override) passed. **Part B (GUID/HWID restore, cvar on/off, per identity) is
-NOT TESTED until Task 18.** Next: Task 12. Task 20 (full build) and Task 21 (packaging)
-remain ON HOLD.
+join, cvar override) passed. Task 12 dumped the retail zombie GSC and audited the
+4-player assumptions (`docs/task12-risks.md`, JPG `docs/shots/task12-risks-10p.jpg`):
+spawn/model breaks already fixed by `task8shots`, 10p start money 3000 (game fallback),
+zombie budget 19 at 10p; open scaling items handed to Task 13. **Part B (GUID/HWID
+restore, cvar on/off, per identity) is NOT TESTED until Task 18.** Next: Task 13.
+Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -567,7 +570,7 @@ port, record it and continue with the next.
    `POOLSIZE_FONT` is raised 16 → 32 so 10 clients can load the front-end UI fonts.
    `bo1_lobbystart <map>` sets the ROM `mapname` and calls `SV_MapRestart`, so the
    clients are reconnected into the zombie map instead of dropped by `map`.
-   Evidence: `docs/shots/task10-lobby-10players.jpg` (800×600, 77,820 B) shows
+   Evidence: `docs/shots/task10-lobby-10players.jpg` (800x600, 77,820 B) shows
    Player 1-10; `t10-10trans` then moved all 10 to `zombie_cod5_prototype`
    (`Server: zombie_cod5_prototype`, all 10 `CS_CLIENTLOADING`, every client
    reached state 10, no Com_ERROR/assert). Distribution and relative `fs_*`
@@ -736,6 +739,38 @@ port, record it and continue with the next.
    and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
    have full access). **JPG evidence:** the in-game state that shows each
    checked risk (e.g. 10-player scoreboard/HUD) alongside the GSC/log proof.
+
+   **DONE (2026-11-26).** Retail GSC was dumped read-only from the install's
+   fastfiles with OpenAssetTools `Unlinker.exe` (`common_zombie.ff`,
+   `common_zombie_patch.ff`, the map patch zones and `mp/zombiemode.csv`). The
+   full risk table, source snippets and live log lines are in
+   `docs/task12-risks.md`. The clear 4-player breaks were already fixed:
+   `_zombiemode::coop_player_spawn_placement` indexes four
+   `initial_spawn_points` 1:1 (`_zombiemode.gsc:5414-5439`) -> `mods/task8shots`
+   `% nstruct` spawn; `_loadout::give_model` / the map
+   `give_player_model_override` switches only have cases 0..3 -> the
+   `task8shots` `% 4` model/viewmodel wrapper; the `all_players_spawned` gate
+   deadlock -> Task 8's bounded spawn wait. The 10p start money is the game's
+   own fallback: `zombie_score_start_<N>p` only exists for 1-4p in
+   `mp/zombiemode.csv` (500 in the MEDIUM column), so 5p+ uses the 3000 argument
+   at `_zombiemode.gsc:1421`; the live audit logged
+   `score_key=zombie_score_start_10p score_start=3000`, all ten players 3000.
+   Zombie scaling is the retail formula `24 + (players-1)*6`, round 1 x0.25
+   (`_zombiemode.gsc:3075-3175`): 6/8/10 players = 13/16/19; the live run reached
+   `zt=0 ec=19`. Open scaling items for Task 13: `setailimit 24`
+   (`_zombiemode.gsc:82-87`) caps live AI below the 32 actor pool, and the
+   Ascension monkey / Five thief only get their "4-player" health at exactly 4
+   (`_zombiemode_ai_ape.gsc:280-293,842-848`,
+   `_zombiemode_ai_thief.gsc:1237-1259`; 10p falls to the solo 25% thief value).
+   The `g_entsInSnapshot=1024` Known-risk bullet is a **debug dvar**
+   (`sv_init_mp.cpp:402-403`), not the limit: the client snapshot holds 1024
+   entities and `SV_BO1TrimSnapshot` trims with priority
+   (`sv_snapshot_mp.cpp:2375-2447`); Task 13 measures the counters. Evidence:
+   `docs/shots/task12-risks-10p.jpg` (800x600, 128,341 B, 10-row scoreboard,
+   Player 1-10 3000) from `t12-audit-1` (dedicated, 10 clients, zero
+   assert/Com_ERROR/Timing out; host + 9 clients exit 0, Player 10 stopped by the
+   launcher at the host autoquit). Test-only logger `mods/task12audit`; no engine
+   build and no gameplay fix in Task 12.
 11. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
    assumptions; zombie scaling per number of players must work (10 players =>
    lots more zombies than the 4-player scenario); observe the max-value
@@ -1715,8 +1750,24 @@ machine) with the same `+set` line — pattern from `tools/headless.ps1` without
 
 - Retail `_zombiemode.gsc` assumptions (spawn points, expected players, HUD dvars)
   are inside the install's zones — inspect at runtime, cover with GSC mods.
+  **Task 12 audit (2026-11-26):** dumped and checked; the 4-struct 1:1 spawn
+  (`_zombiemode.gsc:5414-5439`) and the 0..3 model/viewmodel switches
+  (`_loadout.gsc:846+`, map `give_player_model_override`) are fixed by
+  `mods/task8shots` (`% nstruct`, `% 4`); `zombie_score_start_<N>p` has only
+  1p-4p rows, 5p+ uses the 3000 fallback. Open scaling items are listed in
+  `docs/task12-risks.md` (Task 13).
 - Snapshot/bandwidth at 10 players: `g_entsInSnapshot` is 1024
   (`sv_init_mp.cpp:403`); actor cap is 32 (`bo1_mod_maxactors` raises it) — more
   players means more zombies, keep an eye on round scaling.
+  **Task 12 correction:** the 1024 at `sv_init_mp.cpp:403` is the value of a
+  debug dvar (printed by `CG_DrawDebug`), not a limit. The real client snapshot
+  holds 1024 entities (`cg_local_mp.h:43`) and `SV_BO1TrimSnapshot`
+  (`sv_snapshot_mp.cpp:2375-2447`) trims with priority; the server rings scale
+  with `maxClients` (`sv_init_mp.cpp:864-899`). Task 13 measures the counters
+  (`g_maxEntsInSnapshot`, `g_bo1SnapDropped`, `BO1_SNAPFULL`).
 - The SP front-end lobby menu (data in the install) caps at 4 — bypass with
   `devmap` + `connect` instead of editing menu data.
+  **Task 10 (2026-11-26):** `bo1_lobbylist` repoints the stock listbox at feeder 7
+  with 10 rows (`win_main.cpp:1899-1945`), and `bo1_lobbystart` uses
+  `SV_MapRestart` (`sv_ccmds_mp.cpp:432-449`). Covered; the Steam/Xbox party
+  remains unported by design.

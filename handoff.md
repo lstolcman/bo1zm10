@@ -1,9 +1,84 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 11b Part A DONE: dedicated empty reset, 20 s join window,
-late-join money cvar and the 1/2/10-player matrix; Part B pending Task 18). Read
+Updated: 2026-11-26 (Task 12 DONE: retail GSC 4-player/10-player risk audit; Tasks
+8-11, 11b Part A done. Task 11b Part B pending Task 18). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements, build/run
 steps) first.
+
+## Task 12 — retail zombie GSC risk audit (DONE, 2026-11-26)
+
+Full write-up and the 28-row risk table: `docs/task12-risks.md`. JPG:
+`docs/shots/task12-risks-10p.jpg` (800x600, **128,341 B**: 10-row Tab scoreboard,
+`Player 1`..`Player 10`, 3000 points, Nacht spawn room + zombie, HUD `8 / 24`).
+Working copy `%TEMP%\opencode\task12-risks-10p.jpg`.
+
+- **Method.** Retail GSC dumped read-only from the install's fastfiles with
+  OpenAssetTools `Unlinker.exe` (T5; GSC comes out as source):
+  `common_zombie.ff` -> `%TEMP%\opencode\gsc_common_zombie\`,
+  `common_zombie_patch.ff` -> `...\gsc_common_zombie_patch\` (loaded override; line
+  numbers in the doc use the patch copy), `mp/zombiemode.csv` ->
+  `...\zdump2\mp\zombiemode.csv`, map patches -> `...\t12_*_patch\`.
+  `gsctool` was not needed (it wants injected retail offsets; Unlinker handles T5).
+- **The clear 4-player breaks were already fixed** and are now documented with
+  source proof:
+  - `_zombiemode::coop_player_spawn_placement` indexes the four
+    `initial_spawn_points` 1:1 (`_zombiemode.gsc:5414-5439`); 10p -> players 5-10
+    out of range. Fixed by `mods/task8shots` `level.Player_Spawn_func` ->
+    `task8_spawn` `% nstruct` (`_shots.gsc:237, 1010-1024`).
+  - `_loadout::give_model` and the map `give_player_model_override` switches have
+    cases 0..3 only (`_loadout.gsc:846+`, `zombie_cod5_prototype.gsc:89-131`);
+    players 5+ had no body/viewmodel. Fixed by the `task8shots` `% 4` wrapper
+    (`_shots.gsc:201-212, 241-264`).
+  - The `all_players_spawned` gate waits for every player `ss=playing`
+    (`_load_common.gsc:2617-2644`); a hung client deadlocked it. Fixed by Task 8's
+    `task8_spawn_timeout` + forced flags.
+- **10-player start money is the game's own fallback, not a hardcode.**
+  `mp/zombiemode.csv:17-20` has only `zombie_score_start_1p..4p` (MEDIUM column
+  500); 5p+ has no row, so `_zombiemode.gsc:1421`
+  `set_zombie_var(("zombie_score_start_"+players.size+"p"), 3000, ...)` writes
+  3000. Live audit: `score_key=zombie_score_start_10p score_start=3000`, all ten
+  players `s=3000`. 1-4p keeps 500. The old Task 8 "3200" is not reproduced; the
+  game reports 3000 at 5+.
+- **Zombie scaling formula** (`_zombiemode.gsc:3075-3101, 3141-3175`):
+  `max = zombie_max_ai 24 + (players-1)*zombie_ai_per_player 6`; round 1 takes
+  25% -> 6/8/10 players = **13/16/19** (matches Task 8/11 logs). The live run
+  reached `zt=0 ec=19`. `level.zombie_total` is the **remaining** spawn count, so
+  `18 + 1 live = 19` at round start.
+- **Open items handed to Task 13** (full details in the doc):
+  - the patch zone calls `SetAILimit(24)` and `round_spawning` waits while
+    `get_enemy_count() >= level.zombie_ai_limit` (`_zombiemode.gsc:82-87, 3196`),
+    so only 24 zombies are alive at once even when the later-round budget is
+    larger; raising it needs a `level.zombie_ai_limit` override before
+    `_zombiemode::main` and `bo1_mod_maxactors > 32` / `bo1_mod_netents` checked.
+  - Ascension monkey (`_zombiemode_ai_ape.gsc:280-293, 842-848`) and Five thief
+    (`_zombiemode_ai_thief.gsc:1237-1259`) only get their "4-player" health/damage
+    at exactly 4; 5-10p fall to the weaker branch (the thief's `else` is the solo
+    25%). Balance only, no crash.
+  - Task 13 still owns the 6/8-row layout, snapshot/bandwidth numbers and the
+    later-round scaling measurement.
+- **Known-risks corrections:** `g_entsInSnapshot = 1024` (`sv_init_mp.cpp:403`)
+  is a **debug dvar** (printed by `CG_DrawDebug`), not a limit; the client
+  snapshot holds 1024 entities and `SV_BO1TrimSnapshot`
+  (`sv_snapshot_mp.cpp:2375-2447`) trims with priority; the server rings scale
+  with `maxClients` (`sv_init_mp.cpp:864-899`). The actor cap is retail 32,
+  `bo1_mod_maxactors` 32..1024 (`actor_mp.h:10-11`, `g_main_mp.cpp:754-761`), and
+  the script self-limits to 24. The lobby 4-cap is covered by Task 10
+  (`bo1_lobbylist`, `win_main.cpp:1899-1945`; `bo1_lobbystart`,
+  `sv_ccmds_mp.cpp:432-449`).
+- **Evidence run `t12-audit-1`:** dedicated + 10 pure clients,
+  `fs_mods kbcoop,task8shots,task12audit`, `bo1_expectedplayers 10`, `task9_final
+  1`; `task8_spawn t=43450 n=10 structs=4 counts=1/3/3/3`, `start_of_round t=53700
+  rn=1 n=10`; `task12_audit` at t=54700 (n=10 expected=10 connected=10,
+  score_start=3000, max_ai=24, ai_per_player=6, ai_limit=24, zt=18 ec=1,
+  structs=4, all ten ss=playing) and t=64700 (zt=13 ec=6); zero
+  `BO1_HEADLESS ASSERT`/`Com_ERROR:`/`Timing out client`; host + Players 1-9 exit
+  0, Player 10 stopped by the launcher at the host autoquit. 10 non-fatal script
+  errors: 6x `_gameskill.gsc:573/578` (known) + 4x
+  `animscripts/zombie_utility.gsc:492/519` (known Task 9 class). No engine build
+  and no gameplay fix in Task 12; new test-only `mods/task12audit`.
+- **Logs:** `%TEMP%\opencode\t12-audit-1-host.log`, clients
+  `t12-audit-1-c1..c10.log`; runner `%TEMP%\opencode\task12-run.ps1` (temp-only).
+
 
 ## Task 11b Part A — empty reset, join window, late-join money (DONE, 2026-11-26)
 
@@ -284,13 +359,15 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 11b Part A done; Part B after Task 18)
+## Current session state (2026-11-26, Task 12 done; next Task 13)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
   Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
   **Task 11b Part A is DONE** (empty reset, join window, money cvar, 1/2/9+1-player
   matrix; `docs/task11b-late-join.md`); Part B (GUID/HWID restore) waits for
-  Task 18. Next is Task 12.
+  Task 18. **Task 12 is DONE** (`docs/task12-risks.md`, JPG
+  `docs/shots/task12-risks-10p.jpg`); its open scaling items are handed to Task 13.
+  Next is Task 13.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -384,16 +461,19 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 12** (known risks + GSC check). Task 8, Task 9, Task 10, Task 11
-  and Task 11b Part A are DONE: Task 9 covers all eleven zombie zones with 10
-  players and a JPG per map (`docs/task9-results.md`); Task 10 adds the SP
-  front-end LAN lobby and `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11 adds
-  the dedicated-server play + running-game late-join evidence
+- Next: **Task 13** (snapshot/bandwidth/zombie scaling). Task 8, Task 9, Task 10,
+  Task 11, Task 11b Part A and Task 12 are DONE: Task 9 covers all eleven zombie
+  zones with 10 players and a JPG per map (`docs/task9-results.md`); Task 10 adds
+  the SP front-end LAN lobby and `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11
+  adds the dedicated-server play + running-game late-join evidence
   (`docs/task11-dedicated.md`, JPGs `docs/shots/task11-dedicated-play.jpg` and
   `docs/shots/task11-late-join.jpg`); Task 11b Part A adds the empty reset, join
   window and money cvar (`docs/task11b-late-join.md`, JPG
-  `docs/shots/task11b-late-join.jpg`). Task 11b **Part B** (GUID/HWID restore)
-  runs after Task 18. Task 18 is Win10/11-first with Win7 alternatives as
+  `docs/shots/task11b-late-join.jpg`); Task 12 adds the retail GSC risk audit
+  (`docs/task12-risks.md`, JPG `docs/shots/task12-risks-10p.jpg`) and hands the
+  `zombie_ai_limit 24`, later-round scaling, boss 4-player branches and the
+  6/8-row/snapshot measurements to Task 13. Task 11b **Part B** (GUID/HWID
+  restore) runs after Task 18. Task 18 is Win10/11-first with Win7 alternatives as
   research (`85cef5d`); no Win7 build/run is required. Task 20 (full build) and
   Task 21 (packaging) remain on hold; do not execute them. Each task remains in
   its own subagent; commits follow the detailed-message rule in `AGENTS.md`.

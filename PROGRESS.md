@@ -3,7 +3,78 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
-## 2026-11-26 — Task 11b Part A (dedicated empty reset, join window, late-join money)
+## 2026-11-26 — Task 12 (retail zombie GSC 4-player/10-player risk audit)
+
+Goal: go through the Known risks section and check the retail zombie GSC in the
+install's fastfiles for 4-player assumptions and 10-player failure modes, with
+source proof, the in-game state that exercises each risk, and a fixed/open/by-design
+status. Task 13 owns the full snapshot/bandwidth/scaling measurement and the 6/8/10
+scoreboard layout test; Task 12 did not duplicate it.
+
+**Method.** Retail GSC was dumped read-only with OpenAssetTools `Unlinker.exe`
+(T5; GSC rawfiles come out as source) from `common_zombie.ff`,
+`common_zombie_patch.ff` (the loaded override; line numbers in the doc use this
+copy), the map patch zones and `mp/zombiemode.csv`. `gsctool` was not needed (it
+wants injected retail offsets; Unlinker handles T5). Dumps are temp-only under
+`%TEMP%\opencode\gsc_common_zombie*\`, `zdump2\mp\zombiemode.csv` and
+`t12_*_patch\`.
+
+**Findings.**
+
+- **Clear 4-player breaks were already fixed** (documented with source proof):
+  `_zombiemode::coop_player_spawn_placement` indexes the four
+  `initial_spawn_points` 1:1 (`_zombiemode.gsc:5414-5436`; Nacht ents have 4),
+  fixed by `mods/task8shots` `% nstruct` (`_shots.gsc:237, 1010-1024`);
+  `_loadout::give_model` / map `give_player_model_override` cases 0..3
+  (`_loadout.gsc:846+`, `zombie_cod5_prototype.gsc:89-131`), fixed by the
+  `task8shots` `% 4` wrapper (`_shots.gsc:201-212, 241-264`); the
+  `all_players_spawned` gate deadlock (`_load_common.gsc:2617-2644`), fixed by
+  Task 8's bounded spawn wait.
+- **10p start money is the game's own fallback.** `mp/zombiemode.csv:17-20` has
+  only `zombie_score_start_1p..4p` (MEDIUM 500); 5p+ has no row, so
+  `_zombiemode.gsc:1421` writes the 3000 argument. Live:
+  `score_key=zombie_score_start_10p score_start=3000`, all ten 3000. The old
+  Task 8 "3200" is not reproduced.
+- **Zombie budget** `24 + (players-1)*6`, round 1 x0.25 (`_zombiemode.gsc:3075-3175`):
+  6/8/10 = 13/16/19; live `zt=0 ec=19` (zt is remaining, so 18+1=19 at start).
+- **Open, handed to Task 13:** the patch zone's `SetAILimit(24)` and the
+  `get_enemy_count() >= level.zombie_ai_limit` spawn gate
+  (`_zombiemode.gsc:82-87, 3196`) cap live zombies at 24 below the 32 actor pool;
+  Ascension monkey and Five thief only get their 4-player health at exactly 4
+  (`_zombiemode_ai_ape.gsc:280-293,842-848`;
+  `_zombiemode_ai_thief.gsc:1237-1259`, 10p -> solo 25% thief health). Balance
+  only, no crash.
+- **Known-risks corrections:** `g_entsInSnapshot=1024` (`sv_init_mp.cpp:403`) is
+  a debug dvar, not a limit; the client snapshot holds 1024 entities and
+  `SV_BO1TrimSnapshot` (`sv_snapshot_mp.cpp:2375-2447`) trims with priority.
+  Actor cap retail 32 / `bo1_mod_maxactors` 32..1024 (`actor_mp.h:10-11`,
+  `g_main_mp.cpp:754-761`), script self-limits to 24. Lobby 4-cap covered by
+  Task 10 (`bo1_lobbylist`, `win_main.cpp:1899-1945`).
+
+**Evidence run `t12-audit-1`:** dedicated + 10 pure clients,
+`fs_mods kbcoop,task8shots,task12audit`, `bo1_expectedplayers 10`, `task9_final 1`.
+`task8_spawn t=43450 n=10 structs=4 counts=1/3/3/3`;
+`start_of_round t=53700 rn=1 n=10`; `task12_audit t=54700` (n=10 expected=10
+connected=10 score_start=3000 max_ai=24 ai_per_player=6 ai_limit=24 zt=18 ec=1
+structs=4, all ten ss=playing, entity_num 0..3 mapping for players 5+) and
+`t=64700` (zt=13 ec=6); `task8_zombies t=95050 zt=0 ec=19`. Zero
+`BO1_HEADLESS ASSERT`/`Com_ERROR:`/`Timing out client`; host + Players 1-9 exit 0,
+Player 10 stopped by the launcher at the host autoquit. 10 non-fatal script
+errors: 6x `_gameskill.gsc:573/578` (known) + 4x
+`animscripts/zombie_utility.gsc:492/519` (known Task 9 class).
+
+**JPG:** `docs/shots/task12-risks-10p.jpg` (800x600, 128,341 B) from
+`t12-audit-1` Player 1: 10-row Tab scoreboard `Player 1`..`Player 10`, 3000 points,
+Nacht spawn room + zombie, HUD `8 / 24`. Working copy
+`%TEMP%\opencode\task12-risks-10p.jpg`.
+
+**Files:** `docs/task12-risks.md` (28-row risk table + source snippets + logs),
+`docs/shots/task12-risks-10p.jpg`, test-only
+`mods/task12audit/maps/task12audit/_hooks.gsc` + `_task12audit.gsc`. **No engine
+build and no gameplay fix in Task 12.** Logs `%TEMP%\opencode\t12-audit-1-host.log`
++ `-c1..c10.log`; runner `%TEMP%\opencode\task12-run.ps1` (temp-only). Task 20/21
+remain ON HOLD; Task 11b Part B remains after Task 18.
+
 
 Goal: a dedicated server must start round 1 fresh when empty, give a joining group
 ~20 s, start everyone inside that window in round 1, let later joiners spectate until
