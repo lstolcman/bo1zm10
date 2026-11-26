@@ -1,19 +1,19 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 20 full build verification is **DONE**; build
-`2026-11-26-16-43-48-0b329ed`, all 11 zones boot, JPG committed. Task 21
-packaging is the next executable task and reuses that build id. Task 18 and
-Task 11b Part B are STOPPED and parked as a future feature. Task 16 still WIP
-on the headless asset-wait harness timeout; its `0xC0000005` crash is fixed.
-Tasks 8-13, 14b, 19, 14c, 15, 16b, 16c, 17 and 11b Part A are DONE on `main`.
-Task 14's heavy C++ loading/waiting status screen is MOVED off `main` to branch
-`task14-loading-screen` (`d5467d1`). The Task 18 WIP is on branch
-`task18-points-persistence` (`e56df26`, handoff
+Updated: 2026-11-26 (Task 21 final packaging is **DONE**; package
+`2026-11-26-16-43-48-0b329ed`, 91 files, 10/10 players from the package, JPG
+committed. Task 20 is DONE and Task 21 shipped its exact build id. The only
+open Windows item is Task 16's remaining headless asset-wait follow-up; its
+`0xC0000005` crash is fixed. Task 18 and Task 11b Part B are STOPPED and parked
+as a future feature. Tasks 8-13, 14b, 19, 14c, 15, 16b, 16c, 17 and 11b Part A
+are DONE on `main`. Task 14's heavy C++ loading/waiting status screen is MOVED
+off `main` to branch `task14-loading-screen` (`d5467d1`). The Task 18 WIP is on
+branch `task18-points-persistence` (`e56df26`, handoff
 `docs/task18-points-handoff.md`); the reference note is
 `todos/feature/points-persistence-and-loadout.md` (reference-only, never
 staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 21 is ENABLED and next). Read
+No packaging task remains). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
@@ -21,22 +21,22 @@ build/run steps) first.
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
   Task 16c -> Task 16b -> Task 17 -> Task 18 (STOPPED / parked feature) ->
-  Task 20 (DONE) -> Task 21 (next)`. **Task 18 (points persistence) and Task
-  11b Part B are STOPPED / parked as a future feature (user instruction
+  Task 20 (DONE) -> Task 21 (DONE, LAST)`. **Task 18 (points persistence) and
+  Task 11b Part B are STOPPED / parked as a future feature (user instruction
   2026-11-26); do not start them without an explicit user request.** `main` has
   no Task 18 implementation; the WIP is branch `task18-points-persistence` at
   `e56df26` with the resumable handoff `docs/task18-points-handoff.md`, and the
   reference note is `todos/feature/points-persistence-and-loadout.md`.
-  **Task 20 is DONE (2026-11-26); the next executable task is Task 21
-  (packaging, LAST), which ships Task 20's `runtime\` under the same build id.**
+  **Task 20 is DONE (2026-11-26) and Task 21 (packaging, LAST) is DONE
+  (2026-11-26); it shipped Task 20's `runtime\` under the same build id.**
   **Task 16 is IN PROGRESS / WIP only for the headless asset-wait harness
   timeout**: its `0xC0000005` root cause is found and fixed (commit `78bef4b`),
   but the 10-consecutive zero-timeout 10p acceptance is still blocked by the
-  known headless asset-wait flake (no crash). **Task 16b is DONE (2026-11-26,
-  code commit `a951fd5`)**, **Task 16c is DONE**, and **Task 17 is DONE
-  (2026-11-26)**. Task 21 is **ENABLED (2026-11-26)** and LAST; Task 11b is a
-  lettered track (Part A DONE, Part B parked with Task 18). Task 14 (heavy C++
-  status screen) is not mainline: it is on branch `task14-loading-screen`.
+  known headless asset-wait flake (no crash). That is the only open Windows
+  item. **Task 16b is DONE (2026-11-26, code commit `a951fd5`)**, **Task 16c is
+  DONE**, and **Task 17 is DONE (2026-11-26)**. Task 11b is a lettered track
+  (Part A DONE, Part B parked with Task 18). Task 14 (heavy C++ status screen)
+  is not mainline: it is on branch `task14-loading-screen`.
 - **Task 20 (full "build everything" verification) DONE (2026-11-26).** Build id
   **`2026-11-26-16-43-48-0b329ed`**, source `main` @ `0b329ed` clean, output
   `C:\dev\projects\github\bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`
@@ -58,8 +58,8 @@ build/run steps) first.
   `docs/shots/task20-build-smoke.jpg` (800x600, 97,369 B, SHA-256
   `c0668c4f...c58c`, real headed runtime frame) + `smoke\` copy;
   `manifest.md`/`build-info.txt` have every runtime hash.
-  `docs/task20-build-verification.md` is the full write-up. **Task 21 is next
-  and ships this exact build id.**
+  `docs/task20-build-verification.md` is the full write-up. **Task 21 shipped
+  this exact build id and is DONE (2026-11-26).**
 - **Task 17 (overhead/Tab player colours) DONE (2026-11-26).** Shared
   `CG_ZombieClientColor(clientNum, color)` (`src/cgame/cg_drawtools.cpp/.h`)
   reads `cg_ScoresColor_Gamertag_0..9`; both `CG_RelativeTeamColor`'s zombie
@@ -258,7 +258,75 @@ All source commits in `bo1zm10`; `pluto_t5_full_game` read in place only.
   plus the `BO1_BUILD_*` values).
 - **Limitations.** Boot/return-to-menu only, not the 10-player soak; no
   per-zone JPGs; `zombietron` hook exception; `GetFileAttributesA`/`MAX_PATH`
-  lookup; Task 16 WIP and Task 18 parked untouched. Next: **Task 21**.
+  lookup; Task 16 WIP and Task 18 parked untouched. Task 21 shipped it (DONE).
+
+## Task 21 — final packaging + README (DONE, 2026-11-26)
+
+Full write-up: `docs/task21-package.md`. Output
+`C:\dev\projects\github\bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`
+(plain files, no git repo; the same id as Task 20). **91 files / 37,166,787 B**;
+90-file payload SHA-256
+`23b821cee9038af9bc3646e6d24fbd4470ab03e908a07b1fa2b2ac14b014b966`.
+The package is Task 20's `runtime\` plus `README.md`, `build-info.txt`,
+`bo1zmax.cfg`, the four `.bat` wrappers, `tools\launch.ps1` and three evidence
+JPGs under `screenshots\`. All **80/80** runtime files (exe, PDB, DLLs, mods,
+`main\playlists_sp.info`) match Task 20 by SHA-256; no game data, no MapKit, no
+test mods; the only `.iwd` is `mods\task10lobby\task10lobby.iwd`; 0 absolute
+paths in every `.ps1`/`.bat`/`.cfg`/`.md`/`.txt`; no `.git`.
+
+- **Launcher.** `tools\launch.ps1` uses `$PSScriptRoot`, resolves the data in
+  the documented order (`-GameDir` -> cfg `GameDir=` -> `gamedir.txt` ->
+  sibling -> inside package), validates `zone\Common` + `main\iw_00.iwd`, then
+  sets `fs_b`/`fs_h` (the port's names for `fs_basepath`/`fs_homepath`),
+  `fs_cdpath`, `fs_mods`, `bo1_zombies 1`, 800x600 windowed and the mode line.
+  Modes: Host (`-Players 1` for `Play.bat`, 10 for `Host 10 Players.bat`), Join
+  (`+connect`, prompt/bat), Dedicated (`bo1_headless 1 dedicated 1` + 10-player
+  dvars). Test-only switches `-Headless`, `-HomePath`, `-LocalPort`, `-Name`,
+  `-ClientCommands`, `-AutoQuitMs`, width/height/fps. No
+  `bo1_testclient_*`/`bo1_clientCommands` on a headed host.
+- **X: test.** `subst X: %TEMP%\opencode\task21-smoke`; distribution copied to
+  `X:\bo1zmax`; `X:\pluto_t5_full_game` is a junction to the real assets; all
+  runs came from the copy with per-slot `fs_h` under `%TEMP%`; `subst X: /d`
+  removed at the end. The real assets and the distribution were not deleted.
+- **Modes tested.** `Play.bat` and `Host 10 Players.bat` (server marker in 3 s,
+  window closed with `WM_CLOSE`, launcher exit 0); a 30 s Dedicated smoke
+  (exit 0, `Server:`, install-copy line, both hook lines, autoquit); the
+  10-player run below. After the last launcher guards were added, a 20 s
+  dedicated smoke of the shipped launcher also passed (exit 0, same lines).
+- **10 players.** Dedicated host from `launch.ps1 -Mode Dedicated -Players 10`
+  plus 10 headless pure clients from `launch.ps1 -Mode Join -Headless`
+  (`fs_h` per client, local ports 29160+100*N). Host log:
+  `bo1_waitnames: 10 names`, `task8_spawn t=45350 n=10`,
+  `start_of_round t=55600 rn=1 n=10 unfrozen=10`, `bo1_autoquit: 220005 ms ...
+  Quitting.`; all 10 clients `connection state 10` and exit 0; `Com_ERROR:` 0,
+  `BO1_HEADLESS ASSERT` 0, `Timing out client` 0, `Exceeded limit` 0,
+  `0xC0000005` 0. Player 1's headless-only `bo1_clientCommands` schedule took
+  `bo1_backbuffer: back buffer 800x600 saved to main\screenshots\task21-10p.jpg`
+  (10 rows, `Player 1`..`Player 10`). The first attempt was 9/10 because all
+  test clients shared the default local UDP port; the test-only `-LocalPort`
+  fixed it and the clean rerun is the evidence (the 9/10 run is recorded, not
+  counted as a pass).
+- **No `localization.txt` in the package.** Every run logs
+  `bo1_loosefile: 'localization.txt' is not in the working directory; using the
+  game install copy 'X:\pluto_t5_full_game\localization.txt'` (Task 20 step-0
+  fallback).
+- **`pluto_t5_full_game` unchanged.** 427 files / 12,138,748,288 B before and
+  after; listing SHA-256
+  `108d539a5510c0f23f3365e08e4691e37e147e4bb41a2d8b5c5ecbf156ed9c21` both
+  times; `Compare-Object` 0 diffs; 0 files with a new LastWriteTime.
+- **JPGs.** `docs/shots/task21-package.jpg` (800x600, 149,518 B, SHA-256
+  `713eb083c530d6a535c9df4260d5288e669b01a311076d67134eb759576bdb56`) is a
+  real two-panel composite: top = native crops of the real package folder in
+  Explorer, bottom = the real 10-row Tab frame; both labelled. Also
+  `docs/shots/task21-package-layout.jpg` (800x600, 116,512 B). Copies in the
+  distribution `screenshots\` plus the raw `task21-game-10p.jpg` (177,129 B).
+- **Limitations.** One map (Nacht) with 10 players in this package; optional
+  mods not re-tested in combination; LAN/Internet on two machines not run; the
+  dedicated server is loopback-only in this build (the README says so and points
+  LAN play at the windowed host); `screenshotJpeg` writes to the package
+  `main\screenshots`, not `fs_homepath`.
+- **Next:** Task 16's remaining headless asset-wait fix (the `0xC0000005` crash
+  is fixed) is the only open Windows item; Task 18/11b Part B stay parked.
 
 ## Task 14c — minimize button on the CoD window (DONE, 2026-11-26)
 

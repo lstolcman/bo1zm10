@@ -3,6 +3,91 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 21 final packaging + README (DONE)
+
+**Result.** Package
+`C:\dev\projects\github\bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`
+(plain files, no git repo), the same build id as Task 20. **91 files /
+37,166,787 B**; 90-file payload SHA-256
+`23b821cee9038af9bc3646e6d24fbd4470ab03e908a07b1fa2b2ac14b014b966`. Full
+write-up `docs/task21-package.md`.
+
+**Payload.** Task 20's `runtime\` plus `README.md`, `build-info.txt`,
+`bo1zmax.cfg`, `Play.bat`, `Host 10 Players.bat`, `Join Game.bat`,
+`Dedicated Server.bat`, `tools\launch.ps1` and three evidence JPGs in
+`screenshots\`. All **80/80** runtime files (exe/PDB, 10 DLLs, 12 shipped mods,
+`mods\README.md`, `main\playlists_sp.info`) match Task 20's runtime by SHA-256.
+No game data (`localization.txt`, `codlogo.bmp`, `cod.bmp`, `main\*.iwd`,
+`zone\*.ff`, `main\video`), no MapKit, no test mods; the only `.iwd` is
+`mods\task10lobby\task10lobby.iwd`. 0 absolute paths in every `.ps1`/`.bat`/
+`.cfg`/`.md`/`.txt`; `Test-Path .git` false. Package check saved at
+`%TEMP%\opencode\task21\package-check.txt`.
+
+**Launcher/README.** `tools\launch.ps1` derives its folder from `$PSScriptRoot`,
+resolves the data in order (`-GameDir` -> cfg `GameDir=` -> `gamedir.txt` ->
+sibling `pluto_t5_full_game` -> inside package), validates `zone\Common` +
+`main\iw_00.iwd`, and sets `fs_b`/`fs_h` (the engine's registered names; the
+source variables are `fs_basepath`/`fs_homepath`), `fs_cdpath`, `fs_mods`,
+`bo1_zombies 1`, 800x600 windowed. Host/Join/Dedicated modes; test-only
+`-Headless`, `-HomePath`, `-LocalPort`, `-Name`, `-ClientCommands`,
+`-AutoQuitMs`, size/fps. No admin, no copying/extracting. README covers the two
+downloads, layout/renames, inside-assets alternative, first launch, host/join,
+LAN/IP/UDP 3074/firewall, 10 players/names, mods (link to `mods\README.md`),
+controls, Options -> Audio, troubleshooting (Task 14b/16, missing data, wrong
+cwd, 800x600), what not to edit, update/uninstall, licensing and the tested
+build. The dedicated section states the loopback-only headless limitation.
+
+**Path/drive test.** `subst X: %TEMP%\opencode\task21-smoke`; package copied to
+`X:\bo1zmax`; `X:\pluto_t5_full_game` is a junction to the real assets; every run
+came from the copy with per-slot `fs_h` under `%TEMP%`; the pristine
+distribution was never run. `subst X: /d` removed at the end.
+
+**Runs.** `Play.bat` and `Host 10 Players.bat`: server marker in 3 s, real window
+closed with `WM_CLOSE`, launcher exit 0; logs show the install-copy
+`localization.txt` line, both default mod hook lines, expected players 1/10.
+Dedicated 30 s smoke: exit 0, `Server:`, loosefile line, hooks, clean autoquit.
+10-player game: dedicated host from `launch.ps1 -Mode Dedicated -Players 10` +
+10 headless pure clients from `launch.ps1 -Mode Join -Headless` (per-client
+`fs_h`, local ports 29160+100*N). Host log:
+`bo1_waitnames: 10 names (10 loading)`,
+`task8_spawn t=45350 n=10 structs=4 counts=1/3/3/3`,
+`start_of_round t=55600 rn=1 n=10 unfrozen=10`, `bo1_autoquit: 220005 ms ...
+Quitting.`; all 10 clients `connection state 10`, host and clients exit 0;
+`Com_ERROR:` 0, `BO1_HEADLESS ASSERT` 0, `Timing out client` 0,
+`Exceeded limit` 0, `0xC0000005` 0. Player 1's headless-only
+`bo1_clientCommands` schedule logged
+`bo1_backbuffer: back buffer 800x600 saved to main\screenshots\task21-10p.jpg`;
+the frame is 800x600, 177,129 B, SHA-256
+`2a3e2410ba6219da3a2a18342d9cc6d16f51747af820b48cefd7bfba9746c518`, and shows
+10 rows (`Player 1`..`Player 10`, slot order not numeric).
+
+**Retry.** The first 10-player attempt (`t21-10p-b`) reached 9/10: Player 10
+logged `connection state 0` and the server had no connection row for it, while
+the nine clients connected from `127.0.0.1:3075..3083`. All test clients shared
+the default `net_port 3074`; `-LocalPort` was added to `launch.ps1` and the rerun
+(`t21-10p-c`) connected 10/10. The 9/10 run is recorded, not counted as a pass.
+No Task 16 asset-wait timeout occurred in the clean run.
+
+**Assets.** `pluto_t5_full_game`: 427 files / 12,138,748,288 B before and after;
+listing SHA-256
+`108d539a5510c0f23f3365e08e4691e37e147e4bb41a2d8b5c5ecbf156ed9c21` both times;
+`Compare-Object` 0 diffs; 0 files with a new LastWriteTime. Every run read the
+data through the junction; the host log `Current search path` lists
+`X:\pluto_t5_full_game\main\iw_*.iwd` and the package/home paths.
+
+**JPGs.** `docs/shots/task21-package.jpg` 800x600, 149,518 B, SHA-256
+`713eb083c530d6a535c9df4260d5288e669b01a311076d67134eb759576bdb56` (real
+two-panel composite: real package folder in Explorer + real 10-row Tab frame,
+both labelled); `docs/shots/task21-package-layout.jpg` 800x600, 116,512 B.
+Distribution copies in `screenshots\` plus the raw `task21-game-10p.jpg`
+(177,129 B).
+
+**Limitations.** One map (Nacht) with 10 players in this package; optional mods
+not re-tested in combination; LAN/Internet on two machines not run; dedicated
+headless is loopback-only in this build; `screenshotJpeg` writes to the package
+`main\screenshots`, not `fs_homepath`. **Next:** Task 16's remaining headless
+asset-wait fix; Task 18/11b Part B stay parked.
+
 ## 2026-11-26 — Task 20 full build verification (DONE)
 
 **Result.** Build id **`2026-11-26-16-43-48-0b329ed`**, source `main` @
@@ -85,8 +170,8 @@ facts and the Task 16c `BO1_BUILD_*` values.
 
 **Limitations.** Boot/return-to-menu only (not the 10-player soak), no per-zone
 JPGs, `zombietron` hook exception, `GetFileAttributesA`/`MAX_PATH` lookup,
-Task 16 WIP and Task 18 parked untouched. **Next: Task 21 packaging, reusing
-build id `2026-11-26-16-43-48-0b329ed`.**
+Task 16 WIP and Task 18 parked untouched. **Task 21 packaging shipped this
+build id and is DONE (2026-11-26); see the Task 21 section above.**
 
 ## 2026-11-26 — Task 18 and Task 11b Part B stopped and parked as a feature
 
@@ -98,8 +183,8 @@ feature. This is a deliberate stop, not a passed test or a partial "done".
 resumable handoff at **`docs/task18-points-handoff.md`** on that branch; the
 reference-only note is
 **`todos/feature/points-persistence-and-loadout.md`** (never staged, not part
-of the task set). Task 20 is **DONE (2026-11-26)**; the next executable task is
-**Task 21 (packaging)**, which ships Task 20's build; Task 20 does not include
+of the task set). Task 20 is **DONE (2026-11-26)** and Task 21 (packaging) is
+**DONE (2026-11-26)**; Task 21 shipped Task 20's build, and neither includes
 the Task 18 WIP.
 
 **What still exists on `main`.** Only the old kbcoop record in

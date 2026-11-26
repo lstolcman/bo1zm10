@@ -265,11 +265,11 @@ request.** `main` has no Task 18 implementation; the WIP stays on branch
 `docs/task18-points-handoff.md`) and the reference note is
 `todos/feature/points-persistence-and-loadout.md` (reference-only, never
 staged). **Task 11b Part B is STOPPED / parked with Task 18**; Part A remains
-DONE. **Task 20 (full build verification) is ENABLED and is the next
-executable task, then Task 21 (packaging, LAST)**; Task 20 does not include the
-stopped Task 18 WIP: Task 20 writes
-`bo1zmax_full_game\build_verification\<id>\`, Task 21
-`bo1zmax_full_game\distribution\<id>\`.
+DONE. **Task 20 (full build verification) is DONE (2026-11-26) and Task 21
+(packaging, LAST) is DONE (2026-11-26)**; neither includes the stopped Task 18
+WIP: Task 20 wrote
+`bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`, Task 21
+`bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`.
 **Task 16 is IN PROGRESS / WIP only for the headless asset-wait harness
 timeout; the `0xC0000005` crash is fixed** (details in the Task 16 section).
 Task 11b is a lettered track (Part B parked with Task 18). **Task 11c (Linux
@@ -288,9 +288,9 @@ Task 16c (generated build info) is **DONE (2026-11-26, commit `14c389a`)**;
 Task 16b (crash report bundle) is **DONE (2026-11-26, code commit `a951fd5`,
 `docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`)**;
 Task 17 (player colours) is **DONE (2026-11-26)**; Task 18 (points persistence)
-is **STOPPED / parked as a future feature (2026-11-26)**, so **Task 20 (full
-build verification) is the next executable task and Task 21 (packaging)
-follows it**.
+is **STOPPED / parked as a future feature (2026-11-26)**. **Task 20 (full build
+verification) and Task 21 (packaging) are DONE (2026-11-26)**; the only open
+item on the Windows chain is Task 16's remaining headless asset-wait follow-up.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
 DONE; Task 16 is WIP (crash root cause fixed in `78bef4b`, headless asset-wait
@@ -352,10 +352,9 @@ persistence) is **STOPPED / parked as a future feature (2026-11-26)**, and Task
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
 Windows chain. Task 20 (full build -> `bo1zmax_full_game\build_verification\<id>\`)
-and Task 21 (packaging -> `bo1zmax_full_game\distribution\<id>\`) are **ENABLED
-for implementation (2026-11-26)**; the layout was refined and approved with the
-user. Task 18 is stopped, so **Task 20 runs next after Task 17/the stopped
-Task 18, and Task 21 follows Task 20**.
+and Task 21 (packaging -> `bo1zmax_full_game\distribution\<id>\`) are **DONE
+(2026-11-26)**; the layout was refined and approved with the user. Task 18 is
+stopped; the only open Windows item is Task 16's headless asset-wait follow-up.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -381,7 +380,7 @@ persistence)** and **Task 21 (packaging, on hold, the LAST task)** named behind
 them in order; **Task 20 (full build verification) is also on hold**. *(This is a
 2026-11-25 snapshot; the current mainline order is the one stated above. Updated
 2026-11-26: Task 18 and Task 11b Part B are STOPPED / parked as a future feature;
-Task 20 and Task 21 are ENABLED and Task 20 runs next, then Task 21.)* Current
+Task 20 and Task 21 are DONE (2026-11-26).)* Current
 version: last commit in `git log` (pushed to origin =
 git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
@@ -601,9 +600,9 @@ port, record it and continue with the next.
      three jumps). Headshots were verified end-to-end; the 0/18 was melee/body
      kills, not a column bug. Task 18 plan is Win10/11-first with Win7
      alternatives as research (`85cef5d`); Task 18 is now **STOPPED / parked as
-     a future feature (2026-11-26)**, so the next executable task is Task 20
-     (full build verification) and then Task 21 (packaging, enabled
-     2026-11-26).
+     a future feature (2026-11-26)**. Task 20 (full build verification) and
+     Task 21 (packaging) are **DONE (2026-11-26)**; the only open item on the
+     Windows chain is Task 16's remaining headless asset-wait follow-up.
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -839,9 +838,8 @@ port, record it and continue with the next.
       join) -> Task 12 ...`; **Part B (GUID/HWID restore) is STOPPED / parked
       with Task 18 (points persistence, stopped 2026-11-26)**. Do not claim Part
       B passed and do not start it without an explicit user request. Task 20
-      (full build) and Task 21 (packaging) are **ENABLED (2026-11-26)** but do
-      not include the Task 18 WIP: Task 20 runs next after Task 17/the stopped
-      Task 18, then Task 21.
+      (full build) and Task 21 (packaging) are **DONE (2026-11-26)** and do not
+      include the Task 18 WIP.
     - **Non-goals:** implementing the dedicated server (Task 11), implementing
       GUID persistence (Task 18), packaging (Task 21), full build
       (Task 20). No deletion outside `%TEMP%\opencode` without user
@@ -1125,9 +1123,8 @@ port, record it and continue with the next.
    `+back` pulses every 20 s); the 10p round-6 budget is 88, not 78; one
    10p attempt hit the known client-load flake. Task 17 (colour identity),
    Task 18 (GUID/HWID) and Task 11b Part B were not touched; Task 18 and Part
-   B are now **STOPPED / parked (2026-11-26)**. Task 20/21 are enabled for
-   implementation (2026-11-26); Task 20 runs next after Task 17/the stopped
-   Task 18, then Task 21.
+   B are now **STOPPED / parked (2026-11-26)**. Task 20 (full build) and Task
+   21 (packaging) are **DONE (2026-11-26)**.
 
     **Tab player list with more than 4 players (scoreboard checks):**
     - The client-side scorebar colours were fixed in Task 3:
@@ -1895,11 +1892,9 @@ port, record it and continue with the next.
       installed to generate the dump (only to analyze).
     - **Order:** runs **after Task 16c** (whose generated build info it quotes)
       and before Task 17; no renumbering. Task 16c in turn runs after Task 16.
-      Task 20 (full build) and Task 21 (packaging) are enabled for
-      implementation (2026-11-26); with Task 18 stopped/parked, Task 20 runs
-      next after Task 17/the stopped Task 18 and Task 21 follows. This task
-      does not touch them. The user is off; this is a plan task only, no
-      execution now.
+      Task 20 (full build) and Task 21 (packaging) were enabled at plan time
+      and are now **DONE (2026-11-26)**; this task does not touch them. The
+      user is off; this is a plan task only, no execution now.
 
 20. **Task 17 - match the Tab stats colours to the overhead player-name
     colours** (user instruction 2026-11-25). **Status: DONE (2026-11-26).**
@@ -1987,8 +1982,8 @@ port, record it and continue with the next.
 
     **Order/process:** own fresh subagent **after Task 16b (which follows
     Task 16c)**; it ran before the now-stopped **Task 18 (points
-    persistence)**, and **Task 20 (full build verification) is next, then Task
-    21 (packaging)**, strictly sequential - **no parallel game
+    persistence)**; **Task 20 (full build verification) and Task 21 (packaging)
+    are DONE (2026-11-26)**, strictly sequential - **no parallel game
     runs**; no deletion
     outside `%TEMP%\opencode` without explicit user confirmation; all
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
@@ -2410,8 +2405,9 @@ port, record it and continue with the next.
 
     **Order/process:** **STOPPED / parked (2026-11-26) after Task 17; do not
     start it without an explicit user request.** With Task 18 stopped, **Task
-    20 (full build verification) is the next executable task and Task 21
-    (packaging, LAST) follows it**; Task 20 does not include any Task 18 code.
+    20 (full build verification) and Task 21 (packaging, LAST) are DONE
+    (2026-11-26)**; neither includes any Task 18 code. The only open item on
+    the Windows chain is Task 16's remaining headless asset-wait follow-up.
     If the user ever restarts Task 18, it runs in its own fresh subagent,
     strictly sequential - **no parallel game runs**; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
@@ -2426,8 +2422,9 @@ port, record it and continue with the next.
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
 22. **Task 20 - full "build everything" verification -> `bo1zmax_full_game`**
-    (**DONE (2026-11-26)**; build id `2026-11-26-16-43-48-0b329ed`; Task 21 is
-    next and reuses that id; does **not** include the parked Task 18 WIP).
+    (**DONE (2026-11-26)**; build id `2026-11-26-16-43-48-0b329ed`; Task 21
+    shipped that exact id and is also **DONE**; does **not** include the parked
+    Task 18 WIP).
 
     **Status: DONE (2026-11-26).** Build id **`2026-11-26-16-43-48-0b329ed`**
     (source `main` @ **`0b329ed`**, clean, step-0 loose-file fallback
@@ -2450,7 +2447,8 @@ port, record it and continue with the next.
     SHA-256 `c0668c4f...c58c`, real headed runtime frame) + copy
     `smoke\task20-build-smoke.jpg`. `manifest.md`/`build-info.txt` complete with
     every runtime file hash. Full write-up `docs/task20-build-verification.md`.
-    **Task 21 (packaging) is next and ships this exact `<id>`.**
+    **Task 21 (packaging) shipped this exact `<id>` and is DONE
+    (2026-11-26); see the Task 21 status below.**
 
     Original layout (kept for Task 21): the old "ON HOLD" marker is lifted.
     **Task 18 is STOPPED / parked as a future feature (2026-11-26)** and is not
@@ -2582,13 +2580,23 @@ port, record it and continue with the next.
     (finalization and current build first), `mods/README.md` (the mod table and
     per-mod detail this release uses).
 23. **Task 21 - final packaging + README -> `bo1zmax_full_game\distribution`**
-    (**ENABLED for implementation 2026-11-26**; LAST task, runs after Task 20 in
-    its own subagent).
+    (**DONE (2026-11-26)**; LAST task, after Task 20; build id
+    `2026-11-26-16-43-48-0b329ed`).
 
-    **Status: ENABLED / READY (user instruction 2026-11-26: "enable task 20,21
-    to implementation").** The layout below was refined with the user on
-    2026-11-26 and approved; the old ON HOLD marker is lifted. It is the final
-    deliverable and runs only after Task 20 has produced the build it ships.
+    **Status: DONE (2026-11-26).** Output
+    `C:\dev\projects\github\bo1zmax_full_game\distribution\2026-11-26-16-43-48-0b329ed\`:
+    **91 files / 37,166,787 B**, payload (90 files) SHA-256
+    `23b821ce...b966`. 80/80 Task 20 runtime files are byte-identical, no game
+    data and no absolute paths. Launcher modes Host/Join/Dedicated were tested
+    from an `X:` subst copy with a junction to the real assets; the 10-player
+    run was **10/10** (dedicated host + 10 headless pure clients, all Tab rows,
+    no `Com_ERROR:`/assert/`Timing out client`, all exit 0). A first 9/10
+    attempt was a shared-local-port harness issue, fixed with the test-only
+    `-LocalPort` and recorded in the doc. `pluto_t5_full_game` unchanged (427
+    files, 12,138,748,288 B, listing hash identical, 0 diffs). JPGs
+    `docs/shots/task21-package.jpg` (800x600, 149,518 B) and
+    `task21-package-layout.jpg`; full write-up `docs/task21-package.md`.
+    The layout below was refined with the user on 2026-11-26 and approved.
     User instructions:
 
     > "task 21 output goes to distribution/timestamp, github hash/.... - and
