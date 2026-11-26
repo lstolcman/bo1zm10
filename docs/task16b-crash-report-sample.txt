@@ -1,0 +1,115 @@
+﻿Task 16b - crash report sample and manifest
+==============================================
+
+This is real output from the clean Release build at commit a951fd5
+(BO1Zombies.exe 11,549,696 B), produced by a headed client crash
+(bo1_crash_test_after_ms 15000, deliberate write to address 0). The user
+name and the exact user profile path are redacted to <user>; nothing else
+is edited. The test report was left in place on the test machine:
+  C:\Users\<user>\Documents\BO1Zombies\crashdumps\20261126-152557-a951fd5-client
+
+Build identity at test time:
+  git rev-parse HEAD       a951fd54027c65fba959146a942cae700c319987
+  short                    a951fd5
+  branch                   main
+  dirty                    0 (git status --porcelain --untracked-files=no empty)
+  BO1Zombies.exe           11,549,696 B
+
+crash.txt header (the first block of the real report):
+--------------------------------------------------------------
+report_format: 1
+report_kind: crash
+reason: test_crash (deliberate access violation)
+created_local: 2026-11-26 15:25:57
+created_utc: 2026-11-26 14:25:57 UTC
+build_short: a951fd5
+build_sha: a951fd54027c65fba959146a942cae700c319987
+build_dirty: 0
+build_branch: main
+build_date_utc: 2026-11-26T14:25:21Z
+build_date_local: 2026-11-26T15:25:21+0100
+build_config: Release
+build_arch: Win32
+build_compiler: MSVC 19.44.35230.0 (CMake 4.5.1)
+build_git_status: ok
+build_line: BO1 a951fd5 2026-11-26T14:25:21Z Release Win32
+product: Call of Duty: Black Ops - Zombies (BO1Zombies port)
+product_version: COD_T5_R MP 7.0.61 CL(794515) CODPCAB-V64 Fri Nov 05 11:33:52 2010 / Call of Duty Multiplayer - Release
+exe_path: C:\dev\projects\github\bo1zm10\build\Release\BO1Zombies.exe
+exe_size: 11549696
+pdb_path: C:\dev\projects\github\bo1zm10\build\Release\BO1Zombies.pdb
+command_line: "C:\dev\projects\github\bo1zm10\build\Release\BO1Zombies.exe" +set fs_b "C:\dev\projects\github\bo1zm10\build\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build\Release" +set fs_cdpath "C:\dev\projects\github\pluto_t5_full_game" +set logfile 2 +set net_ip 127.0.0.1 +set r_fullscreen 0 +set r_customMode 800x600 +set com_maxfps 15 +set bo1_zombies 1 +set bo1_crash_test_after_ms 15000 
+role: listen-server client
+game_mode: zombies (Zombie mode)
+map: frontend
+zone: frontend
+gametype: tdm
+players: 1
+max_players: 10
+server_time_ms: 10200
+level_time_ms: 10200
+fs_mods: 
+exception_code: 0xC0000005
+exception_name: EXCEPTION_ACCESS_VIOLATION
+exception_address: 0x00B6C001
+exception_module: BO1Zombies.exe+0x76C001 (RVA 0x76C001, image base 0x00400000)
+exception_thread: 20376
+exception_access: write at 0x00000000
+dump_file: crash.dmp
+dump_path: C:\Users\<user>\Documents\BO1Zombies\crashdumps\20261126-152557-a951fd5-client\crash.dmp
+dump_size: 90423
+dump_magic: MDMP
+dump_flags: MiniDumpNormal (0x00000000)
+dump_error: (none)
+dump_sha256: not computed in-process; run: certutil -hashfile "C:\Users\<user>\Documents\BO1Zombies\crashdumps\20261126-152557-a951fd5-client\crash.dmp" SHA256
+report_dir: C:\Users\<user>\Documents\BO1Zombies\crashdumps\20261126-152557-a951fd5-client
+zip_file: crash-report.zip
+zip_max_mb: 200
+keep_reports: 20
+keep_mb: 2048
+privacy: the dump may contain parts of process memory, user names and file paths.
+how_to_send: send ONLY crash-report.zip plus what you were doing; do not send the game folder.
+--------------------------------------------------------------
+
+Report folder contents:
+--------------------------------------------------------------
+.bo1-crash-report               140 B
+bo1_emergency.log               214 B
+console_mp.log              955 840 B
+crash.dmp                    90 423 B
+crash.txt                    26 932 B
+crash-report.zip          1 407 868 B
+dvars.txt                     4 334 B
+games_mp.log                288 809 B
+log-tail.txt                  9 764 B
+mods.txt                         74 B
+README.txt                    2 060 B
+report.md                    28 009 B
+system.txt                      406 B
+--------------------------------------------------------------
+
+crash-report.zip entries (store-only, written in-process):
+--------------------------------------------------------------
+crash.txt                    26 839 B
+report.md                    28 009 B
+system.txt                      406 B
+dvars.txt                     4 334 B
+mods.txt                         74 B
+log-tail.txt                  9 764 B
+README.txt                    2 060 B
+crash.dmp                    90 423 B
+console_mp.log              955 840 B
+games_mp.log                288 809 B
+bo1_emergency.log               214 B
+--------------------------------------------------------------
+
+crash.dmp:
+  size        90423 B
+  first bytes MDMP (Windows minidump magic)
+  flags       MiniDumpNormal (see dump_flags in the header)
+
+Path redaction: the original crash.txt/report.md contain the real absolute
+paths (including the user name); they are not committed. The committed JPG
+docs/shots/task16b-crash-report.jpg is rendered from this same report with
+the user name redacted.
+

@@ -8,7 +8,8 @@ is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
 B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
 Task 16c (generated build info) is DONE (2026-11-26); Task 16b (crash report
-bundle) is REQUESTED and runs next. Task 20/21 ON HOLD). Read
+bundle) is DONE (2026-11-26, code commit `a951fd5`); Task 17 runs next. Task
+20/21 ON HOLD). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
@@ -18,8 +19,10 @@ build/run steps) first.
   Task 16c -> Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. **Task 16
   is IN PROGRESS / WIP**: its `0xC0000005` root cause is found and fixed
   (commit `78bef4b`), but the 10-consecutive zero-timeout 10p acceptance is
-  blocked by the known headless asset-wait flake (no crash). Task 20/21 stay ON
-  HOLD and last; Task 11b is a lettered track (Part B after Task 18). Task 14
+  blocked by the known headless asset-wait flake (no crash). **Task 16b is DONE
+  (2026-11-26, code commit `a951fd5`)**, so the next executable task is
+  **Task 17**. Task 20/21 stay ON HOLD and last; Task 11b is a lettered track
+  (Part B after Task 18). Task 14
   (heavy C++ status screen) is not mainline: it is on branch
   `task14-loading-screen`.
 - **Task 16 (WIP) — crash fixed, headless asset-wait remains.** The crash was a
@@ -67,17 +70,32 @@ build/run steps) first.
   `docs/shots/task16c-build-info.jpg` (800x600, 106,312 B, real `Press Any Key`
   frame with the version line). Task 16b must call
   `Com_GetBO1BuildInfo()`/the `BO1_BUILD_*` macros at crash time, never git.
-- **Task 16b (crash report bundle) is REQUESTED / not implemented.** It runs
-  next: it writes every crash to
-  `C:\Users\<username>\Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
-  (Documents known folder, OneDrive-safe; fallbacks `%USERPROFILE%\Documents`
-  and `%LOCALAPPDATA%`, `bo1_crash_dump_dir` override) with a **binary**
-  `MiniDumpWriteDump` `.dmp` (`MDMP`) and a **text** `crash.txt` header
-  (timestamp, build SHA/date, OS, GPU/driver, CPU/RAM, role/map/players,
-  exception, dump size/magic), `README.txt` + `crash-report.zip` for one-step
-  sending, retention/privacy rules and a recursion guard. The dump is not text;
-  the header is. Task 16b quotes the 16c values, not the working tree at crash
-  time.
+- **Task 16b (crash report bundle) is DONE (2026-11-26, code commit `a951fd5`,
+  `docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`,
+  sanitized sample `docs/task16b-crash-report-sample.txt`).** Every unhandled
+  exception (headless/logging/miniDumper/PrivateUnhandledExceptionFilter), fatal
+  `Com_Error`/`Sys_Error`, fatal assert, `std::terminate`, purecall and invalid
+  CRT parameter goes through `src/win32/win_crashdump.cpp` and one
+  `InterlockedCompareExchange` guard. It writes
+  `Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
+  (Documents known folder, OneDrive-safe; `%USERPROFILE%\Documents`,
+  `%LOCALAPPDATA%`, exe last resort; `bo1_crash_dump_dir` override) with a
+  **binary** `MiniDumpWriteDump` `crash.dmp` (`MDMP`, `MiniDumpNormal`), a
+  **text** `crash.txt` header (Task 16c SHA/date/branch/dirty, OS, GPU/driver,
+  CPU/RAM, role/map/players, exception, dump size/magic), `report.md`,
+  `system.txt`/`dvars.txt`/`mods.txt`/`log-tail.txt`, log copies, `README.txt`
+  and the in-process store-only `crash-report.zip`. A headed crash shows a
+  bounded 60 s "Crash report saved" dialog (TaskDialog/MessageBox); headless and
+  dedicated never block. `bo1_crashreport_open`/`_zip`, `bo1_crash_test` and the
+  crash cvars are registered; retention is 20 reports/2048 MB, marker-only,
+  oldest first. No git is run at crash time. Clean build `a951fd5`,
+  `BO1Zombies.exe` 11,549,696 B; tests: Documents client report
+  `20261126-152557-a951fd5-client` (dump 90,423 B MDMP, zip 1,407,868 B/11
+  entries), clean server `%TEMP%\opencode\t16b-clean-server\20261126-152641-a951fd5-server`,
+  Com_Error/assert/std::terminate, dump/zip/fallback/retention failure injection,
+  `bo1_crashreport_zip`/`_open`, 60 s dialog timeout (exit 3 after 73 s). The
+  PDB CodeView name fix (`$<TARGET_PDB_FILE_NAME:BO1Zombies>`) makes function
+  symbolization work. Task 17 is next.
 - **Task 19 DONE (2026-11-26)**: ping column on the zombie Tab board. Name
   `0.625` -> `0.525`, Ping `0.1f` `CGAME_SB_PING` alignment 2 as the rightmost
   column; solo table count 5; header right-aligned; 20-unit extra right inset
@@ -791,15 +809,15 @@ The user was off; all input was automated with SendInput. No
   with the device enum, the retail Apply script works, and a UI-only change is
   applied on `snd_restart` or at the next level load. **Task 19 (ping) is DONE
   (2026-11-26)** (`docs/task19-ping.md`, JPG
-  `docs/shots/task19-ping-scoreboard.jpg`); Task 14c is DONE, Task 16 is WIP, and
-  Task 16c (generated build info) is DONE; next is Task 16b (crash report
-  bundle).
+  `docs/shots/task19-ping-scoreboard.jpg`); Task 14c is DONE, Task 16 is WIP,
+  Task 16c (generated build info) and Task 16b (crash report bundle, code
+  `a951fd5`) are DONE; next is Task 17.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
   `c546d4d`. Plan additions: Task 15 sound selector (`0f979f4`), Task 16
   client-load crash (`6d1de1c`), Task 16b crash dump + agent handoff
-  (`ed2cdf5`; current `win_mini_dumper.cpp` is stubbed `#if 0`), Task 17 player
+  (`ed2cdf5`; `win_mini_dumper.cpp` was stubbed `#if 0` before `a951fd5`), Task 17 player
   colours (`860c844`), Task 18 points persistence (`981ab5c`; Win10/11-first
   with Win7 alternatives `85cef5d`), Task 19 ping column (`023133c`), Task 11b
   dedicated-server late-join test (`6b107bd`; Part A after Task 11, Part B after
@@ -894,7 +912,9 @@ The user was off; all input was automated with SendInput. No
 - Next: **Task 14c** is DONE; **Task 16 is IN PROGRESS / WIP** (crash fixed in
   `78bef4b`, headless asset-wait flake remains). **Task 16c (generated build
   info) is DONE (2026-11-26, commit `14c389a`, `docs/task16c-build-info.md`, JPG
-  `docs/shots/task16c-build-info.jpg`); Task 16b (crash report bundle) is next.**
+  `docs/shots/task16c-build-info.jpg`); Task 16b (crash report bundle) is DONE
+  (2026-11-26, code commit `a951fd5`, `docs/task16b-crash-report.md`, JPG
+  `docs/shots/task16b-crash-report.jpg`); Task 17 is next.**
   Task 19 (ping column) is DONE
   (2026-11-26). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13 and Task 15 are DONE: Task 9
@@ -919,7 +939,8 @@ The user was off; all input was automated with SendInput. No
   `docs/task11c-linux-handoff.md` there; not merged to main); **Task 11d (full
   Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b and
   Task 14c are DONE. **Task 16c (generated build info) is DONE (2026-11-26,
-  commit `14c389a`); Task 16b (crash report bundle) is REQUESTED and runs next.**
+  commit `14c389a`); Task 16b (crash report bundle) is DONE (code `a951fd5`);
+  Task 17 is next.**
   Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task

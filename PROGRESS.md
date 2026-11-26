@@ -3,6 +3,95 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 16b readable crash bundle (DONE)
+
+**Problem.** `miniDumper::writeMiniDump` was stubbed (`#if 0`), so no `.dmp` was
+written; `PrivateUnhandledExceptionFilter` only built `g_ExceptionStr` and called
+`Com_Error(ERR_FATAL)`. A crash had no readable report, no binary dump, no build
+identity and no one-step send. The CodeView PDB name was also wrong:
+`/PDBALTPATH:%_PDB%` reached link.exe as `%%_PDB%%` and embedded
+`%%%BO1Zombies.pdb%%%`, so symbolizers could not find `BO1Zombies.pdb`.
+
+**Implementation.** New `src/win32/win_crashdump.cpp/.h` is the one path for
+unhandled exceptions (headless/logging/miniDumper/PrivateUnhandledExceptionFilter),
+fatal `Com_Error`/`Sys_Error`, fatal asserts (`Assert_MyHandler` ->
+`Sys_CrashDump_NoteAssert` -> `__debugbreak`), `std::terminate`, `_purecall` and
+the invalid CRT parameter handler. A `static volatile LONG` +
+`InterlockedCompareExchange` guard covers report writing, dump, zip, dialog,
+`Com_Error` and filter re-entry; one report per process, then exit, no loop.
+The folder is
+`Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
+via `SHGetKnownFolderPath(FOLDERID_Documents)`/`CoTaskMemFree`, created without
+admin; fallbacks `%USERPROFILE%\Documents`, `%LOCALAPPDATA%`, exe last resort;
+`bo1_crash_dump_dir` overrides (absolute or relative to `fs_homepath`); collisions
+get `-2`, `-3`. The bundle has a binary `crash.dmp` (`MiniDumpWriteDump` from
+dynamically loaded dbghelp, `MDMP`, `MiniDumpNormal`; `bo1_crash_dump_full 1` for
+full memory), a plain `crash.txt` with `report_format: 1` and the Task 16c
+`BO1_BUILD_*` identity/OS/GPU/CPU/role/map/dvars/stack, `report.md`,
+`system.txt`, `dvars.txt`, `mods.txt`, `log-tail.txt`, log copies, `README.txt`,
+the in-process store-only `crash-report.zip` and the `.bo1-crash-report` marker.
+A headed crash shows a bounded 60 s "Crash report saved" dialog (TaskDialog when
+comctl32 v6 is active, MessageBox fallback: Open on Yes, Copy path/Close for
+TaskDialog); headless/dedicated never block and no-op logging is used when there
+is no report. Retention is 20 reports/2048 MB, marker-only folders, oldest
+first, no reparse traversal, never the current report; prunes are logged.
+Cvars: `bo1_crash_dump 1`, `bo1_crash_dump_dir ""`, `bo1_crash_dump_full 0`,
+`bo1_crash_zip 1`, `bo1_crash_zip_max_mb 200`, `bo1_crash_keep_reports 20`,
+`bo1_crash_keep_mb 2048`, `bo1_crash_dialog 1`; test-only
+`bo1_crash_test_after_ms`, `bo1_crash_test_dump_fail`, `bo1_crash_test_zip_fail`.
+Commands: `bo1_crash_test`, `bo1_crash_test_error`, `bo1_crash_test_assert`,
+`bo1_crash_test_terminate`, `bo1_crashreport_open`, `bo1_crashreport_zip`.
+`CMakeLists.txt` now links shell32/ole32/advapi32/psapi/comctl32/user32/gdi32 and
+uses `$<TARGET_PDB_FILE_NAME:BO1Zombies>` for `/PDBALTPATH`, so the CodeView name
+is `BO1Zombies.pdb` (or `BO1Zombies_profile.pdb`) and symbolization works.
+
+**Clean build/tests (commit `a951fd5`, dirty 0).** Win32 Release exit 0,
+`BO1Zombies.exe` **11,549,696 B** (15:25:32); header `a951fd5` /
+`a951fd54027c65fba959146a942cae700c319987`, branch main, UTC
+`2026-11-26T14:25:21Z`, Release/Win32, MSVC 19.44.35230.0 (CMake 4.5.1); log
+`%TEMP%\opencode\t16b-build-clean.log`.
+
+- **Default Documents, headed client** (`+set bo1_zombies 1 +set
+  bo1_crash_test_after_ms 15000`, 800x600): report
+  `C:\Users\Ryzen3600\Documents\BO1Zombies\crashdumps\20261126-152557-a951fd5-client`;
+  13 files; `crash.dmp` 90,423 B first bytes `MDMP`; `crash-report.zip` 1,407,868 B
+  / 11 entries (opens and extracts); role listen-server client, map frontend,
+  players 1; 0xC0000005 write at 0; `build_short a951fd5`, dirty 0. The
+  `BO1Zombies crash` dialog (#32770 MessageBox fallback) was observed and closed;
+  exit 3 after 43 s; no WerFault/Application Error.
+- **Dedicated/headless** (`-Zombies`, `+set bo1_crash_test_after_ms 4000`):
+  `%TEMP%\opencode\t16b-clean-server\20261126-152641-a951fd5-server`; dump
+  56,974 B MDMP, zip 865,803 B, role headless-server; no window; exit 12.
+- **Com_Error** (`bo1_crash_test_error`): `%TEMP%\opencode\t16b-clean-err\
+  20261126-152647-a951fd5-server`; reason `fatal_com_error`, dump MDMP, zip ok;
+  exit 2 as before.
+- **Assert** (`bo1_crash_test_assert`): reason `assert`, assert text, exception
+  0x80000003, dump MDMP, zip ok. **std::terminate**: reason `std::terminate`,
+  dump MDMP, zip ok.
+- **Failure injection:** simulated dump failure -> no dump, crash.txt/report.md/
+  zip still there; simulated zip failure -> dump MDMP, zip absent, folder/README
+  intact; unwritable override (parent is a file) -> fallback to
+  `Documents\...\20261126-152734-a951fd5-server`; retention 25 marked fakes + 1
+  unmarked + root file -> 20 marked, six oldest pruned, unmarked/file untouched;
+  keep_mb 3 -> 1.65 MB after the post-zip pass; `bo1_crashreport_zip` rebuilt the
+  latest zip; `bo1_crashreport_open` opened an Explorer window titled
+  `20261126-152734-a951fd5-server`; empty root logs `no crash report found`.
+- **Dialog timeout:** `%TEMP%\opencode\t16b-dialog-timeout\
+  20261126-153038-a951fd5-client`; headed crash, dialog untouched, process exited
+  3 after 73 s (startup + 60 s bound), no WerFault.
+- Symbolization: clean client report first frame
+  `BO1Zombies.exe!Sys_CrashDump_TestCrash_f+0x181` (PDB fix). Full table and
+  limitations: `docs/task16b-crash-report.md`.
+
+**JPG/commit.** `docs/shots/task16b-crash-report.jpg` (800x600, 150,831 B)
+rendered from the clean client report (header, folder/zip, MDMP, exit 3, privacy
+facts; user name redacted); `docs/task16b-crash-report-sample.txt` (5 KB, real
+header/manifest, redacted). Code commit `a951fd5`; docs/JPG follow. Task 16
+remains WIP for the headless asset-wait flake; Task 16c DONE; next Task 17.
+Limitations: TaskDialog v6 manifest absent (MessageBox observed), fatal
+Com_Error keeps the engine error UI, source lines best effort under /LTCG, GPU
+VRAM best effort, `bo1_crash_dump_full` not exercised, ANSI MAX_PATH paths.
+
 ## 2026-11-26 — Task 16c generated build info (DONE)
 
 **Problem.** Every binary showed only the fixed retail identity
@@ -64,7 +153,7 @@ Win32`. Headed run
 bo1_autoquit 35000"`, exit 0 after 39 s, no WerFault/Application Error; no
 `bo1_testclient_*`/`bo1_clientCommands` on the headed host. Doc
 `docs/task16c-build-info.md`. Commit `14c389a`; Task 16 remains WIP for the
-headless asset-wait flake, Task 16b is next, Task 20/21 ON HOLD. Limitations:
+headless asset-wait flake, Task 16b is DONE (see the section above), Task 20/21 ON HOLD. Limitations:
 dirty is tracked-only; the header is refreshed at build start (a commit made
 during a build appears next build); detached HEAD records `HEAD`; PDB path
 unchanged; Task 16b must read the `BO1_BUILD_*` values at crash time, never run
@@ -305,9 +394,10 @@ duplicates the constants and `:67-81` names dumps with them; the dump writer
 **New order:**
 `Task 14b -> Task 19 -> Task 14c -> Task 15 -> Task 16 -> Task 16c -> Task 16b ->
 Task 17 -> Task 18 -> Task 20 -> Task 21`.
-Task 14c is still next; Task 16c and Task 16b are REQUESTED / not implemented.
-Task 19, Task 14b, Task 15, Task 11b Part A and the earlier tasks keep their
-status; Task 20/21 stay ON HOLD; Task 11c/11d stay stopped.
+Task 14c, Task 16c and Task 16b are now DONE; Task 17 is next (see the Task 16b
+section at the top of this file). Task 19, Task 14b, Task 15, Task 11b Part A
+and the earlier tasks keep their status; Task 20/21 stay ON HOLD; Task 11c/11d
+stay stopped.
 
 **Task 16c (new, runs before 16b):** generate at build/configure time and embed
 the full git SHA, short SHA (7+), `-dirty` (tracked changes only;
@@ -323,7 +413,7 @@ SHA equals `git rev-parse HEAD`, a tracked modification showing `-dirty`, a
 fresh commit updating without source edits, and a real 800x600 JPG
 `docs/shots/task16c-build-info.jpg` (not faked).
 
-**Task 16b (extended, runs after 16c):** crash bundles go to
+**Task 16b (extended, implemented in `a951fd5`; see the top section):** crash bundles go to
 `C:\Users\<username>\Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
 via `SHGetKnownFolderPath(FOLDERID_Documents)` (OneDrive-redirected Documents
 works; fallbacks `%USERPROFILE%\Documents`, `%LOCALAPPDATA%`;

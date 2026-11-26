@@ -270,8 +270,9 @@ is **DONE (2026-11-26)**; **Task 19 (ping) is DONE (2026-11-26)**; Task 14c
 WIP** (crash root cause fixed on 2026-11-26; the headless asset-wait flake still
 blocks the literal 10-consecutive clean-load acceptance, see the Task 16 section).
 Task 16c (generated build info) is **DONE (2026-11-26, commit `14c389a`)**;
-Task 16b (crash report bundle) is **REQUESTED / not implemented** and runs next,
-because 16b quotes the generated build SHA.
+Task 16b (crash report bundle) is **DONE (2026-11-26, code commit `a951fd5`,
+`docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`)**;
+Task 17 is next.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
 DONE; Task 16 is WIP (crash root cause fixed in `78bef4b`, headless asset-wait
@@ -319,7 +320,9 @@ button across `vid_restart`, JPG `docs/shots/task14c-titlebar-vidrestart.jpg`),
 and **Task 16 is IN PROGRESS / WIP** (crash fixed; the headless asset-wait flake
 remains). **Task 16c (generated build info) is DONE (2026-11-26, commit
 `14c389a`, `docs/task16c-build-info.md`, JPG `docs/shots/task16c-build-info.jpg`);
-Task 16b (crash report bundle) is next.** Task 11c is
+Task 16b (crash report bundle) is DONE (2026-11-26, code commit `a951fd5`,
+`docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`);
+Task 17 is next.** Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
@@ -1662,14 +1665,18 @@ port, record it and continue with the next.
     **Task 16b - readable crash dump + easy send + agent handoff on every game
     crash (user instruction 2026-11-26; extended 2026-11-26):**
 
-    - **Status:** REQUESTED / not implemented (2026-11-26). Plan only; extended
-      by the user instruction to save the report under the user's Documents,
-      make the dump/text distinction explicit and add one-step sending.
+    - **Status:** **DONE (2026-11-26)**, code commit `a951fd5`
+      (`task16b: readable crash bundle (dump, crash.txt, zip, handoff)`); full
+      write-up, bundle/header tables, test matrix, failure injection, retention
+      and limitations in `docs/task16b-crash-report.md`; sanitized real sample
+      `docs/task16b-crash-report-sample.txt`; 800x600 JPG
+      `docs/shots/task16b-crash-report.jpg` (150,831 B). Clean build `a951fd5`,
+      dirty 0, `BO1Zombies.exe` 11,549,696 B. Task 17 is next.
     - **Goal:** every game crash (client **and** dedicated server) produces a
       self-contained, readable crash report bundle that another agent can use to
       find the bug, its origin and the fix, and that a non-technical player can
       send in one step. No crash may be silent, and no report may be overwritten.
-    - **Current state (verified 2026-11-26, do not duplicate this path):**
+    - **Original state (before `a951fd5`; kept as the audit trail):**
       `Sys_StartMiniDump(1)` is called by default
       (`src/win32/win_main.cpp:2359-2360`, unless the command line has
       `nodump`); `miniDumper::miniDumper`
