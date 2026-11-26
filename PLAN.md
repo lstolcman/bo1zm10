@@ -747,7 +747,163 @@ port, record it and continue with the next.
       GUID persistence (Task 18), packaging (Task 21, on hold), full build
       (Task 20, on hold). No deletion outside `%TEMP%\opencode` without user
       confirmation. The user is off; automate everything.
-10. **Task 12 — known risks + GSC check**: go through the "Known risks" section
+10. **Task 11c - Linux dedicated server for Ubuntu WSL (extends Task 11; user
+    instruction 2026-11-26):**
+
+    **Status: PENDING - new task, added 2026-11-26 as a plan entry. Nothing is
+    built, run or verified yet; do not claim any part of it done.**
+
+    **Goal:** build a native **Linux dedicated server** from this source and run
+    a zombie server in **Ubuntu WSL** with gcc/g++ and CMake (Unix Makefiles), so
+    the Windows clients from Task 11 can join it. It must compile and run, and
+    the task must document the dedicated-server options, the compile steps, the
+    run command, the ports to open and the exact zombie files needed.
+
+    **Environment (user-provided):** WSL Ubuntu; the project is
+    `/mnt/c/dev/projects/github/bo1zm10/`; the game data is
+    `/mnt/c/dev/projects/github/pluto_t5_full_game/`; the PDBs are
+    `/mnt/c/dev/projects/github/Call\ of\ Duty\ -\ Black\ Ops\ PC\ Server/`
+    (escape the spaces). **Do not copy game files.** Use symlinks and
+    `fs_basepath` / `fs_homepath` / `fs_cdpath` / `fs_game` / `fs_mods` to the
+    `/mnt/c` data; the Linux build can live in `build-linux/` (already ignored
+    by the `build-*/` rule) or a WSL-native path. The user wrote "apk install";
+    Ubuntu/WSL uses **apt** (`sudo apt-get install ...`), not apk - note the
+    correction in the doc and install only the missing build deps (gcc, g++,
+    make, cmake, libc6-dev, and `gcc-multilib` / `g++-multilib` /
+    `libc6-dev-i386` if the 32-bit decision below is taken). Do not copy or
+    edit the Windows install.
+
+    **Build:** add a Linux/dedicated CMake option and target (e.g.
+    `BO1_PLATFORM=linux`, `BO1_DEDICATED=ON`, target `BO1ZombiesDed`) and use
+    the **Unix Makefiles** generator:
+
+    ```sh
+    cmake -S . -B build-linux -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+      -DBO1_PLATFORM=linux -DBO1_DEDICATED=ON
+    cmake --build build-linux -j"$(nproc)"
+    ```
+
+    Exclude/guard the Win32-only code: window/message loop (`src/win32`, esp.
+    `win_main.cpp`, `win_wndproc.cpp`, `win_input.cpp`, `win_gamepad.cpp`,
+    `win_syscon.cpp`), the DirectX/D3D renderer (`src/gfx_d3d`, DXSDK
+    headers/libs, `d3d9`/`d3dx9`/`dxguid`/`dxerr`), audio (`xapobase`, XAudio2,
+    DirectSound, `winmm`, `xinput`), Bink/NVAPI/Steam DLL imports
+    (`binkw32.lib`, `nvapi.lib`, `steam_api.lib`), the crash dumper (Task 16b)
+    and the client-only modules (cgame/UI/demo/live). Keep the
+    server/game/qcommon core and the GSC interpreter, and add a minimal POSIX
+    layer for sockets (`win_net.cpp` -> BSD `socket`/`sendto`/`recvfrom`),
+    threads/timing (`pthread`, `clock_gettime`/`nanosleep`), filesystem
+    (`fs_*` paths, `opendir`/`readdir`, case sensitivity) and a stdin/stdout
+    server console; link `pthread`, `dl`, `m`. No renderer, audio, local client
+    or X11. Keep the Windows build working unchanged (`BO1_PLATFORM` defaults
+    to win32). Decide 32-bit vs 64-bit early: the Windows engine is Win32/x86
+    with inline asm and pointer-sized structures, so `-m32` (multilib) is the
+    low-risk first try; only go native 64-bit if multilib is unavailable and
+    then guard every asm/pointer-size assumption. Record the compiler version,
+    flags and WSL kernel in the doc.
+
+    **Run:** a documented command with `+set dedicated 1`, `fs_basepath` /
+    `fs_homepath` / `fs_cdpath` pointing at the symlinked `/mnt/c` data,
+    `net_port 3074`, `sv_maxclients 10`, `bo1_zombies 1`,
+    `fs_mods kbcoop,task8shots`, `+devmap zombie_cod5_prototype` (or another
+    zombie map). Suggested layout: a writable `build-linux/run/` holding the
+    binary and `main -> /mnt/c/.../pluto_t5_full_game/main`, `zone -> .../zone`,
+    `mods -> /mnt/c/dev/projects/github/bo1zm10/mods`; `fs_basepath` and
+    `fs_cdpath` point at that run dir, `fs_homepath` is the same writable dir so
+    logs/cfg do not land in the Windows install:
+
+    ```sh
+    cd build-linux/run
+    ln -sfn /mnt/c/dev/projects/github/pluto_t5_full_game/main main
+    ln -sfn /mnt/c/dev/projects/github/pluto_t5_full_game/zone zone
+    ln -sfn /mnt/c/dev/projects/github/bo1zm10/mods mods
+    ./BO1ZombiesDed +set dedicated 1 +set bo1_zombies 1 \
+      +set fs_basepath "$PWD" +set fs_homepath "$PWD" +set fs_cdpath "$PWD" \
+      +set net_ip 0.0.0.0 +set net_port 3074 \
+      +set sv_maxclients 10 +set com_maxclients 10 \
+      +set bo1_expectedplayers 10 +set fs_mods kbcoop,task8shots \
+      +set logfile 2 +devmap zombie_cod5_prototype
+    ```
+
+    Client: `connect <host>:3074` with the Task 11 Windows exe. Document the
+    server options at least: `dedicated`, `bo1_zombies`, `net_ip`, `net_port`,
+    `sv_maxclients`, `com_maxclients`, `bo1_expectedplayers`, `fs_basepath`,
+    `fs_homepath`, `fs_cdpath`, `fs_game`, `fs_mods`, `logfile`, `bo1_autoquit`
+    (test), `bo1_empty_reset`/`bo1_empty_reset_delay_ms`,
+    `bo1_join_freeze_ms`, `bo1_late_join_initial_score`, and the server console
+    commands (`status`, `say`, `kick`, `map`, `bo1_lobbystart`).
+
+    **Ports/firewall:** document **UDP 3074** as the game port (the only port a
+    direct `connect` needs; no Steam ports). Cover the WSL networking traps:
+    - **WSL2 default NAT:** LAN clients cannot reach the WSL address directly.
+      `netsh interface portproxy` forwards **TCP only**, so it is not a UDP
+      solution. Use Windows 11 `networkingMode=mirrored` in
+      `%UserProfile%\.wslconfig` (then a Windows Firewall inbound UDP 3074 rule,
+      and the Hyper-V firewall if it blocks inbound), or a UDP relay on the
+      Windows host to the WSL IP, or run the client on the Windows host and
+      verify `localhost:3074` (UDP localhost forwarding is not guaranteed in NAT
+      mode - test it).
+    - **WSL1** shares the Windows network stack: `net_ip 0.0.0.0` plus the
+      firewall rule should be LAN-reachable; record the WSL version used.
+    - **Windows Firewall:** allow inbound UDP 3074 for the server; if `ufw` is
+      enabled in WSL, `sudo ufw allow 3074/udp`. Record the exact `connect`
+      address used in the evidence.
+
+    **Exact zombie files:** document and verify what the Linux server opens:
+    - the `BO1ZombiesDed` binary and its own Linux debug info (ELF/DWARF); the
+      Windows `.pdb` files cannot symbolize it - the PDB folder is for retail/
+      Windows symbolization and crash work only (Task 16/16b);
+    - `main/`: the `iw_*.iwd` set and `localized_English_iw*.iwd` the engine
+      maps, plus `localization.txt` (on Windows it is read from the working
+      directory - verify the Linux equivalent); `main/video` is not needed by a
+      dedicated server;
+    - `zone/Common/`: the likely set (confirm each in the FS open log) is
+      `code_pre_gfx_mp.ff`, `code_post_gfx_mp.ff`, `common_mp.ff`,
+      `common_zombie.ff`,
+      `common_zombie_patch.ff`, `ui_mp.ff`, `patch_mp.ff`, `patch_ui_mp.ff`,
+      plus the map zone `zombie_cod5_prototype.ff` +
+      `zombie_cod5_prototype_patch.ff`; `zone/English/` needs the matching
+      `en_code_pre_gfx_mp.ff`, `en_code_post_gfx_mp.ff`, `en_common_zombie.ff`
+      and `en_zombie_cod5_prototype.ff`;
+    - `mods/kbcoop` and `mods/task8shots` GSC from the repo `mods/` tree (no
+      copy); `mp/zombiemode.csv`/the score table and the UI/menu data the
+      server reads come from the game's fastfiles/iwds, not from loose files
+      in the install root - confirm with the FS open log;
+    - **no Windows DLLs** (`binkw32`, `steam*`, `d3dx9_43`, `xinput1_3`,
+      `msvcp140`, `vcruntime140`) and no `.pdb` at runtime.
+    Verify by logging every `FS_` open (or `strace -f -e openat`) that the
+    server reads only through the symlinked `fs_*` paths and writes only to
+    `fs_homepath`; compare the Windows install's mtimes/hashes before and after
+    to prove it was not modified. The final exact list goes into
+    `docs/task11c-linux-dedicated.md`, not "the whole install".
+
+    **Acceptance:** compiles cleanly in Ubuntu WSL (record gcc/g++/CMake
+    versions and warnings); the server starts and logs
+    `Server: zombie_cod5_prototype`; a **Windows client** (Task 11's
+    `BO1Zombies.exe`, same commit) connects with `connect <host>:3074` and plays
+    zombies - round 1 starts, zombies spawn, the player can move and shoot; 10
+    players if practical (at least 2 otherwise; record the actual count and why);
+    no crash, assert or `Com_ERROR` on the Linux server; the game data is
+    referenced through symlinks, not copied, and the Windows install is not
+    modified. Evidence: one committed 800x600 JPG
+    `docs/shots/task11c-linux-dedicated.jpg` showing a client playing through the
+    Linux server, plus a server-console/log excerpt committed as text in the doc
+    (or a second JPG of the console - never a faked/composited screenshot), and a
+    separate `docs/task11c-linux-dedicated.md` with the dedicated-server options,
+    compile steps, run command, ports and exact file list. The global JPG rule
+    applies.
+
+    **Order:** after Task 11b Part A and before Task 12 in the plan; this is a
+    **new pending task** and is **not** part of Task 20's full build or Task 21
+    packaging (both ON HOLD). It extends Task 11; no existing task numbers
+    change (11c is lettered). If a Linux-specific port change is needed, keep it
+    minimal and guard the Windows build; do not regress Task 11's Windows
+    dedicated server. Run as its own fresh subagent, strictly sequential - **no
+    parallel game runs** with other tasks; no deletion outside `%TEMP%\opencode`
+    without user confirmation; all edits/commits in `bo1zm10`; never edit
+    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`.
+11. **Task 12 — known risks + GSC check**: go through the "Known risks" section
    and check the GSC scripts (retail zones via OpenAssetTools / gsctool — both
    have full access). **JPG evidence:** the in-game state that shows each
    checked risk (e.g. 10-player scoreboard/HUD) alongside the GSC/log proof.
@@ -783,7 +939,7 @@ port, record it and continue with the next.
    assert/Com_ERROR/Timing out; host + 9 clients exit 0, Player 10 stopped by the
    launcher at the host autoquit). Test-only logger `mods/task12audit`; no engine
    build and no gameplay fix in Task 12.
-11. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
+12. **Task 13 — snapshot/bandwidth/zombie scaling**: snapshot and bandwidth
    assumptions; zombie scaling per number of players must work (10 players =>
    lots more zombies than the 4-player scenario); observe the max-value
    assumptions in the scripts; the game must not fail when 10 players are in
@@ -878,7 +1034,7 @@ port, record it and continue with the next.
       10 rows (plus 6/8 if cheap), alongside the existing Task 13 HUD/scaling
       shots.
 
-12. **Task 14 — loading screen hand-off (no black screen)** (user instruction
+13. **Task 14 — loading screen hand-off (no black screen)** (user instruction
     2026-11-25): the loading progress bar tracks only the front-end/fastfile
     part of the load. At 100% the assets are in memory, but the game world does
     not exist yet and the client has no snapshot to draw, so the screen goes
@@ -950,7 +1106,7 @@ port, record it and continue with the next.
     produced `task8_spawn_timeout t=33000 ... missing= Player 2`; `t14-10p-a`
     had 10/10 in-game, zero timeouts/asserts/Com_ERROR, only the 6 known
     `_gameskill.gsc` errors. Task 13's Tab layout is unchanged.
-13. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
+14. **Task 15 — sound device selection (Options -> Audio) does not apply** (user
     instruction 2026-11-25): changing the sound device in **Options -> Audio**
     does not change the actual output device — the game keeps playing on the
     previous/default device. Observed during the Task 8 runs (2026-11-25): the
@@ -1002,7 +1158,7 @@ port, record it and continue with the next.
     runs**; no deletion outside `%TEMP%\opencode`; all edits/commits in
     `bo1zm10`; never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the
     PDB folder or `pluto_t5_full_game`.
-14. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
+15. **Task 16 — stuck player / client-load `0xC0000005` crash** (user
     instruction 2026-11-25): one client hangs while loading and never reaches
     the game — the run is kept alive by Task 8's fallbacks, but the crash itself
     remains.
@@ -1153,7 +1309,7 @@ port, record it and continue with the next.
       (full build) and Task 21 (packaging) remain ON HOLD - do not touch their
       hold markers. The user is off; this is a plan task only, no execution now.
 
-15. **Task 17 - match the Tab stats colours to the overhead player-name
+16. **Task 17 - match the Tab stats colours to the overhead player-name
     colours** (user instruction 2026-11-25). User request:
 
     > "every player has green color name above the palyer model. however in
@@ -1224,7 +1380,7 @@ port, record it and continue with the next.
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
-16. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
+17. **Task 18 - persistent player points across disconnect/rejoin (GUID-keyed,
     cvar-controlled)** (user instruction 2026-11-25). User request:
 
     > "sorry, the game should use some kind of guid saving and if player is
@@ -1610,7 +1766,7 @@ port, record it and continue with the next.
     the same player after the rejoin), Task 13 (scoreboard fields/columns). The
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
-17. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
+18. **Task 19 - ping of each player on the zombie-mode Tab scoreboard** (user
     instruction 2026-11-26). User request:
 
     > "add task to add Ping of each player to scoreboard in zombie mode (you can
@@ -1681,7 +1837,7 @@ port, record it and continue with the next.
     row colours must stay as specified there), Task 18 (restored points must
     still show correctly next to the ping column), Task 7 (the 10-row fit at
     800x600).
-18. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
+19. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
     YET, user instruction 2026-11-26).**
 
     **Status: DEFERRED / ON HOLD - DO NOT EXECUTE YET.** This is a plan entry
@@ -1760,7 +1916,7 @@ port, record it and continue with the next.
     must be done first). If Task 9 changes the map set, adjust the Task 20 list
     to match.
 
-19. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
+20. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
     instruction 2026-11-26)** (LAST task, user instruction 2026-11-25): the
     final deliverable/consolidation. It extends the distribution part of
     Task 10 — Task 10 = lobby menu with 10 visible players; Task 21 = the
