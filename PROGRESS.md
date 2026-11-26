@@ -74,6 +74,17 @@ the old index 4 (Realtek). Default restored; no Com_ERROR/assert/Application
 Error. No listening test (headless volume 0); the menu refreshes on
 `snd_restart`.
 
+**Follow-up (option A, 2026-11-26):** the first scan now picks the Windows
+default by role: `DefaultMultimediaDevice` (0x2, what Settings shows as
+"Default"), then console (0x1), global (0xf), game (0x8), then the first device.
+It logs `Windows default device (multimedia role 0xb): list 0 'Realtek'`. A saved
+in-game `sd_xa2_device_guid` still wins and now logs
+`using saved device 1 'Steam'; Windows default is 0 'Realtek'` (and the rescan
+equivalent). Final build `build\Release\BO1Zombies.exe` 11,564,032 B
+(22:34:45); clean profile picked Realtek; saved-Steam profile picked Steam and
+logged the override; `t22b-final` exit 0, no errors. A "System Default (Windows)"
+menu entry (option B) is not implemented.
+
 ## 2026-11-26 — Task 16 remaining headless flake: D3D9Ex Present stall (DONE)
 
 **Result.** Task 16 is **DONE**. The `0xC0000005` crash was already fixed

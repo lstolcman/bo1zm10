@@ -28,6 +28,9 @@ const char *sd_xa2_device_guids_value_list[16];
 int sd_xa2_device_indices[16];
 _GUID sd_deviceGUIDs[16];
 char sd_xa2_device_guids[16][256];
+// Task 22 follow-up: the list index of the endpoint Windows has as the default multimedia
+// device. Kept only for the "saved device overrides the Windows default" log line.
+static int s_sdXAudio2WindowsDefaultListIndex = -1;
 
 unsigned int g_xaudio27 = 1;
 const int sd_max_num_devices = 16;
@@ -724,6 +727,10 @@ char __cdecl SD_XAudio2EnumerateDevices()
 {
     int n;
     int defaultDevice;
+    int multimediaDevice;
+    int consoleDevice;
+    int globalDevice;
+    int gameDevice;
     int oldCount;
     int oldSelected;
     unsigned int deviceIndex;
@@ -735,6 +742,7 @@ char __cdecl SD_XAudio2EnumerateDevices()
     char newGuids[16][256];
     _GUID newGuidValues[16];
     int newIndices[16];
+    int newRoles[16];
     char keepGuid[256];
     char keepName[256];
     char keepUiName[256];
@@ -765,9 +773,16 @@ char __cdecl SD_XAudio2EnumerateDevices()
     memset(newGuids, 0, sizeof(newGuids));
     memset(newGuidValues, 0, sizeof(newGuidValues));
     for ( n = 0; n < sd_max_num_devices; ++n )
+    {
         newIndices[n] = -1;
+        newRoles[n] = 0;
+    }
     n = 0;
     defaultDevice = 0;
+    multimediaDevice = -1;
+    consoleDevice = -1;
+    globalDevice = -1;
+    gameDevice = -1;
 
     xa2 = 0;
     CoInitializeEx(0, 0);
@@ -815,9 +830,54 @@ char __cdecl SD_XAudio2EnumerateDevices()
                     deviceIndex, SD_XAudio2DeviceNameA(details.DisplayName, nameA, sizeof(nameA)));
             }
             newIndices[n] = (int)deviceIndex;
-            if ( details.Role == GlobalDefaultDevice )
-                defaultDevice = n;
+            newRoles[n] = details.Role;
+            if ( multimediaDevice < 0 && (details.Role & DefaultMultimediaDevice) )
+                multimediaDevice = n;
+            if ( consoleDevice < 0 && (details.Role & DefaultConsoleDevice) )
+                consoleDevice = n;
+            if ( globalDevice < 0 && details.Role == GlobalDefaultDevice )
+                globalDevice = n;
+            if ( gameDevice < 0 && (details.Role & DefaultGameDevice) )
+                gameDevice = n;
             ++n;
+        }
+
+        if ( n > 0 )
+        {
+            // Task 22 follow-up: follow the Windows default multimedia endpoint (the one Settings
+            // -> System -> Sound shows as "Default"), not only a device that is default for every
+            // role (GlobalDefaultDevice 0xf is rare when the communications device is separate).
+            // Fall back to console, game, then the first device.
+            if ( multimediaDevice >= 0 )
+            {
+                defaultDevice = multimediaDevice;
+                Com_Printf(0, "bo1_snd: Windows default device (multimedia role 0x%x): list %d '%s'\n",
+                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+            }
+            else if ( consoleDevice >= 0 )
+            {
+                defaultDevice = consoleDevice;
+                Com_Printf(0, "bo1_snd: Windows default device (console role 0x%x): list %d '%s'\n",
+                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+            }
+            else if ( globalDevice >= 0 )
+            {
+                defaultDevice = globalDevice;
+                Com_Printf(0, "bo1_snd: Windows default device (global role 0x%x): list %d '%s'\n",
+                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+            }
+            else if ( gameDevice >= 0 )
+            {
+                defaultDevice = gameDevice;
+                Com_Printf(0, "bo1_snd: Windows default device (game role 0x%x): list %d '%s'\n",
+                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+            }
+            else
+            {
+                defaultDevice = 0;
+                Com_Printf(0, "bo1_snd: no Windows default role; using the first XAudio2 device, list 0 '%s'\n",
+                    newNames[0]);
+            }
         }
     }
     else
@@ -834,6 +894,8 @@ char __cdecl SD_XAudio2EnumerateDevices()
             Dvar_SetInt((dvar_s *)sd_xa2_num_devices, 0);
         return 1;
     }
+
+    s_sdXAudio2WindowsDefaultListIndex = (n > 0) ? defaultDevice : -1;
 
     if ( n > 0 )
     {
@@ -901,6 +963,11 @@ char __cdecl SD_XAudio2EnumerateDevices()
                 sd_xa2_device_names[keepIndex], keepIndex, oldSelected);
         else
             Com_Printf(0, "bo1_snd: device list rescanned: %d device(s)\n", n);
+
+        if ( (keepGuid[0] || keepName[0]) && keepIndex != defaultDevice )
+            Com_Printf(0, "bo1_snd: saved device '%s' (list %d) overrides the Windows default '%s' (list %d)\n",
+                sd_xa2_device_names[keepIndex], keepIndex,
+                sd_xa2_device_names[defaultDevice], defaultDevice);
 
         Dvar_SetInt(guidDvar, keepIndex);
         Dvar_SetInt(nameDvar, keepIndex);
@@ -1143,6 +1210,13 @@ void SD_SwitchDevice()
     actualGuid[0] = 0;
     memset(&g_sd.deviceGUID, 0, sizeof(g_sd.deviceGUID));
     g_sd.deviceGUIDValid = SD_XAudio2ParseDeviceGUID(actual.DeviceID, &g_sd.deviceGUID, actualGuid, sizeof(actualGuid)) ? 1 : 0;
+
+    if ( s_sdXAudio2WindowsDefaultListIndex >= 0
+        && s_sdXAudio2WindowsDefaultListIndex < deviceCount
+        && listIndex != s_sdXAudio2WindowsDefaultListIndex )
+        Com_Printf(0, "bo1_snd: using saved device %d '%s'; Windows default is %d '%s'\n",
+            listIndex, sd_xa2_device_names[listIndex],
+            s_sdXAudio2WindowsDefaultListIndex, sd_xa2_device_names[s_sdXAudio2WindowsDefaultListIndex]);
 
     Com_Printf(0, "bo1_snd: active device %d/%d '%s' XAudio2 index %d '%s' guid %s\n",
         listIndex, deviceCount, sd_xa2_device_names[listIndex], deviceIndex,

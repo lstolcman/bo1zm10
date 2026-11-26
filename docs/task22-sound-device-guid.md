@@ -130,6 +130,53 @@ after the test; the XAudio2 probe then showed Realtek `role=0xb` first and GO
 Helpers (not committed): `%TEMP%\opencode\xa2probe\xa2probe.exe` (raw XAudio2
 enumeration) and `%TEMP%\opencode\xa2probe\setdefault.exe` (default endpoint).
 
+## Follow-up — initial default follows the Windows multimedia role (Task 22b)
+
+**Why:** the first scan only treated a device as the Windows default when its
+XAudio2 role was `GlobalDefaultDevice` (`0xF`). Realtek is `0xB`
+(console + multimedia + game) and GO:PODCAST is `0x4` (communications), so no
+device had `0xF`; `defaultDevice` stayed at list index 0 and the game picked the
+first XAudio2 entry. It matched Windows only because XAudio2 happened to list the
+default first. A saved in-game `sd_xa2_device_guid` also overrode Windows
+silently.
+
+**Change (`src/sound/snd_driver_xaudio2.cpp`, `SD_XAudio2EnumerateDevices`):**
+
+- Track the role bits of every enumerated device and pick the initial default in
+  this order: `DefaultMultimediaDevice` (`0x2`, the Windows Settings "Default"),
+  `DefaultConsoleDevice` (`0x1`), `GlobalDefaultDevice` (`0xF`),
+  `DefaultGameDevice` (`0x8`), then the first device.
+- Log the choice with its role, e.g.
+  `bo1_snd: Windows default device (multimedia role 0xb): list 0 'Głośniki (Realtek(R) Audio)'`.
+- Keep the Windows-default list index and log when a saved in-game selection
+  differs: `using saved device 1 'Steam...'; Windows default is 0 'Realtek...'`
+  (and the rescan equivalent). The saved selection still wins; this is not the
+  "System Default" menu entry from option B.
+
+**Validation (final build `BO1Zombies.exe` 11,564,032 B, 2026-11-26 22:34:45):**
+
+- **Clean profile** (`players\` empty, no `sd_xa2_device_guid`):
+  ```
+  bo1_snd: Windows default device (multimedia role 0xb): list 0 'Głośniki (Realtek(R) Audio)'
+  bo1_snd: active device 0/5 'Głośniki (Realtek(R) Audio)' XAudio2 index 0 ...
+  ```
+  No `using saved device` line.
+- **Saved Steam profile**:
+  ```
+  bo1_snd: Windows default device (multimedia role 0xb): list 0 'Głośniki (Realtek(R) Audio)'
+  bo1_snd: using saved device 1 'Głośniki (Steam Streaming Speakers)'; Windows default is 0 'Głośniki (Realtek(R) Audio)'
+  bo1_snd: snd_restart: device 1 'Głośniki (Steam Streaming Speakers)'; restarting SND
+  bo1_snd: device list rescanned: 5 device(s)
+  bo1_snd: saved device 'Głośniki (Steam Streaming Speakers)' (list 1) overrides the Windows default 'Głośniki (Realtek(R) Audio)' (list 0)
+  ```
+  `t22b-final` exit 0, no `Com_ERROR`/assert/Application Error, Steam install
+  untouched.
+
+The repo's `players\config.cfg` still has the Steam GUID saved; the packaged
+copy has the Realtek GUID. Selecting Realtek once in Options -> Sound (or
+clearing the saved dvar) makes the repo build use Realtek. A "System Default"
+menu entry that follows Windows changes remains option B and is not implemented.
+
 ## Limitations
 
 - The menu list refreshes on `snd_restart`, not on a timer. A device plugged in

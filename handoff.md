@@ -77,6 +77,17 @@ rescanned: 'GO' is now index 0 (was 4)` and opened the live GO index, not the
 old index 4 (Realtek). Default restored; no Com_ERROR/assert/Application Error.
 The menu list refreshes on `snd_restart` (not on a timer); no listening test.
 
+**Follow-up (option A, DONE):** the initial default now follows the Windows
+**multimedia** role (`DefaultMultimediaDevice 0x2`), then console (`0x1`), global
+(`0xF`), game (`0x8`), then the first device. It logs
+`Windows default device (multimedia role 0xb): list 0 'Realtek'`; a saved
+in-game selection still wins and logs
+`using saved device 1 'Steam'; Windows default is 0 'Realtek'` (and the rescan
+equivalent). Final build `build\Release\BO1Zombies.exe` **11,564,032 B**
+(2026-11-26 22:34:45); clean-profile run picked Realtek; saved-Steam run picked
+Steam and logged the override; `t22b-final` exit 0, no errors. A "System Default
+(Windows)" menu entry (option B) is not implemented.
+
 ## Plan state (2026-11-26)
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
