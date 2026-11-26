@@ -102,7 +102,8 @@ in-game Nacht frame after restore) and `docs/shots/task14c-titlebar.jpg`
 (816x639, 102,434 B, full window: minimize dash + disabled maximize + close X).
 Doc: `docs/task14c-window.md`. Transcripts/logs
 `%TEMP%\opencode\task14c-window\t14c-{c,before,borderless2,fullscreen2}-*`.
-Limitations: `R_ResizeWindow`'s windowed branch re-applies `0x00C80000` without
+Commit `edf53a2`. Limitations: `R_ResizeWindow`'s windowed branch re-applies
+`0x00C80000` without
 `WS_MINIMIZEBOX` on `vid_restart`, so a resolution change hides the button until
 restart; maximize was not added; minimize behaves like Alt+Tab (engine
 `isMinimized` 5 ms sleep). Next: **Task 16**.

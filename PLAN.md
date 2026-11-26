@@ -1327,7 +1327,7 @@ port, record it and continue with the next.
     restored points must still show correctly next to the ping column), Task 7
     (the 10-row fit at 800x600).
 17. **Task 14c - minimize button on the CoD window** (DONE 2026-11-26, commit
-    recorded in the follow-up docs commit):
+    `edf53a2`):
 
     **Goal:** the Windows CoD window currently has only close (X); add a
     **minimize** button while preserving 800x600 windowed mode,

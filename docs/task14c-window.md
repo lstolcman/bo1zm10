@@ -1,8 +1,8 @@
 # Task 14c — minimize button on the CoD window
 
-Status: **DONE (2026-11-26)**. The normal 800x600 windowed game window now has a
-**minimize** button next to the close X. Borderless and exclusive fullscreen, the
-close path and the 800x600 client size are unchanged.
+Status: **DONE (2026-11-26)**, commit `edf53a2`. The normal 800x600 windowed
+game window now has a **minimize** button next to the close X. Borderless and
+exclusive fullscreen, the close path and the 800x600 client size are unchanged.
 
 ## Change
 

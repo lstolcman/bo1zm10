@@ -74,7 +74,7 @@ Task 16; `handoff.md` plan state + Task 14c section. **Limitations:**
 disappears after a video-settings change until restart (not exercised); maximize
 was not added (disabled square); minimize behaves like Alt+Tab (engine
 `isMinimized` 5 ms sleep, audio/rendering while iconic not measured). Commit
-hash recorded in the follow-up docs commit; next executable task **Task 16**.
+`edf53a2`; next executable task **Task 16**.
 
 ## 2026-11-26 — plan extension: crash reports + generated build info (user instruction)
 
