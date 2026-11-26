@@ -48,10 +48,9 @@ void CG_SP_RegisterScoreBarDvars()
     cg_ScoresColor_Transparency = _Dvar_RegisterFloat("cg_ScoresColor_Transparency", 0.8f, 0.0f, 1.0f, 0, "");
     cg_ScoresColor_Zombie = _Dvar_RegisterColor("cg_ScoresColor_Zombie", 0.21f, 0.0f, 0.0f, 1.0f, 0, "");
     cg_ScoresColor_TransparencyZombie = _Dvar_RegisterFloat("cg_ScoresColor_TransparencyZombie", 0.8f, 0.0f, 1.0f, 0, "");
-    _Dvar_RegisterColor("cg_ScoresColor_Gamertag_0", 0.0f, 0.0f, 0.0f, 1.0f, 0, "");
-    _Dvar_RegisterColor("cg_ScoresColor_Gamertag_1", 0.0f, 0.0f, 0.0f, 1.0f, 0, "");
-    _Dvar_RegisterColor("cg_ScoresColor_Gamertag_2", 0.0f, 0.0f, 0.0f, 1.0f, 0, "");
-    _Dvar_RegisterColor("cg_ScoresColor_Gamertag_3", 0.0f, 0.0f, 0.0f, 1.0f, 0, "");
+    // Task 17: cg_ScoresColor_Gamertag_0..9 + the cg_zombieClientColors toggle, shared with the
+    // overhead name tag (cg_drawtools.cpp).
+    CG_ZombieClientColorsRegister();
 }
 
 // SP registers cg_scoreboardHeight 330 (SP 0x005c7724) and cg_scoreboardTextOffset 0.62 (SP 0x005c77c7), MP
@@ -112,6 +111,18 @@ static void CG_ScoreBarZombieColor(const char *dvarName, int clientNum, float *c
     if ( !Dvar_GetBool("arcademode") && !zombiemode->current.enabled )
     {
         Dvar_GetUnpackedColor(cg_ScoresColor_Player, color);
+        return;
+    }
+    // Task 17: the zombie Tab row text and the overhead name tag share one per-client palette
+    // (cg_ScoresColor_Gamertag_0..9, clients 0..9). cg_zombieClientColors 0 is the literal match:
+    // both use g_TeamColor_MyTeam, the old all-green overhead colour.
+    if ( zombiemode->current.enabled && !I_stricmp(dvarName, "cg_ScoresColor_Gamertag")
+        && clientNum >= 0 && clientNum <= 9 )
+    {
+        if ( CG_ZombieClientColorsEnabled() )
+            CG_ZombieClientColor(clientNum, color);
+        else
+            Dvar_GetUnpackedColor(cg_TeamColor_MyTeam, color);
         return;
     }
     // zombies: 10-player co-op has no per-client colour dvars past 3 (SP reads its uninitialised
@@ -1149,6 +1160,7 @@ int CG_SP_DrawScoreboard(int localClientNum)
             return 0;
         fade = *fadeColor;
     }
+    CG_ZombieClientColorsLogOnce(); // Task 17: the clientNum -> RGB table, once
     CG_SP_DrawBackdropServerInfo(localClientNum, fade);
     CG_SP_DrawScoreboard_ScoresList(localClientNum, fade);
     CG_SP_DrawTabInfo(localClientNum, fade); // mod: off (bo1_mod_tabinfo 0) = retail

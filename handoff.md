@@ -1,15 +1,16 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 16 crash root cause fixed, Task 16 still WIP on the
+Updated: 2026-11-26 (Task 17 player colours DONE; Task 18 points persistence is
+next. Task 16 still WIP on the
 headless asset-wait flake; Task 19 DONE; Task 14b DONE; Tasks 8-13,
-14b, 19, 14c and 15, and 11b Part A done on `main`. Task 14's heavy C++
-loading/waiting status screen
+14b, 19, 14c and 15, 16b, 16c, 17 and 11b Part A done on `main`. Task 14's heavy
+C++ loading/waiting status screen
 is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
 B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
 Task 16c (generated build info) is DONE (2026-11-26); Task 16b (crash report
-bundle) is DONE (2026-11-26, code commit `a951fd5`); Task 17 runs next. Task
-20/21 ON HOLD). Read
+bundle) is DONE (2026-11-26, code commit `a951fd5`); Task 17 (player colours) is
+DONE (2026-11-26). Task 20/21 ON HOLD). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
@@ -20,11 +21,33 @@ build/run steps) first.
   is IN PROGRESS / WIP**: its `0xC0000005` root cause is found and fixed
   (commit `78bef4b`), but the 10-consecutive zero-timeout 10p acceptance is
   blocked by the known headless asset-wait flake (no crash). **Task 16b is DONE
-  (2026-11-26, code commit `a951fd5`)**, so the next executable task is
-  **Task 17**. Task 20/21 stay ON HOLD and last; Task 11b is a lettered track
+  (2026-11-26, code commit `a951fd5`)** and **Task 17 is DONE (2026-11-26)**, so
+  the next executable task is **Task 18 (points persistence)**. Task 20/21 stay
+  ON HOLD and last; Task 11b is a lettered track
   (Part B after Task 18). Task 14
   (heavy C++ status screen) is not mainline: it is on branch
   `task14-loading-screen`.
+- **Task 17 (overhead/Tab player colours) DONE (2026-11-26).** Shared
+  `CG_ZombieClientColor(clientNum, color)` (`src/cgame/cg_drawtools.cpp/.h`)
+  reads `cg_ScoresColor_Gamertag_0..9`; both `CG_RelativeTeamColor`'s zombie
+  my-team branch (overhead names) and `CG_ScoreBarZombieColor`'s Gamertag path
+  (Tab row text) use it, so a client has the same RGB in both places. `_0.._3`
+  keep the retail SP white/pale blue/gold/pale green; new `_4.._9` defaults are
+  cyan/orange/magenta/lime/pink/lavender (client 0..9 unique, no `% 4` repeat).
+  `cg_zombieClientColors` default **1** = palette; **0** = literal match (both
+  use `g_TeamColor_MyTeam` green). Spectator, alt-team-indicator, enemy,
+  `cg_ScoresColor_Player` bar and scorebar materials/layout untouched. One-time
+  tag-16 `bo1_clientcolors:` line logs the live table on the first Tab draw.
+  Runs: `t17-10p-a` 10/10, `t17-8p-a` 8/8, `t17-6p-a` 6/6, `t17-6p-off-a` 6/6
+  toggle 0; all exit 0, zero Com_ERROR/assert/timeout/0xC0000005, only the six
+  known `_gameskill.gsc:573/578` errors. JPGs (800x600):
+  `docs/shots/task17-player-colors.jpg` (10p Tab, 131,792 B),
+  `task17-overhead-colors.jpg` (10p overhead, 102,868 B, Player 2 pale blue /
+  Player 3 gold), `task17-tab-green.jpg` (114,971 B) and
+  `task17-overhead-green.jpg` (98,574 B) for toggle 0. Full write-up
+  `docs/task17-player-colors.md`; build `BO1Zombies.exe` 11,552,256 B. Test-only
+  `mods/task17shots` (inert without `task17_overhead 1`); temp runner
+  `%TEMP%\opencode\task17-run.ps1`.
 - **Task 16 (WIP) — crash fixed, headless asset-wait remains.** The crash was a
   **write to address 0** inside the local 32-bit `VCRUNTIME140.dll` `memcpy`
   (`+0xECE3`), called from `Unlock_Bink_textures2` (`src/gfx_d3d/r_cinematic.cpp`)
@@ -95,7 +118,8 @@ build/run steps) first.
   Com_Error/assert/std::terminate, dump/zip/fallback/retention failure injection,
   `bo1_crashreport_zip`/`_open`, 60 s dialog timeout (exit 3 after 73 s). The
   PDB CodeView name fix (`$<TARGET_PDB_FILE_NAME:BO1Zombies>`) makes function
-  symbolization work. Task 17 is next.
+  symbolization work. Task 17 is DONE (2026-11-26, `docs/task17-player-colors.md`);
+  Task 18 is next.
 - **Task 19 DONE (2026-11-26)**: ping column on the zombie Tab board. Name
   `0.625` -> `0.525`, Ping `0.1f` `CGAME_SB_PING` alignment 2 as the rightmost
   column; solo table count 5; header right-aligned; 20-unit extra right inset
@@ -914,7 +938,8 @@ The user was off; all input was automated with SendInput. No
   info) is DONE (2026-11-26, commit `14c389a`, `docs/task16c-build-info.md`, JPG
   `docs/shots/task16c-build-info.jpg`); Task 16b (crash report bundle) is DONE
   (2026-11-26, code commit `a951fd5`, `docs/task16b-crash-report.md`, JPG
-  `docs/shots/task16b-crash-report.jpg`); Task 17 is next.**
+  `docs/shots/task16b-crash-report.jpg`); Task 17 is DONE (2026-11-26,
+  `docs/task17-player-colors.md`), Task 18 is next.**
   Task 19 (ping column) is DONE
   (2026-11-26). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13 and Task 15 are DONE: Task 9
@@ -940,7 +965,7 @@ The user was off; all input was automated with SendInput. No
   Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b and
   Task 14c are DONE. **Task 16c (generated build info) is DONE (2026-11-26,
   commit `14c389a`); Task 16b (crash report bundle) is DONE (code `a951fd5`);
-  Task 17 is next.**
+  Task 17 (player colours) is DONE (2026-11-26); Task 18 is next.**
   Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task

@@ -17,6 +17,7 @@
 #include <universal/com_math_anglevectors.h>
 #include <xanim/xmodel_utils.h>
 #include <client/cl_debugdata.h>
+#include <qcommon/common.h>
 
 float color_2[4];
 
@@ -658,6 +659,141 @@ void __cdecl CG_ScoreboardTeamColor(int localClientNum, int team, float *color)
     }
 }
 
+// Task 17: the zombie co-op per-client colour palette. The overhead name tag (CG_DrawNames ->
+// CG_RelativeTeamColor) and the Tab scoreboard row (CG_ScoreBarZombieColor) both read this table, so
+// one colour identifies the same player in both places. Clients 0..3 keep the retail SP zombie
+// cg_ScoresColor_Gamertag_0..3 values (Com_ExecStartupConfigs sets them before cgame starts); 4..9
+// add six hues so a 10-player co-op game has no 4-colour repeat. A valid dvar wins over this table.
+static const float s_zombieClientColorFallback[10][3] =
+{
+    { 1.000f, 1.000f, 1.000f }, // 0 white
+    { 0.486f, 0.812f, 0.933f }, // 1 pale blue
+    { 0.965f, 0.792f, 0.314f }, // 2 gold
+    { 0.514f, 0.925f, 0.533f }, // 3 pale green
+    { 0.000f, 1.000f, 1.000f }, // 4 cyan
+    { 1.000f, 0.550f, 0.000f }, // 5 orange
+    { 1.000f, 0.300f, 0.950f }, // 6 magenta
+    { 0.600f, 1.000f, 0.200f }, // 7 lime
+    { 1.000f, 0.550f, 0.750f }, // 8 pink
+    { 0.600f, 0.450f, 1.000f }, // 9 lavender
+};
+
+static const char *const s_zombieClientColorNames[10] =
+{
+    "cg_ScoresColor_Gamertag_0",
+    "cg_ScoresColor_Gamertag_1",
+    "cg_ScoresColor_Gamertag_2",
+    "cg_ScoresColor_Gamertag_3",
+    "cg_ScoresColor_Gamertag_4",
+    "cg_ScoresColor_Gamertag_5",
+    "cg_ScoresColor_Gamertag_6",
+    "cg_ScoresColor_Gamertag_7",
+    "cg_ScoresColor_Gamertag_8",
+    "cg_ScoresColor_Gamertag_9",
+};
+
+static const dvar_t *s_zombieClientColorDvars[10];
+static bool s_zombieClientColorsRegistered;
+static bool s_zombieClientColorsLogged;
+
+void __cdecl CG_ZombieClientColorsRegister()
+{
+    if ( s_zombieClientColorsRegistered )
+        return;
+    for ( int i = 0; i < 10; ++i )
+    {
+        const dvar_t *dvar = Dvar_FindVar(s_zombieClientColorNames[i]);
+        if ( !dvar )
+        {
+            // 0..3 keep the current SP registration defaults (black; the startup config replaces them
+            // with white/pale blue/gold/pale green before cgame starts). 4..9 are new: palette defaults.
+            if ( i < 4 )
+            {
+                dvar = _Dvar_RegisterColor(s_zombieClientColorNames[i], 0.0f, 0.0f, 0.0f, 1.0f, 0, "");
+            }
+            else
+            {
+                dvar = _Dvar_RegisterColor(s_zombieClientColorNames[i],
+                                           s_zombieClientColorFallback[i][0],
+                                           s_zombieClientColorFallback[i][1],
+                                           s_zombieClientColorFallback[i][2],
+                                           1.0f, 0, "");
+            }
+        }
+        s_zombieClientColorDvars[i] = dvar;
+    }
+    // 1 = the shared per-client palette above; 0 = literal match, overhead and Tab both use
+    // g_TeamColor_MyTeam (the old green). Register only if a config/command line did not create it.
+    if ( !Dvar_FindVar("cg_zombieClientColors") )
+    {
+        _Dvar_RegisterBool("cg_zombieClientColors", 1, 1,
+                           "Zombie co-op: 1 = one shared per-client colour for the overhead name and the Tab "
+                           "row, 0 = both green (g_TeamColor_MyTeam)");
+    }
+    s_zombieClientColorsRegistered = true;
+}
+
+bool __cdecl CG_ZombieClientColorsEnabled()
+{
+    CG_ZombieClientColorsRegister();
+    return Dvar_GetBool("cg_zombieClientColors");
+}
+
+void __cdecl CG_ZombieClientColor(int clientNum, float *color)
+{
+    CG_ZombieClientColorsRegister();
+    if ( clientNum >= 0 && clientNum < 10 )
+    {
+        const dvar_t *dvar = s_zombieClientColorDvars[clientNum];
+        if ( dvar
+            && (dvar->type == DVAR_TYPE_COLOR
+                || (dvar->type == DVAR_TYPE_STRING && (dvar->flags & 0x4000) != 0)) )
+        {
+            Dvar_GetUnpackedColor(dvar, color);
+            return;
+        }
+        color[0] = s_zombieClientColorFallback[clientNum][0];
+        color[1] = s_zombieClientColorFallback[clientNum][1];
+        color[2] = s_zombieClientColorFallback[clientNum][2];
+        color[3] = 1.0f;
+        return;
+    }
+    // Outside the 10-player palette keep the old four-colour cycle (arcademode / >10 slots).
+    char name[32];
+    Com_sprintf(name, sizeof(name), "cg_ScoresColor_Gamertag_%i", clientNum < 0 ? 0 : clientNum % 4);
+    Dvar_GetUnpackedColorByName(name, color);
+}
+
+// One line, once, when the Tab board is first drawn: the exact clientNum -> RGB table in use.
+void __cdecl CG_ZombieClientColorsLogOnce()
+{
+    if ( s_zombieClientColorsLogged )
+        return;
+    s_zombieClientColorsLogged = true;
+    CG_ZombieClientColorsRegister();
+    const bool enabled = CG_ZombieClientColorsEnabled();
+    float green[4];
+    Dvar_GetUnpackedColor(cg_TeamColor_MyTeam, green);
+    char line[512];
+    int len = Com_sprintf(line, sizeof(line),
+                          "bo1_clientcolors: cg_zombieClientColors=%i mode=%s literal=(%i,%i,%i) palette",
+                          enabled ? 1 : 0,
+                          enabled ? "per-client" : "literal-green",
+                          (int)(green[0] * 255.0f + 0.5f),
+                          (int)(green[1] * 255.0f + 0.5f),
+                          (int)(green[2] * 255.0f + 0.5f));
+    for ( int i = 0; i < 10 && len > 0 && len < (int)sizeof(line); ++i )
+    {
+        float c[4];
+        CG_ZombieClientColor(i, c);
+        len += Com_sprintf(line + len, sizeof(line) - len, " %i=(%i,%i,%i)", i,
+                           (int)(c[0] * 255.0f + 0.5f),
+                           (int)(c[1] * 255.0f + 0.5f),
+                           (int)(c[2] * 255.0f + 0.5f));
+    }
+    Com_Printf(16, "%s\n", line);
+}
+
 void __cdecl CG_RelativeTeamColor(int clientNum, float *color, int localClientNum)
 {
     cg_s *cgameGlob; // [esp+4h] [ebp-10h]
@@ -688,6 +824,8 @@ void __cdecl CG_RelativeTeamColor(int clientNum, float *color, int localClientNu
     {
         if ( teamIndicator == 3 )
             Dvar_GetUnpackedColor(cg_TeamColor_MyTeamAlt, color);
+        else if ( zombiemode->current.enabled && CG_ZombieClientColorsEnabled() )
+            CG_ZombieClientColor(clientNum, color);
         else
             Dvar_GetUnpackedColor(cg_TeamColor_MyTeam, color);
     }

@@ -3,6 +3,60 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 17 player colours (DONE)
+
+**Problem.** Every zombie co-op player's overhead name tag was the same green
+(`CG_RelativeTeamColor` takes the team branch, and all players are one team),
+while the Tab rows used `cg_ScoresColor_Gamertag_<clientNum % 4>`, so a colour did
+not identify the same player in the two places and clients 4-9 repeated the four
+colours.
+
+**Implementation.** New shared `CG_ZombieClientColor(clientNum, color)` +
+`CG_ZombieClientColorsRegister/Enabled/LogOnce` in `src/cgame/cg_drawtools.cpp/.h`.
+It reads `cg_ScoresColor_Gamertag_0..9` (register-if-missing; a config value
+wins) with a built-in ten-colour fallback. `CG_RelativeTeamColor`'s normal
+zombie my-team branch and `CG_ScoreBarZombieColor`'s
+`cg_ScoresColor_Gamertag` path both use it. `_0.._3` keep the retail SP
+white/pale blue/gold/pale green; `_4.._9` add cyan/orange/magenta/lime/pink/
+lavender. `cg_zombieClientColors` default **1** = shared palette, **0** = literal
+match (both overhead and Tab use `g_TeamColor_MyTeam` green). Spectator,
+alt-team, enemy, the `cg_ScoresColor_Player` bar path, the scorebar materials and
+the layout are untouched. A one-time tag-16 line
+`bo1_clientcolors: ... palette 0=(255,255,255) ... 9=(153,115,255)` is printed
+on the first Tab draw (not per frame).
+
+**Clean runs (dedicated + pure clients, Nacht, round 1).** `t17-10p-a` 10/10,
+`t17-8p-a` 8/8, `t17-6p-a` 6/6, `t17-6p-off-a` 6/6 with
+`+set cg_zombieClientColors 0`. All host/client processes exited 0; zero
+`Com_ERROR:`/`BO1_HEADLESS ASSERT`/`Timing out client`/`Exceeded limit`/
+`0xC0000005`; only the six known `_gameskill.gsc:573/578` errors. The 10p Tab
+shot has ten distinct rows (Ping 24/43/38/46/22/29/42/16/31/36). A new test mod
+`mods/task17shots` (inert unless `task17_overhead 1`) parked Player 2 and
+Player 3 in front of Player 1 after the Tab shot; the overhead frame shows
+`Player 2` pale blue and `Player 3` gold, matching their Tab rows in the same
+run. Pixel samples: Tab Player 2 (135,199,224) vs overhead (131,206,229); Tab
+Player 3 (234,198,120) vs overhead (237,200,86) (JPEG/alpha shifts from the dvar
+bytes 123,207,237 / 246,201,80). With the toggle 0, all six Tab rows and both
+overhead names are the same green (`literal=(102,179,102)`).
+
+**Build/JPG/commit.** Incremental Win32 Release exit 0; `BO1Zombies.exe`
+**11,552,256 B** (15:46:59; the final 16:02:17 rebuild after explicit `__cdecl`
+annotations kept the same size). JPGs (800x600): `docs/shots/task17-player-colors.jpg`
+(10p Tab, 131,792 B), `task17-overhead-colors.jpg` (102,868 B),
+`task17-tab-green.jpg` (114,971 B), `task17-overhead-green.jpg` (98,574 B). Doc
+`docs/task17-player-colors.md`; temp runner `%TEMP%\opencode\task17-run.ps1`.
+The final binary passed `t17-final-6p` (6/6, both shots, no timeout); a second
+10p attempt (`t17-final-10p`) hit the known Task 16 client-load flake (Players 8
+and 10 state 4, 8/10 round), so the clean `t17-10p-a` run stays the 10p evidence.
+Commit: _filled below_. Task 18 (points persistence) is next.
+
+**Limitations.** The overhead shot is a staged frame (a test mod teleports two
+players into view); the Tab overlay covers the 3D view, so the two captures are
+separate frames from the same run, not one frame. Pale blue/cyan and pale
+green/lime are the closest pairs at 800x600. A deliberately black `_0.._9` dvar
+stays black; a user config still overrides any palette entry. Alpha differs
+between the two draws; RGB is identical. No Task 20/21 work.
+
 ## 2026-11-26 — Task 16b readable crash bundle (DONE)
 
 **Problem.** `miniDumper::writeMiniDump` was stubbed (`#if 0`), so no `.dmp` was

@@ -125,6 +125,12 @@ void __cdecl CG_DebugBoxOriented(
                 int duration);
 void __cdecl CG_ScoreboardTeamColor(int localClientNum, int team, float *color);
 void __cdecl CG_RelativeTeamColor(int clientNum, float *color, int localClientNum);
+// Task 17: one stable colour per zombie co-op client 0..9, shared by the overhead name tag
+// (CG_RelativeTeamColor) and the Tab scoreboard row (CG_ScoreBarZombieColor).
+void __cdecl CG_ZombieClientColorsRegister();
+bool __cdecl CG_ZombieClientColorsEnabled();
+void __cdecl CG_ZombieClientColor(int clientNum, float *color);
+void __cdecl CG_ZombieClientColorsLogOnce();
 void __cdecl CG_XModelDebugBoxes(
                 int localClientNum,
                 const centity_s *cent,

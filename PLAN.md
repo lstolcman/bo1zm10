@@ -272,7 +272,8 @@ blocks the literal 10-consecutive clean-load acceptance, see the Task 16 section
 Task 16c (generated build info) is **DONE (2026-11-26, commit `14c389a`)**;
 Task 16b (crash report bundle) is **DONE (2026-11-26, code commit `a951fd5`,
 `docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`)**;
-Task 17 is next.
+Task 17 (player colours) is **DONE (2026-11-26)**; Task 18 (points persistence)
+is next.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
 DONE; Task 16 is WIP (crash root cause fixed in `78bef4b`, headless asset-wait
@@ -322,7 +323,11 @@ remains). **Task 16c (generated build info) is DONE (2026-11-26, commit
 `14c389a`, `docs/task16c-build-info.md`, JPG `docs/shots/task16c-build-info.jpg`);
 Task 16b (crash report bundle) is DONE (2026-11-26, code commit `a951fd5`,
 `docs/task16b-crash-report.md`, JPG `docs/shots/task16b-crash-report.jpg`);
-Task 17 is next.** Task 11c is
+Task 17 (overhead/Tab player colours) is DONE (2026-11-26,
+`docs/task17-player-colors.md`, JPGs `docs/shots/task17-player-colors.jpg` and
+`docs/shots/task17-overhead-colors.jpg`, plus the toggle-0 pair
+`task17-tab-green.jpg` / `task17-overhead-green.jpg`); Task 18 (points
+persistence) is next.** Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
@@ -1860,7 +1865,28 @@ port, record it and continue with the next.
       execution now.
 
 20. **Task 17 - match the Tab stats colours to the overhead player-name
-    colours** (user instruction 2026-11-25). User request:
+    colours** (user instruction 2026-11-25). **Status: DONE (2026-11-26).**
+    Implemented plan option (b) with option (a) kept behind a toggle: a shared
+    `CG_ZombieClientColor(clientNum, color)` (`src/cgame/cg_drawtools.cpp/.h`)
+    reads `cg_ScoresColor_Gamertag_0..9` and is used by both
+    `CG_RelativeTeamColor`'s zombie my-team branch and `CG_ScoreBarZombieColor`'s
+    Gamertag path. `cg_ScoresColor_Gamertag_0..3` keep their retail SP values
+    (white/pale blue/gold/pale green); new `_4.._9` defaults are cyan/orange/
+    magenta/lime/pink/lavender. `cg_zombieClientColors` (default **1**) selects
+    the shared palette; **0** is the literal match (both overhead and Tab use
+    `g_TeamColor_MyTeam` green). Spectator/alt-team/enemy colours, the
+    `cg_ScoresColor_Player` bar path, the scorebar materials and the layout are
+    unchanged. A one-time tag-16 `bo1_clientcolors:` line logs the live
+    0..9 RGB table on the first Tab draw. Evidence: 10p/8p/6p runs with ten/eight/
+    six distinct rows and real overhead tags (Player 2 pale blue, Player 3 gold)
+    in the same run, plus a 6p toggle-0 run with all-green Tab rows and overhead
+    names. JPGs `docs/shots/task17-player-colors.jpg` (10p Tab, 800x600,
+    131,792 B), `task17-overhead-colors.jpg` (10p overhead, 102,868 B),
+    `task17-tab-green.jpg` and `task17-overhead-green.jpg` (toggle 0); full
+    write-up `docs/task17-player-colors.md`. Build `BO1Zombies.exe` 11,552,256 B
+    (incremental Win32 Release exit 0). Test-only `mods/task17shots` stages the
+    overhead frame (inert without `task17_overhead 1`). The original entry
+    follows. User request:
 
     > "every player has green color name above the palyer model. however in
     > 'stats' (tab) - each player has different color. pls can colors in stats
