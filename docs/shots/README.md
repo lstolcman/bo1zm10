@@ -37,3 +37,7 @@ A task is not done until its JPG(s) are committed and linked in the docs.
 | `task9-zombie_coast.jpg` | 9 (DONE 2026-11-26) | Call of the Dead with 10 players: all ten Tab rows over the snowy exterior, several player models visible. |
 | `task9-zombie_temple.jpg` | 9 (DONE 2026-11-26) | Shangri-La with 10 players: all ten Tab rows over the temple steps. |
 | `task9-zombietron.jpg` | 9 (DONE 2026-11-26) | Dead Ops Arcade (zombietron): top-down arena and the four corner arcade HUD panels; this zone does not run a normal zombie round/scoreboard. |
+| `task13-6p-scoreboard.jpg` | 13 (DONE 2026-11-26) | 6-player Tab scoreboard at 800x600: Player 1-6, Player 1 3100/1/1 (scripted headshot), the rest 3000/0/0; four-colour repeat, no clipping. |
+| `task13-8p-scoreboard.jpg` | 13 (DONE 2026-11-26) | 8-player Tab scoreboard at 800x600: Player 1-8, Player 1 3100/1/1, the rest 3000/0/0; no clipping. |
+| `task13-10p-scoreboard.jpg` | 13 (DONE 2026-11-26) | 10-player Tab scoreboard at 800x600: Player 1-10, Player 1 3100/1/1, the rest 3000/0/0; Player 10 just above the backdrop's bottom edge, no clipping. |
+| `task13-10p-scaling.jpg` | 13 (DONE 2026-11-26) | 10-player round 6 at the 24-live cap: all 10 Tab rows plus the zinfo counter **24 zombies alive / 88 left this round**, a zombie in the foreground. |

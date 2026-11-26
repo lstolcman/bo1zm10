@@ -181,6 +181,14 @@ The audit separated **real retail breaks** from **fallback/balance behavior**:
 - **Task 18 / 11b Part B** (GUID/HWID restore): `kbcoop_player_key` is still the
   display name; the retail `zombie_score_start_<N>p` fallback is unchanged. Do not
   claim Part B passed.
+- **Task 13 update (2026-11-26):** Task 13 ran the later rounds. The 10p round-6
+  budget is **88**, not 78: GSC `/` is float, so round 6 uses multiplier 1.2;
+  78 is the round-5 value. The 24-live cap was held at 10p round 6 with `zt=64`,
+  and a 20 s kill drain took `zt 64->52` while 24 stayed live (throttle, not
+  starvation). `snap_ents` peaked at 258 of 1024 and the compressed snapshot at
+  541-1,238 B per client; no `BO1_SNAPFULL`/overflow/timeout/assert. Decision:
+  **keep `zombie_ai_limit 24`**. 6/8/10 Tab rows verified. Full tables:
+  `docs/task13-scaling.md`.
 - No Task 20/21 work was done; both remain ON HOLD.
 
 ## Evidence paths

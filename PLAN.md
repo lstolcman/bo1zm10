@@ -248,7 +248,7 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
-**Current state (2026-11-26): Tasks 1-12 DONE, Task 11b Part A DONE.** Task 11 built/ran
+**Current state (2026-11-26): Tasks 1-13 DONE, Task 11b Part A DONE.** Task 11 built/ran
 the real dedicated Windows server (10 players in a zombie round) and verified the
 running-game late join (9 players + a 10th spectator spawned after the round). Task 11b
 Part A adds the empty-server reset, the configurable first-join window and the
@@ -256,9 +256,14 @@ Part A adds the empty-server reset, the configurable first-join window and the
 join, cvar override) passed. Task 12 dumped the retail zombie GSC and audited the
 4-player assumptions (`docs/task12-risks.md`, JPG `docs/shots/task12-risks-10p.jpg`):
 spawn/model breaks already fixed by `task8shots`, 10p start money 3000 (game fallback),
-zombie budget 19 at 10p; open scaling items handed to Task 13. **Part B (GUID/HWID
-restore, cvar on/off, per identity) is NOT TESTED until Task 18.** Next: Task 13.
-Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+zombie budget 19 at 10p. Task 13 measured the scaling and snapshots
+(`docs/task13-scaling.md`, JPGs `docs/shots/task13-{6p,8p,10p}-scoreboard.jpg` and
+`task13-10p-scaling.jpg`): 10p reached round 6 with budget **88** (not 78; the float
+multiplier correction), kept the retail **24-live** AI cap (decision: keep 24), held
+the cap in a 20 s drain (`zt 64->52`), peaked at **258/1024** snapshot entities and
+541-1,238 B compressed per client, and drew all 6/8/10 Tab rows correctly. **Part B
+(GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.** Next:
+Task 14. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -780,6 +785,48 @@ port, record it and continue with the next.
    game with the scaled zombie count. **JPG evidence:** a 10-player scene/HUD
    with the scaled zombie count (and the bandwidth numbers alongside).
 
+   **DONE (2026-11-26).** Full write-up and tables: `docs/task13-scaling.md`.
+   Evidence JPGs (800x600): `docs/shots/task13-10p-scaling.jpg` (144,665 B:
+   10 rows + zinfo **24 zombies alive / 88 left** at round 6),
+   `task13-10p-scoreboard.jpg` (128,804 B), `task13-8p-scoreboard.jpg`
+   (121,338 B) and `task13-6p-scoreboard.jpg` (114,137 B). Runs: dedicated +
+   6/8/10 pure clients on Nacht, `t13-6p-a`/`t13-8p-a`/`t13-10p-e`; the 10p run
+   reached **round 6** (`start_of_round rn=1..6 n=10`), all ten exited 0, zero
+   `Timing out client`/`BO1_HEADLESS ASSERT`/`Com_ERROR:`/`BO1_SNAPFULL`/
+   `BO1_FARENT`/archive overflow (only the 6 known `_gameskill.gsc:573/578`
+   errors). **Scaling:** the live budgets are 10p 19/23/39/54/70/**88** for
+   rounds 1-6 (6p 13/16, 8p 16/19 live; 4p baseline 10/12/21/29/37/45 by the
+   same formula). **Task 12 correction:** 78 is the 10p round-5 value; GSC `/`
+   is float, so round 6 is `24 + int(54*1.2) = 88`, confirmed by the live
+   `budget=88` and `expected=88`. **AI limit decision: keep 24.** It is the
+   retail cap and is also reached at 4p (r4 29), 6p (r3 27) and 8p (r3 33); it
+   is a concurrency throttle, not starvation: at 10p r6 the cap was reached in
+   37 s with `zt=64`, and a 20 s kill drain took `zt 64->52` while 24 stayed
+   live. The 32-slot actor pool is shared with dogs/specials (24 leaves 8
+   slots), and the measured 10-client bandwidth at 24 live is ~108-136 KB/s
+   (peak corpse frame ~248 KB/s) against the retail 12,800 B/frame / ~256 KB/s
+   dedicated budget; 32 would add ~1/3 and likely cross it on a WAN. No
+   `zombie_ai_limit`/`bo1_mod_maxactors` change; `mods/spawnrate`
+   (`spawnrate_max_zombies`) / `mods/horde` (`horde_max_zombies`) remain the
+   test-only path for a later 32-live trial. **Snapshot:** `snap_ents` peaked
+   at **258 of the 1024** cap (4x headroom, `SV_BO1TrimSnapshot` never
+   trimmed); the steady 24-live snapshot is 541-682 B / 237-244 entities and
+   the drain/corpse peak 1,238 B / 258 entities; server frame mean 4.86-5.31 ms
+   at 24 live (20 fps, 50 ms budget). **Scoreboard:** 6/8/10 rows all visible
+   at 800x600, no clipping (Player 10 just above the bottom edge), correct
+   name/points/kills/headshots (Player 1 3100/1/1 from a scripted real
+   headshot, others 3000/0/0) and the existing `clientNum % 4`
+   white/blue/yellow/green repeat. The only code change is the optional zinfo
+   label fit in `CG_SP_DrawTabInfo` (`src/cgame/cg_sp_hud.cpp`), so the test
+   overlay stays in the left margin; the stock board is unchanged. Test-only
+   `mods/task13scale` (round sampler/cleaner/cap-drain + shot scheduler) and
+   `mods/zinfo` were used; normal play stays `fs_mods kbcoop,task8shots`.
+   Harness findings: `g_inactivity 120` kicks passive clients (use 500 ms
+   `+back` pulses every 20 s); the 10p round-6 budget is 88, not 78; one
+   10p attempt hit the known client-load flake. Task 17 (colour identity),
+   Task 18 (GUID/HWID) and Task 11b Part B were not touched; Task 20/21 stay
+   ON HOLD.
+
     **Tab player list with more than 4 players (scoreboard checks):**
     - The client-side scorebar colours were fixed in Task 3:
       `CG_ScoreBarZombieColor` (`cgame/cg_sp_hud.cpp`) cycles the four colour
@@ -788,14 +835,16 @@ port, record it and continue with the next.
       `clientNum >= 3`. The Task 5 JPG
       `docs/shots/task5-4players-scoreboard.jpg` proves the Tab list renders
       Player 1-4 correctly.
-    - **STILL UNVERIFIED (for 6/8 players):** whether the Tab list actually lays
+    - **VERIFIED (Task 13, 2026-11-26):** whether the Tab list actually lays
       out and shows ALL 6/8 rows in the real window. **Task 7 verified the 10-row
       case** (10-player run, `docs/shots/task7-10players-scoreboard.jpg`): all 10
       rows Player 1-10 render at 800x600, correct names/points, colours cycle
       white/yellow/green/blue, no blank or clipped rows (Player 10 sits just above
       the backdrop's bottom edge); the red zombie HUD score column overlaps the
-      board backdrop's right edge but no row text. Task 13 still has to check 6
-      and 8. In this source the zombie list is not
+      board backdrop's right edge but no row text. Task 13 verified 6 and 8 with
+      `docs/shots/task13-6p-scoreboard.jpg` and `task13-8p-scoreboard.jpg` (all
+      rows visible, no clipping, one real 3100/1/1 row and the rest 3000/0/0).
+      In this source the zombie list is not
       capped at 4: `CG_SP_DrawTeamOfClientScore` walks `com_maxclients`
       clientinfo slots into `s_scoreBarRows[32]` and draws `cgameGlob->numScores`
       rows (`CG_UpdateScoreData`, `cgame_mp/cg_snapshot_mp.cpp`, `scoreOrder` up
@@ -811,7 +860,7 @@ port, record it and continue with the next.
       overlap with the HUD; and record whether the layout is a fixed 4-row
       stack or grows with the player count (row count and row height; the four
       colours repeat every 4 players, so do not expect 10 distinct colours).
-    - **Colour identity is Task 17:** Task 13 still verifies the row layout,
+    - **Colour identity is Task 17:** Task 13 verified the row layout,
       visibility and the four-colour repetition; Task 17 (inserted before the
       points-persistence and packaging tasks) makes the overhead name tag and
       the Tab row use the same per-client colour - the colour-identity

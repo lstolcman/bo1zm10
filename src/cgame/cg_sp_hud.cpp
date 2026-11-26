@@ -1053,8 +1053,16 @@ static void CG_SP_DrawTabInfo(int localClientNum, float fade)
         ? UI_TextWidth(alive, 0, numFont, numScale) : UI_TextWidth(left, 0, numFont, numScale);
     if ( (float)numWidth > room ) // 4:3 or a huge count: shrink until it fits beside the board
         numScale = numScale * room / (float)numWidth;
-    const float labelScale = 1.8f * 0.25f * (float)ScrPlace_HiResGetScale(); // retail zombie text lines: fontscale 1.8
-    Font_s *labelFont = UI_GetFontHandle(scrPlace, 0, labelScale * scrPlace->scaleVirtualToReal[1]);
+    const float labelScale0 = 1.8f * 0.25f * (float)ScrPlace_HiResGetScale(); // retail zombie text lines: fontscale 1.8
+    Font_s *labelFont = UI_GetFontHandle(scrPlace, 0, labelScale0 * scrPlace->scaleVirtualToReal[1]);
+    float labelScale = labelScale0;
+    // Task 13: the two labels were wider than the margin beside the board and covered the first
+    // characters of rows 1/6 at 800x600 ("zombies alive" over Player 1, "left this round" over
+    // Player 6). Shrink them like the numbers above so the whole block stays in the left margin.
+    const int labelWidth = UI_TextWidth("left this round", 0, labelFont, labelScale) > UI_TextWidth("zombies alive", 0, labelFont, labelScale)
+        ? UI_TextWidth("left this round", 0, labelFont, labelScale) : UI_TextWidth("zombies alive", 0, labelFont, labelScale);
+    if ( (float)labelWidth > room )
+        labelScale = labelScale * room / (float)labelWidth;
     const float numHeight = (float)UI_TextHeight(numFont, numScale);
     const float labelHeight = (float)UI_TextHeight(labelFont, labelScale);
     const float numColor[4] = { 0.21f, 0.0f, 0.0f, fade };

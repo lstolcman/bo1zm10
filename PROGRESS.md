@@ -3,6 +3,115 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 13 (snapshot/bandwidth, 10p zombie scaling, 6/8/10 Tab layout)
+
+Goal: verify the snapshot/bandwidth assumptions and the zombie scaling at 10 players
+(round 5+ practical), confirm the game survives the scaled count, and check the
+6/8/10-row Tab scoreboard layout with correct points/kills/headshots and the existing
+four-colour repeat. Task 17 owns colour identity; Task 18/GUID and Task 11b Part B are
+untouched.
+
+**Method.** Dedicated server + 6/8/10 pure clients on Nacht (`zombie_cod5_prototype`),
+`fs_mods kbcoop,task8shots,task13scale,zinfo`, `task8_final 1`, `task8_invuln 1`,
+`bo1_mod_svprof 1`, `bo1_expectedplayers N`, Player 1 at 800x600/30 fps (Player 2 also
+800x600 in the 10p run). New test-only `mods/task13scale` logs
+`budget = level.zombie_total + get_enemy_count()` at `start_of_round` +1 s, the live
+AI limit and the retail formula, samples the live count, and with `task13_kill_zombies
+1` empties rounds so a passive test reaches round 6; at the cap round it holds
+`level.zombie_ai_limit`, takes the cap screenshot, kills for 20 s and records the
+`zombie_total` drain. `mods/zinfo` draws the Tab alive/left counter (off for the clean
+row shots, on for the cap shot). `bo1_clientCommands` takes the 800x600 JPGs. Evidence
+runs: `t13-10p-e` (10p, rounds 1-6), `t13-8p-a`, `t13-6p-a`.
+
+**Scaling findings.**
+- Formula: `24 + int((players-1)*6*mult)`, `mult = max(1, round/5)` (GSC `/` is
+  **float**), `round >= 10` multiplies by `round*0.15`, then `int(max * factor)` with
+  .25/.3/.5/.7/.9/1.0 for rounds 1/2/3/4/5/6+.
+- **Task 12 correction:** the 10p round-6 budget is **88**, not 78. 78 is the round-5
+  value (mult 1.0); round 6 has mult 1.2 -> `24 + int(54*1.2) = 88`. Live
+  `task13_round t=176900 rn=6 n=10 budget=88 ... expected=88` matches.
+- Live 10p budgets: 19 / 23 / 39 / 54 / 70 / **88** (rounds 1-6); 6p 13/16 and 8p
+  16/19 live; 4p baseline 10/12/21/29/37/45 by the same formula (not re-run).
+- The 24-live cap was reached in 37 s at 10p r6 with `zt=64`; a 20 s kill drain took
+  `zt 64->52` (12 new spawns, 35 kills) while 24 stayed live. The cap throttles but
+  does not starve the budget. 6p/8p r3 also reached 24 (`zt=3`/`zt=9`), and 4p r4
+  budget 29, so 24 is retail behavior at every co-op size.
+- **Decision: keep `zombie_ai_limit 24`.** The 32 actor pool is shared with
+  dogs/specials (24 leaves 8); 24 is the retail network cap; measured 10-client
+  snapshot bandwidth is ~108-136 KB/s at 24 live (corpse peak ~248 KB/s) against the
+  retail 12,800 B/frame (~256 KB/s) dedicated budget, so 32 (~+1/3) would likely
+  cross it on a WAN. No `zombie_ai_limit`/`bo1_mod_maxactors` change. A future
+  32-live test can use `mods/spawnrate` `spawnrate_max_zombies` or `mods/horde`
+  `horde_max_zombies` (no engine change). Ascension monkey/Five thief 4p health
+  branches remain open balance, not changed.
+
+**Snapshot/bandwidth findings.**
+- `bo1_mod_svprof 1` (existing L43 probe) every 5 s: `snap_ents` = most entities a
+  snapshot wanted in the window (before the 1024 trim), `snap_bytes` = largest
+  compressed snapshot, `actors` = live actors, server frame mean/max.
+- 10p: r1 209 ents/396 B; r2 218/468; r3 224/484; r4 222/463; r5 228/592; **r6 cap
+  (24 live) 237-244 ents / 541-682 B**, mean 4.86-5.31 ms, max 8.2-8.6 ms at 20 fps;
+  drain/corpse peak **258 ents / 1,238 B**, max 8.91 ms. 8p r3 cap 237/476 B; 6p r3
+  cap 240/493 B.
+- The 23.1 KB values in the first windows are the one-time baseline/full snapshot,
+  not steady gameplay.
+- `snap_ents` peak 258 of the 1024 client snapshot array (4x headroom);
+  `SV_BO1TrimSnapshot` never trimmed; `BO1_SNAPFULL` 0, `BO1_FARENT` 0,
+  `SV_ArchiveSnapshot: ignoring` 0, `Timing out client` 0, `BO1_HEADLESS ASSERT` 0,
+  `Com_ERROR:` 0; all 10 clients reached CA_ACTIVE and exited 0.
+- Bandwidth estimate: 541-682 B x 20/s = 10.8-13.6 KB/s per client, ~108-136 KB/s
+  for ten (0.86-1.09 Mbps); corpse peak 1,238 B x 20 = 24.8 KB/s per client, ~248
+  KB/s for ten (1.98 Mbps). The retail non-LAN budget is 12,800 B/frame total
+  (`band_dedicated 2048000/160`), ~256 KB/s at 20 Hz; the steady 24-live snapshot is
+  about half, the corpse peak just under.
+- The `g_entsInSnapshot=1024` (`sv_init_mp.cpp:403`) is a debug dvar; the 1024 is the
+  client snapshot array and the trim priority, as Task 12 found. No trim work at 258.
+
+**Tab scoreboard findings.**
+- 6/8/10 rows all visible at 800x600, no blank/missing/clipped rows; Player 10 sits
+  just above the backdrop's bottom edge. The board is the fixed 330-unit backdrop,
+  rows 24 (non-local) / 27 (local) units; all counts fit.
+- Columns correct: Player 1 3100/1/1 from a scripted real headshot
+  (`task13_earn ... before=3000 after=3100 k=1 hs=1`), others 3000/0/0. This proves
+  kills/headshots are live values, not static zeros.
+- Colours: existing `clientNum % 4` palette in row order 1-10 = white, blue, yellow,
+  green, white, blue, yellow, green, white, blue; no blank/uninitialised row. Task 17
+  still owns the overhead-name/Tab colour identity.
+- The red zombie HUD score column overlaps the board backdrop's right edge but no row
+  text (pre-existing Task 7/12 cosmetic).
+- The optional zinfo counter's labels were wider than the left margin and covered the
+  first characters of rows 1/6; `CG_SP_DrawTabInfo` now shrinks the labels like the
+  numbers. The stock board is unchanged. Only code change + Win32 Release rebuild:
+  `BO1Zombies.exe` 11,482,112 B.
+
+**JPGs (800x600, committed):** `docs/shots/task13-10p-scaling.jpg` (144,665 B: 10
+rows + zinfo 24 alive / 88 left + a zombie), `task13-10p-scoreboard.jpg` (128,804 B),
+`task13-8p-scoreboard.jpg` (121,338 B), `task13-6p-scoreboard.jpg` (114,137 B).
+Working copies `%TEMP%\opencode\task13-*.jpg`.
+
+**No-failure checks (10p `t13-10p-e`):** all ten connected and `ss=playing`; host and
+all clients exit 0; zero timeout/assert/Com_ERROR/overflow; only 6 known
+`_gameskill.gsc:573/578` script errors. 6p additionally has 4 known
+`zombie_utility.gsc:492/519` errors after its test clients autoquit mid-melee.
+
+**Harness findings.** `g_inactivity` is 120 on the zombie server; passive clients are
+dropped after 120 s. Two early 10p attempts (`t13-10p-a/b`) lost all ten at level time
+~162 s and the empty reset restarted before round 6. `+breath_sprint` pulses do not
+reset it; **500 ms `+back` pulses every 20 s** (forwardmove) do. One 10p attempt
+(`t13-10p-d`) hit the known client-load hang (Player 4; 9p round 1); the watchdog
+restart returned it for round 7. The final `t13-10p-e` was clean 10/10; the runner now
+watches clients from launch and uses a 180 s connect timeout.
+
+**Files/evidence:** `docs/task13-scaling.md`,
+`docs/shots/task13-{6p,8p,10p}-scoreboard.jpg`, `docs/shots/task13-10p-scaling.jpg`,
+test-only `mods/task13scale/maps/task13scale/_hooks.gsc` + `_task13scale.gsc`,
+`src/cgame/cg_sp_hud.cpp` (zinfo label fit). Logs
+`%TEMP%\opencode\t13-10p-e-host.log` + `-c1..c10.log`, `t13-8p-a-host.log` + c1..c8,
+`t13-6p-a-host.log` + c1..c6; runner `%TEMP%\opencode\task13-run.ps1` (temp-only).
+Task 17/18/Part B untouched; Task 20/21 ON HOLD.
+
+
+
 ## 2026-11-26 — Task 12 (retail zombie GSC 4-player/10-player risk audit)
 
 Goal: go through the Known risks section and check the retail zombie GSC in the

@@ -1,9 +1,74 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 12 DONE: retail GSC 4-player/10-player risk audit; Tasks
-8-11, 11b Part A done. Task 11b Part B pending Task 18). Read
-`PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements, build/run
-steps) first.
+Updated: 2026-11-26 (Task 13 DONE: 10p round-6 zombie scaling, snapshot/bandwidth
+numbers, 6/8/10 Tab layout; Tasks 8-12 and 11b Part A done. Task 11b Part B pending
+Task 18). Read `PLAN.md` (goals, tasks, code locations) and `COMPILING.md`
+(requirements, build/run steps) first.
+
+## Task 13 — scaling, snapshots and the 6/8/10 Tab layout (DONE, 2026-11-26)
+
+Full write-up and tables: `docs/task13-scaling.md`. Evidence JPGs (800x600):
+`docs/shots/task13-10p-scaling.jpg` (144,665 B: 10 rows + zinfo **24 alive / 88
+left** at round 6), `task13-10p-scoreboard.jpg` (128,804 B),
+`task13-8p-scoreboard.jpg` (121,338 B), `task13-6p-scoreboard.jpg` (114,137 B).
+Working copies in `%TEMP%\opencode`.
+
+- **Runs:** dedicated + 6/8/10 pure clients on Nacht, `t13-6p-a`, `t13-8p-a`,
+  `t13-10p-e`; the 10p run reached round 6 with `start_of_round rn=1..6 n=10`,
+  all ten clients exited 0, zero `Timing out client`/`BO1_HEADLESS ASSERT`/
+  `Com_ERROR:`/`BO1_SNAPFULL`/`BO1_FARENT`/archive overflow. Only 6 known
+  `_gameskill.gsc:573/578` script errors; no crash.
+- **Scaling:** live 10p budgets 19/23/39/54/70/**88** for rounds 1-6; 6p 13/16
+  and 8p 16/19 live; 4p baseline 10/12/21/29/37/45 by the same formula. **Task
+  12 correction:** 78 is the 10p round-5 value; GSC `/` is float, so round 6 is
+  `24 + int(54*1.2) = 88` (live `budget=88`, `expected=88`). Do not hardcode 78
+  for round 6.
+- **AI limit decision: keep 24.** The retail cap is also reached at 4p (r4 29),
+  6p (r3 27) and 8p (r3 33), so it is not a 10p regression. At 10p r6 the cap was
+  reached in 37 s with `zt=64`; a 20 s kill drain took `level.zombie_total`
+  **64 -> 52** while 24 stayed live (`killed=35`), so the cap throttles but does
+  not starve the budget. The 32-slot actor pool is shared with dogs/specials (24
+  leaves 8 slots), and the measured 10-client snapshot bandwidth at 24 live is
+  ~108-136 KB/s (corpse peak ~248 KB/s) against the retail 12,800 B/frame
+  (~256 KB/s) dedicated budget; 32 would add ~1/3 and likely cross it on a WAN.
+  No `zombie_ai_limit`/`bo1_mod_maxactors` change. A future 32-live trial can use
+  `mods/spawnrate` `spawnrate_max_zombies` / `mods/horde` `horde_max_zombies`
+  (no engine change).
+- **Snapshot/bandwidth:** `snap_ents` peaked at **258 of the 1024** client
+  snapshot entities (4x headroom; `SV_BO1TrimSnapshot` never trimmed). Steady
+  24-live: 541-682 B compressed / 237-244 entities; the drain/corpse peak
+  1,238 B / 258 entities. Server frame mean 4.86-5.31 ms at 24 live (20 fps, 50 ms
+  budget). The 23.1 KB figures in the first windows are the one-time baseline
+  snapshot, not steady state. No drops/overflow/kicks.
+- **Tab layout:** 6/8/10 rows all visible at 800x600, no clipping (Player 10 just
+  above the bottom edge), correct name/points/kills/headshots (Player 1 3100/1/1
+  from a scripted real headshot, others 3000/0/0), and the existing
+  `clientNum % 4` white/blue/yellow/green repeat. The red zombie HUD score column
+  still overlaps the backdrop's right edge (pre-existing cosmetic, no row text).
+  Task 17 owns the overhead-name/Tab colour identity.
+- **Code change:** only the optional zinfo label fit in `CG_SP_DrawTabInfo`
+  (`src/cgame/cg_sp_hud.cpp`), so the test counter's "zombies alive"/"left this
+  round" labels stay in the left margin instead of covering rows 1/6. The stock
+  board is unchanged. Win32 Release rebuild: `BO1Zombies.exe` 11,482,112 B.
+- **Test-only:** `mods/task13scale` (round sampler/cleaner/cap-drain + shot
+  scheduler) and `mods/zinfo`; normal play stays `fs_mods kbcoop,task8shots`.
+  Runner `%TEMP%\opencode\task13-run.ps1`.
+- **Harness findings for later tasks:**
+  - `g_inactivity` is 120 in the zombie server; a passive client is dropped
+    after 120 s. Two early 10p attempts lost all ten at level time ~162 s and the
+    empty reset restarted the map before round 6. `+breath_sprint` pulses do not
+    count; **500 ms `+back` pulses every 20 s** (forwardmove) keep the clients
+    alive. Any long passive test needs an input pulse.
+  - One 10p attempt (`t13-10p-d`) hit the known client-load hang (Player 4, 9p
+    round 1); the watchdog restart brought it back for round 7. `t13-10p-e` was
+    clean 10/10. The runner now watches clients from launch and uses a 180 s
+    connect timeout.
+  - The old `t13-10p-c` JPG had the zinfo label overlap; the cgame label fit and
+    `t13-10p-e` fixed it.
+- **Logs:** `%TEMP%\opencode\t13-10p-e-host.log` + `-c1..c10.log`,
+  `t13-8p-a-host.log` + c1..c8, `t13-6p-a-host.log` + c1..c6; live logs under
+  `build\run\t13-t13-*-host\main\console_mp.log`. Failed attempts
+  `t13-10p-a/b` (inactivity kick), `t13-10p-d` (9p flake) remain temp-only.
 
 ## Task 12 — retail zombie GSC risk audit (DONE, 2026-11-26)
 
@@ -44,7 +109,7 @@ Working copy `%TEMP%\opencode\task12-risks-10p.jpg`.
   25% -> 6/8/10 players = **13/16/19** (matches Task 8/11 logs). The live run
   reached `zt=0 ec=19`. `level.zombie_total` is the **remaining** spawn count, so
   `18 + 1 live = 19` at round start.
-- **Open items handed to Task 13** (full details in the doc):
+- **Open items handed to Task 13** (resolved; see the Task 13 section above):
   - the patch zone calls `SetAILimit(24)` and `round_spawning` waits while
     `get_enemy_count() >= level.zombie_ai_limit` (`_zombiemode.gsc:82-87, 3196`),
     so only 24 zombies are alive at once even when the later-round budget is
@@ -54,8 +119,8 @@ Working copy `%TEMP%\opencode\task12-risks-10p.jpg`.
     (`_zombiemode_ai_thief.gsc:1237-1259`) only get their "4-player" health/damage
     at exactly 4; 5-10p fall to the weaker branch (the thief's `else` is the solo
     25%). Balance only, no crash.
-  - Task 13 still owns the 6/8-row layout, snapshot/bandwidth numbers and the
-    later-round scaling measurement.
+  - Task 13 resolved the 6/8-row layout, the snapshot/bandwidth numbers, the
+    later-round scaling and the AI-limit decision (keep 24); `docs/task13-scaling.md`.
 - **Known-risks corrections:** `g_entsInSnapshot = 1024` (`sv_init_mp.cpp:403`)
   is a **debug dvar** (printed by `CG_DrawDebug`), not a limit; the client
   snapshot holds 1024 entities and `SV_BO1TrimSnapshot`
@@ -359,15 +424,19 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 12 done; next Task 13)
+## Current session state (2026-11-26, Task 13 done; next Task 14)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
   Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
   **Task 11b Part A is DONE** (empty reset, join window, money cvar, 1/2/9+1-player
   matrix; `docs/task11b-late-join.md`); Part B (GUID/HWID restore) waits for
   Task 18. **Task 12 is DONE** (`docs/task12-risks.md`, JPG
-  `docs/shots/task12-risks-10p.jpg`); its open scaling items are handed to Task 13.
-  Next is Task 13.
+  `docs/shots/task12-risks-10p.jpg`). **Task 13 is DONE**
+  (`docs/task13-scaling.md`, JPGs `docs/shots/task13-10p-scaling.jpg`,
+  `task13-10p-scoreboard.jpg`, `task13-8p-scoreboard.jpg`,
+  `task13-6p-scoreboard.jpg`): 10p round 6 budget **88** (float-multiplier
+  correction; 78 is round 5), AI limit kept at **24**, snapshot peak 258/1024
+  entities and 541-1,238 B per client, 6/8/10 rows all visible. Next is Task 14.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -380,7 +449,9 @@ The user was off; all input was automated with SendInput. No
   Task 18), Task 20 full build (`8d2f9bd`, ON HOLD) and Task 21 packaging
   (`187c612`, ON HOLD, LAST). Packaging is Task 21, not 19.
 - Late-join points: `mods/kbcoop` captures the `difficulty_init` initial grant
-  (10p 3200, 6p 3000, from the game) and gives it to a fresh late joiner; a
+  (10p **3000**, 6p 3000, from the game; the old Task 8 3200 is not reproduced —
+  the 5p+ `zombie_score_start_<N>p` fallback is 3000) and gives it to a fresh
+  late joiner; a
   reconnect restores the session record instead. **Task 11b Part A** adds
   `bo1_late_join_initial_score` (positive override, unset/0/-1 = captured grant,
   never 0 for a no-record joiner; `source=initial-cvar`/`source=initial`).
@@ -461,8 +532,8 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 13** (snapshot/bandwidth/zombie scaling). Task 8, Task 9, Task 10,
-  Task 11, Task 11b Part A and Task 12 are DONE: Task 9 covers all eleven zombie
+- Next: **Task 14** (loading screen hand-off). Task 8, Task 9, Task 10, Task 11,
+  Task 11b Part A, Task 12 and Task 13 are DONE: Task 9 covers all eleven zombie
   zones with 10 players and a JPG per map (`docs/task9-results.md`); Task 10 adds
   the SP front-end LAN lobby and `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11
   adds the dedicated-server play + running-game late-join evidence
@@ -470,13 +541,14 @@ The user was off; all input was automated with SendInput. No
   `docs/shots/task11-late-join.jpg`); Task 11b Part A adds the empty reset, join
   window and money cvar (`docs/task11b-late-join.md`, JPG
   `docs/shots/task11b-late-join.jpg`); Task 12 adds the retail GSC risk audit
-  (`docs/task12-risks.md`, JPG `docs/shots/task12-risks-10p.jpg`) and hands the
-  `zombie_ai_limit 24`, later-round scaling, boss 4-player branches and the
-  6/8-row/snapshot measurements to Task 13. Task 11b **Part B** (GUID/HWID
-  restore) runs after Task 18. Task 18 is Win10/11-first with Win7 alternatives as
-  research (`85cef5d`); no Win7 build/run is required. Task 20 (full build) and
-  Task 21 (packaging) remain on hold; do not execute them. Each task remains in
-  its own subagent; commits follow the detailed-message rule in `AGENTS.md`.
+  (`docs/task12-risks.md`, JPG `docs/shots/task12-risks-10p.jpg`); Task 13 measures
+  the scaling/snapshots and the 6/8/10 Tab layout (`docs/task13-scaling.md`, JPGs
+  `docs/shots/task13-10p-scaling.jpg`, `task13-{6p,8p,10p}-scoreboard.jpg`). Task 11b
+  **Part B** (GUID/HWID restore) runs after Task 18. Task 18 is Win10/11-first with
+  Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
+  (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
+  remains in its own subagent; commits follow the detailed-message rule in
+  `AGENTS.md`.
 
 ## What is done
 
