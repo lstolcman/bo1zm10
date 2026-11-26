@@ -3,6 +3,78 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 14b (minimal names-only loading list, `waiting for players to load:`)
+
+Goal: replace the heavy Task 14 status screen on `main` with the smallest client
+draw + server name broadcast: during the black zombie load gap show only the
+connected player names, header exactly `waiting for players to load:`, no
+columns/score/percentages/stage list/timeout text.
+
+**Why C++ (root cause).** In `CA_LOADING`/`CA_PRIMED` `CL_CGameRendering`
+returns before cgame and `SCR_ClearScreen` paints black; cgame does not execute
+server commands before its first snapshot. Task 14 proved on its branch that the
+retail connect menu cannot stay up on a zombie map (`CL_DownloadsComplete`
+shuts down/rebuilds the UI, `SCR_DrawScreenField` skips the MP connect path for
+`zombiemode`). GSC/UI-only cannot draw this interval. Task 14b uses 9 files /
+315 inserted lines, not Task 14's 16 files / 852 lines; nothing from branch
+`task14-loading-screen` was merged.
+
+**Implementation.**
+- `src/server_mp/sv_main_mp.cpp/.h`: `SV_BO1UpdateWaitNames`, called from
+  `SV_Frame` after `SV_EmptyResetCheck`. Every 500 ms it scans
+  `svs.clients[0..com_maxclients-1]` in slot order, includes every client with
+  `header.state >= CS_CONNECTED` except demo clients, sanitizes `"`/`|`/control
+  characters, falls back to `Player N` for an empty name, and builds a
+  `|`-separated list capped at 512 bytes / 16 rows. It writes the
+  `bo1_waitnames` dvar, broadcasts reliable
+  `v bo1_waitnames "<list>"`, and logs
+  `bo1_waitnames: N names (M loading): '...'` (tag 16) on a change. `anyLoading`
+  (CS_CONNECTED/CS_CLIENTLOADING) re-sends the unchanged list every ~2 s; no
+  clients clears it.
+- `src/client_mp/cl_parse_mp.cpp`: `CL_ParseCommandString` whitelists only
+  `v bo1_waitnames "..."` and applies it to the dvar with a 512-byte buffer, so
+  the list exists before cgame's first snapshot.
+- `src/client_mp/cl_scrn_mp.cpp`: `SCR_DrawWaitNames` at the end of
+  `SCR_DrawScreenField`: guarded by `zombiemode`/`cls.uiStarted`, active from
+  `CA_LOADING`, shows while `connstate < CA_ACTIVE` OR no HUD frame OR the SP fade
+  alpha >= 0.12, then latches done per level (reset on `< CA_LOADING` or the
+  `CG_BO1IsHudDrawn` true->false transition from `CG_Init`). Centred 320-unit
+  panel at 640x480 virtual coordinates, `UI_FillRect` + `UI_GetFontHandle`/
+  `UI_TextWidth`/`UI_DrawText`; accent header, left-aligned white names, no other
+  text. One `bo1_waitnames: shown/hidden` log per state change.
+- Small cgame hooks copied from the Task 14 commit (`373495d`):
+  `CG_BO1IsHudDrawn`/`CG_BO1ResetHudDrawn` (`cg_draw_mp.cpp/.h`,
+  `cg_main_mp.cpp`) and `CG_SP_GetScreenFadeAlpha` (`cg_sp_hud.cpp/.h`).
+
+**Build.** Incremental Win32 Release exit 0 (`t14b-build-1.log`);
+`build\Release\BO1Zombies.exe` **11,489,792 B**, 2026-11-26 11:41:43.
+
+**Evidence (no Com_ERROR/assert/timeout/crash; all processes exit 0).**
+- `t14b-1p-a` (dedicated + 1 pure client): host
+  `bo1_waitnames: 1 names (1 loading): 'Player 1'`; P1
+  `shown t=14945 ... names='Player 1'` -> `hidden t=17486 ... hud=1`.
+- `t14b-wait-c` (headed P1 800x600 + P2 suspended 20 s in
+  `CS_CLIENTLOADING`): host `2 names (1 loading): 'Player 1|Player 2'`;
+  P1 `shown t=17845` -> `hidden t=33949`; P2 `shown t=32443...` while loading;
+  `task8_round start_of_round t=43150 rn=1 n=1`. Round started after the panel
+  hid, no deadlock. JPG `docs/shots/task14b-waiting-list.jpg` (**800x600,
+  14,657 B**, quality 90 from the real PrintWindow frame
+  `t14b-wait-c_0048_f2.png`): black loading screen, exact lowercase header,
+  exactly `Player 1` and `Player 2`, no other columns, no clipping.
+- `t14b-10p-a` (dedicated + 10 pure clients):
+  `bo1_waitnames: 10 names (10 loading): 'Player 1|...|Player 10'` (10 distinct,
+  slot order), `start_of_round t=52650 rn=1 n=10`; host + all 10 clients exit 0;
+  only the 6 known `_gameskill.gsc:573/578` script errors. No 10p JPG.
+
+**Limitations.** English only; a hung client cannot draw its own screen;
+list refresh is 500 ms server-side and an unchanged list is re-sent every ~2 s;
+16-row/512-byte cap; no score columns. Task 20/21 not run, still ON HOLD.
+
+**Logs:** `%TEMP%\opencode\t14b-{1p-a,wait-c,10p-a}-*`, build
+`t14b-build-1.log`; runner scripts `t14b-2p.ps1`, `t14b-10p.ps1`,
+`t14b-1p.ps1` (temp-only). Commit: Task 14b commit on `main` (hash in the
+follow-up docs commit).
+
 ## 2026-11-26 — Task 15 (Options -> Audio device selection now applies)
 
 Goal: choosing the GO:PODCAST headphones in Options -> Audio must switch the
@@ -83,10 +155,10 @@ waits for Task 18.
 engine files) off `main`. Those three commits, `docs/task14-loading.md` and the
 JPGs were reverted from `main` and exist only on that branch. Everything below
 describes what the **branch** contains; none of that code or evidence is on
-`main`. The mainline waiting screen is **Task 14b (REQUESTED, not
-implemented)** - a minimal names-only "waiting for players to load:" list that
-should prefer GSC/UI over C++. Task 14c (window minimize button) is also
-REQUESTED, not implemented.
+`main`. The mainline waiting screen is **Task 14b** - a minimal names-only
+"waiting for players to load:" list; it was **DONE on 2026-11-26** (see the top
+entry and `docs/task14b-waiting-list.md`). Task 14c (window minimize button) is
+still REQUESTED, not implemented.
 
 **Mainline verification after the move (2026-11-26):** Win32 Release incremental
 build exit 0 (only the pre-existing libvpx PDB LNK4099 warnings),

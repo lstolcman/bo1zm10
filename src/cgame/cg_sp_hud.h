@@ -14,6 +14,7 @@ void CG_SP_DrawIntermission(int localClientNum);
 extern const struct dvar_s *cg_defaultFadeScreenColor; // SP 0x02FF67E8
 void CG_SP_ScreenFadeIn(int localClientNum, int delayMs, int fadeMs); // SP 0x00403030
 void CG_SP_DrawScreenFade(int localClientNum); // SP 0x00771D20
+float CG_SP_GetScreenFadeAlpha(int localClientNum); // current screen-fade alpha (0 = clear, 1 = black)
 void CG_SP_ScreenFade(int localClientNum, int r, int g, int b, int a, int startTime, int duration, bool hold); // SP 0x0041EF70
 void CG_SP_Fade_f(); // SP 0x00770AE0, console command "fade"
 void CG_SP_Silence_f(); // SP 0x00770CA0, console command "silence"

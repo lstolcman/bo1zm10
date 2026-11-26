@@ -1,11 +1,11 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 15 DONE at `2ed934e`; Tasks 8-13 and 15 and 11b Part A
+Updated: 2026-11-26 (Task 14b DONE; Tasks 8-13, 14b and 15 and 11b Part A
 done on `main`. Task 14's heavy C++ loading/waiting status screen is MOVED off
 `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part B pending Task
 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 14b/14c are REQUESTED, not implemented; Task 19 moved between them; Task
+Task 14c is REQUESTED, not implemented; Task 19 is next; Task
 20/21 ON HOLD). Read `PLAN.md` (goals, tasks, code locations) and
 `COMPILING.md` (requirements, build/run steps) first.
 
@@ -15,6 +15,9 @@ Task 14b/14c are REQUESTED, not implemented; Task 19 moved between them; Task
   Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 20/21 stay ON HOLD
   and last; Task 11b is a lettered track (Part B after Task 18). Task 14 (heavy
   C++ status screen) is not mainline: it is on branch `task14-loading-screen`.
+- **Task 14b DONE (2026-11-26)**: minimal names-only
+  `waiting for players to load:` list; `docs/task14b-waiting-list.md`, JPG
+  `docs/shots/task14b-waiting-list.jpg`; next executable task is **Task 19**.
 - **Task 15 DONE** at `2ed934e`.
 - **Task 11c (Linux dedicated server): STOPPED / WIP.** The user stopped Linux
   work on 2026-11-26. Work is preserved on branch `task11c-linux-dedicated`
@@ -28,10 +31,10 @@ Task 14b/14c are REQUESTED, not implemented; Task 19 moved between them; Task
 - **Task 14 C++ status-screen changes are MOVED to branch
   `task14-loading-screen`** (head `d5467d1`; feature commits `373495d`, `8db0d04`,
   `d5467d1`). They were reverted from `main` on 2026-11-26; the doc and JPGs live
-  on the branch. The mainline waiting screen is **Task 14b, REQUESTED / not
-  implemented**.
-- **Task 14b** (names-only "waiting for players to load:" list) and **Task 14c**
-  (minimize button on the CoD window) are **REQUESTED / not implemented**.
+  on the branch. The mainline waiting screen is **Task 14b, DONE (2026-11-26)**.
+- **Task 14b** (names-only "waiting for players to load:" list) is **DONE
+  (2026-11-26)**; **Task 14c** (minimize button on the CoD window) is
+  **REQUESTED / not implemented**.
 - **Stuck-helper rule:** poll every 60 s; if no game/helper progress, kill only
   agent-started stale helper/wait-probe processes, verify the committed outcome
   and continue. Never wait indefinitely on a session whose outcome is already
@@ -82,6 +85,66 @@ switch. Logs `%TEMP%\opencode\t15-{final,lvl3,man2,def1,game1}-host.log`; cfgs
   back to the first usable one. A listen-host in-game apply briefly stops audio
   (same as the menu Apply). Task 20/21 untouched and ON HOLD.
 
+## Task 14b — minimal names-only waiting list (DONE, 2026-11-26)
+
+Full write-up and limitations: `docs/task14b-waiting-list.md`. Committed JPG:
+`docs/shots/task14b-waiting-list.jpg` (**800x600, 14,657 B**) — the black loading
+screen with the exact lowercase header `waiting for players to load:` and exactly
+two rows, `Player 1` and `Player 2`, no columns/clipping.
+
+- **Why C++:** in `CA_LOADING`/`CA_PRIMED` `CL_CGameRendering` never calls cgame
+  and `SCR_ClearScreen` paints black; cgame does not execute server commands
+  before its first snapshot. Task 14 proved on its branch that the retail
+  UI/connect menu cannot stay up on a zombie map (`CL_DownloadsComplete` shuts
+  down/rebuilds the UI, `SCR_DrawScreenField` skips the MP connect path for
+  `zombiemode`). GSC/UI-only cannot cover this interval. Nothing from branch
+  `task14-loading-screen` was merged; only the three small cgame hooks were
+  reused. The change is 9 source files / 315 inserted lines (Task 14: 852/16).
+- **Server:** `SV_BO1UpdateWaitNames` (`sv_main_mp.cpp/.h`, called from
+  `SV_Frame` after `SV_EmptyResetCheck`) runs every 500 ms when `zombiemode` is
+  on. It lists every `svs.clients[]` in slot order with
+  `header.state >= CS_CONNECTED` (demo clients skipped), sanitizes
+  `"`/`|`/control chars, falls back to `Player N`, and writes the
+  `|`-separated `bo1_waitnames` dvar + reliable
+  `v bo1_waitnames "<list>"` (max 512 bytes / 16 rows). It logs
+  `bo1_waitnames: N names (M loading): '...'` (tag 16) on a change, re-sends the
+  unchanged list every ~2 s while anybody is `CS_CONNECTED`/`CS_CLIENTLOADING`,
+  and clears it when no clients remain.
+- **Client data path:** `CL_ParseCommandString` (`cl_parse_mp.cpp`) whitelists
+  only `v bo1_waitnames "..."` and applies it to the dvar with a 512-byte buffer,
+  so the names are available while cgame does not exist yet. A listen host reads
+  the shared dvar.
+- **Draw/latch:** `SCR_DrawWaitNames` (`cl_scrn_mp.cpp`, at the end of
+  `SCR_DrawScreenField`) is guarded by `zombiemode`/`cls.uiStarted` and starts at
+  `CA_LOADING`. It shows while `connstate < CA_ACTIVE` OR `CG_BO1IsHudDrawn()` is
+  false OR `CG_SP_GetScreenFadeAlpha() >= 0.12`, then latches done per level
+  (reset when `< CA_LOADING` or the HUD latch goes true->false in `CG_Init`). A
+  centred 320-unit dark panel at 640x480 virtual coordinates (`UI_FillRect`,
+  `UI_GetFontHandle`/`UI_TextWidth`/`UI_DrawText`): accent header, left-aligned
+  white names, nothing else. It draws no panel while `bo1_waitnames` is empty and
+  logs `shown`/`hidden` once per state change.
+- **Hooks:** `CG_BO1IsHudDrawn`/`CG_BO1ResetHudDrawn` (`cg_draw_mp.cpp/.h`,
+  `cg_main_mp.cpp`) and `CG_SP_GetScreenFadeAlpha` (`cg_sp_hud.cpp/.h`), the
+  same validated hunks as Task 14 commit `373495d`.
+- **Build:** incremental Win32 Release exit 0 (`t14b-build-1.log`);
+  `build\Release\BO1Zombies.exe` **11,489,792 B**, 2026-11-26 11:41:43.
+- **Evidence (no `Com_ERROR:`/`BO1_HEADLESS ASSERT`/`Timing out client`; all
+  exit 0):**
+  - `t14b-1p-a`: host `bo1_waitnames: 1 names (1 loading): 'Player 1'`; client
+    `shown t=14945 ... names='Player 1'` -> `hidden t=17486 ... hud=1`.
+  - `t14b-wait-c` (headed P1 800x600, P2 suspended 20 s in
+    `CS_CLIENTLOADING`): host `2 names (1 loading): 'Player 1|Player 2'`; P1
+    `shown t=17845` -> `hidden t=33949`; P2 `shown t=32443` while loading;
+    `task8_round start_of_round t=43150 rn=1 n=1`; round started after the panel
+    hid, no deadlock. The JPG is frame `t14b-wait-c_0048_f2.png`.
+  - `t14b-10p-a` (dedicated + 10 pure clients):
+    `bo1_waitnames: 10 names (10 loading): 'Player 1|...|Player 10'` (10
+    distinct, slot order), `start_of_round t=52650 rn=1 n=10`; host + all 10
+    clients exit 0; only the 6 known `_gameskill.gsc:573/578` errors. No 10p JPG.
+- **Limitations:** English only; a hung client cannot draw its own screen; list
+  refresh 500 ms and unchanged re-send ~2 s; 16-row/512-byte cap; no score
+  columns. Task 20/21 untouched and ON HOLD.
+
 ## Task 14 — loading/waiting status screen (MOVED to branch `task14-loading-screen`, 2026-11-26)
 
 The heavy C++ implementation is **not on `main`**. It lives on branch
@@ -109,9 +172,9 @@ Task 15's audio changes in `win_main.cpp` are unaffected.
   timeouts/asserts/Com_ERROR, only the 6 known `_gameskill.gsc` errors). Full
   detail is in `docs/task14-loading.md` on the branch.
 - **Mainline replacement:** **Task 14b** (minimal names-only "waiting for
-  players to load:" list) is **REQUESTED / not implemented**; it should prefer
-  GSC/UI over C++. Task 14c (window minimize button) is also REQUESTED / not
-  implemented.
+  players to load:" list) is **DONE (2026-11-26)**, see the Task 14b section
+  above and `docs/task14b-waiting-list.md`. Task 14c (window minimize button) is
+  still REQUESTED / not implemented.
 - **Branch status:** preserved and pushed; do not merge, delete or move it back
   to `main` without an explicit user request. The branch was built and validated
   on 2026-11-26 (Win32 Release `BO1Zombies.exe` 11,489,280 B); the code is
@@ -543,7 +606,7 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 15 done; next Task 19 ping)
+## Current session state (2026-11-26, Task 14b done; next Task 19 ping)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
   Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
@@ -557,12 +620,13 @@ The user was off; all input was automated with SendInput. No
   correction; 78 is round 5), AI limit kept at **24**, snapshot peak 258/1024
   entities and 541-1,238 B per client, 6/8/10 rows all visible. **Task 14's C++
   status screen is MOVED** to branch `task14-loading-screen` (`d5467d1`; not on
-  main); the mainline replacement is Task 14b (REQUESTED, not implemented). **Task 15
+  main); the mainline replacement is **Task 14b, DONE (2026-11-26)**
+  (`docs/task14b-waiting-list.md`, JPG `docs/shots/task14b-waiting-list.jpg`). **Task 15
   is DONE** (`docs/task15-audio.md`, JPG `docs/shots/task15-audio-device.jpg`):
   the menu's `ui_sd_xa2_device_name` was never registered; it is now registered
   with the device enum, the retail Apply script works, and a UI-only change is
   applied on `snd_restart` or at the next level load. Next is Task 19 (ping),
-  then Task 16; Task 14b/14c are REQUESTED, not implemented.
+  then Task 16; Task 14c is REQUESTED, not implemented.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -648,8 +712,8 @@ The user was off; all input was automated with SendInput. No
 - **Task 14's C++ status screen is MOVED off `main`** to branch
   `task14-loading-screen` (`d5467d1`). The branch has the status screen, the real
   `svs.clients[]` missing-player names and the test-only `bo1_loadstatus_hold_ms`;
-  `main` does not. The mainline waiting screen is Task 14b (REQUESTED, not
-  implemented).
+  `main` does not. The mainline waiting screen is **Task 14b, DONE
+  (2026-11-26)** (`docs/task14b-waiting-list.md`).
 - Controls: WASD/mouse/LMB/RMB/R/F/sprint/Tab and the console (`~`) confirmed by
   the user in 6d/6e; crouch (C) and prone (Ctrl) confirmed. Jump (Space) is wired
   (`common.cpp:1611` -> `+gostand`; `cl_input_mp.cpp:2591-2600` presses the jump
@@ -682,8 +746,8 @@ The user was off; all input was automated with SendInput. No
   **Part B** (GUID/HWID restore) runs after Task 18. **Task 11c is STOPPED / WIP**
   on branch `task11c-linux-dedicated` (resumable handoff
   `docs/task11c-linux-handoff.md` there; not merged to main); **Task 11d (full
-  Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b/14c
-  are REQUESTED, not implemented. Task 18 is Win10/11-first with
+  Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b is
+  DONE; Task 14c is REQUESTED, not implemented. Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
   remains in its own subagent; commits follow the detailed-message rule in

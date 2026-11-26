@@ -2931,6 +2931,7 @@ void __cdecl CG_Init(int localClientNum, int serverMessageNum, int serverCommand
     }
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
+    CG_BO1ResetHudDrawn(); // zombies (Task 14b): a new level starts without a drawn HUD
     CL_GetLocalClientConnection(localClientNum);
     destroy_client_gjkcc_info(localClientNum);
 

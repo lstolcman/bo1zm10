@@ -264,9 +264,10 @@ work stays off `main` (11c: branch `task11c-linux-dedicated`). **Task 14 (the he
 C++ loading/waiting status screen) is MOVED off `main` to branch
 `task14-loading-screen`** (last commit `d5467d1`; feature commits `373495d`,
 `8db0d04`, `d5467d1`); `main` no longer carries that C++ or its evidence. Task 14b
-and Task 14c are **REQUESTED / not implemented**; Task 19 (ping) moved between them.
+is **DONE (2026-11-26)**; Task 14c is **REQUESTED / not implemented**; Task 19
+(ping) is next and moved between them.
 
-**Current state (2026-11-26): Tasks 1-13 and 15 DONE on `main`, Task 11b Part A
+**Current state (2026-11-26): Tasks 1-13, 14b and 15 DONE on `main`, Task 11b Part A
 DONE. Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
 on main). Task 11c is STOPPED / WIP on branch `task11c-linux-dedicated` (not
 main); Task 11d is STOPPED / DEFERRED.** Task 11 built/ran
@@ -287,7 +288,12 @@ built an in-between loading/waiting status screen, but its heavy C++ was **MOVED
 off `main`** to branch `task14-loading-screen` (`d5467d1`; commits `373495d`,
 `8db0d04`, `d5467d1`); the doc and JPGs (`docs/task14-loading.md`,
 `docs/shots/task14-*.jpg`) live on that branch, not on `main`. The mainline
-waiting screen is the lightweight Task 14b (REQUESTED, not implemented). Task 15
+waiting screen is the lightweight Task 14b, **DONE (2026-11-26)**
+(`docs/task14b-waiting-list.md`, JPG `docs/shots/task14b-waiting-list.jpg`):
+`SV_BO1UpdateWaitNames` supplies the real `svs.clients[]` names, the client
+applies `bo1_waitnames` in `CL_ParseCommandString` before cgame exists, and
+`SCR_DrawWaitNames` draws only the exact header `waiting for players to load:`
+plus one name per connected client; 1p/2p/10p checked. Task 15
 fixed Options -> Audio (`docs/task15-audio.md`, JPG
 `docs/shots/task15-audio-device.jpg`): the port never registered the menu's
 `ui_sd_xa2_device_name`, so the dropdown went nowhere; it is now registered, the
@@ -296,10 +302,9 @@ at the next level load. Menu- and level-load switches to GO:PODCAST were verifie
 by the device log; the `+set sd_xa2_device_guid` workaround and the default
 device still work. **Part B
 (GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.**
-Task 14b (names-only waiting list) and Task 14c (window minimize button) are
-REQUESTED and **not implemented**; Task 19 (ping) now sits between them. Next
-executable mainline task: **Task 19 (ping), then Task 16** (Task 14b/14c stay
-REQUESTED until the user schedules them). Task 11c is
+Task 14b (names-only waiting list) is **DONE (2026-11-26)**; Task 14c (window
+minimize button) is **REQUESTED and not implemented**; Task 19 (ping) is the
+next executable mainline task, then Task 16. Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
@@ -528,7 +533,8 @@ port, record it and continue with the next.
       `all_players_spawned` gates itself; the launcher restarts a dead/hung
       client. The on-screen "waiting for Player N to finish loading" text was
       folded into Task 14 (now on branch `task14-loading-screen`); the mainline
-      version is Task 14b (REQUESTED, not implemented).
+      version is Task 14b, **DONE (2026-11-26)** (names-only list,
+      `docs/task14b-waiting-list.md`).
 
      **Task 8 status (2026-11-26): DONE.** The 10-minute evidence exists for 6, 8
      and 10 players: `task8-6d` (6p, no JPG), `task8-6e` (6p 4-minute JPG),
@@ -1174,10 +1180,11 @@ port, record it and continue with the next.
     `bo1_loadstatus_hold_ms`; evidence `docs/task14-loading.md` and JPGs
     `docs/shots/task14-{loading-status,first-frame,10p-startup}.jpg`. None of
     that code, doc or evidence is on `main` (the three commits were reverted).
-    The mainline waiting screen is **Task 14b (REQUESTED, not implemented)**, the
+    The mainline waiting screen is **Task 14b, DONE (2026-11-26)**, the
     lightweight names-only list below.
 15. **Task 14b - minimal names-only "waiting for players to load:" list**
-    (REQUESTED, user instruction 2026-11-26; **not implemented**):
+    (DONE 2026-11-26; doc `docs/task14b-waiting-list.md`, JPG
+    `docs/shots/task14b-waiting-list.jpg`):
 
     **Goal:** during the black loading screen, show a Tab/scoreboard-style
     window with **only the connected player names**; no Points/Kills/Headshots
@@ -1192,10 +1199,18 @@ port, record it and continue with the next.
       status screen. Task 14's C++ changes were **moved** to branch
       `task14-loading-screen` on 2026-11-26 (`d5467d1`; commits `373495d`,
       `8db0d04`, `d5467d1`) and are no longer on `main`.
-    - Evidence when implemented: 800x600 `docs/shots/task14b-waiting-list.jpg`
-      showing the header + names only, and a log of the connected names; no fake
-      JPG.
-    - Status: **REQUESTED / not implemented**.
+    - Evidence: 800x600 `docs/shots/task14b-waiting-list.jpg` (14,657 B) shows
+      only the exact header and `Player 1`/`Player 2`; the 1p/2p/10p logs are in
+      `docs/task14b-waiting-list.md`. No JPG was faked.
+    - Status: **DONE (2026-11-26)**. Implementation: `SV_BO1UpdateWaitNames`
+      (`sv_main_mp.cpp`) broadcasts the real `svs.clients[]` names as
+      `bo1_waitnames`; `CL_ParseCommandString` applies it before cgame exists;
+      `SCR_DrawWaitNames` (`cl_scrn_mp.cpp`) draws only the header + names and
+      latches off at the first HUD frame + clear intro fade. 9 source files,
+      315 inserted lines (Task 14 was 852/16); no Task 14 branch content was
+      merged. 1p/2p/10p verified (10 names + `start_of_round rn=1 n=10`, all
+      exit 0; only the 6 known `_gameskill.gsc` errors). Commit recorded in
+      `PROGRESS.md` / `handoff.md`.
 
     **Order/process:** before Task 19 (ping); own fresh subagent,
     strictly sequential - **no parallel game runs**; no deletion outside

@@ -1574,6 +1574,97 @@ static void SV_EmptyResetCheck()
     Cbuf_AddText(0, va("map %s\n", sv_mapname->current.string));
 }
 
+// ---- Task 14b: names-only waiting list -----------------------------------
+// The zombie client leaves the fastfile progress screen before the world exists, so with the Task 8
+// group gate the screen stays black until every expected player has loaded. Task 14b draws a small
+// "waiting for players to load:" list over exactly that gap; this function supplies the names.
+//
+// The server is the only place that knows every client slot, including the ones still in
+// CS_CONNECTED / CS_CLIENTLOADING (the GSC getplayers() list starts at CS_ACTIVE). The list is
+// "|"-separated, in client-slot order, and is replicated as the bo1_waitnames dvar. The reliable
+// "v bo1_waitnames ..." command is applied by CL_ParseCommandString, because cgame does not execute
+// server commands before its first snapshot and the screen is needed exactly there. A listen server
+// also reads the shared dvar directly.
+static char s_bo1WaitNames[512];
+static int s_bo1WaitNamesNextCheck;
+static int s_bo1WaitNamesLastSend;
+
+static void SV_BO1SetWaitNames(const char *text)
+{
+    I_strncpyz(s_bo1WaitNames, text, sizeof(s_bo1WaitNames));
+    // listen server: the local client shares this dvar table
+    Dvar_SetStringByName("bo1_waitnames", (char *)text);
+    // remote clients from CS_CLIENTLOADING on; CL_ParseCommandString applies it before cgame exists
+    SV_SendServerCommand(NULL, SV_CMD_RELIABLE, "v bo1_waitnames \"%s\"", text);
+}
+
+void __cdecl SV_BO1UpdateWaitNames()
+{
+    if ( !com_sv_running->current.enabled || !Dvar_GetBool("zombiemode") )
+        return;
+    const int now = Sys_Milliseconds();
+    if ( now < s_bo1WaitNamesNextCheck )
+        return;
+    s_bo1WaitNamesNextCheck = now + 500;
+
+    char list[512];
+    int len = 0;
+    int rows = 0;
+    int connected = 0;
+    int loading = 0;
+    list[0] = 0;
+    for ( int i = 0; i < com_maxclients->current.integer; ++i )
+    {
+        const client_t *cl = &svs.clients[i];
+        if ( cl->header.state < CS_CONNECTED || cl->bIsDemoClient )
+            continue;
+        ++connected;
+        if ( cl->header.state == CS_CONNECTED || cl->header.state == CS_CLIENTLOADING )
+            ++loading;
+        if ( rows >= 16 )
+            continue; // the panel is capped at 16 rows (maxclients is much smaller in practice)
+        char name[40];
+        I_strncpyz(name, cl->name, sizeof(name));
+        for ( char *p = name; *p; ++p )
+        {
+            if ( *p == '"' || *p == '|' || (unsigned char)*p < 32 )
+                *p = '\'';
+        }
+        if ( !name[0] )
+            Com_sprintf(name, sizeof(name), "Player %d", i + 1);
+        const int need = (int)strlen(name) + (rows ? 1 : 0);
+        if ( len + need >= (int)sizeof(list) )
+            break; // keep each name whole; the list is capped at 512 bytes
+        if ( rows )
+            list[len++] = '|';
+        memcpy(list + len, name, strlen(name));
+        len += (int)strlen(name);
+        list[len] = 0;
+        ++rows;
+    }
+
+    if ( !connected )
+    {
+        if ( s_bo1WaitNames[0] )
+        {
+            SV_BO1SetWaitNames("");
+            Com_Printf(16, "bo1_waitnames: 0 names (0 loading): ''\n");
+        }
+        return;
+    }
+
+    const bool changed = strcmp(list, s_bo1WaitNames) != 0;
+    // A client whose reliable channel only became usable after the change (CS_CLIENTLOADING) gets
+    // the unchanged list again every 2 s while somebody is still loading.
+    if ( changed || (loading > 0 && now - s_bo1WaitNamesLastSend >= 2000) )
+    {
+        SV_BO1SetWaitNames(list);
+        s_bo1WaitNamesLastSend = now;
+        if ( changed )
+            Com_Printf(16, "bo1_waitnames: %d names (%d loading): '%s'\n", rows, loading, list);
+    }
+}
+
 int __cdecl SV_Frame(int controllerIndex, int msec)
 {
     Hunk_CheckTempMemoryClear();
@@ -1595,6 +1686,7 @@ int __cdecl SV_Frame(int controllerIndex, int msec)
         if ( SP_LoadGame_RunLoader() )
             return msec;
         SV_EmptyResetCheck();
+        SV_BO1UpdateWaitNames();
         if ( !sv_pure->current.enabled && fs_numServerIwds )
             FS_ShutdownServerIwdNames();
         if ( SV_CheckPaused() )

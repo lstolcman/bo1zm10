@@ -14,6 +14,7 @@
 #include <live/live_storage_win.h>
 #include <universal/com_constantconfigstrings.h>
 #include <universal/com_files.h>
+#include <universal/dvar.h>
 #include <win32/win_net.h>
 #include <physics/rope_gamestate.h>
 #include <glass/glass_client.h>
@@ -1237,6 +1238,38 @@ void __cdecl CL_ParseCommandString(int localClientNum, msg_t *msg)
         clc->serverCommandSequence = seq;
         index = seq & 0x7F;
         I_strncpyz(clc->serverCommands[index], s, 1024);
+        // zombies (Task 14b): apply the waiting-list names immediately, not through cgame. cgame only
+        // executes server commands while it applies a snapshot (CG_ExecuteNewServerCommands), so a
+        // client still in CA_LOADING/CA_PRIMED would never see them; the names-only waiting screen
+        // needs them exactly there. Only this one dvar is whitelisted.
+        if ( s[0] == 'v' && s[1] == ' ' )
+        {
+            const char *name = s + 2;
+            while ( *name == ' ' )
+                ++name;
+            const char *nameEnd = strchr(name, ' ');
+            if ( nameEnd && nameEnd - name == 13 && !_strnicmp(name, "bo1_waitnames", 13) )
+            {
+                const char *value = nameEnd + 1;
+                while ( *value == ' ' )
+                    ++value;
+                char text[512];
+                int n = 0;
+                if ( *value == '"' )
+                {
+                    ++value;
+                    while ( *value && *value != '"' && n < (int)sizeof(text) - 1 )
+                        text[n++] = *value++;
+                }
+                else
+                {
+                    while ( *value && *value != ' ' && n < (int)sizeof(text) - 1 )
+                        text[n++] = *value++;
+                }
+                text[n] = 0;
+                Dvar_SetStringByName("bo1_waitnames", text);
+            }
+        }
     }
 }
 

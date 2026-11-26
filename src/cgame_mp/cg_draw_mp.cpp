@@ -393,6 +393,21 @@ void __cdecl CG_Draw2D(int localClientNum)
     CG_Draw2DInternal(localClientNum);
 }
 
+// zombies (Task 14b): true once cgame has drawn the in-game HUD for the local client. cl_scrn uses it
+// to keep the waiting list up until the first real game frame instead of swapping to a still-black
+// world (the map is rendered before the HUD during the intro/fade).
+static bool s_bo1HudDrawn;
+
+bool __cdecl CG_BO1IsHudDrawn()
+{
+    return s_bo1HudDrawn;
+}
+
+void __cdecl CG_BO1ResetHudDrawn()
+{
+    s_bo1HudDrawn = false;
+}
+
 void __cdecl CG_Draw2DInternal(int localClientNum)
 {
     cg_s *cgameGlob; // [esp+0h] [ebp-14h]
@@ -415,8 +430,17 @@ void __cdecl CG_Draw2DInternal(int localClientNum)
         {
             drawHud = CG_ShouldDrawHud(localClientNum);
             ps = &cgameGlob->nextSnap->ps;
+            const bool hudDrawn = drawHud && !Dvar_GetBool("ammoCounterHide") && !Dvar_GetBool("hud_missionFailed");
             if ( zombiemode && zombiemode->current.enabled && localClientNum == 0 )
-                Sys_HeadlessNoteHud(ps->pm_type, drawHud && !Dvar_GetBool("ammoCounterHide") && !Dvar_GetBool("hud_missionFailed")); // zombies: headless restart timeline evidence only (the zombie HUD menus test these two dvars)
+            {
+                // Task 14b: latch the first in-game HUD frame; the waiting list stays up until then.
+                // Never clear it per frame: a later cinematic/death frame with the HUD hidden must not
+                // bring the list back over the running game (CG_BO1ResetHudDrawn does that at the
+                // start of a level).
+                if ( hudDrawn )
+                    s_bo1HudDrawn = true;
+                Sys_HeadlessNoteHud(ps->pm_type, hudDrawn); // zombies: headless restart timeline evidence only (the zombie HUD menus test these two dvars)
+            }
             if ( cgameGlob->nextSnap->ps.pm_type == 5 && !(zombiemode && zombiemode->current.enabled) )
             {
                 DrawIntermission(localClientNum);

@@ -1293,6 +1293,12 @@ void CG_SP_RefreshAllHudFades(int localClientNum)
     }
 }
 
+// Task 14b: the waiting list stays up while the intro screen fade is still black.
+float CG_SP_GetScreenFadeAlpha(int localClientNum)
+{
+    return s_cgSpScreenFade[localClientNum].alpha;
+}
+
 // SP 0x00771D20
 void CG_SP_DrawScreenFade(int localClientNum)
 {

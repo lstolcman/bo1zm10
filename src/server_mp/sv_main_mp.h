@@ -458,6 +458,8 @@ int __cdecl SV_CanReplaceServerCommand(client_t *client, const char *cmd);
 bool __cdecl SV_IsFirstTokenEqual(const char *str1, const char *str2);
 void __cdecl SV_CullIgnorableServerCommands(client_t *client);
 void SV_SendServerCommand(client_t *cl, svscmd_type type, const char *fmt, ...);
+// zombies (Task 14b): names-only waiting list, replicated as the bo1_waitnames dvar.
+void __cdecl SV_BO1UpdateWaitNames();
 client_t *__cdecl SV_FindClientByAddress(netadr_t from, int qport);
 void __cdecl SV_VoicePacket(netadr_t from, msg_t *msg);
 void __cdecl SVC_Status(netadr_t from, bdSecurityID *secID);

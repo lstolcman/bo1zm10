@@ -6,6 +6,9 @@
 #include <client/client.h>
 #include <cgame/cg_draw_debug.h>
 #include <cgame_mp/cg_main_mp.h>
+#include <cgame_mp/cg_draw_mp.h>
+#include <cgame/cg_sp_hud.h>
+#include <ui/ui_atoms.h>
 #include <client/cl_console.h>
 #include <devgui/devgui.h>
 #include <client/cl_keys.h>
@@ -733,6 +736,154 @@ DemoType __cdecl CL_GetDemoType()
     return DEMO_TYPE_NONE;
 }
 
+// ---- Task 14b: names-only waiting list -----------------------------------
+// The fastfile progress screen ends before the world exists; the zombie group gate then keeps the
+// screen black until every expected player has loaded. This draws only the connected player names
+// from the server's bo1_waitnames list (it arrives through CL_ParseCommandString, so it is available
+// while cgame does not exist yet). It stays until the first real HUD frame and the intro fade are
+// clear, then latches done for this level so later scripted fades do not overlay gameplay.
+static const float s_bo1WaitWhite[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float s_bo1WaitAccent[4] = { 1.0f, 0.82f, 0.30f, 1.0f };
+static const float s_bo1WaitPanel[4] = { 0.0f, 0.0f, 0.0f, 0.78f };
+static const float s_bo1WaitBorder[4] = { 0.55f, 0.60f, 0.66f, 0.90f };
+
+static bool s_bo1WaitDone;
+static bool s_bo1WaitShown;
+static bool s_bo1WaitHudWasDrawn;
+static char s_bo1WaitLogged[512];
+
+static void SCR_BO1DrawWaitText(Font_s *font, const char *text, float x, float y, float scale,
+                                const float *color, float maxWidth)
+{
+    if ( font == NULL || text == NULL || text[0] == 0 )
+        return;
+    int width = UI_TextWidth(text, 0x7FFFFFFF, font, scale);
+    if ( width > maxWidth && width > 0 )
+        scale *= maxWidth / (float)width;
+    // horz 2 anchors at the centre, vert 2 at the middle; x/y are relative to that point
+    UI_DrawText(&scrPlaceView[0], (char *)text, 0x7FFFFFFF, font, x, y, 2, 2, scale, color, 3);
+}
+
+static void SCR_DrawWaitNames(int localClientNum)
+{
+    if ( !Dvar_GetBool("zombiemode") )
+        return;
+    if ( !cls.uiStarted )
+        return;
+
+    const int connstate = CL_GetLocalClientConnectionState(localClientNum);
+    const bool hudDrawn = CG_BO1IsHudDrawn();
+    const int now = (int)Sys_Milliseconds();
+
+    if ( connstate < CA_LOADING )
+    {
+        // a new connect/level starts a new hand-off (and a new log line)
+        if ( s_bo1WaitShown )
+            Com_Printf(16, "bo1_waitnames: hidden t=%d conn=%d hud=%d (left loading)\n",
+                now, connstate, hudDrawn ? 1 : 0);
+        s_bo1WaitDone = false;
+        s_bo1WaitShown = false;
+        s_bo1WaitHudWasDrawn = false;
+        s_bo1WaitLogged[0] = 0;
+        return;
+    }
+    // CG_Init resets the cgame HUD latch; a true->false transition means a new level.
+    if ( s_bo1WaitHudWasDrawn && !hudDrawn )
+        s_bo1WaitDone = false;
+    s_bo1WaitHudWasDrawn = hudDrawn;
+
+    const char *names = Dvar_GetString("bo1_waitnames");
+    if ( names == NULL )
+        names = "";
+
+    if ( s_bo1WaitDone )
+        return;
+
+    // keep the list over the group wait and the black intro fade, then hand off per level
+    const float fadeAlpha = CG_SP_GetScreenFadeAlpha(localClientNum);
+    const bool show = connstate < CA_ACTIVE || !hudDrawn || fadeAlpha >= 0.12f;
+    if ( !show )
+    {
+        s_bo1WaitDone = true;
+        if ( s_bo1WaitShown )
+            Com_Printf(16, "bo1_waitnames: hidden t=%d conn=%d hud=%d names='%s'\n",
+                now, connstate, hudDrawn ? 1 : 0, names);
+        s_bo1WaitShown = false;
+        return;
+    }
+
+    if ( names[0] == 0 )
+    {
+        // no names yet: leave the screen black, do not draw an empty panel
+        if ( s_bo1WaitShown )
+            Com_Printf(16, "bo1_waitnames: hidden t=%d conn=%d hud=%d (no names)\n",
+                now, connstate, hudDrawn ? 1 : 0);
+        s_bo1WaitShown = false;
+        return;
+    }
+
+    char list[512];
+    I_strncpyz(list, names, sizeof(list));
+    int count = 0;
+    for ( const char *p = names; *p && count < 16; )
+    {
+        ++count;
+        const char *bar = strchr(p, '|');
+        if ( bar == NULL )
+            break;
+        p = bar + 1;
+    }
+
+    const Font_s *font = UI_GetFontHandle(&scrPlaceView[0], 1, 0.5f); // text font
+    if ( font == NULL )
+        return;
+
+    const float panelW = 320.0f;
+    const float rowH = 16.0f;
+    const float panelH = 34.0f + rowH * (float)count;
+    const float left = -0.5f * panelW;
+    const float top = -0.5f * panelH;
+    const float innerW = panelW - 28.0f;
+
+    UI_FillRect(&scrPlaceView[0], left, top, panelW, panelH, 2, 2, s_bo1WaitPanel);
+    UI_FillRect(&scrPlaceView[0], left, top, panelW, 1.5f, 2, 2, s_bo1WaitBorder);
+    UI_FillRect(&scrPlaceView[0], left, top + panelH - 1.5f, panelW, 1.5f, 2, 2, s_bo1WaitBorder);
+    UI_FillRect(&scrPlaceView[0], left, top, 1.5f, panelH, 2, 2, s_bo1WaitBorder);
+    UI_FillRect(&scrPlaceView[0], left + panelW - 1.5f, top, 1.5f, panelH, 2, 2, s_bo1WaitBorder);
+
+    const char *header = "waiting for players to load:";
+    float headerScale = 0.40f;
+    int headerWidth = UI_TextWidth(header, 0x7FFFFFFF, (Font_s *)font, headerScale);
+    if ( headerWidth > innerW && headerWidth > 0 )
+    {
+        headerScale *= innerW / (float)headerWidth;
+        headerWidth = UI_TextWidth(header, 0x7FFFFFFF, (Font_s *)font, headerScale);
+    }
+    UI_DrawText(&scrPlaceView[0], (char *)header, 0x7FFFFFFF, (Font_s *)font,
+        -0.5f * (float)headerWidth, top + 15.0f, 2, 2, headerScale, s_bo1WaitAccent, 3);
+
+    char *p = list;
+    for ( int i = 0; i < count && p && *p; ++i )
+    {
+        char *bar = strchr(p, '|');
+        if ( bar )
+            *bar = 0;
+        SCR_BO1DrawWaitText((Font_s *)font, p, left + 14.0f, top + 34.0f + rowH * (float)i + rowH * 0.5f,
+            0.32f, s_bo1WaitWhite, innerW);
+        if ( bar == NULL )
+            break;
+        p = bar + 1;
+    }
+
+    if ( !s_bo1WaitShown || strcmp(names, s_bo1WaitLogged) )
+    {
+        Com_Printf(16, "bo1_waitnames: shown t=%d conn=%d hud=%d names='%s'\n",
+            now, connstate, hudDrawn ? 1 : 0, names);
+        I_strncpyz(s_bo1WaitLogged, names, sizeof(s_bo1WaitLogged));
+    }
+    s_bo1WaitShown = true;
+}
+
 void __cdecl SCR_DrawScreenField(int localClientNum, int refreshedUI)
 {
     connstate_t clcState; // [esp+8h] [ebp-4h]
@@ -848,6 +999,7 @@ LABEL_31:
             SCR_DrawLoadingAndLogo();
         }
     }
+    SCR_DrawWaitNames(localClientNum); // Task 14b: names-only waiting list over the black load gap
 }
 
 void SCR_DrawDemoRecording()
