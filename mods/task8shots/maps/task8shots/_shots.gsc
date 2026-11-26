@@ -111,16 +111,20 @@
 //    task8_round logs every start_of_round; task8_spawn/task8_points/task8_slots
 //    log the placement table; task8_guard logs its start/end.
 //
-// 6) SCREENSHOTS are the USER's job (console `screenshotJpeg <name>` or a key
-//    bound to it) - SP GSC has no clientCommand builtin and the engine's
-//    bo1_shots is headless/harness-only (win_main.cpp). Nothing here takes a
-//    screenshot.
+// 6) SCREENSHOTS are the USER's job in a Task 8 run (console `screenshotJpeg
+//    <name>` or a key bound to it) - SP GSC has no clientCommand builtin and the
+//    engine's bo1_shots is headless/harness-only (win_main.cpp). Task 9 adds an
+//    opt-in scheduler: with task9_final 1, task9_schedule_shots() sets
+//    bo1_clientCommands at the first start_of_round and the HEADLESS host's local
+//    client takes "task9_<mapname>.jpg" (10-row Tab scoreboard) plus a clean
+//    "task9_<mapname>_play.jpg" 9.5 s into the round. Task 8 runs leave
+//    task9_final 0 and still take their shots by hand.
 //
 // Debug dvars (Dvar_Set is what reaches the server log; println goes to the
 // unlogged script channel 25): task8_hook, task8_spawnfix, task8_modelfix,
 // task8_model, task8_points, task8_spawn, task8_spawn_timeout, task8_wait,
 // task8_slots, task8_guard, task8_killguard, task8_round, task8_probe,
-// task8_probe2, task8_zombies, task8_snapnotify, task8_hurt.
+// task8_probe2, task8_zombies, task8_snapnotify, task8_hurt, task9_shot.
 //
 // BO1 SP GSC gotchas (from Tasks 4-7, each was a fatal compile error):
 //   - no `local` keyword, declare by assignment;
@@ -386,6 +390,7 @@ task8_arm()
 	SetDvar( "task8_killguard", "arm t=" + GetTime() );
 	SetDvar( "task8_hurt", "arm t=" + GetTime() );
 	SetDvar( "task8_headshots", "arm t=" + GetTime() );
+	SetDvar( "task9_shot", "arm t=" + GetTime() );
 	// The spawn-origin table is indexed by ENTITY NUMBER (players are 0..N-1),
 	// pre-filled so no undefined element is ever read.
 	level.task8_spawn_o = [];
@@ -481,7 +486,27 @@ task8_round_watch()
 		}
 		SetDvar( "task8_round", "start_of_round t=" + GetTime() + " rn=" + level.round_number
 			+ " n=" + players.size + " unfrozen=" + players.size );
+		if ( GetDvarInt( "task9_final" ) != 0 )
+			task9_schedule_shots();
 	}
+}
+
+// Task 9 (all zombie maps, 10 players): schedule the per-map 10-player JPG from
+// the round start, not from boot. The headless host's local client is told to
+// hold Tab and take two back-buffer screenshots through bo1_clientCommands
+// (win_main.cpp). Its clock starts at CA_ACTIVE and the dvar is first seen on the
+// first frame after start_of_round, so the offsets below are measured from the
+// round start. The first shot is the 10-row zombie scoreboard over the world, the
+// second a clean HUD/gameplay shot as a fallback. Once per level.
+task9_schedule_shots()
+{
+	if ( IsDefined( level.task9_shots_scheduled ) )
+		return;
+	level.task9_shots_scheduled = true;
+	zone = GetDvar( "mapname" );
+	cmd = "2500:+scores;4500:screenshotJpeg task9_" + zone + ";7000:-scores;9500:screenshotJpeg task9_" + zone + "_play";
+	SetDvar( "bo1_clientCommands", cmd );
+	SetDvar( "task9_shot", "scheduled t=" + GetTime() + " zone=" + zone + " cmd=" + cmd );
 }
 
 // Infinite life: the engine's own player invulnerability for EVERY player, every
