@@ -212,6 +212,7 @@ layout is unchanged).
   (`bo1_shots`) are authoritative. The waiting JPG is a PrintWindow frame over the black gap;
   the first-frame and 10p JPGs are game back-buffer shots.
 - The waiting JPG and the first-frame JPG come from different runs (the 2-player timeout run
-  and the solo no-hold run); both are from the final build and both are 800x600.
+  and the solo no-hold run); both are from the same Task 14 code and both are 800x600 (the
+  later commits only moved the hand-off reset and registered the test-only dvar).
 - Task 16b, Task 11b Part B, Task 20 (full build) and Task 21 (packaging) were not touched;
   Task 20/21 remain ON HOLD.
