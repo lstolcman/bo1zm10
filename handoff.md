@@ -57,7 +57,10 @@ Full write-up and per-scenario table: `docs/task11b-late-join.md`. Evidence JPG:
     `_gameskill.gsc:573/578` runtime errors in the ten run are the known Task 8/9 class.
 - **Limitations:** the ten-player window was configured to 120000 ms because 10 renderer
   clients on one PC need longer to load; the 20 s default was verified at 1/2 players
-  (exact 20,000 ms open -> expired). Client load flakes remain: `t11b-ten-060536` had
+  (exact 20,000 ms open -> expired). A Task 8/9/11-style run that needs the old timer can
+  set `bo1_join_freeze_ms 0` (legacy `task8_connect_timeout_ms`) or a larger value such
+  as 120000; the 20 s default intentionally starts the round sooner. Client load flakes
+  remain: `t11b-ten-060536` had
   8/9 and `t11b-ten-062023` timed out Player 10 in `CS_CLIENTLOADING`
   (`Timing out client #9(Player 10), state was 4`); the clean late-join run is
   `t11b-ten-060921`. No separate dedicated exe; the reset is in the existing dedicated

@@ -75,7 +75,8 @@
 //    full bo1_expectedplayers group is in, so a complete group starts at once.
 //    One player alone starts round 1 when the window expires (no deadlock).
 //    "task8_join_window" logs open / expired / closed / legacy_timeout.
-//    Explicit bo1_join_freeze_ms 0 restores the 1b timer behaviour.
+//    Explicit bo1_join_freeze_ms 0 restores the 1b timer behaviour; a larger
+//    value (e.g. 120000) covers slow 10-client loads in Task 8/9-style runs.
 //
 // 2) DISTINCT WALK DIRECTIONS - players sharing a spawn point get a yaw fan
 //    (-40/0/+40 deg around the struct's own yaw, -20/+20 for a pair), so the

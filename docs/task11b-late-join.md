@@ -129,7 +129,9 @@ longer to load; the ten-player run used the same cvar with 120000 ms. The retail
 `all_players_connected` flag still closed the window early when all 9 expected clients
 were in (`closed t=36950 n=9/9`), so the longer limit only covers a slow/missing client.
 The window is configurable by design; a production server with a smaller group can keep
-20 s.
+20 s. A Task 8/9/11-style rerun that needs the old "wait for every client" timer can set
+`bo1_join_freeze_ms 0` (legacy `task8_connect_timeout_ms`, restarted on each join) or a
+larger value such as `120000`; the default 20 s intentionally starts the round sooner.
 
 ## Limitations / notes
 
