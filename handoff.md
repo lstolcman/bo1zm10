@@ -115,7 +115,14 @@ Task 15's audio changes in `win_main.cpp` are unaffected.
 - **Branch status:** preserved and pushed; do not merge, delete or move it back
   to `main` without an explicit user request. The branch was built and validated
   on 2026-11-26 (Win32 Release `BO1Zombies.exe` 11,489,280 B); the code is
-  unchanged by the mainline revert. Task 20/21 untouched and ON HOLD.
+  unchanged by the mainline revert.
+- **Mainline verification after the move (2026-11-26):** Win32 Release
+  incremental build exit 0 (`BO1Zombies.exe` 11,485,696 B, 11:27:22); headless
+  dedicated smoke (same `+devmap zombie_cod5_prototype` command, `-AutoQuitMs
+  30000`) exit 0, map loaded, `sv_running 1`, `level.time 32450` at autoquit, no
+  Com_ERROR/assert/Application Error/Steam writes. Logs
+  `build\Release\main\console_mp.log` and `games_mp.log`.
+- Task 20/21 untouched and ON HOLD.
 
 ## Task 13 — scaling, snapshots and the 6/8/10 Tab layout (DONE, 2026-11-26)
 

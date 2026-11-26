@@ -88,6 +88,16 @@ implemented)** - a minimal names-only "waiting for players to load:" list that
 should prefer GSC/UI over C++. Task 14c (window minimize button) is also
 REQUESTED, not implemented.
 
+**Mainline verification after the move (2026-11-26):** Win32 Release incremental
+build exit 0 (only the pre-existing libvpx PDB LNK4099 warnings),
+`BO1Zombies.exe` 11,485,696 B at 11:27:22; headless dedicated smoke
+(`tools\headless.ps1 -Zombies -Commands "+set dedicated 1 +set bo1_zombies 1
++set fs_mods kbcoop,task8shots +devmap zombie_cod5_prototype" -AutoQuitMs 30000`)
+exit 0: map loaded, `sv_running 1`, `level.time 32450` at autoquit, no
+Com_ERROR/assert, no Application Error event, no Steam writes; only the known 3
+destructible collmap errors and the normal xanim/rawfile waits. Logs
+`build\Release\main\console_mp.log` and `games_mp.log`.
+
 Goal: the player must never see an unexplained black screen between the fastfile progress
 screen and the first game frame. Chosen fix: option (b), a centred status screen over the
 gap, swapped at the first real frame; option (a) (keeping the retail UI loading menu through
