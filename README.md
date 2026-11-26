@@ -15,6 +15,8 @@ in this repo; the reference repos are not modified.
 3. Make 10-player zombies co-op work.
 
 Details: [`PLAN.md`](PLAN.md). Session handoff: [`handoff.md`](handoff.md).
+Mods: [`mods/README.md`](mods/README.md) — what every mod does, its dvars, and how
+`fs_mods` / `mods/_stack` load them.
 
 ## Build
 

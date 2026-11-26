@@ -21,7 +21,8 @@ scope and stays unmodified — it is used as a read-only reference.
 | `C:\dev\projects\github\bo1-zombies-decompiled` | do NOT edit: upstream engine this repo copies from |
 | `C:\dev\projects\github\KisakBlack` | do NOT edit: MP sibling, reference only |
 | `C:\dev\projects\github\Call of Duty - Black Ops PC Server` | do NOT edit: PDB files |
-| `C:\dev\projects\github\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) |
+| `C:\dev\projects\github\pluto_t5_full_game` | do NOT edit: game files (`main\`, `zone\`, DLLs) — read in place as the release asset source |
+| `C:\dev\projects\github\bo1zmax_full_game` | **full access** (user-granted 2026-11-26): release output tree — Task 20 writes `build_verification\<id>\`, Task 21 writes `distribution\<id>\`. Plain files, **not a git repo** (never `git init`/commit there); the distribution holds only our files, never game data |
 | `C:\dev\projects\github\gsc-tool` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): GSC decompiler, https://github.com/xensik/gsc-tool |
 | `C:\dev\projects\github\gsctool` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): GSC decompiler, https://github.com/lunar-sh/gsctool — README: supports **T5** (BO1) |
 | `C:\dev\projects\github\OpenAssetTools` | **full access** (user-granted 2026-11-25: read/write/modify, merge PRs, compile): CoD WAD/fastfile modding tools, https://github.com/Laupetin/OpenAssetTools — supports **T5** as well; T5-related PRs at https://github.com/Laupetin/OpenAssetTools/pulls — use once needed |
@@ -256,7 +257,10 @@ subagent, strictly sequential; no parallel runs, not enough resources)
 
 **Current mainline order (user instruction 2026-11-26):** `Task 14b ->
 Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 -> Task 16c -> Task 16b ->
-Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 20/21 stay ON HOLD and LAST.
+Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 20/21 are **ENABLED for
+implementation (2026-11-26)** and stay LAST: Task 20 writes
+`bo1zmax_full_game\build_verification\<id>\`, Task 21
+`bo1zmax_full_game\distribution\<id>\`.
 Task 11b is a lettered track (Part B after Task 18). **Task 11c (Linux
 dedicated server) is STOPPED / WIP** and **Task 11d (full Linux client) is
 STOPPED / DEFERRED** - both
@@ -331,7 +335,10 @@ persistence) is next.** Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
-Windows chain. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+Windows chain. Task 20 (full build -> `bo1zmax_full_game\build_verification\<id>\`)
+and Task 21 (packaging -> `bo1zmax_full_game\distribution\<id>\`) are **ENABLED
+for implementation (2026-11-26)**; the layout was refined and approved with the
+user, and they run after Task 18.
 
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
@@ -574,8 +581,8 @@ port, record it and continue with the next.
      Space jump was verified at runtime (probe z 3.125 -> 41.918 -> 3.125 over
      three jumps). Headshots were verified end-to-end; the 0/18 was melee/body
      kills, not a column bug. Task 18 plan is Win10/11-first with Win7
-     alternatives as research (`85cef5d`); packaging is Task 21 and is likewise
-     on hold (Task 20 is the on-hold full build verification).
+     alternatives as research (`85cef5d`); packaging is Task 21 (enabled
+     2026-11-26, runs after Task 18; Task 20 is the full build verification).
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -806,12 +813,12 @@ port, record it and continue with the next.
       faked; if a scenario cannot be automated, record the blocker.
     - **Order:** `Task 11 -> Task 11b (Part A, server empty reset/freeze/late
       join) -> Task 12 ...`; **Part B (GUID/HWID restore) runs after Task 18
-      (points persistence) and before Task 20 (full build, on hold)**. Re-run
+      (points persistence) and before Task 20 (full build)**. Re-run
       the reconnect scenarios then; do not claim Part B passed before Task 18
-      exists. Task 20/21 stay on hold.
+      exists. Task 20/21 run after Task 18 (enabled 2026-11-26).
     - **Non-goals:** implementing the dedicated server (Task 11), implementing
-      GUID persistence (Task 18), packaging (Task 21, on hold), full build
-      (Task 20, on hold). No deletion outside `%TEMP%\opencode` without user
+      GUID persistence (Task 18), packaging (Task 21), full build
+      (Task 20). No deletion outside `%TEMP%\opencode` without user
       confirmation. The user is off; automate everything.
 10. **Task 11c - Linux dedicated server for Ubuntu WSL (extends Task 11; user
     instruction 2026-11-26):**
@@ -1091,8 +1098,8 @@ port, record it and continue with the next.
    Harness findings: `g_inactivity 120` kicks passive clients (use 500 ms
    `+back` pulses every 20 s); the 10p round-6 budget is 88, not 78; one
    10p attempt hit the known client-load flake. Task 17 (colour identity),
-   Task 18 (GUID/HWID) and Task 11b Part B were not touched; Task 20/21 stay
-   ON HOLD.
+   Task 18 (GUID/HWID) and Task 11b Part B were not touched; Task 20/21 are
+   enabled for implementation (2026-11-26) and run after Task 18.
 
     **Tab player list with more than 4 players (scoreboard checks):**
     - The client-side scorebar colours were fixed in Task 3:
@@ -1860,8 +1867,9 @@ port, record it and continue with the next.
       installed to generate the dump (only to analyze).
     - **Order:** runs **after Task 16c** (whose generated build info it quotes)
       and before Task 17; no renumbering. Task 16c in turn runs after Task 16.
-      Task 20 (full build) and Task 21 (packaging) remain ON HOLD - do not
-      touch their hold markers. The user is off; this is a plan task only, no
+      Task 20 (full build) and Task 21 (packaging) are enabled for
+      implementation (2026-11-26) and run after Task 18 - this task does not
+      touch them. The user is off; this is a plan task only, no
       execution now.
 
 20. **Task 17 - match the Tab stats colours to the overhead player-name
@@ -1950,8 +1958,8 @@ port, record it and continue with the next.
 
     **Order/process:** own fresh subagent **after Task 16b (which follows
     Task 16c)** and **before Task 18 (points persistence)**, Task 20 (full build
-    verification, on hold)
-    and Task 21 (packaging, on hold), strictly sequential - **no parallel game
+    verification)
+    and Task 21 (packaging), strictly sequential - **no parallel game
     runs**; no deletion
     outside `%TEMP%\opencode` without explicit user confirmation; all
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
@@ -2329,8 +2337,8 @@ port, record it and continue with the next.
       lines; linked from `handoff.md` / `PROGRESS.md`.
 
     **Order/process:** own fresh subagent **after Task 17 (player colours)** and
-    **before Task 20 (full build verification, on hold) and Task 21 (packaging,
-    on hold, LAST)**, strictly
+    **before Task 20 (full build verification) and Task 21 (packaging, LAST)**,
+    strictly
     sequential - **no parallel game runs**; all edits/commits in `bo1zm10`;
     never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB
     folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
@@ -2343,152 +2351,274 @@ port, record it and continue with the next.
     the same player after the rejoin), Task 13 (scoreboard fields/columns). The
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
-22. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
-    YET, user instruction 2026-11-26).**
+22. **Task 20 - full "build everything" verification -> `bo1zmax_full_game`**
+    (**ENABLED for implementation 2026-11-26**; runs after Task 18, in its own
+    subagent).
 
-    **Status: DEFERRED / ON HOLD - DO NOT EXECUTE YET.** This is a plan entry
-    only: do not configure, build, boot or run anything for this task now. Do
-    not start it in parallel with the Task 8 finalization or Task 9; run it only
-    after the user says go. User instruction:
+    **Status: ENABLED / READY (user instruction 2026-11-26: "enable task 20,21
+    to implementation").** The layout below was refined with the user on
+    2026-11-26 and approved; the old "ON HOLD - DO NOT EXECUTE" marker is
+    lifted. Run it after Task 18, before Task 21. User instructions that fixed
+    the layout:
 
-    > "add subagent: task 20 with building everythink - STOP for now, dont
-    > execute it"
+    > "task 20 output - final goes to bo1zmax - build_verification/timestamp/..."
+    > "the folder name should have short git hash and time stamp date yyyy-mm-dd,
+    > and time hh-mm-ss - of build"
+    > "just files, no git repo, this to be distributed to gamers"
 
-    **Goal:** prove a complete, reproducible Win32 Release build of the whole
-    project in one fresh directory:
-    1. **Configure a fresh Win32 build directory** `build-final/` (git-ignored
-       by the existing `build-*/` rule) with the same CMake/VS 2022 toolchain
-       as `COMPILING.md`: `cmake -S . -B build-final -G "Visual Studio 17
-       2022"` (the CMakeLists forces the Win32 generator platform; DirectX SDK
-       June 2010 found as documented). Do **NOT** delete, clean, reuse or
-       `--clean-first` the existing `build/` (it may hold user files and
-       `setup.ps1` output); a fresh directory is the safe path.
-    2. **Build `BO1Zombies.exe` Release** (`cmake --build build-final --config
-       Release`) with no compiler/linker errors; verify
-       `build-final\Release\BO1Zombies.exe` and its `.pdb`. Run the `setup.ps1`
-       copy step against `build-final\Release` (add an optional target-directory
-       parameter that defaults to `build\Release`, so current behavior is
-       unchanged) and verify the runtime files from `setup.ps1`: `binkw32.dll`,
-       the Steam DLLs from `src\steam\redistributable_bin`, `d3dx9_43.dll`,
-       `xinput1_3.dll`, `msvcp140.dll`, `vcruntime140.dll`, `localization.txt`
-       (and `codlogo.bmp`/`cod.bmp` when present in the install).
-    3. **Build/copy every mod** under `mods/` into
-       `build-final\Release\mods\` (the `fs_mods` folder): at least `kbcoop`,
-       `task8shots`, `hitmarker` and `horde`, plus every other mod directory
-       present at run time - currently `mapkit`, `nightmare`, `noperks`,
-       `sandbox`, `spawnrate`, `task4shots`, `task5shots`, `task6shots`,
-       `task7shots`, `unlimitedpap`, `zinfo` and `_stack` (a generated mod
-       stack - include it only if it is a real, loadable mod at that time).
-       List the copied mods and verify the `fs_mods` names the game/GSC expect.
-    4. **Smoke-boot every zombie map zone** one at a time with the freshly
-       built exe: `zombie_cod5_prototype`, `zombie_cod5_asylum`,
-       `zombie_cod5_factory`, `zombie_cod5_sumpf`, `zombie_theater`,
-       `zombie_pentagon`, `zombie_cosmodrome`, `zombie_coast`, `zombie_temple`,
-       `zombie_moon`, `zombietron` (the Task 9 zone list). This is a boot /
-       return-to-menu check with the new exe, **not** the 10-player map soak
-       (Task 9); no 10-player run and no per-map JPG set is required here.
-    5. **Produce a build manifest** (e.g. `docs/build-manifest.md` or a log
-       under `build-final`, linked from `handoff.md`/`PROGRESS.md`): exe path,
-       size and SHA-256, the PDB, the copied mod list, the map list with
-       pass/fail and log paths, timestamps and toolchain versions (MSVC, CMake,
-       DirectX SDK). `git status` must show only generated/build output (plus
-       the manifest/JPG if committed), never source changes.
+    **Output root:** `C:\dev\projects\github\bo1zmax_full_game\build_verification\<id>\`
+    where `<id> = YYYY-MM-DD-HH-MM-SS-<shortsha>` of the **build** (local date
+    and time the configure starts, short git hash of the `bo1zm10` source
+    commit), e.g. `2026-11-26-14-30-05-ebb5cc0`; append `-dirty` when the tree
+    has uncommitted changes. Task 21 reuses this exact `<id>` for the package it
+    ships. `bo1zmax_full_game` is a **plain file tree, not a git repo**: write
+    files only, never `git init`/`add`/`commit` there. All source edits and
+    commits stay in `bo1zm10`.
 
-    **Acceptance:** the fresh build succeeds with no compiler/linker errors; all
-    mods are present in `build-final\Release\mods`; the `setup.ps1` runtime
-    files are present; every listed map prints `Server: <zone>` in the log and
-    exits/returns to the menu cleanly with no `Com_ERROR`/assert; the manifest is
-    committed (or linked from `handoff.md`/`PROGRESS.md`); one committed
-    800x600 JPG `docs/shots/task20-build-smoke.jpg` from the first smoke map
-    (global JPG rule).
+    **Tree:**
+    ```
+    build_verification\<id>\
+      logs\configure.log, logs\build.log
+      build\                      (fresh out-of-tree MSVC build; never bo1zm10\build)
+      runtime\                    (exe + DLLs + our mods + main\playlists_sp.info)
+      smoke\<zone>.log, smoke\<zone>.jpg
+      manifest.md
+      build-info.txt
+    ```
 
-    **Out of scope:** final packaging/README (Task 21), the 10-player map soak
-    and per-map JPGs (Task 9), and any deletion/cleaning of the existing
-    `build/`. Do not use `--clean-first` on a directory that contains user
-    files; a fresh build directory is the safe path.
+    **Prerequisite (step 0, before the build): the loose-file fallback + the
+    mods doc.** (a) `localization.txt` is opened with a plain `fopen` in the
+    working directory (`src/win32/win_localize.cpp:27`) and the game asserts
+    without it; `codlogo.bmp` is only the syscon icon
+    (`src/win32/win_syscon.cpp:104`, optional); `cod.bmp` is not read by this
+    codebase at all (0 references). Add a fallback so none of them has to be
+    copied into our folder: working directory first, then `<install>\<file>`,
+    with `<install>` taken from `fs_cdpath` when the dvar is registered, else
+    parsed from the command line exactly like `DB_CmdlineInstallDir`
+    (`src/database/db_registry.cpp:3127`); best effort and silent for the
+    optional files, never an assert. This keeps `pluto_t5_full_game` read in
+    place and also covers a future Steam install. (b) `mods/README.md` exists
+    with the per-mod detail (the user asked for it: "detailed describe the mods
+    ... in bo1zm10 development directory"). Commit both in `bo1zm10` before
+    configuring.
+
+    **Steps:**
+    1. **Fresh build dir** `<root>\build\`:
+       `cmake -S C:\dev\projects\github\bo1zm10 -B <root>\build -G "Visual Studio 17 2022"`
+       (CMakeLists forces the Win32/x86 platform; DirectX SDK June 2010 as in
+       `COMPILING.md`), log to `logs\configure.log`. Do **NOT** delete, clean,
+       reuse or `--clean-first` the existing `bo1zm10\build` (it holds user
+       files and `setup.ps1` output).
+    2. **Build** `cmake --build <root>\build --config Release` into
+       `logs\build.log`; no compiler/linker errors; verify
+       `<root>\build\Release\BO1Zombies.exe` and the `.pdb`.
+    3. **Assemble `<root>\runtime\`** (what Task 21 ships, and what runs first):
+       - `BO1Zombies.exe` + `BO1Zombies.pdb`;
+       - runtime DLLs (never game data): `binkw32.dll` (`src\binklib`), the
+         Steam set (`src\steam\redistributable_bin`: `steam_api.dll`,
+         `Steam.dll`, `steamclient.dll`, `tier0_s.dll`, `vstdlib_s.dll`),
+         `d3dx9_43.dll` + `xinput1_3.dll` (DirectX June 2010 SDK or the
+         install's `redist\DirectX` cabs), `msvcp140.dll` + `vcruntime140.dll`
+         (VS 2022 x86 redist);
+       - `main\playlists_sp.info` (from `data\main`);
+       - `mods\` copied **from the repo** `mods\` tree: default `kbcoop`,
+         `task8shots`, `task10lobby`, `_stack`; optional `hitmarker`, `zinfo`,
+         `horde`, `spawnrate`, `unlimitedpap`, `noperks`, `nightmare`,
+         `sandbox`. **Excluded:** `mapkit` (map-authoring tool, user: "mapkit
+         out") and every test mod (`task4shots`..`task7shots`, `task11ded`,
+         `task12audit`, `task13scale`). Never copy `bo1zm10\build\Release\mods`
+         (stale test folders `t10iwdtest`/`t10probe` live there);
+       - **no** `localization.txt`/`codlogo.bmp`/`cod.bmp` and no game assets:
+         those are read from `<fs_cdpath>` (step 0 proves it).
+
+       Record the exact file list + sizes + SHA-256 in `manifest.md`.
+    4. **Smoke-boot every zombie zone** one at a time with the fresh exe, from
+       `<root>\runtime`, `fs_basepath`/`fs_homepath` = the runtime (or a per-run
+       slot dir), `fs_cdpath` = `C:\dev\projects\github\pluto_t5_full_game`, the
+       default `fs_mods`, `bo1_zombies 1`, headless/dedicated:
+       `zombie_cod5_prototype`, `zombie_cod5_asylum`, `zombie_cod5_factory`,
+       `zombie_cod5_sumpf`, `zombie_theater`, `zombie_pentagon`,
+       `zombie_cosmodrome`, `zombie_coast`, `zombie_temple`, `zombie_moon`,
+       `zombietron` (the Task 9 zone list). Boot / return-to-menu check only, not
+       the 10-player soak (Task 9). Per zone: `smoke\<zone>.log` (must contain
+       `Server: <zone>`, the `fs_mods: hooks of mods/...` lines, no
+       `Com_ERROR`/`BO1_HEADLESS ASSERT`) and one 800x600 JPG where a window is
+       used; record pass/fail.
+    5. **Manifest + build info:**
+       - `manifest.md`: build id, source SHA (full/short/branch/dirty), configure
+         + build commands and exit codes, toolchain versions (MSVC, CMake,
+         DirectX SDK), exe path/size/SHA-256, PDB, runtime tree with hashes, mod
+         list, per-zone table with log paths, `git status` note, and the
+         statement that no `pluto_t5_full_game` file was copied or modified.
+       - `build-info.txt`: the same facts as `key=value` lines for scripts
+         (`build_id`, `date`, `sha`, `short_sha`, `dirty`, `exe_sha256`,
+         `toolchain`), quoting Task 16c's generated build info.
+       - One 800x600 JPG **committed in `bo1zm10`** as
+         `docs/shots/task20-build-smoke.jpg` (global JPG rule) plus its copy
+         under `smoke\`.
+    6. **Check:** `git status` in `bo1zm10` shows only the step-0 source/doc
+       change (plus the JPG/doc), no build output; the `build_verification`
+       tree contains no game assets.
+
+    **Acceptance:** configure and build exit 0 with no compiler/linker errors;
+    the runtime tree is complete and boots all eleven zones from the assets
+    folder with **no game data inside it** and with no `localization.txt` (the
+    step-0 fallback must be visible in the log); every zone prints
+    `Server: <zone>` and exits/returns cleanly with no `Com_ERROR`/assert;
+    `manifest.md` + `build-info.txt` complete with correct hashes;
+    `pluto_t5_full_game` unchanged (timestamp/metadata snapshot before/after);
+    the JPG is committed.
+
+    **Out of scope:** packaging/README (Task 21), the 10-player map soak and
+    per-map JPG sets (Task 9), clearing the existing `build/`, and any change to
+    `mapkit` or the test mods.
 
     **Order/process:** own fresh subagent **after Task 18 (points persistence)**
-    and **before Task 21 (packaging, on hold, LAST)**, strictly sequential -
-    **no parallel game runs**; no deletion outside `%TEMP%\opencode` without
-    explicit user confirmation; all edits/commits in `bo1zm10`; never edit
-    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
-    `pluto_t5_full_game`. Both Task 20 and Task 21 are on hold until the user
-    says go. Order: `Task 18 -> Task 20 (build everything, on hold) -> Task 21
-    (packaging, on hold, LAST)`.
+    and **before Task 21**, strictly sequential - **no parallel game runs**; all
+    source edits/commits in `bo1zm10`, release files only in
+    `bo1zmax_full_game`; never edit `bo1z-mp`, `bo1-zombies-decompiled`,
+    `KisakBlack`, the PDB folder or `pluto_t5_full_game`; no deletion outside
+    `%TEMP%\opencode` without explicit user confirmation.
 
-    **Cross-references:** Task 9 (the full 10-player map queue this smoke list
-    comes from), Task 10 (distribution approach), Task 21 (final packaging uses
-    this build and manifest), Task 8 (its finalization and the current build
-    must be done first). If Task 9 changes the map set, adjust the Task 20 list
-    to match.
+    **Cross-references:** Task 9 (the zone list), Task 10 (the mod/iwd
+    distribution approach), Task 16c (build info), Task 11 (dedicated run
+    flags), Task 21 (ships `<root>\runtime` under the same `<id>`), Task 8
+    (finalization and current build first), `mods/README.md` (the mod table and
+    per-mod detail this release uses).
+23. **Task 21 - final packaging + README -> `bo1zmax_full_game\distribution`**
+    (**ENABLED for implementation 2026-11-26**; LAST task, runs after Task 20 in
+    its own subagent).
 
-23. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
-    instruction 2026-11-26)** (LAST task, user instruction 2026-11-25): the
-    final deliverable/consolidation. It extends the distribution part of
-    Task 10 — Task 10 = lobby menu with 10 visible players; Task 21 = the
-    **actual distributable package + README**.
+    **Status: ENABLED / READY (user instruction 2026-11-26: "enable task 20,21
+    to implementation").** The layout below was refined with the user on
+    2026-11-26 and approved; the old ON HOLD marker is lifted. It is the final
+    deliverable and runs only after Task 20 has produced the build it ships.
+    User instructions:
 
-    **Status: ON HOLD - DO NOT EXECUTE YET.** Do not create the distributable
-    package, change the README, copy runtime files or make packaging commits
-    until the user says go. Task 20 (full build verification) is also on hold;
-    packaging runs only after Task 20 completes. User instruction:
+    > "task 21 output goes to distribution/timestamp, github hash/.... - and
+    > the file structure is ready, but without copying the files from
+    > C:\dev\projects\github\pluto_t5_full_game"
+    > "players download pluto_t5_full_game, then they download our distribution
+    > files, and place them near 'pluto t5 full game' ... pluto t5 fullgame
+    > should stay intact, this is to be loaded. our files are near the exe and
+    > we can just paste updated files, pluto t5 files are not changed, our files
+    > changed, and updated."
+    > "mapkit out."
 
-    > "add subagent: dont execute last task packaging, hold it on hold"
+    **Output:** `C:\dev\projects\github\bo1zmax_full_game\distribution\<id>\`,
+    **the same `<id>` as the Task 20 build it ships**
+    (`YYYY-MM-DD-HH-MM-SS-<shortsha>[-dirty]` of that build). Plain files, no
+    git repo. Contents = Task 20's `runtime\` plus the launcher layer:
 
-    **Deferred (ON HOLD):** the packaging work itself is deferred; while the
-    hold is in force, do not copy, move, rename or delete any file (no package
-    folder, no runtime/mod copies) and do not change the README or commit
-    packaging work. The goal, acceptance, relative-path and README requirements
-    below stay as written for when the user says go.
+    ```
+    <id>\
+      README.md                  (the gamer instructions)
+      build-info.txt             (copied from Task 20 + packaging timestamp)
+      bo1zmax.cfg                (default asset path, relative)
+      Play.bat  Host 10 Players.bat  Join Game.bat  Dedicated Server.bat
+      tools\launch.ps1           (resolves package + assets, builds the +set line)
+      BO1Zombies.exe  BO1Zombies.pdb
+      binkw32.dll  steam_api.dll  Steam.dll  steamclient.dll  tier0_s.dll
+      vstdlib_s.dll  d3dx9_43.dll  xinput1_3.dll  msvcp140.dll  vcruntime140.dll
+      main\playlists_sp.info
+      mods\kbcoop  task8shots  task10lobby  _stack
+      mods\hitmarker  zinfo  horde  spawnrate  unlimitedpap  noperks  nightmare  sandbox
+    ```
 
-    **Goal:** a detailed README and an easy copy+paste distribution for other
-    gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
-    GSC files (prefer **only new `.iwd` files** that override the stock GSC —
-    the "mod" approach — plus the GSC mod folder where needed), the asset
-    `.iwd`-s, and a launcher `.bat`/`.ps1`.
+    **Hard rule - our files only:** the package contains **no file from
+    `pluto_t5_full_game`** (no `main\*.iwd`, no `zone\*.ff`, no `main\video`, no
+    `localization.txt`, no `codlogo.bmp`/`cod.bmp`) and no MapKit/test mods. The
+    game reads the assets **in place** through `fs_cdpath`
+    (`db_registry.cpp:3154-3173` for `zone\`, `com_files.cpp:2482-2483` for
+    `main\*.iwd`); our exe folder is `fs_basepath`/`fs_homepath`, so `mods\`,
+    config, logs and screenshots stay in our folder and pluto stays untouched
+    (`mods\` is only read from `fs_basepath`, `com_files.cpp:2527-2535`).
 
-    **Requirement — RELATIVE PATHS ONLY:** no absolute paths anywhere, because
-    every gamer has a different install layout. Evaluate and pick the best path
-    approach (`fs_homepath` / `fs_basepath` / `fs_cdpath` / `fs_mods`), document
-    it, and make the launcher derive its own directory (e.g. `%~dp0` in batch,
-    `$PSScriptRoot` in PowerShell) instead of hardcoding anything.
+    **Player layout (documented default):**
+    ```
+    <wherever the gamer likes>\
+      pluto_t5_full_game\   <- downloaded separately, never modified
+      bo1zmax\              <- this package, any folder name, next to the assets
+    ```
+    Also supported: the package extracted **inside** the assets folder (assets
+    next to the exe); the launcher validates both.
 
-    **Install/uninstall:** copy the package into/next to the game install; what
-    files may be overwritten (exe/DLLs) vs only added (iwd/mod); how to revert;
-    and which game files are required (from the user's own install — **do not
-    redistribute game data**).
+    **`bo1zmax.cfg` (the "default config" the user asked for):** a launcher
+    config, not an engine cfg - `fs_*` must be on the process command line
+    because `FS_Startup` runs before the game config is read.
+    ```
+    # relative to this package folder
+    GameDir=..\pluto_t5_full_game
+    FsMods=kbcoop task8shots task10lobby
+    ```
+    No absolute paths anywhere.
 
-    **Usage:** how to host and join (`devmap` + `connect`, LAN/IP, ports/
-    firewall), the 10-player setup, `name` dvars, the sound-device workaround
-    (Task 15) until it is fixed, infinite life/`devmap` for the Task 8 soak,
-    late join, and points persistence (`bo1_persist_points`, Task 18).
+    **`tools\launch.ps1`:** derives its own folder (`$PSScriptRoot`) and resolves
+    the assets in this order: `-GameDir` parameter -> `bo1zmax.cfg` `GameDir=` ->
+    `gamedir.txt` (one line, `setup.ps1` compatibility) ->
+    `<package>\..\pluto_t5_full_game` (documented default) ->
+    `<package>\pluto_t5_full_game`; a future Steam install
+    (registry/`libraryfolders.vdf`, as `setup.ps1:23-40`) is documented as the
+    next candidate, not implemented. Validate each candidate with `zone\Common` +
+    `main\iw_00.iwd`; otherwise stop with a plain message naming
+    `pluto_t5_full_game`. Then `cd` to the package and start:
+    `fs_basepath`/`fs_homepath` = package, `fs_cdpath` = assets, `fs_mods` from
+    the cfg, `bo1_zombies 1`, host:
+    `sv_maxclients 10 com_maxclients 10 bo1_expectedplayers 10 net_port 3074`,
+    `+devmap zombie_cod5_prototype`; join: `+connect <host>[:3074]`;
+    `r_fullscreen 0`, 800x600 windowed default. Nothing is copied: no first-run
+    extraction or game-file write.
 
-    **Troubleshooting:** black screen/loading waits (Task 14b; the heavy Task 14
-    C++ status screen is on branch `task14-loading-screen`), client load
-    crash/timeouts (Task 16), sound device (Task 15), firewall/port, missing
-    assets, wrong working directory, 800x600 rendering.
+    **Update / uninstall:** an update is pasting the new exe/DLL/mod files over
+    the package (gamers keep `players\`, config, screenshots); the assets folder
+    is never touched. Uninstall = delete our folder.
 
-    **Testing:** prove the package works from a **clean directory with a
-    different absolute path/drive letter**, with no absolute paths anywhere in
-    the scripts/README; run a 10-player game from the package (or as close as
-    possible) and record it. Distribution must **not** require editing
-    `pluto_t5_full_game` in place.
+    **README.md must cover:** what to download (pluto_t5_full_game + this
+    package), the sibling layout and the folder-name rules, first launch,
+    host/join (LAN/IP, UDP 3074, firewall), 10 players, `name` dvars, the mods
+    (defaults + optional, pointing at `mods/README.md`), controls, sound device
+    (Task 15 is fixed; document the menu path), troubleshooting (black/loading
+    screen Task 14b, client-load crash Task 16, missing assets, wrong working
+    directory, 800x600), what not to edit, uninstall, and the licensing note
+    (game data stays Activision's; none is shipped).
 
-    **JPG evidence (global rule: every task from 5 on commits at least one
-    JPG):** at least one committed 800x600 JPG
-    `docs/shots/task21-<what>.jpg` showing the packaged folder layout / launcher
-    and the game running from the package with 10 players, referenced from
-    `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
-    (record its path).
+    **Testing (acceptance):**
+    - from a **different absolute path and drive letter**, with a directory
+      junction/symlink named `pluto_t5_full_game` to the real assets (a link,
+      never a 20 GB copy; links under `%TEMP%` are exempt from the deletion
+      rule);
+    - a **10-player game started from the package** (host + 9 clients, or the
+      headless harness with per-slot `fs_homepath` so configs/logs do not
+      collide), 10 rows on Tab, no `Com_ERROR`/assert/timeout, all exit 0;
+    - the game runs with **no `localization.txt` in the package** (the step-0
+      fallback must show in the log);
+    - no absolute paths: grep every script/README for drive letters; only
+      relative paths;
+    - `pluto_t5_full_game` unchanged: metadata snapshot before/after, and the
+      engine log shows reads from `fs_cdpath` and writes only under the package;
+    - `git status` in `bo1zm10` shows only docs/JPG; `bo1zmax_full_game` stays
+      plain files.
+    - **JPG evidence:** committed 800x600 `docs/shots/task21-package.jpg`
+      (package folder layout + the game running from the package with 10 rows),
+      copies under the distribution folder; referenced from
+      `handoff.md`/`PROGRESS.md`.
 
-    **Order/process:** **LAST task, after Task 20 (full build verification,
-    also on hold)**, own fresh subagent, strictly sequential — **no parallel
-    game runs**; both Task 20 and Task 21 are **ON HOLD - DO NOT EXECUTE** until
-    the user says go, so do not package, copy/move/rename/delete files or commit
-    packaging work while on hold; no deletion outside `%TEMP%\opencode`; all
-    edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    **Out of scope:** any game asset in the package, MapKit, test mods, an
+    installer/updater, Steam distribution, and code changes (Task 20's step 0
+    owns the only one).
+
+    **Order/process:** **LAST task, after Task 20**, own fresh subagent,
+    strictly sequential - **no parallel game runs**; source edits/commits in
+    `bo1zm10`, package files only in `bo1zmax_full_game`; no deletion outside
+    `%TEMP%\opencode` without confirmation; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
+
+    **Cross-references:** Task 20 (build, runtime tree and `<id>`), Task 10
+    (lobby `.iwd` + relative-path rules), Task 18 (points persistence docs),
+    Task 16c (build info quoted in `build-info.txt`), Task 15 (sound),
+    Task 14b/16 (troubleshooting), Task 9 (map coverage), `mods/README.md` (the
+    mod table the package README links).
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 
