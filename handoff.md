@@ -1,11 +1,13 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 19 DONE; Task 14b DONE; Tasks 8-13, 14b, 19, 15 and
-11b Part A done on `main`. Task 14's heavy C++ loading/waiting status screen
+Updated: 2026-11-26 (Task 14c DONE; Task 19 DONE; Task 14b DONE; Tasks 8-13,
+14b, 19, 14c and 15, and 11b Part A done on `main`. Task 14's heavy C++
+loading/waiting status screen
 is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
 B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 14c (minimize button) is REQUESTED, not implemented and is next; Task 16c
+Task 14c (minimize button) is DONE (2026-11-26) and the next executable task is
+Task 16; Task 16c
 (generated build info) and Task 16b (crash report bundle) are REQUESTED and run
 after Task 16 in that order. Task 20/21 ON HOLD). Read `PLAN.md` (goals, tasks,
 code locations) and `COMPILING.md` (requirements, build/run steps) first.
@@ -13,11 +15,11 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
 ## Plan state (2026-11-26)
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
-  Task 16c -> Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 19 is
-  DONE; the next executable task is **Task 14c** (window minimize button).
-  Task 20/21 stay ON HOLD and last; Task 11b is a lettered track (Part B after
-  Task 18). Task 14 (heavy C++ status screen) is not mainline: it is on branch
-  `task14-loading-screen`.
+  Task 16c -> Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 14c is
+  DONE; the next executable task is **Task 16** (stuck player / client-load
+  `0xC0000005`). Task 20/21 stay ON HOLD and last; Task 11b is a lettered track
+  (Part B after Task 18). Task 14 (heavy C++ status screen) is not mainline: it
+  is on branch `task14-loading-screen`.
 - **Task 16c (generated build info) and Task 16b (crash report bundle) are
   REQUESTED / not implemented.** 16c runs first: it generates full/short git
   SHA, `-dirty`, branch, build date/time and config at build time (the current
@@ -60,8 +62,8 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
   `d5467d1`). They were reverted from `main` on 2026-11-26; the doc and JPGs live
   on the branch. The mainline waiting screen is **Task 14b, DONE (2026-11-26)**.
 - **Task 14b** (names-only "waiting for players to load:" list) is **DONE
-  (2026-11-26)**; **Task 14c** (minimize button on the CoD window) is
-  **REQUESTED / not implemented**.
+  (2026-11-26)**; **Task 14c** (minimize button on the CoD window) is **DONE
+  (2026-11-26)** — next executable task is **Task 16**.
 - **Stuck-helper rule:** poll every 60 s; if no game/helper progress, kill only
   agent-started stale helper/wait-probe processes, verify the committed outcome
   and continue. Never wait indefinitely on a session whose outcome is already
@@ -69,6 +71,41 @@ code locations) and `COMPILING.md` (requirements, build/run steps) first.
 - **Untracked `todos/` is user reference-only:** never stage it. The four
   0-byte `task8*` artifacts (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) stay
   unstaged too.
+
+## Task 14c — minimize button on the CoD window (DONE, 2026-11-26)
+
+One-line style change in `R_CreateWindow`'s normal-window `else`
+(`src/gfx_d3d/r_init.cpp:1795`): `style = WS_VISIBLE | WS_CAPTION | WS_SYSMENU |
+WS_MINIMIZEBOX;` (code `0x10C80000` -> `0x10CA0000`). Runtime `GWL_STYLE` is
+`0x14C80000` -> `0x14CA0000` because Windows adds `WS_CLIPSIBLINGS`
+(`0x04000000`); the effective delta is `WS_MINIMIZEBOX` (`0x00020000`). The
+borderless (`WS_POPUP|WS_VISIBLE`) and fullscreen (`0x80000000`, exStyle 8)
+branches are untouched, and no handler was added: `MainWndProc` already forwards
+`WM_SYSCOMMAND` except 61760 to `DefWindowProc` (`win_wndproc.cpp:323-329`);
+`WM_ACTIVATE` -> `VID_AppActivate` (`:443`, `:499-511`) handles
+`g_wv.isMinimized`, and `WM_CLOSE` (`:460-464`) still quits.
+
+Automated run `t14c-c` (headed 800x600, `+set bo1_zombies 1 +set
+bo1_expectedplayers 1 +devmap zombie_cod5_prototype`, Nacht): style
+`0x14CA0000`/exstyle `0x00000100`, client `800x600`/window `816x639`;
+`WM_SYSCOMMAND`/`SC_MINIMIZE` -> `IsIconic` true in 109 ms (minimized style
+`0x34CA0000`, client `0x0`), still iconic after 3 s, process alive;
+`SW_RESTORE` -> not iconic, client exactly `800x600`, style `0x14CA0000`, CPU
+78 ms/s and two frames differ; repeated (104 ms, 125 ms/s); `WM_CLOSE` exited 0
+after 1 s, `headed.ps1` `exit code 0 (quit normally) after 26 s`. Zero
+`Com_ERROR`/assert/`0xC0000005`/device-lost/timeout. Build exit 0,
+`BO1Zombies.exe` 11,490,816 B. Borderless `0x94000000`/exstyle 0 (no minimize
+box) and fullscreen `0x14000000`/exStyle 8 unchanged; both exit 0.
+
+Evidence: JPGs `docs/shots/task14c-window-minimize.jpg` (800x600, 93,472 B,
+in-game Nacht frame after restore) and `docs/shots/task14c-titlebar.jpg`
+(816x639, 102,434 B, full window: minimize dash + disabled maximize + close X).
+Doc: `docs/task14c-window.md`. Transcripts/logs
+`%TEMP%\opencode\task14c-window\t14c-{c,before,borderless2,fullscreen2}-*`.
+Limitations: `R_ResizeWindow`'s windowed branch re-applies `0x00C80000` without
+`WS_MINIMIZEBOX` on `vid_restart`, so a resolution change hides the button until
+restart; maximize was not added; minimize behaves like Alt+Tab (engine
+`isMinimized` 5 ms sleep). Next: **Task 16**.
 
 ## Task 19 — ping column on the zombie Tab scoreboard (DONE, 2026-11-26)
 
@@ -96,7 +133,8 @@ Com_ERROR/assert/timeout/Exceeded limit, only the 6 known
 `docs/task19-ping.md`. Limitations: loopback pings are 12-51 ms, a listen-host
 local client shows 0, 999 means inactive, English `Ping` only. Failed attempts
 `t19-8p`/`t19-10p-b`/`t19-10p-c` were the known Task 16 client-load flake and
-were rerun. Next: **Task 14c** (minimize button).
+were rerun. Next: **Task 14c** was next and is now DONE; the next executable
+task is Task 16.
 
 ## Task 15 — Options -> Audio device selection (DONE, 2026-11-26)
 

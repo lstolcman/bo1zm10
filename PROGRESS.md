@@ -3,6 +3,79 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 14c (minimize button on the CoD window)
+
+Goal: the Windows game window had only close (X); add a minimize button while
+keeping 800x600 windowed mode, borderless, exclusive fullscreen, alt-tab and the
+close path.
+
+**Change (`src/gfx_d3d/r_init.cpp:1795`, one style expression).** The
+normal-window `else` in `R_CreateWindow` now sets
+`WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX` (code style
+`0x10C80000` -> `0x10CA0000`). The borderless (`WS_POPUP|WS_VISIBLE`) and
+fullscreen (`0x80000000`, exStyle 8) branches are untouched; no window handler
+was added. `MainWndProc` already forwards `WM_SYSCOMMAND` except 61760 to
+`DefWindowProc` (`win_wndproc.cpp:323-329`), so `SC_MINIMIZE`/`SC_RESTORE` work;
+`WM_ACTIVATE` -> `VID_AppActivate` (`:443`, `:499-511`) sets
+`g_wv.isMinimized`, and `WM_CLOSE` (`:460-464`) quits.
+
+**Before/after (measured).** Pre-change exe run `t14c-before`: runtime
+`GWL_STYLE` `0x14C80000`, client `800x600`, title bar only X. Fixed exe:
+`0x14CA0000`, same client, title bar minimize + disabled maximize + X. The
+extra `0x04000000` (`WS_CLIPSIBLINGS`) is added by Windows to top-level windows
+in both runs (also proven with a standalone `STATIC` window probe); the
+effective delta is exactly `WS_MINIMIZEBOX` (`0x00020000`). Build: incremental
+Win32 Release exit 0, `BO1Zombies.exe` 11,490,816 B (three builds: after
+12:50:43, before 12:55:49, final after 12:56:26).
+
+**Automated headed test `t14c-c`** (`tools\headed.ps1 -Mode 800x600`, commands
+`+set bo1_zombies 1 +set bo1_expectedplayers 1 +devmap zombie_cod5_prototype`;
+`bo1_expectedplayers 1` is needed for a solo round, stock default 4 waits at the
+Task 14b screen; no mods). Window found by PID/class `CoDBlackOps`; all input
+was `PostMessage`/`ShowWindow`, no human. Exact transcript
+`%TEMP%\opencode\task14c-window\t14c-c-transcript.log`:
+
+- style proof: `0x14CA0000` exstyle `0x00000100` client `800x600` window
+  `(139,91) 816x639` iconic=0 visible=1; no `WS_MAXIMIZEBOX`.
+- minimize #1: `WM_SYSCOMMAND`/`SC_MINIMIZE` -> `IsIconic` true in 109 ms;
+  minimized style `0x34CA0000`, client `0x0`, window `(-32000,-32000) 160x28`;
+  still iconic after 3 s, process alive. Restore `SW_RESTORE`: not iconic after
+  0 ms, client exactly `800x600`, style `0x14CA0000`, CPU 78 ms/s, two frames
+  1 s apart differ.
+- minimize #2: iconic in 104 ms, 3 s hold; restore: client `800x600`, style
+  `0x14CA0000`, CPU 125 ms/s, frames differ.
+- close: `WM_CLOSE` -> process exited after 1 s, headed.ps1
+  `exit code 0 (quit normally) after 26 s; timed out: False`.
+- engine log `t14c-c-host.log` (15,860 lines, 751,791 B): no `Com_ERROR:`,
+  `BO1_HEADLESS ASSERT`, `0xC0000005`, `Device lost`, `Recovering lost device`,
+  `Timing out client` or `EXE_TIMEDOUT`. The port has no minimize log line
+  (`VID_AppActivate` only sets `g_wv.isMinimized`); the proof is
+  `IsIconic`/style/client rect/CPU/frames.
+
+**Mode regressions.** Borderless run `t14c-borderless2`: style `0x94000000`
+(`WS_POPUP|WS_VISIBLE` + Windows `WS_CLIPSIBLINGS`), exstyle 0, full monitor
+1920x1080, no minimize box; engine line
+`borderless: created: style 0x94000000 exstyle 0x00000000 ... match 1`. Exit 0.
+Fullscreen run `t14c-fullscreen2`: style `0x14000000`, exstyle `0x00000008`,
+client 1920x1080, no minimize box; the fullscreen branch is byte-identical to
+before. Exit 0. No parallel game runs.
+
+**Evidence JPGs** (real `PrintWindow` captures of the window, both read back):
+`docs/shots/task14c-window-minimize.jpg` (800x600, 93,472 B, in-game Nacht
+frame after the second restore; HUD 500 / `8 / 24`) and
+`docs/shots/task14c-titlebar.jpg` (816x639 full window, 102,434 B, minimize
+dash + disabled maximize + close X). Captures
+`%TEMP%\opencode\task14c-window\after2-{client,full}.png`.
+
+**Docs:** new `docs/task14c-window.md`; `PLAN.md` Task 14c -> DONE and next
+Task 16; `handoff.md` plan state + Task 14c section. **Limitations:**
+`R_ResizeWindow`'s windowed branch (`r_init.cpp:799`) still re-applies
+`0x00C80000` (no minimize box) on `vid_restart`/resolution change, so the button
+disappears after a video-settings change until restart (not exercised); maximize
+was not added (disabled square); minimize behaves like Alt+Tab (engine
+`isMinimized` 5 ms sleep, audio/rendering while iconic not measured). Commit
+hash recorded in the follow-up docs commit; next executable task **Task 16**.
+
 ## 2026-11-26 — plan extension: crash reports + generated build info (user instruction)
 
 Plan-only change; **no code was implemented, nothing was built or run, and no

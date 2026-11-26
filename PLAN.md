@@ -265,12 +265,13 @@ work stays off `main` (11c: branch `task11c-linux-dedicated`). **Task 14 (the he
 C++ loading/waiting status screen) is MOVED off `main` to branch
 `task14-loading-screen`** (last commit `d5467d1`; feature commits `373495d`,
 `8db0d04`, `d5467d1`); `main` no longer carries that C++ or its evidence. Task 14b
-is **DONE (2026-11-26)**; **Task 19 (ping) is DONE (2026-11-26)**; Task 14c is
-**REQUESTED / not implemented** and is next. Task 16c (generated build info) and
+is **DONE (2026-11-26)**; **Task 19 (ping) is DONE (2026-11-26)**; Task 14c
+(window minimize button) is **DONE (2026-11-26)** and the next executable task is
+**Task 16**. Task 16c (generated build info) and
 Task 16b (crash report bundle) are **REQUESTED / not implemented**; 16c runs
 before 16b because 16b quotes the generated build SHA.
 
-**Current state (2026-11-26): Tasks 1-13, 14b, 19 and 15 DONE on `main`, Task 11b Part A
+**Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c and 15 DONE on `main`, Task 11b Part A
 DONE. Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
 on main). Task 11c is STOPPED / WIP on branch `task11c-linux-dedicated` (not
 main); Task 11d is STOPPED / DEFERRED.** Task 11 built/ran
@@ -308,7 +309,10 @@ device still work. **Part B
 Task 14b (names-only waiting list) is **DONE (2026-11-26)**; **Task 19 (ping) is
 DONE (2026-11-26)** (`docs/task19-ping.md`, JPG
 `docs/shots/task19-ping-scoreboard.jpg`); Task 14c (window minimize button) is
-**REQUESTED and not implemented** and is next, then Task 16, Task 16c (generated
+**DONE (2026-11-26)** (`docs/task14c-window.md`, JPGs
+`docs/shots/task14c-window-minimize.jpg` and
+`docs/shots/task14c-titlebar.jpg`), and the next executable task is **Task 16**,
+then Task 16c (generated
 build info) and Task 16b (crash report bundle), in that order. Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
@@ -1322,22 +1326,39 @@ port, record it and continue with the next.
     later; it must keep this column's colours/layout), Task 18 (runs later; the
     restored points must still show correctly next to the ping column), Task 7
     (the 10-row fit at 800x600).
-17. **Task 14c - minimize button on the CoD window** (REQUESTED,
-    user instruction 2026-11-26; **not implemented**):
+17. **Task 14c - minimize button on the CoD window** (DONE 2026-11-26, commit
+    recorded in the follow-up docs commit):
 
     **Goal:** the Windows CoD window currently has only close (X); add a
     **minimize** button while preserving 800x600 windowed mode,
     borderless/fullscreen behavior, alt-tab and the close path.
 
-    - Likely window style in `src/gfx_d3d/r_init.cpp:1795`: decimal
-      `281542656` = `0x10C80000` (`WS_VISIBLE | WS_CAPTION | WS_SYSMENU`); add
-      `WS_MINIMIZEBOX` (`0x00020000`) in the windowed branch
-      (borderless/fullscreen are separate branches). Investigate before
-      implementing.
-    - Evidence when implemented: 800x600 JPG of the window/title bar with
-      minimize+close (or a clear window-style/log inspection if the title bar is
-      not captured); minimize works; normal windowed/fullscreen unchanged.
-    - Status: **REQUESTED / not implemented**.
+    **Status: DONE (2026-11-26).** The normal-window `else` branch in
+    `R_CreateWindow` (`src/gfx_d3d/r_init.cpp:1795`) now sets
+    `WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX` (code style
+    `0x10C80000` -> `0x10CA0000`; runtime `GWL_STYLE` `0x14C80000` ->
+    `0x14CA0000` because Windows adds the pre-existing `WS_CLIPSIBLINGS`
+    `0x04000000`). Only that branch changed; the borderless
+    (`WS_POPUP|WS_VISIBLE`) and fullscreen (`0x80000000`, exStyle 8) branches
+    are untouched. No handler was added: `MainWndProc` already forwards
+    `WM_SYSCOMMAND` to `DefWindowProc` except 61760
+    (`win_wndproc.cpp:323-329`), and `WM_ACTIVATE` -> `VID_AppActivate`
+    (`:443`, `:499-511`) handles the iconic/minimized state.
+    **Evidence:** `docs/task14c-window.md`; JPGs
+    `docs/shots/task14c-window-minimize.jpg` (800x600, 93,472 B, in-game Nacht
+    frame after restore) and `docs/shots/task14c-titlebar.jpg`
+    (816x639 full window, 102,434 B, minimize dash + disabled maximize + close
+    X). Run `t14c-c` (headed 800x600, `bo1_expectedplayers 1`, Nacht):
+    minimize (`WM_SYSCOMMAND`/`SC_MINIMIZE`) `IsIconic` true in 109/104 ms,
+    still iconic after 3 s, process alive; `SW_RESTORE` back to exactly
+    800x600, style `0x14CA0000`, CPU 78/125 ms/s, frames differ; two cycles;
+    `WM_CLOSE` exited 0 after 1 s. Zero `Com_ERROR`/assert/`0xC0000005`/
+    device-lost/timeout. Build exit 0, `BO1Zombies.exe` 11,490,816 B. Borderless
+    `0x94000000`/exstyle 0 and fullscreen `0x14000000`/exStyle 8 unchanged, no
+    minimize box. Limitation: `R_ResizeWindow`'s windowed branch still
+    re-applies a style without `WS_MINIMIZEBOX` on `vid_restart`, and maximize
+    was not added; minimize behaves like alt-tab (engine `isMinimized` sleep).
+    **Next executable task: Task 16.**
 
     **Order/process:** after Task 19 (ping) and before Task 15; own fresh
     subagent, strictly sequential - **no parallel game runs**; no deletion

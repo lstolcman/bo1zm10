@@ -1792,7 +1792,9 @@ char __cdecl R_CreateWindow(GfxWindowParms *wndParms)
             wndParms->x,
             wndParms->y);
         exStyle = 0;
-        style = 281542656;
+        // Task 14c: WS_MINIMIZEBOX adds the minimize button to the windowed title bar
+        // (0x10C80000 -> 0x10CA0000); the borderless and fullscreen branches above are unchanged.
+        style = WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     }
     rc.left = 0;
     rc.right = wndParms->displayWidth;
