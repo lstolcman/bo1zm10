@@ -268,9 +268,10 @@ does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
 map loads cleanly in this port. Tasks 6-21 stay queued, with **Task 15 (sound
 device selection does not apply)**, **Task 16 (stuck player / client-load
 `0xC0000005` crash)**, **Task 17 (player colours)**, **Task 18 (points
-persistence)** and **Task 21 (packaging, the LAST task)** named behind them in
-order. Current version: last
-commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
+persistence)** and **Task 21 (packaging, on hold, the LAST task)** named behind
+them in order; **Task 20 (full build verification) is also on hold**. Current
+version: last commit in `git log` (pushed to origin =
+git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
 Player 1 (headed host) + Player 2-6 (headless pure clients); **Player 2 and Player 3
 started on the SAME spawn point (origin distance 0.000 logged), the engine's player
@@ -480,8 +481,8 @@ port, record it and continue with the next.
      probe, apply the `corpseFields[68]` un3 hint fix + rebuild, run one short
      10p reconnect to capture the corrected JPG, and runtime-check Space jump.
      Task 18 plan is now Win10/11-first with Win7 alternatives as research
-     (`85cef5d`); packaging is Task 21 (Task 20 is the on-hold full build
-     verification).
+     (`85cef5d`); packaging is Task 21 and is likewise on hold (Task 20 is the
+     on-hold full build verification).
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -808,8 +809,8 @@ port, record it and continue with the next.
 
     **Order/process:** own fresh subagent **after Task 16** and **before
     Task 18 (points persistence)**, Task 19 (ping column), Task 20 (full build
-    verification) and Task 21 (packaging), strictly sequential - **no parallel
-    game runs**; no deletion
+    verification, on hold) and Task 21 (packaging, on hold), strictly
+    sequential - **no parallel game runs**; no deletion
     outside `%TEMP%\opencode` without explicit user confirmation; all
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
@@ -1175,8 +1176,8 @@ port, record it and continue with the next.
       lines; linked from `handoff.md` / `PROGRESS.md`.
 
     **Order/process:** own fresh subagent **after Task 17 (player colours)** and
-    **before Task 19 (ping column), Task 20 (full build verification) and
-    Task 21 (packaging, LAST)**, strictly
+    **before Task 19 (ping column), Task 20 (full build verification, on hold)
+    and Task 21 (packaging, on hold, LAST)**, strictly
     sequential - **no parallel game runs**; all edits/commits in `bo1zm10`;
     never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB
     folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
@@ -1248,8 +1249,8 @@ port, record it and continue with the next.
     of the value source and refresh rate.
 
     **Order/process:** own fresh subagent **after Task 18 (points persistence)**
-    and **before Task 20 (full build verification) and Task 21 (packaging,
-    LAST)**, strictly sequential - **no
+    and **before Task 20 (full build verification, on hold) and Task 21
+    (packaging, on hold, LAST)**, strictly sequential - **no
     parallel game runs**; no deletion outside `%TEMP%\opencode` without explicit
     user confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
@@ -1325,12 +1326,13 @@ port, record it and continue with the next.
     files; a fresh build directory is the safe path.
 
     **Order/process:** own fresh subagent **after Task 19 (ping column)** and
-    **before Task 21 (packaging, LAST)**, strictly sequential - **no parallel
-    game runs**; no deletion outside `%TEMP%\opencode` without explicit user
-    confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    **before Task 21 (packaging, on hold, LAST)**, strictly sequential - **no
+    parallel game runs**; no deletion outside `%TEMP%\opencode` without explicit
+    user confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
-    `pluto_t5_full_game`. Order: `Task 18 -> Task 19 (ping) -> Task 20 (build
-    everything) -> Task 21 (packaging, LAST)`.
+    `pluto_t5_full_game`. Both Task 20 and Task 21 are on hold until the user
+    says go. Order: `Task 18 -> Task 19 (ping) -> Task 20 (build everything, on
+    hold) -> Task 21 (packaging, on hold, LAST)`.
 
     **Cross-references:** Task 9 (the full 10-player map queue this smoke list
     comes from), Task 10 (distribution approach), Task 21 (final packaging uses
@@ -1338,10 +1340,24 @@ port, record it and continue with the next.
     must be done first). If Task 9 changes the map set, adjust the Task 20 list
     to match.
 
-18. **Task 21 - final packaging + README** (LAST task, user instruction
-    2026-11-25): the final deliverable/consolidation. It extends the
-    distribution part of Task 10 — Task 10 = lobby menu with 10 visible players;
-    Task 21 = the **actual distributable package + README**.
+18. **Task 21 - final packaging + README (ON HOLD - DO NOT EXECUTE YET, user
+    instruction 2026-11-26)** (LAST task, user instruction 2026-11-25): the
+    final deliverable/consolidation. It extends the distribution part of
+    Task 10 — Task 10 = lobby menu with 10 visible players; Task 21 = the
+    **actual distributable package + README**.
+
+    **Status: ON HOLD - DO NOT EXECUTE YET.** Do not create the distributable
+    package, change the README, copy runtime files or make packaging commits
+    until the user says go. Task 20 (full build verification) is also on hold;
+    packaging runs only after Task 20 completes. User instruction:
+
+    > "add subagent: dont execute last task packaging, hold it on hold"
+
+    **Deferred (ON HOLD):** the packaging work itself is deferred; while the
+    hold is in force, do not copy, move, rename or delete any file (no package
+    folder, no runtime/mod copies) and do not change the README or commit
+    packaging work. The goal, acceptance, relative-path and README requirements
+    below stay as written for when the user says go.
 
     **Goal:** a detailed README and an easy copy+paste distribution for other
     gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
@@ -1382,10 +1398,13 @@ port, record it and continue with the next.
     `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
     (record its path).
 
-    **Order/process:** **LAST task, after Task 20 (full build verification)**,
-    own fresh subagent, strictly sequential — **no parallel game runs**; no deletion
-    outside `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit
-    `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    **Order/process:** **LAST task, after Task 20 (full build verification,
+    also on hold)**, own fresh subagent, strictly sequential — **no parallel
+    game runs**; both Task 20 and Task 21 are **ON HOLD - DO NOT EXECUTE** until
+    the user says go, so do not package, copy/move/rename/delete files or commit
+    packaging work while on hold; no deletion outside `%TEMP%\opencode`; all
+    edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
