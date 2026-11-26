@@ -3,6 +3,61 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 16 crash root cause: Bink LockRect + uninitialised lr (WIP)
+
+**Crash.** Six WER dumps (`%LOCALAPPDATA%\CrashDumps\BO1Zombies.exe.*.dmp`,
+2026-11-25 23:53:33 through 2026-11-26 12:17:49, runs `t8c3`, `t9c3`, `t9c7`,
+`t11-late-d-c6`, `t11b-ten-060536-c1`, `t13-t19-10p-b-c3`) have the same
+`EXCEPTION_ACCESS_VIOLATION` at the local 32-bit `VCRUNTIME140.dll+0xECE3`,
+`ExceptionInformation=[1,0]` = **write to address 0**. The newest dump's EBP
+chain symbolizes to `Unlock_Bink_textures2 +0x49A843 ->
+Unlock_Bink_textures_Callback +0x49A9FB -> RB_Resource_Update +0x5466B2 ->
+RB_RenderThread +0x52E39E -> Sys_ThreadMain +0x64A7C7`. Registers: EDI=0,
+EDX=0xA, ECX=0, ESI=0x40490000; the `cinematicGlob.binkTextureSet` at
+`0x028C4D30` was valid (`TotalFrames=2`, Y 1280x720, `FrameNum=1`,
+`Frames[1].YPlane.Buffer=0x40490000`, `tex_draw.Ytexture=0x3D0D06E0`).
+`movdqa [edi],xmm0` in `memcpy` writes to 0 because `lr.pBits=0xA` and
+`lr.Pitch=0` are **uninitialised**: `Unlock_Bink_textures2` ignored the
+`IDirect3DTexture9::LockRect` HRESULT. The Bink unlock callback is queued by
+`R_Cinematic_Advance` (`r_cinematic.cpp:823`) and runs on the render thread in
+`RB_Resource_Update_Internal` (`rb_resource.cpp:345-346`); a failed lock
+(lost/reset device during map load) leaves `_D3DLOCKED_RECT lr` untouched.
+
+**Filter.** `Sys_HeadlessExceptionFilter` (`src/win32/win_main.cpp`) previously
+scanned the stack only when the faulting module was the exe, so a
+`VCRUNTIME140.dll` fault produced no `BO1_HEADLESS STACK`/`FRAMES`. It now
+always scans the exe module range (`GetModuleHandleA(NULL)`), keeps the real
+faulting module/offset in the CRASH line, and has a recursion guard
+(`s_inExceptionFilter`). `Sys_LoggingExceptionFilter` gives normal launches the
+same lines. `headless.ps1` symbolizes them with llvm-symbolizer.
+
+**Fix (78bef4b).** `R_Cinematic_UnlockBinkPlane`
+(`src/gfx_d3d/r_cinematic.cpp:143-190`) guards all four Bink planes: rejects a
+null texture/plane/source or non-positive dimensions, zeroes `lr`, checks
+`LockRect`'s HRESULT and `lr.pBits`, skips the copy on failure, unlocks only
+after a successful lock, and logs one
+`Unlock_Bink_textures2: LockRect failed (0x%08X); skipping the Bink plane copy`.
+When locks succeed the copy is unchanged. Build: incremental Win32 Release exit
+0, `BO1Zombies.exe` **11,490,304 B**, 2026-11-26 13:50:53 (`t16-build-2.log`).
+
+**Stress (post-fix, sequential).** 64 client loads: 4x10p, 4x6p, 1x8p. Zero
+`0xC0000005`, zero `BO1_HEADLESS CRASH`, zero Application Error 1000, zero
+asserts, zero `Com_ERROR:`. Results: `t16-10p-dump-b` 10/10 clean;
+`t16-10p-fix-a`/`dump-a`/`dump-c` 9/10 (Players 8/8/5); 6p `a/c/d` 6/6,
+`b` 5/6; 8p `a` 8/8. The lost clients are the **headless asset-wait** flake
+(`bo1_headless: main thread waits ... remote screen update -1`; thread dump main
+in `DB_FindXAssetHeader`/`CG_Init`, render in `RB_SwapBuffers`, cinematic
+worker in `RB_Resource_Flush`), followed by the server's `Timing out
+client`/`EXE_TIMEDOUT`; no server deadlock and no VCRUNTIME crash.
+
+**State.** Task 16 stays **IN PROGRESS / WIP**: the crash root cause is fixed,
+but the plan's literal acceptance (10 consecutive 10p loads, zero timeouts) is
+blocked by the known headless asset-wait artifact. Full write-up
+`docs/task16-crash.md`; JPG `docs/shots/task16-10p-clean-load.jpg` (800x600,
+130,900 B, 10 rows). Next: make the headless retry happen before the server
+timeout / resolve the pure-client asset wait, then rerun the 10-consecutive 10p
+stress. Task 16c/16b remain REQUESTED; Task 20/21 ON HOLD; no Task 17/18 work.
+
 ## 2026-11-26 — Task 14c follow-up: keep the minimize button across vid_restart
 
 Gap left by Task 14c: `R_CreateWindow` got `WS_MINIMIZEBOX`, but

@@ -1466,7 +1466,8 @@ port, record it and continue with the next.
     the game — the run is kept alive by Task 8's fallbacks, but the crash itself
     remains.
 
-    **Status: IN PROGRESS / WIP (2026-11-26).** Root cause found and fixed:
+    **Status: IN PROGRESS / WIP (2026-11-26, commit `78bef4b`).** Root cause found
+    and fixed:
     `Unlock_Bink_textures2` (`src/gfx_d3d/r_cinematic.cpp`) ignored the
     `IDirect3DTexture9::LockRect` HRESULT and copied through the uninitialised
     `_D3DLOCKED_RECT` when the device could not lock (the crash is a **write to
