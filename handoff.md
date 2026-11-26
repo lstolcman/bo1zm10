@@ -1,23 +1,33 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 14b DONE; Tasks 8-13, 14b and 15 and 11b Part A
-done on `main`. Task 14's heavy C++ loading/waiting status screen is MOVED off
-`main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part B pending Task
-18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
+Updated: 2026-11-26 (Task 19 DONE; Task 14b DONE; Tasks 8-13, 14b, 19, 15 and
+11b Part A done on `main`. Task 14's heavy C++ loading/waiting status screen
+is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
+B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 14c is REQUESTED, not implemented; Task 19 is next; Task
+Task 14c (minimize button) is REQUESTED, not implemented and is next; Task
 20/21 ON HOLD). Read `PLAN.md` (goals, tasks, code locations) and
 `COMPILING.md` (requirements, build/run steps) first.
 
-## Plan state (2026-11-26, docs-only)
+## Plan state (2026-11-26)
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
-  Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 20/21 stay ON HOLD
-  and last; Task 11b is a lettered track (Part B after Task 18). Task 14 (heavy
-  C++ status screen) is not mainline: it is on branch `task14-loading-screen`.
+  Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 19 is DONE; the
+  next executable task is **Task 14c** (window minimize button). Task 20/21 stay
+  ON HOLD and last; Task 11b is a lettered track (Part B after Task 18). Task 14
+  (heavy C++ status screen) is not mainline: it is on branch
+  `task14-loading-screen`.
+- **Task 19 DONE (2026-11-26)**: ping column on the zombie Tab board. Name
+  `0.625` -> `0.525`, Ping `0.1f` `CGAME_SB_PING` alignment 2 as the rightmost
+  column; solo table count 5; header right-aligned; 20-unit extra right inset
+  clears the zombie score bars' own `3000`. Evidence JPG
+  `docs/shots/task19-ping-scoreboard.jpg` (800x600, 132,017 B, 10 rows, pings
+  24/39/33/48/38/27/50/32/49/43); 8p/6p clean too. Full write-up and data path:
+  `docs/task19-ping.md`. Build `BO1Zombies.exe` 11,490,816 B. No online table or
+  server/network change. Commit hash recorded in the follow-up docs commit.
 - **Task 14b DONE (2026-11-26)**: minimal names-only
   `waiting for players to load:` list; `docs/task14b-waiting-list.md`, JPG
-  `docs/shots/task14b-waiting-list.jpg`; next executable task is **Task 19**.
+  `docs/shots/task14b-waiting-list.jpg`.
 - **Task 15 DONE** at `2ed934e`.
 - **Task 11c (Linux dedicated server): STOPPED / WIP.** The user stopped Linux
   work on 2026-11-26. Work is preserved on branch `task11c-linux-dedicated`
@@ -39,6 +49,37 @@ Task 14c is REQUESTED, not implemented; Task 19 is next; Task
   agent-started stale helper/wait-probe processes, verify the committed outcome
   and continue. Never wait indefinitely on a session whose outcome is already
   `succeeded`.
+- **Untracked `todos/` is user reference-only:** never stage it. The four
+  0-byte `task8*` artifacts (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) stay
+  unstaged too.
+
+## Task 19 — ping column on the zombie Tab scoreboard (DONE, 2026-11-26)
+
+Change: `src/cgame/cg_sp_hud.cpp` only. `s_sbColumnsZombieSolo` is 5 columns
+(name `0.525`, Points/Kills/Headshots `0.125` each, Ping `0.1f`
+`CGAME_SB_PING` alignment 2); `CG_SP_GetScoreboardInfo` returns 5 for the solo
+zombie path and logs `CG_SP scoreboard: 5 fields, zombie solo table, ping
+right`. The header honours alignment 2; the ping column reserves 20 extra
+virtual units on its right (24 total with the existing 4) so the zombie score
+bars' duplicate `3000` at the board's right edge does not run under the ping
+values. Online table, server and network unchanged.
+
+Data path: `SV_CalcPings` -> `svs.clients[].ping` -> `SV_GetClientPing` ->
+`clientState.score.ping` (`g_active_mp.cpp:2422`) -> `CG_CopyScoreFromClientState`
+(`cg_snapshot_mp.cpp:1536`) -> `ci->score.ping` -> `CG_SP_DrawClientScore` case
+3. Both interval dvars are min=max=1 so the value is ms; refresh is per new
+snapshot (`sv_fps` 20), and the server average covers up to 32 ACKed frames.
+
+Evidence: JPG `docs/shots/task19-ping-scoreboard.jpg` (800x600, 132,017 B,
+10 rows; pings 24/39/33/48/38/27/50/32/49/43; Points 3000, Kills/Headshots 0).
+Clean runs `t19-10p-d` (10/10), `t19-8p-c` (8/8, pings 22/12/49/48/42/41/25/40)
+and `t19-6p-b` (6/6, pings 25/21/48/48/13/25), all exit 0, zero
+Com_ERROR/assert/timeout/Exceeded limit, only the 6 known
+`_gameskill.gsc:573/578` errors. Logs `%TEMP%\opencode\t19-*`. Doc:
+`docs/task19-ping.md`. Limitations: loopback pings are 12-51 ms, a listen-host
+local client shows 0, 999 means inactive, English `Ping` only. Failed attempts
+`t19-8p`/`t19-10p-b`/`t19-10p-c` were the known Task 16 client-load flake and
+were rerun. Next: **Task 14c** (minimize button).
 
 ## Task 15 — Options -> Audio device selection (DONE, 2026-11-26)
 
@@ -607,7 +648,7 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-26, Task 14b done; next Task 19 ping)
+## Current session state (2026-11-26, Task 19 done; next Task 14c)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
   Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commits follow it.
@@ -626,8 +667,10 @@ The user was off; all input was automated with SendInput. No
   is DONE** (`docs/task15-audio.md`, JPG `docs/shots/task15-audio-device.jpg`):
   the menu's `ui_sd_xa2_device_name` was never registered; it is now registered
   with the device enum, the retail Apply script works, and a UI-only change is
-  applied on `snd_restart` or at the next level load. Next is Task 19 (ping),
-  then Task 16; Task 14c is REQUESTED, not implemented.
+  applied on `snd_restart` or at the next level load. **Task 19 (ping) is DONE
+  (2026-11-26)** (`docs/task19-ping.md`, JPG
+  `docs/shots/task19-ping-scoreboard.jpg`); next is Task 14c (minimize button),
+  then Task 16.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -725,8 +768,8 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 19** (ping column), then **Task 16** (stuck player / client-load
-  crash). Task 8, Task 9, Task 10,
+- Next: **Task 14c** (window minimize button), then **Task 16** (stuck player /
+  client-load crash). Task 19 (ping column) is DONE (2026-11-26). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13 and Task 15 are DONE: Task 9
   covers all eleven zombie
   zones with 10 players and a JPG per map (`docs/task9-results.md`); Task 10 adds

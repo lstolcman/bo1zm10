@@ -644,9 +644,11 @@ bool CG_SP_OwnerDraw_MiniScoreboard(int localClientNum, const rectDef_s *rect)
 // SP .rdata 0x00a60400 / 0x00a605d0: the zombiemode column tables (type, widthFrac, header, alignment).
 // Types: 0 name, 2 points, 3 ping, 4 status icon, 5 talking icon, 6 kills, 7 rank icon, 8 assists, 9 downs,
 // 10 revives, 11 headshots (the switch of SP 0x00891a00, jump table 0x008921b8).
-static const scoreBarColumn_s s_sbColumnsZombieSolo[4] = {
-    { 0, 0.625f, "", 0 }, { 2, 0.125f, "CGAME_SB_POINTS", 1 }, { 6, 0.125f, "CGAME_SB_KILLS", 1 },
-    { 11, 0.125f, "CGAME_SB_HEADSHOTS", 1 } };                                                       // 0x00a60400
+// Task 19: the LAN/devmap solo table gains the ping column the SP online table already has. The name column
+// shrinks 0.625 -> 0.525 so the five widths still sum to 1.0; the score columns keep their widths and colours.
+static const scoreBarColumn_s s_sbColumnsZombieSolo[5] = {
+    { 0, 0.525f, "", 0 }, { 2, 0.125f, "CGAME_SB_POINTS", 1 }, { 6, 0.125f, "CGAME_SB_KILLS", 1 },
+    { 11, 0.125f, "CGAME_SB_HEADSHOTS", 1 }, { 3, 0.1f, "CGAME_SB_PING", 2 } };                     // 0x00a60400
 static const scoreBarColumn_s s_sbColumnsZombieOnline[8] = {
     { 0, 0.35f, "", 0 }, { 5, 0.05f, "", 0 }, { 2, 0.1f, "CGAME_SB_POINTS", 1 }, { 6, 0.1f, "CGAME_SB_KILLS", 1 },
     { 9, 0.1f, "CGAME_SB_DOWNS", 1 }, { 10, 0.1f, "CGAME_SB_REVIVES", 1 }, { 11, 0.1f, "CGAME_SB_HEADSHOTS", 1 },
@@ -682,20 +684,39 @@ static float CG_SP_BackdropTop()
 // CG_GetScoreboardInfo (SP 0x00890d20; the count out in EAX, the table out in ECX). Only reached in zombiemode.
 static const scoreBarColumn_s *CG_SP_GetScoreboardInfo(int *numFields)
 {
+    const scoreBarColumn_s *info;
+
     if ( Dvar_GetBool("arcademode") || !zombiemode->current.enabled || Dvar_GetBool("zombietron") )
     {
         // NOT PORTED: the arcademode (0x00a60520 / 0x00a60360), zombietron (0x00a60440) and default
         // (0x00a60480 / 0x00a602d0) tables. Five is zombiemode without zombietron.
         *numFields = 0;
-        return s_sbColumnsZombieSolo;
+        info = s_sbColumnsZombieSolo;
     }
-    if ( onlinegame->current.enabled || Dvar_GetBool("systemlink") )
+    else if ( onlinegame->current.enabled || Dvar_GetBool("systemlink") )
     {
         *numFields = 8;
-        return s_sbColumnsZombieOnline;
+        info = s_sbColumnsZombieOnline;
     }
-    *numFields = 4;
-    return s_sbColumnsZombieSolo;
+    else
+    {
+        *numFields = 5;
+        info = s_sbColumnsZombieSolo;
+    }
+    // Task 19 evidence: one line when the active table/count changes (not per row or per frame).
+    {
+        static const scoreBarColumn_s *s_lastInfo;
+        static int s_lastCount = -1;
+        if ( info != s_lastInfo || *numFields != s_lastCount )
+        {
+            s_lastInfo = info;
+            s_lastCount = *numFields;
+            Com_Printf(16, "CG_SP scoreboard: %i fields, %s table, %s\n", *numFields,
+                info == s_sbColumnsZombieOnline ? "zombie online" : "zombie solo",
+                info == s_sbColumnsZombieOnline ? "ping last" : "ping right");
+        }
+    }
+    return info;
 }
 
 // CG_DrawBackdropServerInfo (SP 0x00890de0): host name bottom left, server address bottom right. Unlike MP's it
@@ -747,7 +768,12 @@ static float CG_SP_DrawScoreboard_ListColumnHeaders(int localClientNum, const fl
         {
             char *translation = UI_SafeTranslateString(info[i].header);
             float colWidth = info[i].widthFrac * listWidth;
-            float xAdj = (colWidth - (float)UI_TextWidth(translation, 0, font, scale)) * 0.5f;
+            float textWidth = (float)UI_TextWidth(translation, 0, font, scale);
+            // Task 19: a right-aligned column aligns its header with the values. The ping column keeps a
+            // 20-unit extra inset so neither the header nor the numbers run under the zombie scorebar's
+            // points text (the red bars behind the rows draw their own "3000" at the right edge).
+            float inset = (info[i].type == 3) ? 24.0f : 4.0f;
+            float xAdj = (info[i].alignment == 2) ? colWidth - textWidth - inset : (colWidth - textWidth) * 0.5f;
             UI_DrawText(scrPlace, translation, 0x7FFFFFFF, font, xAdj + x, y + h, 1, 0, scale, color, 3);
         }
         x = info[i].widthFrac * listWidth + x;
@@ -924,8 +950,11 @@ static float CG_SP_DrawClientScore(
             // clientState does not carry downs / revives.
             break;
         }
+        // Task 19: the ping column reserves 20 extra units on its right, clear of the scorebar points
+        // ("3000") the red row bars draw at the board's right edge; CG_SP_DrawListString adds the other 4.
+        float drawWidth = (info[i].type == 3) ? colWidth - 20.0f : colWidth;
         if ( text )
-            CG_SP_DrawListString(localClientNum, text, font, x, y, colWidth, info[i].alignment, 0.35f, 3, textColor);
+            CG_SP_DrawListString(localClientNum, text, font, x, y, drawWidth, info[i].alignment, 0.35f, 3, textColor);
         x = colWidth + x;
     }
     // NOT PORTED: the ping graph (SP 0x00891740) drawn when cg_scoreboardPingGraph is set; SP's default is 0.

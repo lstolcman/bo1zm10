@@ -3,6 +3,80 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 19 (ping column on the zombie Tab scoreboard)
+
+Goal: show each player's ping in ms as the rightmost Tab column, shrink the name
+column a little, keep Points/Kills/Headshots and their colours, no overlap or
+clipping at 800x600 with 10 rows.
+
+**Change (`src/cgame/cg_sp_hud.cpp` only).**
+- `s_sbColumnsZombieSolo` is 5 columns: name `0.525f`, Points `0.125f`, Kills
+  `0.125f`, Headshots `0.125f`, Ping `0.1f` (`{ 3, 0.1f, "CGAME_SB_PING", 2 }`);
+  widths sum to 1.0. The old name width was `0.625f`; the online table is
+  unchanged.
+- `CG_SP_GetScoreboardInfo` returns `*numFields = 5` for the solo zombie path
+  (`8` for `onlinegame`/`systemlink`). It logs once per table/count change:
+  `CG_SP scoreboard: 5 fields, zombie solo table, ping right`.
+- The column-header draw now honours alignment 2 (right-aligned `Ping` over its
+  values); Points/Kills/Headshots headers stay centred.
+- The ping column reserves 20 extra virtual units on its right (24 total with
+  the existing 4 in `CG_SP_DrawListString`). Without it, the zombie score bars'
+  own `3000` points at the board's right edge ran under the ping values. Header
+  and values share the inset; other columns are untouched.
+
+**Data path (existing, confirmed).** Server `G_UpdateClientInfo` writes
+`client->sess.cs.score.ping = SV_GetClientPing(clientNum) / g_ScoresPing_Interval`
+(`game_mp/g_active_mp.cpp:2422`); `SV_CalcPings` (`server_mp/sv_main_mp.cpp:954`)
+averages up to 32 ACKed frames every server frame, caps at 999, gives a local
+listen client 0 and an inactive client 999. cgame copies it in
+`CG_CopyScoreFromClientState` (`cgame_mp/cg_snapshot_mp.cpp:1536`) as
+`ci->score.ping = cg_ScoresPing_Interval * cs->score.ping`; both interval dvars
+are registered min=max=1 (`g_main_mp.cpp:1812`, `cg_scoreboard_mp.cpp:1838`), so
+the number is ms. `CG_SP_DrawClientScore` case 3 prints `va("%i", score->ping)`;
+the value is refreshed on every new snapshot (`sv_fps` default 20, ~50 ms).
+
+**Why the solo table.** The test is a dedicated server + `devmap` clients, not
+`onlinegame` and not `systemlink`; the client log confirms
+`CG_SP scoreboard: 5 fields, zombie solo table, ping right`.
+
+**Build.** Incremental Win32 Release exit 0 (`t19-build-1.log`,
+`t19-build-2.log`); `build\Release\BO1Zombies.exe` **11,490,816 B**,
+2026-11-26 12:16:55 (was 11,489,792 B at 11:41:43).
+
+**Evidence (clean final reruns; all processes exit 0; zero Com_ERROR/assert/
+timeout/Exceeded limit; only the 6 known `_gameskill.gsc:573/578` errors).**
+- `t19-10p-d` (10 clients, round 1): `task8_spawn n=10 counts=1/3/3/3`,
+  `start_of_round rn=1 n=10`; ping `24/39/33/48/38/27/50/32/49/43` ms; JPG
+  `build\run\t13-t19-10p-d-c1\main\screenshots\task13-10p-scoreboard.jpg` ->
+  **`docs/shots/task19-ping-scoreboard.jpg` (800x600, 132,017 B)**; all 10
+  clients in-game.
+- `t19-8p-c` (8 clients): `task8_spawn n=8 counts=1/3/2/2`, round n=8; ping
+  `22/12/49/48/42/41/25/40` ms; JPG
+  `build\run\t13-t19-8p-c-c1\main\screenshots\task13-8p-scoreboard.jpg`
+  (800x600, 123,777 B).
+- `t19-6p-b` (6 clients): `task8_spawn n=6 counts=1/2/2/1`, round n=6; ping
+  `25/21/48/48/13/25` ms; JPG
+  `build\run\t13-t19-6p-b-c1\main\screenshots\task13-6p-scoreboard.jpg`
+  (800x600, 116,565 B).
+- The first 10p layout run (`t19-10p`) was clean but the ping values ran under
+  the scorebar's `3000`; the 20-unit inset was added and `t19-10p-d` is the
+  committed evidence.
+- Failed attempts `t19-8p` (Player 1 CS_CLIENTLOADING timeout), `t19-10p-b`
+  (Player 3 helper `0xC0000005`, 9 spawn) and `t19-10p-c` (Player 1 timeout,
+  9 spawn) are the known Task 16 client-load flake; they were not used.
+- Logs: `%TEMP%\opencode\t19-10p-d-*`, `t19-8p-c-*`, `t19-6p-b-*`, plus the
+  `*-run.out.txt` outputs. The original Task 13 6/8/10 JPGs were restored from
+  `HEAD` after the runner's automatic docs copy.
+
+**Limitations.** Loopback pings are 12-51 ms, not internet latency; a
+listen-server host would show 0; 999 means inactive/unconnected; the ping is a
+32-frame average and refreshes at snapshot rate; English `CGAME_SB_PING` ->
+`Ping` only; no Task 20 rebuild and no Task 14c/20/21 work.
+
+**Doc/JPG:** `docs/task19-ping.md`,
+`docs/shots/task19-ping-scoreboard.jpg`. Commit: recorded in the follow-up docs
+commit.
+
 ## 2026-11-26 — Task 14b (minimal names-only loading list, `waiting for players to load:`)
 
 Goal: replace the heavy Task 14 status screen on `main` with the smallest client

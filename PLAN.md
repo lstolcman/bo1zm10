@@ -264,10 +264,10 @@ work stays off `main` (11c: branch `task11c-linux-dedicated`). **Task 14 (the he
 C++ loading/waiting status screen) is MOVED off `main` to branch
 `task14-loading-screen`** (last commit `d5467d1`; feature commits `373495d`,
 `8db0d04`, `d5467d1`); `main` no longer carries that C++ or its evidence. Task 14b
-is **DONE (2026-11-26)**; Task 14c is **REQUESTED / not implemented**; Task 19
-(ping) is next and moved between them.
+is **DONE (2026-11-26)**; **Task 19 (ping) is DONE (2026-11-26)**; Task 14c is
+**REQUESTED / not implemented** and is next.
 
-**Current state (2026-11-26): Tasks 1-13, 14b and 15 DONE on `main`, Task 11b Part A
+**Current state (2026-11-26): Tasks 1-13, 14b, 19 and 15 DONE on `main`, Task 11b Part A
 DONE. Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
 on main). Task 11c is STOPPED / WIP on branch `task11c-linux-dedicated` (not
 main); Task 11d is STOPPED / DEFERRED.** Task 11 built/ran
@@ -302,9 +302,10 @@ at the next level load. Menu- and level-load switches to GO:PODCAST were verifie
 by the device log; the `+set sd_xa2_device_guid` workaround and the default
 device still work. **Part B
 (GUID/HWID restore, cvar on/off, per identity) is NOT TESTED until Task 18.**
-Task 14b (names-only waiting list) is **DONE (2026-11-26)**; Task 14c (window
-minimize button) is **REQUESTED and not implemented**; Task 19 (ping) is the
-next executable mainline task, then Task 16. Task 11c is
+Task 14b (names-only waiting list) is **DONE (2026-11-26)**; **Task 19 (ping) is
+DONE (2026-11-26)** (`docs/task19-ping.md`, JPG
+`docs/shots/task19-ping-scoreboard.jpg`); Task 14c (window minimize button) is
+**REQUESTED and not implemented** and is next, then Task 16. Task 11c is
 **STOPPED / WIP** on branch `task11c-linux-dedicated` (not main; resumable
 handoff `docs/task11c-linux-handoff.md` there); Task 11d (full Linux client) is
 **STOPPED / DEFERRED**. No Linux work is running; it is not a blocker for the
@@ -1230,6 +1231,30 @@ port, record it and continue with the next.
     **ms** as the **rightmost column**, header `Ping`, right-aligned. The
     local/host player may show `0` or its real ping; every remote player must
     show its own ping.
+
+    **Status: DONE (2026-11-26).** `s_sbColumnsZombieSolo` is now 5 columns:
+    name `0.525f`, Points `0.125f`, Kills `0.125f`, Headshots `0.125f`, Ping
+    `0.1f` (`CGAME_SB_PING`, alignment 2; widths sum to 1.0).
+    `CG_SP_GetScoreboardInfo` returns `5` for the solo zombie path and logs
+    `CG_SP scoreboard: 5 fields, zombie solo table, ping right` once per table
+    change. The header draw now honours alignment 2, and the ping column keeps
+    a 20-unit extra right inset so its header/values clear the zombie score
+    bars' own `3000` points at the board's right edge. The online table and the
+    server/network were not changed. Data path confirmed: server
+    `SV_GetClientPing / g_ScoresPing_Interval` -> `clientState.score.ping` ->
+    `CG_CopyScoreFromClientState` -> `ci->score.ping` -> scoreboard case 3;
+    both intervals are fixed at 1, so the value is ms, refreshed at snapshot
+    rate. Evidence (all clean, all processes exit 0, zero Com_ERROR/assert/
+    timeout/Exceeded limit, only the 6 known `_gameskill.gsc:573/578` errors):
+    10p `t19-10p-d` (10/10, ping 24/39/33/48/38/27/50/32/49/43, JPG
+    **`docs/shots/task19-ping-scoreboard.jpg`**, 800x600, 132,017 B),
+    8p `t19-8p-c` (8/8, ping 22/12/49/48/42/41/25/40, 800x600 123,777 B),
+    6p `t19-6p-b` (6/6, ping 25/21/48/48/13/25, 800x600 116,565 B). Failed
+    attempts (`t19-8p`, `t19-10p-b`, `t19-10p-c`) were the known Task 16
+    client-load flake (CS_CLIENTLOADING timeout / 0xC0000005) and were rerun;
+    they are not the evidence. Full write-up: `docs/task19-ping.md`. Build:
+    incremental Win32 Release exit 0, `BO1Zombies.exe` 11,490,816 B. Commit:
+    recorded in the follow-up docs commit.
 
     **Layout:** shrink the name column a little to make room; keep the existing
     Points, Kills and Headshots columns and the Task 17 row colours. Names may
