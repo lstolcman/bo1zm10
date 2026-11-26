@@ -47,7 +47,7 @@ build/run steps) first.
   `task17-overhead-green.jpg` (98,574 B) for toggle 0. Full write-up
   `docs/task17-player-colors.md`; build `BO1Zombies.exe` 11,552,256 B. Test-only
   `mods/task17shots` (inert without `task17_overhead 1`); temp runner
-  `%TEMP%\opencode\task17-run.ps1`.
+  `%TEMP%\opencode\task17-run.ps1`. Commit `7e98695`.
 - **Task 16 (WIP) — crash fixed, headless asset-wait remains.** The crash was a
   **write to address 0** inside the local 32-bit `VCRUNTIME140.dll` `memcpy`
   (`+0xECE3`), called from `Unlock_Bink_textures2` (`src/gfx_d3d/r_cinematic.cpp`)

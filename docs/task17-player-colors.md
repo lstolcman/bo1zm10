@@ -112,7 +112,7 @@ same size; that is the final binary). Build logs
 `%TEMP%\opencode\t17-build-1.log` (and `t17-build-2.log`, `t17-build-3.log`). The
 binary reports `BO1 f9461b0-dirty` because the task changes were uncommitted at
 build time. Only `src/cgame/cg_drawtools.cpp/.h`, `src/cgame/cg_sp_hud.cpp` and
-the new test mod changed.
+the new test mod changed. Commit: **`7e98695`**.
 
 ## Evidence runs
 

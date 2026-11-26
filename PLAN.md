@@ -1884,9 +1884,9 @@ port, record it and continue with the next.
     131,792 B), `task17-overhead-colors.jpg` (10p overhead, 102,868 B),
     `task17-tab-green.jpg` and `task17-overhead-green.jpg` (toggle 0); full
     write-up `docs/task17-player-colors.md`. Build `BO1Zombies.exe` 11,552,256 B
-    (incremental Win32 Release exit 0). Test-only `mods/task17shots` stages the
-    overhead frame (inert without `task17_overhead 1`). The original entry
-    follows. User request:
+    (incremental Win32 Release exit 0), commit `7e98695`. Test-only
+    `mods/task17shots` stages the overhead frame (inert without
+    `task17_overhead 1`). The original entry follows. User request:
 
     > "every player has green color name above the palyer model. however in
     > 'stats' (tab) - each player has different color. pls can colors in stats

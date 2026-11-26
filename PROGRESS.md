@@ -48,7 +48,7 @@ annotations kept the same size). JPGs (800x600): `docs/shots/task17-player-color
 The final binary passed `t17-final-6p` (6/6, both shots, no timeout); a second
 10p attempt (`t17-final-10p`) hit the known Task 16 client-load flake (Players 8
 and 10 state 4, 8/10 round), so the clean `t17-10p-a` run stays the 10p evidence.
-Commit: _filled below_. Task 18 (points persistence) is next.
+Commit: **`7e98695`**. Task 18 (points persistence) is next.
 
 **Limitations.** The overhead shot is a staged frame (a test mod teleports two
 players into view); the Tab overlay covers the 3D view, so the two captures are
