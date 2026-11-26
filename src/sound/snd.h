@@ -1,7 +1,22 @@
 #pragma once
 #include <universal/q_shared.h>
 #include <game/teams.h>
+#ifdef BO1_LINUX
+// The Linux dedicated server has no sound device; snd_dsp.h pulls in the
+// Windows XAudio2/XAPO COM headers. Only the meter counters below are used by
+// the engine state, so keep that small POD type here instead.
+struct snd_dsp_meters // sizeof=0x18
+{
+    float p;
+    float vu;
+    float dyn1Gain;
+    float dyn1Level;
+    float dyn2Gain;
+    float dyn2Level;
+};
+#else
 #include "snd_dsp.h"
+#endif
 
 enum snd_flux_type_t : __int32
 {                                       // XREF: SND_SetVoiceStartFlux/r

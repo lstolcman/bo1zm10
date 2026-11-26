@@ -510,7 +510,11 @@ void __cdecl R_ClearScene_For_ExtraCam(int localClientNum);
 int __cdecl R_GetLocalClientNum();
 void __cdecl R_SetLodOrigin(const refdef_s *refdef);
 void __cdecl R_UpdateFrameFog(unsigned int localClientNum);
+#ifndef BO1_LINUX
+// C++20 <cmath> already provides std::lerp; the renderer is not part of the
+// Linux dedicated build, so skip this global declaration there.
 double __cdecl lerp(float from, float to, float t);
+#endif
 void __cdecl R_SetViewParmsForScene(const refdef_s *refdef, GfxViewParms *viewParms);
 void __cdecl R_SetupProjection(float tanHalfFovX, float tanHalfFovY, GfxViewParms *viewParms);
 void R_UpdateFrameSun();

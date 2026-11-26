@@ -7,7 +7,12 @@
 #include <cfloat>
 #include <game/sentient.h>
 
+#ifdef BO1_LINUX
+// GCC's builtin offsetof rejects nested member paths (sentientInfo[n].field).
+#define AF(member, type) { (size_t)((char *)&(((actor_s *)0)->member) - (char *)0), sizeof(((actor_s *)0)->member), type }
+#else
 #define AF(member, type) { offsetof(actor_s, member), sizeof(((actor_s *)0)->member), type }
+#endif
 #define REACQUIRE(n) AF(pPotentialReacquireNode[n], 13)
 #define KNOWN(n) AF(sentientInfo[n].pLastKnownNode, 13)
 #define KNOWN8(n) KNOWN(n), KNOWN(n + 1), KNOWN(n + 2), KNOWN(n + 3), KNOWN(n + 4), KNOWN(n + 5), KNOWN(n + 6), KNOWN(n + 7)

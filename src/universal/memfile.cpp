@@ -17,7 +17,13 @@ void __cdecl MemFile_CommonInit(
     if ( !s_isLzoInitialized )
     {
         //__lzopro_lzo_init_v2(0x2020u, 2, 4, 4, 4, 4, 4, 4, 4, 24);
+#ifdef BO1_LINUX
+        // minilzo's lzo_init() is a zero-argument macro; pass the same
+        // version/type sizes it normally derives from the current compiler.
+        lzo_init();
+#else
         lzo_init(0x2020u, 2, 4, 4, 4, 4, 4, 4, 4, 24);
+#endif
         s_isLzoInitialized = 1;
     }
     if ( !memFile

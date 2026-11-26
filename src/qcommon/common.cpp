@@ -78,6 +78,14 @@
 #include <cgame/cg_compass.h>
 #include <win32/win_input.h>
 #include "dobj_management.h"
+
+#ifdef BO1_LINUX
+// <csetjmp> undefines the compat macros; the engine's jmp_buf is int[16].
+#undef longjmp
+#undef _setjmp
+#define longjmp(buf, val) longjmp(bo1_jmpbuf_for((int *)(buf)), (val))
+#define _setjmp(buf) __sigsetjmp(bo1_jmpbuf_for((int *)(buf)), 0)
+#endif
 #include "cm_load.h"
 #include <ui/ui_screenshot.h>
 #include <live/live_fileshare_cache.h>

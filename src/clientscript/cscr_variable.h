@@ -86,6 +86,12 @@ struct __declspec(align(4)) VariableStackBuffer // sizeof=0x10
 
 union VariableUnion // sizeof=0x4
 {                                                                             // XREF: Scr_EmitAnimationInternal+8E/w
+#ifdef BO1_LINUX
+    // The decompiled code casts an int to VariableUnion, which C++ permits
+    // with MSVC's extension but not with GCC.
+    VariableUnion() : intValue(0) {}
+    VariableUnion(int i) : intValue(i) {}
+#endif
     //VariableUnion(float f)
     //{
     //    floatValue = f;

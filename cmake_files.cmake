@@ -2971,6 +2971,7 @@ set(TL_PHYSICS_FILES
 # Build target
 # ======================================================================
 
+if(NOT BO1_LINUX_SKIP_TARGET)
 add_executable(${BIN_NAME}
 	${DW_DEMONWAREROOT_FILES}
 	${DW_BDCORE_FILES}
@@ -3031,3 +3032,4 @@ add_executable(${BIN_NAME}
 	${TL_JOBQUEUE_FILES}
 	${TL_PHYSICS_FILES}
 )
+endif() # NOT BO1_LINUX_SKIP_TARGET

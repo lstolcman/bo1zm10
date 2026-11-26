@@ -64,7 +64,14 @@ extern int g_bo1AssertNonFatal;
 #define nanassertvec3(vec) iassert( !IS_NAN((vec)[0]) && !IS_NAN((vec)[1]) && !IS_NAN((vec)[2]) )
 #define alwaysfails 0
 #else
+#ifdef BO1_LINUX
+// The decompiled physics/avl code calls iassert(expr, "file", line, "msg")
+// even in release builds; the MSVC preprocessor tolerated the extra
+// arguments, GCC does not. A variadic empty macro keeps those calls valid.
+#define iassert(...)
+#else
 #define iassert(expression)
+#endif
 #define vassert(expression, fmt, ...)
 #define bcassert(expression, maxv)
 #define bcassert2(expression, maxv)

@@ -3009,7 +3009,7 @@ static int
 read_lnct (struct backtrace_state *state, struct dwarf_data *ddata,
 	   struct unit *u, struct dwarf_buf *hdr_buf,
 	   const struct line_header *hdr, size_t formats_count,
-	   const struct line_header_format *formats, const char **string)
+	   struct line_header_format *formats, const char **string)
 {
   size_t i;
   const char *dir;

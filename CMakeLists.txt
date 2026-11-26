@@ -3,12 +3,22 @@ cmake_minimum_required(VERSION 3.16)
 # Tracy 0.13.x viewer connects). Profile writes BO1Zombies_profile.exe next to the Release exe, so it runs from the same
 # folder (Play.bat profile).
 set(CMAKE_CONFIGURATION_TYPES "Debug;Release;Profile")
+# Task 11c: BO1_PLATFORM=linux builds the native dedicated server with Unix Makefiles; the default stays win32.
+set(BO1_PLATFORM "win32" CACHE STRING "Target platform: win32 (Visual Studio) or linux (dedicated server)")
 # The engine is 32-bit: the VS generator picks its platform at project(), so the Win32 platform must
 # be a cache variable set before it. A plain set() after project() is too late and the build then
 # targets x64, which fails on x86-only code (inline asm, _CONTEXT.Eip/Ebp, __readfsdword, SSE _si64
-# intrinsics). FORCE so a stale cache cannot keep the wrong platform.
-set(CMAKE_GENERATOR_PLATFORM "Win32" CACHE STRING "VS generator platform (32-bit engine)" FORCE)
+# intrinsics). FORCE so a stale cache cannot keep the wrong platform. The Unix Makefiles generator
+# has no platform switch, so only set it on Windows.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+    set(CMAKE_GENERATOR_PLATFORM "Win32" CACHE STRING "VS generator platform (32-bit engine)" FORCE)
+endif()
 project(BO1Zombies)
+
+if(BO1_PLATFORM STREQUAL "linux")
+    include(cmake/linux_dedicated.cmake)
+    return()
+endif()
 
 set(BIN_NAME "BO1Zombies")
 

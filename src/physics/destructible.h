@@ -8,6 +8,10 @@ struct msg_t;
 
 struct destructible_hit // sizeof=0x4
 {
+#ifdef BO1_LINUX
+    destructible_hit() : entNum(0) {}
+    destructible_hit(int n) : entNum(n) {}
+#endif
     int entNum;
 };
 

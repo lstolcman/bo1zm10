@@ -1027,7 +1027,11 @@ unsigned int __cdecl NET_TCPIPSocket(char *net_interface, int port, int type)
         if ( net_interface && *net_interface && I_stricmp(net_interface, "localhost") )
             Sys_StringToSockaddr(net_interface, (sockaddr *)&address);
         else
+#ifdef BO1_LINUX
+            address.sin_addr.s_addr = 0;
+#else
             address.sin_addr.S_un.S_addr = 0;
+#endif
         if ( port == -1 )
             address.sin_port = 0;
         else
@@ -1072,6 +1076,15 @@ int __cdecl NET_Select(unsigned int socket)
     fd_set writefds; // [esp+110h] [ebp-110h] BYREF
     timeval time; // [esp+218h] [ebp-8h] BYREF
 
+#ifdef BO1_LINUX
+    FD_ZERO(&readfds);
+    FD_ZERO(&writefds);
+    FD_SET(socket, &readfds);
+    FD_SET(socket, &writefds);
+    time.tv_sec = 5;
+    time.tv_usec = 0;
+    err = select((int)socket + 1, &readfds, &writefds, 0, &time);
+#else
     readfds.fd_count = 1;
     readfds.fd_array[0] = socket;
     writefds.fd_count = 1;
@@ -1079,6 +1092,7 @@ int __cdecl NET_Select(unsigned int socket)
     time.tv_sec = 5;
     time.tv_usec = 0;
     err = select(0, &readfds, &writefds, 0, &time);
+#endif
     if ( err )
     {
         if ( err == -1 )

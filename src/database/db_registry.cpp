@@ -4318,6 +4318,10 @@ int __cdecl DB_TryLoadXFileInternal(const char *zoneName, int zoneFlags)
             __debugbreak();
         }
         skipLoadingMaterialsHack = -1;
+#ifdef BO1_LINUX
+        // No D3D device exists on the Linux dedicated server.
+        skipLoadingMaterialsHack = 0;
+#else
         if ( dx.vendorId == 4098
             && dx.d3d9
             && dx.d3d9->CheckDeviceFormat(
@@ -4338,6 +4342,7 @@ int __cdecl DB_TryLoadXFileInternal(const char *zoneName, int zoneFlags)
                 skipLoadingMaterialsHack = 542;
             }
         }
+#endif
         succeeded = DB_LoadXFile(
                                     filename,
                                     zoneFile,

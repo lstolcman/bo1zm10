@@ -58,7 +58,11 @@ static ID_INLINE int BigLong(int l) { return LongSwap(l); }
 //static ID_INLINE float BigFloat(const float *l) { FloatSwap(l); }
 #define LittleFloat
 
+#ifdef BO1_LINUX
+#define	PATH_SEP '/'
+#else
 #define	PATH_SEP '\\'
+#endif
 
 #endif // WIN32
 

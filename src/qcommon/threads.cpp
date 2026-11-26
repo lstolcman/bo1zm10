@@ -257,6 +257,11 @@ void __cdecl Sys_CreateThread(void (__cdecl *function)(unsigned int), unsigned i
 
 void __cdecl SetThreadName(unsigned int dwThreadID, const char *szThreadName)
 {
+#ifdef BO1_LINUX
+    (void)dwThreadID;
+    PROF_THREADNAME(szThreadName);
+    return;
+#else
     tagTHREADNAME_INFO info; // [esp+10h] [ebp-28h] BYREF
     //CPPEH_RECORD ms_exc; // [esp+20h] [ebp-18h]
 
@@ -276,6 +281,7 @@ void __cdecl SetThreadName(unsigned int dwThreadID, const char *szThreadName)
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+#endif
 }
 
 DWORD WINAPI Sys_ThreadMain(LPVOID parameter)
@@ -1019,6 +1025,9 @@ void __cdecl Sys_WaitServerNetworkCompleted()
 
 void __cdecl Win_LockThreadAffinity()
 {
+#ifdef BO1_LINUX
+    return; // no Windows processor-group affinity on Linux
+#else
     if ( s_cpuCount != 1 && _InterlockedIncrement(&s_winThreadLock) == 1 )
     {
         if ( s_cpuCount < 2
@@ -1053,10 +1062,14 @@ void __cdecl Win_LockThreadAffinity()
                 SetThreadAffinityMask(threadHandle[3], s_affinityMaskForCpu[3]);
         }
     }
+#endif
 }
 
 void __cdecl Win_UnlockThreadAffinity()
 {
+#ifdef BO1_LINUX
+    return;
+#else
     if ( s_cpuCount != 1 && !_InterlockedDecrement(&s_winThreadLock) )
     {
         if ( s_cpuCount < 2
@@ -1081,6 +1094,7 @@ void __cdecl Win_UnlockThreadAffinity()
         if ( threadHandle[3] )
             SetThreadAffinityMask(threadHandle[3], s_affinityMaskForProcess);
     }
+#endif
 }
 
 
@@ -1089,6 +1103,7 @@ void __cdecl Win_UnlockThreadAffinity()
 // 1 = the server thread gets the P-cores' CPU sets (highest EfficiencyClass) and THREAD_PRIORITY_ABOVE_NORMAL;
 // 2 = also the main, backend and job-queue worker threads (CPU sets only). No-op on a non-hybrid CPU or without the
 // Windows 10 CPU set API (resolved at runtime). 0 after 1/2 restores what it changed. Called every frame (cheap).
+#ifndef BO1_LINUX
 typedef BOOL(WINAPI *SysGetSystemCpuSetInformation_t)(PSYSTEM_CPU_SET_INFORMATION, ULONG, PULONG, HANDLE, ULONG);
 typedef BOOL(WINAPI *SysSetThreadSelectedCpuSets_t)(HANDLE, const ULONG *, ULONG);
 
@@ -1217,3 +1232,8 @@ void __cdecl Sys_ModApplyPriority(int mode)
     Com_Printf(16, "bo1_mod_priority %d: process class 0x%x (started 0x%x), main thread %s\n", mode,
         GetPriorityClass(GetCurrentProcess()), s_startClass, mode ? "above normal" : "normal");
 }
+#else
+int __cdecl Sys_ModOnPCore() { return -1; }
+void __cdecl Sys_ModApplyPCore(int) {}
+void __cdecl Sys_ModApplyPriority(int) {}
+#endif

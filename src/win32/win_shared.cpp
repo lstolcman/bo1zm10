@@ -1,6 +1,7 @@
 #include "win_shared.h"
 
 #include <Windows.h>
+#include <math.h>
 
 int sys_timeBase;
 
@@ -33,6 +34,11 @@ unsigned int __cdecl Sys_MillisecondsRaw()
 // https://github.com/id-Software/Quake-III-Arena/blob/master/code/win32/win_shared.c
 void Sys_SnapVector(float *v)
 {
+#ifdef BO1_LINUX
+    v[0] = (float)(int)nearbyint(v[0]);
+    v[1] = (float)(int)nearbyint(v[1]);
+    v[2] = (float)(int)nearbyint(v[2]);
+#else
     int i;
     float f;
 
@@ -50,4 +56,5 @@ void Sys_SnapVector(float *v)
     __asm	fld		f;
     __asm	fistp	i;
     *v = i;
+#endif
 }

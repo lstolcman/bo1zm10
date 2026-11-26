@@ -11,6 +11,12 @@
 int __cdecl MSG_RoundFloatToInt(float value)
 {
     const double bias = 9.313225746154785e-10;
+#ifdef BO1_LINUX
+    // GCC has no MSVC __asm block. "fistp" rounds to nearest with the x87
+    // default mode, which is what nearbyint does; keep the same tiny bias so
+    // the decompiled negative-origin case stays identical.
+    return (int)nearbyint((double)value + bias);
+#else
     int result;
     __asm
     {
@@ -19,6 +25,7 @@ int __cdecl MSG_RoundFloatToInt(float value)
         fistp result
     }
     return result;
+#endif
 }
 
 int __cdecl MSG_ReadValueNoXor(msg_t *msg, int bits)

@@ -26,6 +26,12 @@
 
 #undef GetObject
 
+#ifdef BO1_LINUX
+// <csetjmp> undefines the compat macro; the engine's jmp_buf is int[16], so
+// map it to the larger glibc buffer through the same helper as everywhere else.
+#define longjmp(buf, val) longjmp(bo1_jmpbuf_for((int *)(buf)), (val))
+#endif
+
 scrVmGlob_t gScrVmGlob[2];
 scrVmPub_t gScrVmPub[2];
 scrVmDebugPub_t gScrVmDebugPub[2];
