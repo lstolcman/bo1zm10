@@ -265,10 +265,10 @@ scoreboard with Player 1-4 (`docs/shots/task5-4players-nacht.jpg`,
 `docs/shots/task5-4players-scoreboard.jpg`). Evidence, command lines and the
 findings for Tasks 6-9 are in `handoff.md` "Task 5 result". Pre-round movement
 does NOT work (usercmds are ignored until SESS_STATE_PLAYING at round 1). The
-map loads cleanly in this port. Tasks 6-20 stay queued, with **Task 15 (sound
+map loads cleanly in this port. Tasks 6-21 stay queued, with **Task 15 (sound
 device selection does not apply)**, **Task 16 (stuck player / client-load
 `0xC0000005` crash)**, **Task 17 (player colours)**, **Task 18 (points
-persistence)** and **Task 20 (packaging, the LAST task)** named behind them in
+persistence)** and **Task 21 (packaging, the LAST task)** named behind them in
 order. Current version: last
 commit in `git log` (pushed to origin = git@github.com:lstolcman/bo1zm.git).
 **Task 6 DONE** (2026-11-25, run "task6-final", Nacht der Untoten): 6 players -
@@ -480,7 +480,8 @@ port, record it and continue with the next.
      probe, apply the `corpseFields[68]` un3 hint fix + rebuild, run one short
      10p reconnect to capture the corrected JPG, and runtime-check Space jump.
      Task 18 plan is now Win10/11-first with Win7 alternatives as research
-     (`85cef5d`); packaging is Task 20.
+     (`85cef5d`); packaging is Task 21 (Task 20 is the on-hold full build
+     verification).
 6. **Task 9 — all zombie maps, 10 players**: test EVERY zombie map in the
     install with 10 players joining. **Completeness check:** `zone\Common`
     holds exactly these zombie zones — `zombie_cod5_prototype`,
@@ -806,8 +807,9 @@ port, record it and continue with the next.
     log/notes line of the chosen palette and the clientNum -> colour table.
 
     **Order/process:** own fresh subagent **after Task 16** and **before
-    Task 18 (points persistence)**, Task 19 (ping column) and Task 20
-    (packaging), strictly sequential - **no parallel game runs**; no deletion
+    Task 18 (points persistence)**, Task 19 (ping column), Task 20 (full build
+    verification) and Task 21 (packaging), strictly sequential - **no parallel
+    game runs**; no deletion
     outside `%TEMP%\opencode` without explicit user confirmation; all
     edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
@@ -1173,7 +1175,8 @@ port, record it and continue with the next.
       lines; linked from `handoff.md` / `PROGRESS.md`.
 
     **Order/process:** own fresh subagent **after Task 17 (player colours)** and
-    **before Task 19 (ping column) and Task 20 (packaging, LAST)**, strictly
+    **before Task 19 (ping column), Task 20 (full build verification) and
+    Task 21 (packaging, LAST)**, strictly
     sequential - **no parallel game runs**; all edits/commits in `bo1zm10`;
     never edit `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB
     folder or `pluto_t5_full_game`; no deletion outside `%TEMP%\opencode`
@@ -1245,7 +1248,8 @@ port, record it and continue with the next.
     of the value source and refresh rate.
 
     **Order/process:** own fresh subagent **after Task 18 (points persistence)**
-    and **before Task 20 (packaging, LAST)**, strictly sequential - **no
+    and **before Task 20 (full build verification) and Task 21 (packaging,
+    LAST)**, strictly sequential - **no
     parallel game runs**; no deletion outside `%TEMP%\opencode` without explicit
     user confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
@@ -1256,10 +1260,88 @@ port, record it and continue with the next.
     row colours must stay as specified there), Task 18 (restored points must
     still show correctly next to the ping column), Task 7 (the 10-row fit at
     800x600).
-17. **Task 20 - final packaging + README** (LAST task, user instruction
+17. **Task 20 - full "build everything" verification (ON HOLD - DO NOT EXECUTE
+    YET, user instruction 2026-11-26).**
+
+    **Status: DEFERRED / ON HOLD - DO NOT EXECUTE YET.** This is a plan entry
+    only: do not configure, build, boot or run anything for this task now. Do
+    not start it in parallel with the Task 8 finalization or Task 9; run it only
+    after the user says go. User instruction:
+
+    > "add subagent: task 20 with building everythink - STOP for now, dont
+    > execute it"
+
+    **Goal:** prove a complete, reproducible Win32 Release build of the whole
+    project in one fresh directory:
+    1. **Configure a fresh Win32 build directory** `build-final/` (git-ignored
+       by the existing `build-*/` rule) with the same CMake/VS 2022 toolchain
+       as `COMPILING.md`: `cmake -S . -B build-final -G "Visual Studio 17
+       2022"` (the CMakeLists forces the Win32 generator platform; DirectX SDK
+       June 2010 found as documented). Do **NOT** delete, clean, reuse or
+       `--clean-first` the existing `build/` (it may hold user files and
+       `setup.ps1` output); a fresh directory is the safe path.
+    2. **Build `BO1Zombies.exe` Release** (`cmake --build build-final --config
+       Release`) with no compiler/linker errors; verify
+       `build-final\Release\BO1Zombies.exe` and its `.pdb`. Run the `setup.ps1`
+       copy step against `build-final\Release` (add an optional target-directory
+       parameter that defaults to `build\Release`, so current behavior is
+       unchanged) and verify the runtime files from `setup.ps1`: `binkw32.dll`,
+       the Steam DLLs from `src\steam\redistributable_bin`, `d3dx9_43.dll`,
+       `xinput1_3.dll`, `msvcp140.dll`, `vcruntime140.dll`, `localization.txt`
+       (and `codlogo.bmp`/`cod.bmp` when present in the install).
+    3. **Build/copy every mod** under `mods/` into
+       `build-final\Release\mods\` (the `fs_mods` folder): at least `kbcoop`,
+       `task8shots`, `hitmarker` and `horde`, plus every other mod directory
+       present at run time - currently `mapkit`, `nightmare`, `noperks`,
+       `sandbox`, `spawnrate`, `task4shots`, `task5shots`, `task6shots`,
+       `task7shots`, `unlimitedpap`, `zinfo` and `_stack` (a generated mod
+       stack - include it only if it is a real, loadable mod at that time).
+       List the copied mods and verify the `fs_mods` names the game/GSC expect.
+    4. **Smoke-boot every zombie map zone** one at a time with the freshly
+       built exe: `zombie_cod5_prototype`, `zombie_cod5_asylum`,
+       `zombie_cod5_factory`, `zombie_cod5_sumpf`, `zombie_theater`,
+       `zombie_pentagon`, `zombie_cosmodrome`, `zombie_coast`, `zombie_temple`,
+       `zombie_moon`, `zombietron` (the Task 9 zone list). This is a boot /
+       return-to-menu check with the new exe, **not** the 10-player map soak
+       (Task 9); no 10-player run and no per-map JPG set is required here.
+    5. **Produce a build manifest** (e.g. `docs/build-manifest.md` or a log
+       under `build-final`, linked from `handoff.md`/`PROGRESS.md`): exe path,
+       size and SHA-256, the PDB, the copied mod list, the map list with
+       pass/fail and log paths, timestamps and toolchain versions (MSVC, CMake,
+       DirectX SDK). `git status` must show only generated/build output (plus
+       the manifest/JPG if committed), never source changes.
+
+    **Acceptance:** the fresh build succeeds with no compiler/linker errors; all
+    mods are present in `build-final\Release\mods`; the `setup.ps1` runtime
+    files are present; every listed map prints `Server: <zone>` in the log and
+    exits/returns to the menu cleanly with no `Com_ERROR`/assert; the manifest is
+    committed (or linked from `handoff.md`/`PROGRESS.md`); one committed
+    800x600 JPG `docs/shots/task20-build-smoke.jpg` from the first smoke map
+    (global JPG rule).
+
+    **Out of scope:** final packaging/README (Task 21), the 10-player map soak
+    and per-map JPGs (Task 9), and any deletion/cleaning of the existing
+    `build/`. Do not use `--clean-first` on a directory that contains user
+    files; a fresh build directory is the safe path.
+
+    **Order/process:** own fresh subagent **after Task 19 (ping column)** and
+    **before Task 21 (packaging, LAST)**, strictly sequential - **no parallel
+    game runs**; no deletion outside `%TEMP%\opencode` without explicit user
+    confirmation; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
+    `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
+    `pluto_t5_full_game`. Order: `Task 18 -> Task 19 (ping) -> Task 20 (build
+    everything) -> Task 21 (packaging, LAST)`.
+
+    **Cross-references:** Task 9 (the full 10-player map queue this smoke list
+    comes from), Task 10 (distribution approach), Task 21 (final packaging uses
+    this build and manifest), Task 8 (its finalization and the current build
+    must be done first). If Task 9 changes the map set, adjust the Task 20 list
+    to match.
+
+18. **Task 21 - final packaging + README** (LAST task, user instruction
     2026-11-25): the final deliverable/consolidation. It extends the
     distribution part of Task 10 — Task 10 = lobby menu with 10 visible players;
-    Task 20 = the **actual distributable package + README**.
+    Task 21 = the **actual distributable package + README**.
 
     **Goal:** a detailed README and an easy copy+paste distribution for other
     gamers: the modded `BO1Zombies.exe`, the required DLLs/runtime, the modded
@@ -1295,13 +1377,13 @@ port, record it and continue with the next.
 
     **JPG evidence (global rule: every task from 5 on commits at least one
     JPG):** at least one committed 800x600 JPG
-    `docs/shots/task20-<what>.jpg` showing the packaged folder layout / launcher
+    `docs/shots/task21-<what>.jpg` showing the packaged folder layout / launcher
     and the game running from the package with 10 players, referenced from
     `handoff.md` / `PROGRESS.md`. The README itself is committed in the repo
     (record its path).
 
-    **Order/process:** **LAST task, after Task 19 (ping column)**, own fresh
-    subagent, strictly sequential — **no parallel game runs**; no deletion
+    **Order/process:** **LAST task, after Task 20 (full build verification)**,
+    own fresh subagent, strictly sequential — **no parallel game runs**; no deletion
     outside `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit
     `bo1z-mp`, `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
