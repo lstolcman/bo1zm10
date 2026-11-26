@@ -25,6 +25,7 @@
 #include <win32/win_shared.h>
 #include <game/g_svcmds.h>
 #include <game_sp/g_sp_headless_dice.h>
+#include <server_mp/sv_persist.h>
 
 int boxVerts_1[24][3] =
 {
@@ -753,6 +754,8 @@ bool __cdecl SV_IsLocalClient(unsigned int clientNum)
 void __cdecl SV_ShutdownGameProgs()
 {
     Com_SyncThreads();
+    // Task 18: a map change/level shutdown must not lose the last seconds of points.
+    SV_BO1Persist_Flush(false);
     sv.state = SS_DEAD;
     if ( gameInitialized )
     {

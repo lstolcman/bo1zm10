@@ -154,6 +154,8 @@ target_link_libraries(BO1Zombies PUBLIC
     comctl32.lib
     user32.lib
     gdi32.lib
+    # Task 18: SHA-256/secure random for the client HWID (win32/win_hwid.cpp).
+    bcrypt.lib
     # June-2010 DirectX SDK libs (xapobase, dxerr) reference pre-VS2015 CRT
     # symbols (_vsnprintf, etc.) that the modern UCRT no longer exports.
     # legacy_stdio_definitions.lib provides shims so those static libs link.

@@ -28,6 +28,7 @@
 #include <ik/ik.h>
 #include "sv_ccmds_mp.h"
 #include "sv_bot_mp.h"
+#include "sv_persist.h"
 #include <qcommon/com_gamemodes.h>
 #include <qcommon/threads.h>
 #include <stringed/stringed_hooks.h>
@@ -1268,6 +1269,8 @@ void __cdecl SV_Init()
                                              1,
                                              0,
                                              "Have the clients archive data to save bandwidth on the server");
+    // Task 18: register bo1_persist_* and load the points file for this server process.
+    SV_BO1Persist_Init();
 }
 
 void __cdecl SV_DropAllClients()

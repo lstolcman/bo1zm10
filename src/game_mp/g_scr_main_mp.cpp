@@ -13,6 +13,7 @@
 #include <client/con_channels.h>
 #include <server/sv_game.h>
 #include <server_mp/sv_main_mp.h>
+#include <server_mp/sv_persist.h>
 #include <client/cl_debugdata.h>
 #include <cgame/cg_drawtools.h>
 #include <game/g_debug.h>
@@ -5123,6 +5124,61 @@ void __cdecl GScr_GetEntityNumber(scr_entref_t entref)
 
     pEnt = GetEntity(entref);
     Scr_AddInt(pEnt->s.number, SCRIPTINSTANCE_SERVER);
+}
+
+// Task 18: the persistence key for a player. The server owns the identity: a real
+// Steam/XUID/GUID when present, else the validated bo1_hwid userinfo, else the
+// cleaned name. The GSC never computes or trusts a client value beyond that.
+void __cdecl GScr_BO1PersistKey(scr_entref_t entref)
+{
+    gentity_s *ent = GetEntity(entref);
+    if (!ent->client)
+    {
+        Scr_Error("bo1_persist_key can only be called on a player entity\n", 0);
+        return;
+    }
+    char key[128];
+    if (!SV_BO1Persist_ClientKey(ent->s.number, key, sizeof(key)))
+        key[0] = 0;
+    Scr_AddString(key, SCRIPTINSTANCE_SERVER);
+}
+
+// Log-safe form of the same key (computed HWID shows hash8 only).
+void __cdecl GScr_BO1PersistLabel(scr_entref_t entref)
+{
+    gentity_s *ent = GetEntity(entref);
+    if (!ent->client)
+    {
+        Scr_Error("bo1_persist_label can only be called on a player entity\n", 0);
+        return;
+    }
+    char key[128];
+    char label[160];
+    if (!SV_BO1Persist_ClientKey(ent->s.number, key, sizeof(key)))
+        key[0] = 0;
+    SV_BO1Persist_KeyLabel(key, label, sizeof(label));
+    Scr_AddString(label, SCRIPTINSTANCE_SERVER);
+}
+
+// Returns the saved points or -1 when the identity has no record.
+void __cdecl GScr_BO1PersistGet()
+{
+    const char *key = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
+    Scr_AddInt(SV_BO1Persist_Get(key), SCRIPTINSTANCE_SERVER);
+}
+
+// Server-authoritative write. Only the server game VM reaches this; a client
+// cannot call it (the builtin is not part of the client script VM).
+void __cdecl GScr_BO1PersistSet()
+{
+    const char *key = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
+    int points = Scr_GetInt(1, SCRIPTINSTANCE_SERVER);
+    SV_BO1Persist_Set(key, points);
+}
+
+void __cdecl GScr_BO1PersistSave()
+{
+    SV_BO1Persist_Flush(true);
 }
 
 void __cdecl GScr_EnableGrenadeTouchDamage(scr_entref_t entref)
@@ -16778,6 +16834,10 @@ BuiltinFunctionDef functions[] =
   { "starthostmigration", FUNCTION_NULLSUB, 0 }, // (Stubbing these out because who cares)
   { "reportfilm", FUNCTION_NULLSUB, 0 },
   // END
+  // Task 18: server-authoritative points store (mods/kbcoop).
+  { "bo1_persist_get", GScr_BO1PersistGet, 0 },
+  { "bo1_persist_set", GScr_BO1PersistSet, 0 },
+  { "bo1_persist_save", GScr_BO1PersistSave, 0 },
 };
 
 
@@ -17414,6 +17474,9 @@ BuiltinMethodDef methods_3[] =
   { "useanimtree", GScr_UseAnimTree, 0 },
   { "ismartyrdomgrenade", GScr_IsMartyrdomGrenade, 0 },
   { "getentitynumber", GScr_GetEntityNumber, 0 },
+  // Task 18: points-persistence identity for this player (engine-owned)
+  { "bo1_persist_key", GScr_BO1PersistKey, 0 },
+  { "bo1_persist_label", GScr_BO1PersistLabel, 0 },
   { "enablegrenadetouchdamage", GScr_EnableGrenadeTouchDamage, 0 },
   { "disablegrenadetouchdamage", GScr_DisableGrenadeTouchDamage, 0 },
   { "enableaimassist", GScr_EnableAimAssist, 0 },

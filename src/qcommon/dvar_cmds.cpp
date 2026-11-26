@@ -15,6 +15,7 @@
 #include <live/live_steam.h>
 #include <live/live_pcache_profile.h>
 #include <bgame/bg_emblems.h>
+#include <win32/win_hwid.h>
 
 char info1[1024];
 char info2[16384];
@@ -725,6 +726,14 @@ char *__cdecl Dvar_InfoString(int localClientNum, int bit)
         Uid = LiveSteam_GetUid();
         Int64ToString(Uid, clientSteamIDStr);
         Info_SetValueForKey(info1, (char *)"steamid", clientSteamIDStr);
+        // Task 18: the connect userinfo carries the stable HWID persistence key
+        // (see win32/win_hwid.cpp). It is client-supplied and spoofable by design;
+        // the server only uses it as a store key, never as identity proof.
+        {
+            const char *hwidKey = BO1Hwid_GetClientKey();
+            if (hwidKey && *hwidKey)
+                Info_SetValueForKey(info1, (char *)"bo1_hwid", hwidKey);
+        }
         if ( !clc->qport
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\qcommon\\dvar_cmds.cpp",

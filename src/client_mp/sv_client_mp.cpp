@@ -19,6 +19,7 @@
 #include <game_mp/pregame.h>
 #include <server_mp/sv_bot_mp.h>
 #include <server_mp/sv_ccmds_mp.h>
+#include <server_mp/sv_persist.h>
 #include <stringed/stringed_hooks.h>
 #include <DW/MatchRecorder.h>
 #include <qcommon/sv_msg_write_mp.h>
@@ -1268,6 +1269,9 @@ void __cdecl SV_DropClient(client_t *drop, const char *reason, bool tellThem, bo
 
         I_strncpyz(droppedClientName, Com_DisplayName(drop->name, drop->clanAbbrev, 3), 32);
         clientNum = drop - svs.clients;
+        // Task 18: keep the record/log before SV_FreeClient clears the userinfo.
+        if (G_HasClientStates())
+            SV_BO1Persist_OnClientDrop(clientNum);
         // zombies: no game clients to index while G_InitGame has not set them up (G_HasClientStates): a script
         // compile error drops the server from GScr_LoadScripts and SV_Shutdown then drops the clients still
         // connected from the previous level. Only the BO1_LIVE match record below reads level.clients.

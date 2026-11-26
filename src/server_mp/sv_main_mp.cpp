@@ -44,6 +44,7 @@
 #include <setjmp.h>
 #include <win32/win_steam.h>
 #include <game_sp/g_sp_headless_move.h>
+#include "sv_persist.h"
 
 serverStatic_t svs;
 serverStaticHeader_t svsHeader;
@@ -1687,6 +1688,7 @@ int __cdecl SV_Frame(int controllerIndex, int msec)
             return msec;
         SV_EmptyResetCheck();
         SV_BO1UpdateWaitNames();
+        SV_BO1Persist_Frame();
         if ( !sv_pure->current.enabled && fs_numServerIwds )
             FS_ShutdownServerIwdNames();
         if ( SV_CheckPaused() )

@@ -13,14 +13,14 @@
 //   players[p].score = points; players[p].score_total = points; players[p].old_score = points;
 // A player who connects after that flag never runs the loop, so a late joiner spawned with score 0 (the 10-player
 // run: Player 3 rejoined at 114 s, respawned after round 1 and still had 0). This file captures the value the game
-// actually granted (3200 in the 10-player run) and gives it to a FIRST actual spawn only:
-//   - a brand-new late joiner gets the captured initial value;
-//   - a player who already has a record from this session (same key, points tracked while connected) gets the saved
-//     value back, never a fresh grant;
-//   - a normal player keeps the value difficulty_init gave them (the apply thread sees score > 0 and does nothing);
+// actually granted and gives it to a FIRST actual spawn only:
+//   - a brand-new late joiner gets bo1_persist_new_points (default 3200) or, when that is 0, the captured initial;
+//   - a returning identity (Task 18 disk store; session record when the store is off) gets the saved value back,
+//     never a fresh grant;
+//   - a normal player keeps the value difficulty_init gave them (and seeds the store with it);
 //   - a normal death / round respawn runs no connect path at all, so it cannot reset or refarm points.
-// The session key is the display name until Task 18 adds a real GUID accessor to the engine (see
-// kbcoop_player_key). The record is in level (one game), not on disk; Task 18 owns cross-session persistence.
+// Task 18: the key comes from the engine (Steam/XUID/GUID, then the validated bo1_hwid connect userinfo, then the
+// cleaned name); the points file lives in the server's fs_homepath and is written by sv_persist.cpp.
 main_end()
 {
 	level thread watch_start();
@@ -124,7 +124,10 @@ respawn_between_rounds()
 //   kbcoop_join_points_persist 0  -> do not restore a session record; always use the initial value (default 1 = on)
 //   bo1_late_join_initial_score N -> late-join initial money override (Task 11b Part A). Unset/0/-1 = the
 //                                    captured difficulty_init grant for the current player count; a positive
-//                                    value overrides it. Never grants 0. GUID/HWID restore stays Task 18.
+//                                    value overrides it. Never grants 0.
+//   bo1_persist_points 1          -> Task 18 disk store by identity (0 = exactly the pre-Task-18 behaviour:
+//                                    session-only records, no collection and no file writes)
+//   bo1_persist_new_points 3200   -> first-ever points for a late joiner with no record; 0 = captured initial
 //   kbcoop_points_debug 0         -> do not write the kbcoop_points evidence dvar (default 1 = log)
 // ---------------------------------------------------------------------------------------------------------------
 kbcoop_points_init()
@@ -141,10 +144,18 @@ kbcoop_points_init()
 	if ( persist_dvar != "" )
 		level.kbcoop_join_points_persist = ( GetDvarInt( "kbcoop_join_points_persist" ) != 0 );
 	level.kbcoop_join_points_initial = GetDvarInt( "kbcoop_join_points_initial" );
+	// Task 18: the engine store (bo1_persist_* builtins + sv_persist.cpp).
+	level.kbcoop_persist_enabled = true;
+	store_dvar = GetDvar( "bo1_persist_points" );
+	if ( store_dvar != "" )
+		level.kbcoop_persist_enabled = ( GetDvarInt( "bo1_persist_points" ) != 0 );
+	level.kbcoop_persist_api = ( GetDvar( "bo1_persist_new_points" ) != "" );
 	level.kbcoop_saved_points = [];
 	level.kbcoop_has_record = [];
 	SetDvar( "kbcoop_points", "init t=" + GetTime() + " persist=" + level.kbcoop_join_points_persist
+		+ " store=" + level.kbcoop_persist_enabled
 		+ " initial_override=" + level.kbcoop_join_points_initial
+		+ " new_points=" + GetDvarInt( "bo1_persist_new_points" )
 		+ " late_join_initial_score=" + GetDvarInt( "bo1_late_join_initial_score" ) );
 	level thread kbcoop_capture_initial_points();
 }
@@ -189,16 +200,35 @@ kbcoop_capture_initial_points()
 		+ " players=" + players.size );
 }
 
-// Stable key for this session. Task 18 hook: the engine does not expose the XUID/GUID to GSC yet (the client field
-// table has playername only; the server keeps gclient.sess.cs.xuid but no script accessor). When Task 18 adds one,
-// replace the name fallback here and in the persistence store; the grant/restore logic does not change.
+// Stable key for this player. Task 18: the engine owns the identity (Steam/XUID/
+// GUID when present, then the validated bo1_hwid connect userinfo, then the cleaned
+// name). The old name-only fallback stays for a client that sends no identity.
 kbcoop_player_key()
 {
+	if ( is_true( level.kbcoop_persist_api ) )
+	{
+		engine_key = self bo1_persist_key();
+		if ( IsDefined( engine_key ) && engine_key != "" )
+			return engine_key;
+	}
 	if ( IsDefined( self.guid ) && self.guid != "" )
 		return self.guid;
 	if ( IsDefined( self.playername ) )
 		return self.playername;
 	return "" + ( self GetEntityNumber() );
+}
+
+// Log-safe form of the key: a computed HWID shows only its hash8, an override its
+// name, the other keys are returned unchanged (see sv_persist.cpp).
+kbcoop_persist_label()
+{
+	if ( is_true( level.kbcoop_persist_api ) )
+	{
+		label = self bo1_persist_label();
+		if ( IsDefined( label ) && label != "" )
+			return label;
+	}
+	return kbcoop_player_key();
 }
 
 kbcoop_set_score( value )
@@ -209,9 +239,13 @@ kbcoop_set_score( value )
 	self maps\_zombiemode_score::add_to_player_score( value );
 }
 
-// Runs once per connect. The 0.5 s wait is for difficulty_init's player loop; a normal player then has score > 0
-// and is left alone. Only a player still at 0 (a late joiner, or a connect between the flag and the loop) gets a
-// value: the session record when one exists, otherwise the captured initial grant.
+// Runs once per connect. The 0.5 s wait is for difficulty_init's player loop; a normal
+// round-1 player then has score > 0 and is left alone (and seeded into the store).
+// A returning identity (Task 18 disk store, or the session-only record when the
+// store is off) always wins, even when difficulty_init has just granted the
+// round-1 amount again after a map reload/server restart. A player with no record
+// gets the captured initial grant, or, for a brand-new late joiner, the configured
+// bo1_persist_new_points default (3200).
 kbcoop_apply_join_points()
 {
 	self endon( "disconnect" );
@@ -220,57 +254,96 @@ kbcoop_apply_join_points()
 	while ( !IsDefined( level.kbcoop_points_ready ) )
 		wait 0.1;
 	wait 0.5;
-	if ( IsDefined( self.score ) && self.score > 0 )
+	key = kbcoop_player_key();
+	label = kbcoop_persist_label();
+	use_store = ( is_true( level.kbcoop_persist_enabled ) && is_true( level.kbcoop_persist_api ) );
+
+	// 1. A record from the disk store is authoritative for this identity.
+	saved = -1;
+	if ( use_store )
+		saved = bo1_persist_get( key );
+	if ( saved >= 0 )
 	{
+		self kbcoop_set_score( saved );
 		self.kbcoop_points_ready = true;
+		if ( use_store )
+			bo1_persist_set( key, saved );
+		SetDvar( "kbcoop_points", "apply t=" + GetTime() + " player=" + self.playername + " key=" + label
+			+ " source=restore-store points=" + saved
+			+ " cvar=" + GetDvarInt( "bo1_late_join_initial_score" ) );
 		return;
 	}
-	key = kbcoop_player_key();
-	value = level.kbcoop_initial_points;
-	source = "initial";
+
+	// 2. The previous session-only record (Task 8/11b) still works when the disk
+	//    store is off, so bo1_persist_points 0 is exactly the old behaviour.
 	if ( is_true( level.kbcoop_join_points_persist ) && IsDefined( level.kbcoop_has_record[ key ] )
 		&& is_true( level.kbcoop_has_record[ key ] ) )
 	{
 		value = level.kbcoop_saved_points[ key ];
-		source = "restore";
+		self kbcoop_set_score( value );
+		self.kbcoop_points_ready = true;
+		SetDvar( "kbcoop_points", "apply t=" + GetTime() + " player=" + self.playername + " key=" + label
+			+ " source=restore points=" + value
+			+ " cvar=" + GetDvarInt( "bo1_late_join_initial_score" ) );
+		return;
 	}
-	else
+
+	// 3. No record. difficulty_init gave an initial round-1 player the captured
+	//    value (500 at 1-4p, 3000 at 5p+); keep it and start the record there.
+	if ( IsDefined( self.score ) && self.score > 0 )
 	{
-		// Task 11b Part A: no saved record (no GUID yet - Task 18). A positive
-		// bo1_late_join_initial_score overrides the captured grant; 0/-1/unset
-		// keeps the value difficulty_init actually gave the round-1 players.
-		override = GetDvarInt( "bo1_late_join_initial_score" );
-		if ( override > 0 )
-		{
-			value = override;
-			source = "initial-cvar";
-		}
+		if ( use_store )
+			bo1_persist_set( key, self.score );
+		self.kbcoop_points_ready = true;
+		SetDvar( "kbcoop_points", "apply t=" + GetTime() + " player=" + self.playername + " key=" + label
+			+ " source=initial-captured points=" + self.score
+			+ " cvar=" + GetDvarInt( "bo1_late_join_initial_score" ) );
+		return;
 	}
-	if ( source != "restore" && ( !IsDefined( value ) || value <= 0 ) )
+
+	// 4. A brand-new joiner with no record and no difficulty_init grant. Priority:
+	//    the Task 11b Part A cvar, then the Task 18 new-player default, then the
+	//    captured difficulty_init value, then the retail score table.
+	value = level.kbcoop_initial_points;
+	source = "initial";
+	override = GetDvarInt( "bo1_late_join_initial_score" );
+	new_points = GetDvarInt( "bo1_persist_new_points" );
+	if ( override > 0 )
 	{
-		// Never leave a late joiner at 0: the capture normally runs before any
-		// join, but fall back to the game's own score table for this player count.
-		// A saved session record is authoritative even when it is 0 (Task 8/18).
+		value = override;
+		source = "initial-cvar";
+	}
+	else if ( use_store && new_points > 0 )
+	{
+		value = new_points;
+		source = "new-persist";
+	}
+	if ( !IsDefined( value ) || value <= 0 )
+	{
+		// Never leave a late joiner at 0: the game's own table for this player count.
 		fallback_key = "zombie_score_start_" + get_players().size + "p";
 		if ( IsDefined( level.zombie_vars ) && IsDefined( level.zombie_vars[ fallback_key ] ) )
 			value = level.zombie_vars[ fallback_key ];
 	}
-	if ( !IsDefined( value ) || value < 0 || ( value <= 0 && source != "restore" ) )
+	if ( !IsDefined( value ) || value <= 0 )
 	{
 		SetDvar( "kbcoop_points", "no_grant t=" + GetTime() + " player=" + self.playername
-			+ " key=" + key + " source=" + source + " value=" + value );
+			+ " key=" + label + " source=" + source + " value=" + value );
 		return;
 	}
 	self kbcoop_set_score( value );
 	self.kbcoop_points_ready = true;
-	if ( GetDvarInt( "kbcoop_points_quiet" ) == 0 )
-		SetDvar( "kbcoop_points", "apply t=" + GetTime() + " player=" + self.playername + " key=" + key
-			+ " source=" + source + " points=" + value
-			+ " cvar=" + GetDvarInt( "bo1_late_join_initial_score" ) );
+	if ( use_store )
+		bo1_persist_set( key, value );
+	SetDvar( "kbcoop_points", "apply t=" + GetTime() + " player=" + self.playername + " key=" + label
+		+ " source=" + source + " points=" + value
+		+ " cvar=" + GetDvarInt( "bo1_late_join_initial_score" ) );
 }
 
-// One-second heartbeat: keeps the session record current so an abrupt disconnect loses at most one second. It runs
-// only after the player has a value (so a new player is not recorded as 0 before the grant) and never resets score.
+// One-second heartbeat: keeps the session record and (Task 18) the engine store
+// current so an abrupt disconnect loses at most one second. It runs only after the
+// player has a value (so a new player is not recorded as 0 before the grant) and
+// never resets score.
 kbcoop_track_points()
 {
 	self endon( "disconnect" );
@@ -278,6 +351,7 @@ kbcoop_track_points()
 		return;
 	while ( !IsDefined( self.kbcoop_points_ready ) )
 		wait 0.25;
+	use_store = ( is_true( level.kbcoop_persist_enabled ) && is_true( level.kbcoop_persist_api ) );
 	for ( ;; )
 	{
 		if ( IsDefined( self.score ) && IsDefined( self.playername ) )
@@ -285,6 +359,8 @@ kbcoop_track_points()
 			key = kbcoop_player_key();
 			level.kbcoop_saved_points[ key ] = self.score;
 			level.kbcoop_has_record[ key ] = true;
+			if ( use_store )
+				bo1_persist_set( key, self.score );
 		}
 		wait 1;
 	}

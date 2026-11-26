@@ -45,6 +45,7 @@
 #include <ui/keycodes.h>
 #include <cgame_mp/cg_newDraw_mp.h>
 #include <ui_mp/ui_main_mp.h>
+#include "win_hwid.h"
 
 const dvar_t *sys_configureGHz;
 const dvar_t *sys_sysMB;
@@ -1935,6 +1936,13 @@ static cmd_function_s Sys_HeadlessItemKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuSweep_f_VAR;
 static cmd_function_s Sys_OpenMenu_f_VAR;
 static cmd_function_s Sys_LobbyList_f_VAR;
+static cmd_function_s Sys_HwidPrint_f_VAR;
+
+// Task 18: print the computed/override HWID identity (source + hash8 only).
+static void __cdecl Sys_HwidPrint_f()
+{
+    BO1Hwid_PrintIdentity();
+}
 
 // task10: the SP front end has no LAN lobby menu.  The stock menu_players window has a 548x282
 // listbox ('players_list') whose feeder is the Xbox Live met-player list; repoint it at feeder 7
@@ -1994,6 +2002,7 @@ void __cdecl Sys_Init()
     _OSVERSIONINFOA osversion; // [esp+14h] [ebp-A0h] BYREF
 
     timeBeginPeriod(1u);
+    BO1Hwid_Init(); // Task 18: register bo1_hwid_* (computed lazily at first use)
     bo1_autoquit = _Dvar_RegisterInt("bo1_autoquit", 0, 0, 0x7FFFFFFF, 0, "zombies: quit this many ms after init (0 = off); for headless test runs");
     bo1_quitnotify = _Dvar_RegisterString("bo1_quitnotify", "", 0, "L20: headless - quit <level ms> of level time after level notify <name> fired <count> times (\"start_of_round,3,20000\"; empty = off)");
     bo1_dvardump = _Dvar_RegisterBool("bo1_dvardump", false, 0, "zombies: print every dvar (type, flags, reset, current) when bo1_autoquit fires");
@@ -2013,6 +2022,7 @@ void __cdecl Sys_Init()
     Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);
     Cmd_AddCommandInternal("bo1_uimouse", Sys_HeadlessUiMouse_f, &Sys_HeadlessUiMouse_f_VAR);
     Cmd_AddCommandInternal("bo1_lobbylist", Sys_LobbyList_f, &Sys_LobbyList_f_VAR);
+    Cmd_AddCommandInternal("bo1_hwid_print", Sys_HwidPrint_f, &Sys_HwidPrint_f_VAR);
     Cmd_AddCommandInternal("in_restart", Sys_In_Restart_f, &Sys_In_Restart_f_VAR);
     Cmd_AddCommandInternal("net_restart", Sys_Net_Restart_f, &Sys_Net_Restart_f_VAR);
     Cmd_AddCommandInternal("movie_start", Sys_Mjpeg, &Sys_Mjpeg_VAR);
