@@ -34,6 +34,7 @@
 #include <win32/win_local.h>
 #include <client/splitscreen.h>
 #include <universal/q_parse.h>
+#include <win32/win_crashdump.h>
 #include <clientscript/cscr_vm.h>
 #include <game_mp/ui_gameinfo_mp.h>
 #include <bgame/bg_fire.h>
@@ -776,6 +777,11 @@ void Com_Error(errorParm_t code, const char *fmt, ...)
         com_errorEntered = 1;
         _vsnprintf(com_errorMessage, 0x1000u, fmt, va);
         com_errorMessage[4095] = 0;
+        // Task 16b: a fatal Com_Error writes the bundle at the point the game gives
+        // up (full stack, dump, readable header) before the longjmp/cleanup path.
+        // Sys_Error also calls the writer, but the guard makes that a no-op.
+        if ( code == ERR_FATAL )
+            Sys_CrashDump_HandleFatal("fatal_com_error", com_errorMessage);
         if ( code != ERR_DISCONNECT && Monkey_IsRunning() )
         {
             Com_Printf(16, com_errorMessage);
@@ -2070,6 +2076,8 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     // Task 16c: print every generated build field (git SHA/branch/dirty, date,
     // config, arch, compiler) without running git.
     Cmd_AddCommandInternal("bo1_buildinfo", Com_BO1BuildInfo_f, &Com_BO1BuildInfo_f_VAR);
+    // Task 16b: bo1_crash_* dvars, bo1_crashreport_open/zip, bo1_crash_test.
+    Sys_CrashDump_Register();
 
     version = _Dvar_RegisterString("version", (char *)"", 0x40u, "Game version");
     if (bo1_zombies->current.enabled)
@@ -2145,6 +2153,9 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
 
     com_frameTime = Sys_Milliseconds();
     Com_StartupVariable(0);
+    // Task 16b: now that +set bo1_crash_test_after_ms has reached its dvar, the
+    // test-only timer (if any) can be started.
+    Sys_CrashDump_AfterStartupVariables();
 
 #ifndef BO1_DEDICATED
     if (IsDedicatedServer())

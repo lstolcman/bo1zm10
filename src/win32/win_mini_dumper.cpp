@@ -1,4 +1,5 @@
 #include "win_mini_dumper.h"
+#include "win_crashdump.h"
 #include <stdio.h>
 #include <ctime>
 #include <universal/q_shared.h>
@@ -126,9 +127,12 @@ bool miniDumper::restorePrivilege(void *hToken, _TOKEN_PRIVILEGES *ptpOld)
 
 int miniDumper::writeMiniDump(_EXCEPTION_POINTERS *pExceptionInfo)
 {
+    // Task 16b: the retail mini-dump stub is replaced by the readable crash bundle
+    // (binary crash.dmp + crash.txt/report.md/zip). It writes one report per process
+    // and ends the process; a second entry returns here and falls through to WER.
+    Sys_CrashDump_HandleException(pExceptionInfo, "unhandled_exception");
     return 0;
 
-    // do I look like I care about minidumps in an open src project? no, not at the moment
 #if 0
     char *v3; // eax
     HANDLE CurrentProcess; // eax

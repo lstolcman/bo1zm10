@@ -25,6 +25,7 @@
 #include <TlHelp32.h>
 #include <DbgHelp.h>
 #include "win_mini_dumper.h"
+#include "win_crashdump.h"
 #include <universal/physicalmemory.h>
 #include <universal/q_parse.h>
 #include <universal/timing.h>
@@ -222,6 +223,13 @@ static void Sys_HeadlessThreadLog(const char *fmt, ...)
     }
 }
 
+// Task 16b: the crash module's last-resort line (it runs on a corrupted process and
+// must not call Com_Printf / touch engine locks).
+void __cdecl Sys_CrashEmergencyLine(const char *line)
+{
+    Sys_HeadlessEmergencyLog("%s", line ? line : "");
+}
+
 // headless: end the process without any UI (the log line is the only report)
 static void Sys_HeadlessDie(unsigned int exitCode, const char *what)
 {
@@ -306,6 +314,10 @@ static LONG __stdcall Sys_HeadlessExceptionFilter(_EXCEPTION_POINTERS *info)
         }
         Sys_HeadlessEmergencyLog("%s\n", line);
     }
+    // Task 16b: the one crash-report path. This writes the bundle under Documents
+    // and ends the process (headless never shows a dialog). If it did not run (a
+    // report already exists), fall through to WER/the previous filter as before.
+    Sys_CrashDump_HandleException(info, "unhandled_exception");
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -1430,6 +1442,12 @@ void    Sys_Error(char *error, ...)
     com_errorEntered = 1;
     Sys_SuspendOtherThreads();
     _vsnprintf(string, 0x1000u, error, va);
+    string[0xFFF] = 0;
+
+    // Task 16b: a fatal Com_Error or a direct Sys_Error writes the same crash bundle
+    // before the existing error/exit path runs. Com_Error already wrote one for
+    // ERR_FATAL; the guard makes this a no-op then.
+    Sys_CrashDump_HandleFatal("sys_error", string);
 
     // zombies: headless ends here - no error console, no message box, and no FixWindowsDesktop (it resets the
     // display mode and the desktop gamma ramp)
@@ -2180,6 +2198,10 @@ void __cdecl Sys_NormalExit()
 char g_ExceptionStr[32768];
 int __cdecl PrivateUnhandledExceptionFilter(_EXCEPTION_POINTERS *ExceptionInfo)
 {
+    // Task 16b: this filter is the 'nodump' path; it uses the same report writer.
+    // On success that call ends the process (report + bounded dialog).
+    Sys_CrashDump_HandleException(ExceptionInfo, "unhandled_exception");
+
     char *v2; // eax
     unsigned int ExceptionCode; // [esp+148h] [ebp-10h]
     int j; // [esp+14Ch] [ebp-Ch]

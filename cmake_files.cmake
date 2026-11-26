@@ -2809,6 +2809,8 @@ set(SRC_WIN32
 	"${SRC_DIR}/win32/win_configure.h"
 	"${SRC_DIR}/win32/win_content.cpp"
 	"${SRC_DIR}/win32/win_content.h"
+	"${SRC_DIR}/win32/win_crashdump.cpp"
+	"${SRC_DIR}/win32/win_crashdump.h"
 	"${SRC_DIR}/win32/win_gamepad.cpp"
 	"${SRC_DIR}/win32/win_gamepad.h"
 	"${SRC_DIR}/win32/win_gamerprofile.cpp"

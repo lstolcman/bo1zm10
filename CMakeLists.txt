@@ -145,6 +145,15 @@ target_link_libraries(BO1Zombies PUBLIC
     xapobase.lib
     dxerr.lib
     libvpx.lib
+    # Task 16b: crash bundle (SHGetKnownFolderPath/SHCreateDirectoryEx + CoTaskMemFree,
+    # EnumProcessModules, registry reads, TaskDialogIndirect + MessageBox fallback).
+    shell32.lib
+    ole32.lib
+    advapi32.lib
+    psapi.lib
+    comctl32.lib
+    user32.lib
+    gdi32.lib
     # June-2010 DirectX SDK libs (xapobase, dxerr) reference pre-VS2015 CRT
     # symbols (_vsnprintf, etc.) that the modern UCRT no longer exports.
     # legacy_stdio_definitions.lib provides shims so those static libs link.
@@ -190,4 +199,9 @@ add_custom_target(copy_base_data ALL
 # PDB is referenced by file name only.
 file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" BO1_SOURCE_DIR_NATIVE)
 target_compile_options(BO1Zombies PRIVATE "/d1trimfile:${BO1_SOURCE_DIR_NATIVE}")
-target_link_options(BO1Zombies PRIVATE "/PDBALTPATH:%_PDB%")
+# Task 16b: keep the CodeView PDB name equal to the file next to the exe. The
+# previous %_PDB% form reached link.exe as %%_PDB%% through MSBuild and produced
+# the literal name "%%%BO1Zombies.pdb%%%", so crash symbolization could not find
+# the PDB. The output name is fixed (BO1Zombies.pdb, and BO1Zombies_profile.pdb
+# for the Profile exe via %_PDB% below).
+target_link_options(BO1Zombies PRIVATE "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:BO1Zombies>")

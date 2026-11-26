@@ -7,6 +7,7 @@
 #include <qcommon/common.h>
 #include <win32/win_mini_dumper.h>
 #include <win32/win_main.h>
+#include <win32/win_crashdump.h>
 
 HWND__ *g_hwndGame[4];
 int g_hiddenCount;
@@ -636,6 +637,9 @@ bool Assert_MyHandler(const char *filename, int line, int type, const char *fmt,
         Sys_HeadlessLogAssert(filename, line, assertText);
         if ( g_bo1AssertNonFatal )
             return 1; // zombies: non-fatal assert mode: logged, continue (retail compiles these out)
+        // Task 16b: name the assert in the crash report (the __debugbreak below is
+        // otherwise only a breakpoint exception).
+        Sys_CrashDump_NoteAssert(filename, line, assertText);
     }
     __debugbreak();
     return 1;
