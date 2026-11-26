@@ -6123,6 +6123,7 @@ int __cdecl GScr_GetScriptMenuIndex(const char *pszMenu)
         if ( !I_stricmp(szConfigString, pszMenu) )
             return iConfigNum;
     }
+    Com_Printf(16, "bo1_openmainmenu: menu '%s' not precached (configstrings 2548+ empty or other names)\n", pszMenu);
     v2 = va("Menu '%s' was not precached\n", pszMenu);
     Scr_Error(v2, 0);
     return 0;

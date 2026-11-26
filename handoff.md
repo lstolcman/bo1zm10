@@ -1,10 +1,47 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 9 DONE: all eleven zombie zones tested with 10
-players, one 800x600 JPG per map; dedicated-server path for asylum/sumpf,
-round-relative screenshots via SetClientDvar, Moon assert notes and the
-zombietron/DOA result). Read `PLAN.md` (goals, tasks, code locations) and
-`COMPILING.md` (requirements, build/run steps) first.
+Updated: 2026-11-26 (Task 10 DONE: the SP front-end menu opens again, the LAN
+lobby lists 10 connected players (`docs/shots/task10-lobby-10players.jpg`), and
+`bo1_lobbystart` moves all 10 into the zombie map without dropping them). Read
+`PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
+build/run steps) first.
+
+## Task 10 — SP front-end lobby, 10 players (DONE, 2026-11-26)
+
+Full write-up: `docs/task10-lobby.md`. Evidence JPG:
+`docs/shots/task10-lobby-10players.jpg` (800×600, 77,820 B; Player 1-10, in
+connect/slot order), also in `%TEMP%\opencode\task10-lobby-10players.jpg`.
+
+- **Root cause of the black front end:** `maps/frontend.gsc` calls the retail
+  builtin `wait_for_first_player()`, which this port never registers; the
+  `frontend_player_connect` thread dies before `OpenMainMenu("main")`. The UI
+  catcher stays off, so no menu is painted. Once the wait is replaced, the stock
+  chair path asserts at `g_utils_mp.cpp(982)` (`ent->flags & FL_SUPPORTS_LINKTO`).
+- **The mod:** `mods/task10lobby/task10lobby.iwd` (new `.iwd`, 8,721 B) contains
+  one file, `maps/frontend.gsc`: stock source + `task10_wait_for_first_player()`,
+  `OpenMainMenu("main")` first with a retry until `openmainmenu` returns 1, and
+  the chair/`Start3DCinematic`/`frontend_anim` part skipped.
+- **The lobby list:** `bo1_lobbylist` repoints the stock
+  `menu_players/players_list` listbox at feeder 7 (`UI_BuildPlayerList`, every
+  connected client in `com_maxclients` slots), maxRows 10, 26-unit rows, name
+  column, hides the Recent Players tab bar and retitles the window `LOBBY`.
+  `bo1_lobbylist: feeder 7, maxRows 10, connected players 10` in the evidence
+  run; the list refreshes every 3 s, so late joiners appear.
+- **Start with 10:** `bo1_lobbystart <map>` sets the ROM `mapname` dvar
+  internally and calls `SV_MapRestart` (which calls `SV_ReconnectClients`),
+  instead of `map` (which drops clients). `t10-10trans`:
+  `bo1_lobbystart: mapname 'frontend' -> 'zombie_cod5_prototype'`,
+  `Server: zombie_cod5_prototype`, all 10 `CS_CLIENTLOADING`, every client reached
+  state 10, no Com_ERROR/assert, host still `sv_running 1` at autoquit.
+- **Engine changes:** `POOLSIZE_FONT` 16 → 32 (the 10 front-end clients exhausted
+  the retail font pool: `Exceeded limit of 16 'font' assets`); `bo1_lobbylist`
+  and `bo1_lobbystart`; `openmainmenu`/missing-script-menu diagnostics; listbox
+  fields in `bo1_menudump`.
+- **Distribution:** `docs/task10-lobby.md` has the relative layout
+  (`BO1Zombies.exe` + `mods/task10lobby/task10lobby.iwd` + launchers in the
+  install root; `fs_b`/`fs_h`/`fs_cdpath` = `%~dp0`, `fs_mods task10lobby`;
+  no `fs_game`). Limitation: LAN list, not the Steam/Xbox Live party; the
+  patched exe is required.
 
 ## Task 9 — all zombie maps, 10 players (DONE, 2026-11-26)
 
@@ -219,14 +256,16 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 10** (SP front-end lobby menu, 10 players). Task 8 and Task 9
-  are DONE: Task 9 covers all eleven zombie zones with 10 players and a JPG per
-  map (`docs/task9-results.md`). New plan tasks: Task 11b dedicated-server
-  late-join (`6b107bd`; Part A after Task 11, Part B after Task 18) and Task 16b
-  crash dump/agent handoff (`ed2cdf5`). Task 18 is Win10/11-first with Win7
-  alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
-  (full build) and Task 21 (packaging) remain on hold; do not execute them. Each
-  task remains in its own subagent; commits follow the detailed-message rule in
+- Next: **Task 11** (dedicated server, Windows). Task 8, Task 9 and Task 10 are
+  DONE: Task 9 covers all eleven zombie zones with 10 players and a JPG per map
+  (`docs/task9-results.md`); Task 10 adds the SP front-end LAN lobby and
+  `bo1_lobbystart` (`docs/task10-lobby.md`). New plan tasks: Task 11b
+  dedicated-server late-join (`6b107bd`; Part A after Task 11, Part B after
+  Task 18) and Task 16b crash dump/agent handoff (`ed2cdf5`). Task 18 is
+  Win10/11-first with Win7 alternatives as research (`85cef5d`); no Win7
+  build/run is required. Task 20 (full build) and Task 21 (packaging) remain on
+  hold; do not execute them. Each task remains in its own subagent; commits
+  follow the detailed-message rule in
   `AGENTS.md`.
 
 ## What is done

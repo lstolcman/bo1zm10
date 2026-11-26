@@ -739,6 +739,14 @@ static void Sys_HeadlessMenuDump()
                 item->window.dynamicFlags[0], item->window.ownerDraw,
                 (item->type == 0 || item->type == 1) && item->typeData.textDef && item->typeData.textDef->text
                     ? item->typeData.textDef->text : "");
+            if (item->type == 4)
+            {
+                const listBoxDef_s *list = Item_GetListBoxDef((itemDef_s *)item);
+                if (list)
+                    Com_Printf(16, "bo1_menudump: %s/%d listbox special %g maxRows %d rowCount %d columns %d elemH %g\n",
+                        menu->window.name, i, list->special, list->maxRows, list->rowCount, list->numColumns,
+                        list->elementHeight);
+            }
             if (item->visibleExp.filename)
                 Com_Printf(16, "bo1_menudump: %s/%d visible: %s\n", menu->window.name, i, Sys_HeadlessExpToString(&item->visibleExp));
             if (item->forecolorAExp.filename)
@@ -1886,6 +1894,56 @@ static cmd_function_s Sys_HeadlessUiKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuAction_f_VAR;
 static cmd_function_s Sys_HeadlessItemKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuSweep_f_VAR;
+static cmd_function_s Sys_LobbyList_f_VAR;
+
+// task10: the SP front end has no LAN lobby menu.  The stock menu_players window has a 548x282
+// listbox ('players_list') whose feeder is the Xbox Live met-player list; repoint it at feeder 7
+// (UI_BuildPlayerList: every connected client, com_maxclients slots) and lay it out as 10 rows of
+// names.  The stock menu is used as-is, so no menu fastfile has to be rebuilt.
+static void __cdecl Sys_LobbyList_f()
+{
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    menuDef_t *menu = Menus_FindByName(dc, "menu_players");
+    itemDef_s *item = menu ? Menu_FindItemByName(menu, "players_list") : nullptr;
+    listBoxDef_s *list = item ? Item_GetListBoxDef(item) : nullptr;
+    if (!list)
+    {
+        Com_Printf(16, "bo1_lobbylist: menu_players/players_list not loaded\n");
+        return;
+    }
+    list->special = 7.0f; // UI_FeederCount case 7 = UI_BuildPlayerList (connected clients)
+    list->maxRows = 10;
+    list->numColumns = 2;
+    list->elementHeight = 26.0f;
+    list->elementWidth = 0.0f;
+    list->drawPadding = 0;
+    memset(list->columnInfo, 0, sizeof(list->columnInfo));
+    // feeder 7 column 0 is a white icon (no image in this port): move it off the list and put the
+    // names at the left edge.
+    list->columnInfo[0].rect.x = -1000.0f;
+    list->columnInfo[0].rect.y = 0.0f;
+    list->columnInfo[0].rect.w = 1.0f;
+    list->columnInfo[0].rect.h = 26.0f;
+    list->columnInfo[0].maxChars = 4;
+    list->columnInfo[0].rect.vertAlign = 4;
+    list->columnInfo[1].rect.x = 10.0f;
+    list->columnInfo[1].rect.y = 0.0f;
+    list->columnInfo[1].rect.w = 520.0f;
+    list->columnInfo[1].rect.h = 26.0f;
+    list->columnInfo[1].maxChars = 36;
+    list->columnInfo[1].rect.vertAlign = 4;
+    // menu_players is the Recent Players screen: hide its tab bar (items 3..8) and retitle the
+    // window (item 2) so the same stock layout reads as the LAN lobby.
+    for (int i = 3; i <= 8 && i < menu->itemCount; ++i)
+        Window_RemoveDynamicFlags(0, &menu->items[i]->window, 4);
+    if (menu->itemCount > 2 && menu->items[2]->typeData.textDef)
+        menu->items[2]->typeData.textDef->text = "LOBBY";
+    UI_SetActiveMenu(0, UIMENU_MAIN);
+    UI_CloseMenu(0, "main_lockout");
+    UI_CloseMenu(0, "menu_players");
+    UI_OpenMenu(0, "menu_players");
+    Com_Printf(16, "bo1_lobbylist: feeder 7, maxRows 10, connected players %d\n", sharedUiInfo.playerCount);
+}
 
 void __cdecl Sys_Init()
 {
@@ -1913,6 +1971,7 @@ void __cdecl Sys_Init()
         Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);
         Cmd_AddCommandInternal("bo1_uimouse", Sys_HeadlessUiMouse_f, &Sys_HeadlessUiMouse_f_VAR);
     }
+    Cmd_AddCommandInternal("bo1_lobbylist", Sys_LobbyList_f, &Sys_LobbyList_f_VAR);
     Cmd_AddCommandInternal("in_restart", Sys_In_Restart_f, &Sys_In_Restart_f_VAR);
     Cmd_AddCommandInternal("net_restart", Sys_Net_Restart_f, &Sys_Net_Restart_f_VAR);
     Cmd_AddCommandInternal("movie_start", Sys_Mjpeg, &Sys_Mjpeg_VAR);

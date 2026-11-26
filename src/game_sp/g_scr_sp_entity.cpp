@@ -1562,9 +1562,12 @@ static gentity_s *G_SP_GetMainMenuPlayer(scr_entref_t entref)
 static void G_m_openmainmenu(scr_entref_t entref)
 {
     gentity_s *ent = G_SP_GetMainMenuPlayer(entref);
+    const char *menuName = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
+    Com_Printf(16, "bo1_openmainmenu: builtin '%s' entnum %d connected %d\n", menuName, entref.entnum,
+        ent->client->sess.connected);
     if (ent->client->sess.connected == CON_CONNECTED)
     {
-        int menuIndex = GScr_GetScriptMenuIndex(Scr_GetString(0, SCRIPTINSTANCE_SERVER));
+        int menuIndex = GScr_GetScriptMenuIndex(menuName);
         SV_GameSendServerCommand(entref.entnum, SV_CMD_RELIABLE, va("%c %i", 'b', menuIndex));
         Scr_AddInt(1, SCRIPTINSTANCE_SERVER);
     }

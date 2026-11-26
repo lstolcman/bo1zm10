@@ -170,6 +170,9 @@ cmd_function_s SV_DumpUser_f_VAR;
 cmd_function_s SV_DumpUser_f_VAR_SERVER;
 cmd_function_s SV_MapRestart_f_VAR;
 cmd_function_s SV_MapRestart_f_VAR_SERVER;
+cmd_function_s SV_LobbyStart_f_VAR;
+cmd_function_s SV_LobbyStart_f_VAR_SERVER;
+static void __cdecl SV_LobbyStart_f();
 cmd_function_s SV_FastRestart_f_VAR;
 cmd_function_s SV_FastRestart_f_VAR_SERVER;
 cmd_function_s SV_Map_f_VAR_0;
@@ -231,6 +234,8 @@ void __cdecl SV_AddOperatorCommands()
         Cmd_AddServerCommandInternal("dumpuser", SV_DumpUser_f, &SV_DumpUser_f_VAR_SERVER);
         Cmd_AddCommandInternal("map_restart", Cbuf_AddServerText_f, &SV_MapRestart_f_VAR);
         Cmd_AddServerCommandInternal("map_restart", SV_MapRestart_f, &SV_MapRestart_f_VAR_SERVER);
+        Cmd_AddCommandInternal("bo1_lobbystart", Cbuf_AddServerText_f, &SV_LobbyStart_f_VAR);
+        Cmd_AddServerCommandInternal("bo1_lobbystart", SV_LobbyStart_f, &SV_LobbyStart_f_VAR_SERVER);
         Cmd_AddCommandInternal("fast_restart", Cbuf_AddServerText_f, &SV_FastRestart_f_VAR);
         Cmd_AddServerCommandInternal("fast_restart", SV_FastRestart_f, &SV_FastRestart_f_VAR_SERVER);
         Cmd_AddCommandInternal("map", Cbuf_AddServerText_f, &SV_Map_f_VAR_0);
@@ -422,6 +427,25 @@ void __cdecl ShowLoadErrorsSummary(const char *mapName, unsigned int count)
         else
             Com_PrintError(16, (char *)"%s - There were %u errors when loading this map. See the console log for details", mapName, com_errorPrintsCount);
     }
+}
+
+// task10: lobby -> game handoff.  SV_MapRestart spawns the map named by the ROM dvar "mapname"
+// and then SV_ReconnectClients keeps every connected client, which is exactly what the retail
+// party does.  A plain "map" drops them.  Set the ROM dvar internally, then restart.
+static void __cdecl SV_LobbyStart_f()
+{
+    if (SV_Cmd_Argc() < 2)
+    {
+        Com_Printf(0, "usage: bo1_lobbystart <map>\n");
+        return;
+    }
+    const char *map = SV_Cmd_Argv(1);
+    if (!map[0])
+        return;
+    Com_Printf(0, "bo1_lobbystart: mapname '%s' -> '%s' (SV_MapRestart keeps the clients)\n",
+        sv_mapname->current.string, map);
+    Dvar_SetString((dvar_s *)sv_mapname, map);
+    SV_MapRestart(0);
 }
 
 void __cdecl SV_MapRestart_f()

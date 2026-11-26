@@ -72,7 +72,9 @@
 #define POOLSIZE_LIGHTDEF         32
 #define POOLSIZE_LIGHTDEF_MOD 64 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
 #define POOLSIZE_UI_MAP            0
-#define POOLSIZE_FONT              16
+// task10: the SP front-end level loads the UI fonts into every client that connects to it; the
+// retail 16-font pool is exhausted on a pure client ("Exceeded limit of 16 'font' assets").
+#define POOLSIZE_FONT              32
 //#define POOLSIZE_MENUFILE          128
 #define POOLSIZE_MENUFILE          164
 //#define POOLSIZE_MENU              850

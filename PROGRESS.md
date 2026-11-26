@@ -1433,3 +1433,46 @@ in the requested order. The full per-map method, table and caveats are in
 - Task 20 full build (`8d2f9bd`) and Task 21 packaging (`187c612`) are **ON HOLD
   - DO NOT EXECUTE** until the user says go; packaging remains LAST.
 - Next: Task 10 (SP front-end lobby menu with all 10 players visible).
+
+## 2026-11-26 - Task 10 DONE (SP front-end lobby, 10 players)
+
+Goal: the SP front-end lobby lets 10 players join and shows all 10; start the
+game with 10. Result: **done**, evidence `docs/shots/task10-lobby-10players.jpg`
+(800×600, 77,820 B), write-up `docs/task10-lobby.md`.
+
+- **Why the front end was black:** `maps/frontend.gsc` calls the retail builtin
+  `wait_for_first_player()`, which this port does not register. The
+  `frontend_player_connect` thread died before `OpenMainMenu("main")`; the local
+  client reached `CA_ACTIVE` with key catcher 0, so `UI_Refresh` never painted a
+  menu. Replacing the wait made the menu open; the next blocker was the stock
+  chair path asserting at `g_utils_mp.cpp(982)` (`ent->flags & FL_SUPPORTS_LINKTO`).
+- **Mod:** new `.iwd` `mods/task10lobby/task10lobby.iwd` (8,721 B) with one file,
+  `maps/frontend.gsc`: stock source + `task10_wait_for_first_player()`,
+  `OpenMainMenu("main")` first with a retry until `openmainmenu` returns 1, and
+  the chair/`Start3DCinematic`/`frontend_anim` path skipped. `fs_mods task10lobby`
+  mounts it above the stock fastfiles.
+- **Lobby list:** new host command `bo1_lobbylist` repoints the stock
+  `menu_players/players_list` listbox at feeder 7 (`UI_BuildPlayerList`: every
+  connected client, `com_maxclients` slots), maxRows 10, 26-unit rows, name
+  column; hides the Recent Players tab bar and retitles the window `LOBBY`.
+  Feeder 7 refreshes every 3 s, so late joiners appear. Evidence log:
+  `bo1_lobbylist: feeder 7, maxRows 10, connected players 10`; the JPG shows all
+  ten names.
+- **Font pool:** the 10 clients loading the front-end UI exhausted the retail
+  16-font pool (`Exceeded limit of 16 'font' assets`); `POOLSIZE_FONT` 16 → 32.
+- **Start with 10:** new `bo1_lobbystart <map>` sets the ROM `mapname` dvar
+  internally and calls `SV_MapRestart` (which calls `SV_ReconnectClients`), not
+  `map` (which drops clients). Run `t10-10trans`:
+  `bo1_lobbystart: mapname 'frontend' -> 'zombie_cod5_prototype'`,
+  `Server: zombie_cod5_prototype`, all 10 `CS_CLIENTLOADING`, every client log
+  reached connection state 10 on the zombie map, no Com_ERROR/assert, all exited
+  0.
+- **Distribution:** `docs/task10-lobby.md` gives the relative layout
+  (`BO1Zombies.exe` + `mods\task10lobby\task10lobby.iwd` + host/client `.bat` in
+  the install root; `fs_b`/`fs_h`/`fs_cdpath` = `%~dp0`, `fs_mods task10lobby`,
+  no `fs_game`) and the `fs_*` rationale. Limitation: LAN list, not the
+  Steam/Xbox Live party; the patched exe is required for the two commands and the
+  larger font pool. Task 20/21 untouched.
+- **Logs:** `%TEMP%\opencode\t10-10pb-host.log` (10-player lobby),
+  `%TEMP%\opencode\t10-10trans-host.log` and `t10-10trans-c2..c10.log` (lobby ->
+  game transition).

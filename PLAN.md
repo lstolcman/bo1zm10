@@ -543,6 +543,27 @@ port, record it and continue with the next.
    only** (no absolute paths: every gamer has a different layout). Pick the best
    path approach (fs_homepath / fs_basepath / fs_cdpath / fs_mods).
    **JPG evidence:** the SP lobby list with all 10 players visible.
+
+   **DONE (2026-11-26).** The stock front end never opened its menu: its
+   `frontend.gsc` calls the retail `wait_for_first_player()` builtin, which this
+   port does not register, so the `frontend_player_connect` thread died before
+   `OpenMainMenu("main")`; once past that, the retail chair/cinematic path asserts
+   at `g_utils_mp.cpp(982): ent->flags & FL_SUPPORTS_LINKTO`. A patched
+   `maps/frontend.gsc` lives in a new `.iwd` (`mods/task10lobby/task10lobby.iwd`):
+   it replaces the missing builtin, opens `main` first (retrying until
+   `sess.connected == CON_CONNECTED`) and skips the chair path. The lobby list is
+   the stock `menu_players/players_list` listbox repointed at feeder 7
+   (`UI_BuildPlayerList`: every connected client, `com_maxclients` slots) by the
+   new host command `bo1_lobbylist`, laid out as 10 rows and retitled `LOBBY`.
+   `POOLSIZE_FONT` is raised 16 → 32 so 10 clients can load the front-end UI fonts.
+   `bo1_lobbystart <map>` sets the ROM `mapname` and calls `SV_MapRestart`, so the
+   clients are reconnected into the zombie map instead of dropped by `map`.
+   Evidence: `docs/shots/task10-lobby-10players.jpg` (800×600, 77,820 B) shows
+   Player 1-10; `t10-10trans` then moved all 10 to `zombie_cod5_prototype`
+   (`Server: zombie_cod5_prototype`, all 10 `CS_CLIENTLOADING`, every client
+   reached state 10, no Com_ERROR/assert). Distribution and relative `fs_*`
+   layout: `docs/task10-lobby.md`. Limitation: this is a LAN list, not the retail
+   Steam/Xbox Live party; `bo1_lobbylist`/`bo1_lobbystart` are in the patched exe.
 8. **Task 11 — dedicated server (Windows)**: build a separate dedicated server;
    clients join it and play together with the zombies. Must be in line with the
    SP-lobby model — gather in the lobby, start the game together. PLUS the
