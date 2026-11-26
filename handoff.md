@@ -1,17 +1,19 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 18 and Task 11b Part B are STOPPED and parked as a
-future feature; Task 20 full build verification is the next executable task,
-then Task 21 packaging. Task 16 still WIP on the headless asset-wait harness
-timeout; its `0xC0000005` crash is fixed. Tasks 8-13, 14b, 19, 14c, 15, 16b,
-16c, 17 and 11b Part A are DONE on `main`. Task 14's heavy C++ loading/waiting
-status screen is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`).
-The Task 18 WIP is on branch `task18-points-persistence` (`e56df26`, handoff
+Updated: 2026-11-26 (Task 20 full build verification is **DONE**; build
+`2026-11-26-16-43-48-0b329ed`, all 11 zones boot, JPG committed. Task 21
+packaging is the next executable task and reuses that build id. Task 18 and
+Task 11b Part B are STOPPED and parked as a future feature. Task 16 still WIP
+on the headless asset-wait harness timeout; its `0xC0000005` crash is fixed.
+Tasks 8-13, 14b, 19, 14c, 15, 16b, 16c, 17 and 11b Part A are DONE on `main`.
+Task 14's heavy C++ loading/waiting status screen is MOVED off `main` to branch
+`task14-loading-screen` (`d5467d1`). The Task 18 WIP is on branch
+`task18-points-persistence` (`e56df26`, handoff
 `docs/task18-points-handoff.md`); the reference note is
 `todos/feature/points-persistence-and-loadout.md` (reference-only, never
 staged). Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 20/21 are ENABLED (2026-11-26)). Read
+Task 21 is ENABLED and next). Read
 `PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
 build/run steps) first.
 
@@ -19,23 +21,45 @@ build/run steps) first.
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
   Task 16c -> Task 16b -> Task 17 -> Task 18 (STOPPED / parked feature) ->
-  Task 20 -> Task 21`. **Task 18 (points persistence) and Task 11b Part B are
-  STOPPED / parked as a future feature (user instruction 2026-11-26); do not
-  start them without an explicit user request.** `main` has no Task 18
-  implementation; the WIP is branch `task18-points-persistence` at `e56df26`
-  with the resumable handoff `docs/task18-points-handoff.md`, and the
+  Task 20 (DONE) -> Task 21 (next)`. **Task 18 (points persistence) and Task
+  11b Part B are STOPPED / parked as a future feature (user instruction
+  2026-11-26); do not start them without an explicit user request.** `main` has
+  no Task 18 implementation; the WIP is branch `task18-points-persistence` at
+  `e56df26` with the resumable handoff `docs/task18-points-handoff.md`, and the
   reference note is `todos/feature/points-persistence-and-loadout.md`.
-  **The next executable task is Task 20 (full build verification), then Task
-  21 (packaging, LAST); Task 20 does not include the stopped Task 18 WIP.**
+  **Task 20 is DONE (2026-11-26); the next executable task is Task 21
+  (packaging, LAST), which ships Task 20's `runtime\` under the same build id.**
   **Task 16 is IN PROGRESS / WIP only for the headless asset-wait harness
   timeout**: its `0xC0000005` root cause is found and fixed (commit `78bef4b`),
   but the 10-consecutive zero-timeout 10p acceptance is still blocked by the
   known headless asset-wait flake (no crash). **Task 16b is DONE (2026-11-26,
   code commit `a951fd5`)**, **Task 16c is DONE**, and **Task 17 is DONE
-  (2026-11-26)**. Task 20/21 are **ENABLED (2026-11-26)** and stay LAST; Task
-  11b is a lettered track (Part A DONE, Part B parked with Task 18). Task 14
-  (heavy C++ status screen) is not mainline: it is on branch
-  `task14-loading-screen`.
+  (2026-11-26)**. Task 21 is **ENABLED (2026-11-26)** and LAST; Task 11b is a
+  lettered track (Part A DONE, Part B parked with Task 18). Task 14 (heavy C++
+  status screen) is not mainline: it is on branch `task14-loading-screen`.
+- **Task 20 (full "build everything" verification) DONE (2026-11-26).** Build id
+  **`2026-11-26-16-43-48-0b329ed`**, source `main` @ `0b329ed` clean, output
+  `C:\dev\projects\github\bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`
+  (plain files, no git). Step-0 commit `0b329ed` reads `localization.txt` and
+  the optional `codlogo.bmp` from the game install when they are not in the
+  working directory; `cod.bmp` is not read. Fresh out-of-tree configure/build
+  both exit 0 (MSVC 19.44.35230.0, CMake 4.5.1, DirectX SDK June 2010, Win32);
+  `BO1Zombies.exe` **11,317,760 B** SHA-256
+  `e2f1d8545044750c7e1c4143b4d1e895b23cc8857e0124569db6ba1482dd56e7`, PDB
+  **13,725,696 B**. Runtime 80 files / 36,697,976 B: exe/PDB, runtime DLLs only,
+  the 12 shipped mods + `mods\README.md`, `main\playlists_sp.info`, no game data
+  and no `localization.txt`. **11/11 zones boot PASS** from
+  `pluto_t5_full_game` through `fs_cdpath`; every log has `Server: <zone>`, the
+  `bo1_loosefile: ... using the game install copy` line and no
+  `Com_ERROR:`/`BO1_HEADLESS ASSERT`; 10 zones print both `fs_mods: hooks`
+  lines, `zombietron` (Dead Ops) has no hook chain (Task 9 behaviour).
+  `pluto_t5_full_game` before/after identical (427 files, 12,138,748,288 B,
+  listing SHA-256 `b228b44f...fdc1c`, 0 diffs). JPG
+  `docs/shots/task20-build-smoke.jpg` (800x600, 97,369 B, SHA-256
+  `c0668c4f...c58c`, real headed runtime frame) + `smoke\` copy;
+  `manifest.md`/`build-info.txt` have every runtime hash.
+  `docs/task20-build-verification.md` is the full write-up. **Task 21 is next
+  and ships this exact build id.**
 - **Task 17 (overhead/Tab player colours) DONE (2026-11-26).** Shared
   `CG_ZombieClientColor(clientNum, color)` (`src/cgame/cg_drawtools.cpp/.h`)
   reads `cg_ScoresColor_Gamertag_0..9`; both `CG_RelativeTeamColor`'s zombie
@@ -167,6 +191,74 @@ build/run steps) first.
 - **Untracked `todos/` is user reference-only:** never stage it. The four
   0-byte `task8*` artifacts (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) stay
   unstaged too.
+
+## Task 20 — full build verification (DONE, 2026-11-26)
+
+Full write-up: `docs/task20-build-verification.md`. Output
+`C:\dev\projects\github\bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`
+(build id `2026-11-26-16-43-48-0b329ed`). Plain file tree, never a git repo.
+All source commits in `bo1zm10`; `pluto_t5_full_game` read in place only.
+
+- **Step 0 (commit `0b329ed`).** `Win_InitLocalization` used a relative
+  `FS_FileOpenReadText("localization.txt")` and asserted when it was missing.
+  New `Sys_CmdlineInstallDir`/`Sys_InstallDir`/`Sys_ResolveLooseFile`/
+  `Sys_LooseFile_LogStartup` in `src/win32/win_common.cpp/.h`: working
+  directory first, then `<install>\<name>`, with the install from `fs_cdpath`
+  when registered, else the same command-line parse `DB_CmdlineInstallDir` used
+  (now shared). `win_localize.cpp`, `win_syscon.cpp` (optional `codlogo.bmp`),
+  `db_registry.cpp` and `common.cpp` (logs the note after `FS_InitFilesystem`)
+  use it. `cod.bmp` is not read. `mods/README.md` already existed and is the
+  per-mod detail; `COMPILING.md` notes the fallback.
+- **Fresh build.** Configure
+  `cmake -S ... -B <root>\build -G "Visual Studio 17 2022"
+  -DBO1_GIT_EXECUTABLE=C:/dev/software/git/cmd/git.exe
+  "-DDXSDK_DIR=C:/dev/software/Microsoft DirectX SDK (June 2010)"` exit 0
+  (`logs\configure.log`); `cmake --build <root>\build --config Release` exit 0
+  (`logs\build.log`), no compiler/linker errors (only 100 known `LNK4099`
+  `libvpx.pdb` warnings). `BO1Zombies.exe` **11,317,760 B** (SHA-256
+  `e2f1d854...d56e7`), `BO1Zombies.pdb` **13,725,696 B**. Task 16c header:
+  `0b329ed`, dirty 0, `main`, `2026-11-26T15:44:09Z`, Release/Win32; every smoke
+  log shows `bo1_version "BO1 0b329ed ... Release Win32"`.
+- **Runtime (what Task 21 ships).** 80 files / 36,697,976 B: exe/PDB; runtime
+  DLLs only (`binkw32`, the five Steam DLLs, `d3dx9_43`, `xinput1_3`,
+  `msvcp140`, `vcruntime140`); `main\playlists_sp.info`; `mods\` from the repo
+  with the 4 default + 8 optional mods and `mods\README.md`. Excluded: `mapkit`,
+  `task4shots`..`task7shots`, `task11ded`, `task12audit`, `task13scale`,
+  `task17shots`; nothing from `build\Release\mods`. No game data, no
+  `localization.txt`/`codlogo.bmp`/`cod.bmp`; the only `.iwd` is
+  `mods\task10lobby\task10lobby.iwd`. Two early `BO1 build:` run logs written
+  next to the exe were moved to `%TEMP%\opencode\task20-runtime-strays\`.
+- **Smoke (dedicated/headless, one zone at a time).** All 11 zones exit 0 after
+  47-48 s with `Server: <zone>`, the
+  `bo1_loosefile: 'localization.txt' ... using the game install copy '...pluto...'`
+  line, no `Com_ERROR:`/`BO1_HEADLESS ASSERT`, and `bo1_autoquit ... Quitting.`:
+  `zombie_cod5_prototype`, `zombie_cod5_asylum`, `zombie_cod5_factory`,
+  `zombie_cod5_sumpf`, `zombie_theater`, `zombie_pentagon`,
+  `zombie_cosmodrome`, `zombie_coast`, `zombie_temple`, `zombie_moon`,
+  `zombietron`. Ten print both `fs_mods: hooks of mods/kbcoop` and
+  `mods/task8shots`; `zombietron` is Dead Ops Arcade and never runs
+  `_zombiemode_ffotd`, so it has no hook line (same as Task 9; boot/no-error
+  pass). Logs `smoke\<zone>.log` (702,309-798,709 B), summary
+  `logs\smoke-summary.txt`.
+- **JPG.** Automated headed 800x600 run of the fresh runtime exe on
+  `zombie_cod5_prototype` (`r_fullscreen 0`, `r_customMode 800x600`,
+  `bo1_expectedplayers 1`), `PrintWindow` client capture:
+  **`docs/shots/task20-build-smoke.jpg` 800x600, 97,369 B**, real in-game Nacht
+  frame (Round chalk, 500 HUD); copy `smoke\task20-build-smoke.jpg`. Headed log
+  `smoke\headed.log`: `Server: zombie_cod5_prototype`, install-copy line, both
+  hook lines, no Com_ERROR/assert, exit 0.
+- **`pluto_t5_full_game`.** Before/after listings
+  `logs\pluto-files-{before,after}.txt` + summaries: 427 files,
+  12,138,748,288 B, listing SHA-256
+  `b228b44f0f10eec260bcabd3e51d7c55127498de8b016959a3fec92ec99fdc1c` both times,
+  `Compare-Object` 0 diffs. Never copied, written or modified.
+- **Manifest/info.** `manifest.md` (commands, toolchain, full 80-file hash
+  table, mod list, zone table, pluto, git status) and `build-info.txt`
+  (`build_id`, `date`, `sha`, `short_sha`, `dirty`, `exe_sha256`, `toolchain`,
+  plus the `BO1_BUILD_*` values).
+- **Limitations.** Boot/return-to-menu only, not the 10-player soak; no
+  per-zone JPGs; `zombietron` hook exception; `GetFileAttributesA`/`MAX_PATH`
+  lookup; Task 16 WIP and Task 18 parked untouched. Next: **Task 21**.
 
 ## Task 14c — minimize button on the CoD window (DONE, 2026-11-26)
 

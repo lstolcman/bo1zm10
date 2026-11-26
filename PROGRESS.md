@@ -3,6 +3,91 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — Task 20 full build verification (DONE)
+
+**Result.** Build id **`2026-11-26-16-43-48-0b329ed`**, source `main` @
+**`0b329ed`** (clean), output
+`C:\dev\projects\github\bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`
+- plain files, no git repo. All source edits/commits stayed in `bo1zm10`;
+`pluto_t5_full_game` was read in place and is unchanged. Full write-up
+`docs/task20-build-verification.md`; manifest/build-info in the build folder.
+
+**Step 0 (commit `0b329ed`).** `Win_InitLocalization` opened
+`localization.txt` with a relative `FS_FileOpenReadText` and asserted when it
+was missing, so a release folder needed a copy of a game file. New shared
+helpers in `src/win32/win_common.cpp/.h`: `Sys_CmdlineInstallDir` (the exact
+command-line parse moved out of `DB_CmdlineInstallDir`), `Sys_InstallDir`
+(`fs_cdpath` once registered, else the command line), `Sys_ResolveLooseFile`
+(working directory first, then `<install>\<name>`) and
+`Sys_LooseFile_LogStartup` (the `bo1_loosefile:` line, after
+`FS_InitFilesystem`, because the file is opened before the log exists).
+`win_localize.cpp` uses it; `win_syscon.cpp` resolves the optional
+`codlogo.bmp`; `db_registry.cpp` delegates; `common.cpp` logs. `cod.bmp` is not
+read. `mods/README.md` already existed (distribution-plan commit) and is the
+per-mod detail; `COMPILING.md` notes the fallback. A working-directory file
+still wins, a missing optional file is silent, a missing `localization.txt`
+still asserts.
+
+**Fresh build.** Configure
+`cmake -S C:\dev\projects\github\bo1zm10 -B <root>\build -G "Visual Studio 17 2022"
+-DBO1_GIT_EXECUTABLE=C:/dev/software/git/cmd/git.exe
+"-DDXSDK_DIR=C:/dev/software/Microsoft DirectX SDK (June 2010)"` -> exit 0
+(`logs\configure.log`); `cmake --build <root>\build --config Release` -> exit 0
+(`logs\build.log`). No compiler/linker errors; 100 known `LNK4099` `libvpx.pdb`
+warnings only. `BO1Zombies.exe` **11,317,760 B** SHA-256
+`e2f1d8545044750c7e1c4143b4d1e895b23cc8857e0124569db6ba1482dd56e7`; PDB
+**13,725,696 B** SHA-256 `4a891e8a...ea7e`. Task 16c header `0b329ed`, dirty 0,
+`main`, `2026-11-26T15:44:09Z`, Release/Win32, MSVC 19.44.35230.0 (CMake 4.5.1).
+The existing `bo1zm10\build` was not deleted, cleaned or reused.
+`-DDXSDK_DIR` was needed because the CMakeLists default path is not the
+installed SDK location on this machine.
+
+**Runtime.** 80 files / 36,697,976 B: fresh exe+PDB, runtime DLLs only
+(`binkw32`, `steam_api`, `Steam`, `steamclient`, `tier0_s`, `vstdlib_s`,
+`d3dx9_43`, `xinput1_3`, `msvcp140`, `vcruntime140`), `main\playlists_sp.info`,
+and `mods\` from the repo: default `kbcoop`/`task8shots`/`task10lobby`/`_stack`,
+optional `hitmarker`/`zinfo`/`horde`/`spawnrate`/`unlimitedpap`/`noperks`/
+`nightmare`/`sandbox`, plus `mods\README.md`. No `mapkit`, no test mods, no game
+data, no `localization.txt`/`codlogo.bmp`/`cod.bmp`; the only `.iwd` is
+`mods\task10lobby\task10lobby.iwd`. The two early build logs the exe writes
+next to itself were moved to `%TEMP%\opencode\task20-runtime-strays\`.
+
+**Eleven-zone smoke (one at a time, dedicated/headless).** All 11 exit 0 after
+47-48 s, logs `smoke\<zone>.log` (702,309-798,709 B), summary
+`logs\smoke-summary.txt`. Every log has `Server: <zone>`, the
+`bo1_loosefile: 'localization.txt' is not in the working directory; using the
+game install copy '...pluto_t5_full_game\localization.txt'` line, no
+`Com_ERROR:`/`BO1_HEADLESS ASSERT`, and the clean `bo1_autoquit ... Quitting.`
+line. Ten zones print both `fs_mods: hooks of mods/kbcoop` and
+`mods/task8shots`; `zombietron` (Dead Ops Arcade) never runs
+`_zombiemode_ffotd`, so it has no hook line - the same map behaviour as Task 9;
+it boots, prints `Server: zombietron`, reads the install localization and exits
+0 with no error.
+
+**JPG.** Automated headed 800x600 run of the fresh runtime exe on
+`zombie_cod5_prototype` (`+set r_fullscreen 0 +set r_customMode 800x600
++set bo1_expectedplayers 1`), real client-area `PrintWindow`
+(`PW_RENDERFULLCONTENT`) capture: **`docs/shots/task20-build-smoke.jpg` 800x600,
+97,369 B**, SHA-256 `c0668c4f...c58c`, in-game Nacht frame (Round chalk, 500
+HUD); copy `smoke\task20-build-smoke.jpg`. `smoke\headed.log` clean
+(Server/loosefile/hooks, no Com_ERROR/assert, exit 0).
+
+**`pluto_t5_full_game`.** Before/after metadata listings: 427 files,
+12,138,748,288 B, listing SHA-256
+`b228b44f0f10eec260bcabd3e51d7c55127498de8b016959a3fec92ec99fdc1c` both times,
+`Compare-Object` 0 diffs. No file copied, written or modified.
+
+**Manifest/info.** `manifest.md` has the build id, source SHA/branch/dirty,
+commands and exit codes, toolchain, exe/PDB hashes, the full 80-file runtime
+hash table, mod list, per-zone table, pluto before/after, git status and the
+"no pluto file copied/modified" statement. `build-info.txt` has the key=value
+facts and the Task 16c `BO1_BUILD_*` values.
+
+**Limitations.** Boot/return-to-menu only (not the 10-player soak), no per-zone
+JPGs, `zombietron` hook exception, `GetFileAttributesA`/`MAX_PATH` lookup,
+Task 16 WIP and Task 18 parked untouched. **Next: Task 21 packaging, reusing
+build id `2026-11-26-16-43-48-0b329ed`.**
+
 ## 2026-11-26 — Task 18 and Task 11b Part B stopped and parked as a feature
 
 **Decision.** The user stopped Task 18 (persistent points across disconnect/
@@ -13,9 +98,9 @@ feature. This is a deliberate stop, not a passed test or a partial "done".
 resumable handoff at **`docs/task18-points-handoff.md`** on that branch; the
 reference-only note is
 **`todos/feature/points-persistence-and-loadout.md`** (never staged, not part
-of the task set). The next executable task is **Task 20 (full build
-verification)**, then Task 21 (packaging); Task 20 does not include the Task 18
-WIP.
+of the task set). Task 20 is **DONE (2026-11-26)**; the next executable task is
+**Task 21 (packaging)**, which ships Task 20's build; Task 20 does not include
+the Task 18 WIP.
 
 **What still exists on `main`.** Only the old kbcoop record in
 `mods/kbcoop/maps/kbcoop/_kbcoop.gsc`: a **session-only, name-keyed,

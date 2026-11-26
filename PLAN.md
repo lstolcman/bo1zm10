@@ -2426,17 +2426,35 @@ port, record it and continue with the next.
     current late-join fix only covers the first-join fallback; this task owns the
     persistence.
 22. **Task 20 - full "build everything" verification -> `bo1zmax_full_game`**
-    (**ENABLED for implementation 2026-11-26**; **next executable task** after
-    Task 17/the stopped Task 18, in its own subagent; does **not** include the
-    parked Task 18 WIP).
+    (**DONE (2026-11-26)**; build id `2026-11-26-16-43-48-0b329ed`; Task 21 is
+    next and reuses that id; does **not** include the parked Task 18 WIP).
 
-    **Status: ENABLED / READY (user instruction 2026-11-26: "enable task 20,21
-    to implementation").** The layout below was refined with the user on
-    2026-11-26 and approved; the old "ON HOLD - DO NOT EXECUTE" marker is
-    lifted. **Task 18 is STOPPED / parked as a future feature (2026-11-26), so
-    Task 20 runs next after Task 17/the stopped Task 18 and does not include
-    the Task 18 WIP; Task 21 follows Task 20.** User instructions that fixed
-    the layout:
+    **Status: DONE (2026-11-26).** Build id **`2026-11-26-16-43-48-0b329ed`**
+    (source `main` @ **`0b329ed`**, clean, step-0 loose-file fallback
+    `0b329ed`; evidence commit is this Task 20 doc/JPG/PLAN change). Output:
+    `C:\dev\projects\github\bo1zmax_full_game\build_verification\2026-11-26-16-43-48-0b329ed\`.
+    Fresh out-of-tree configure and build both **exit 0** (MSVC 19.44.35230.0,
+    CMake 4.5.1, DirectX SDK June 2010, Win32); `BO1Zombies.exe` **11,317,760 B**
+    SHA-256 `e2f1d854...d56e7`, `BO1Zombies.pdb` **13,725,696 B**. `runtime\`
+    (80 files, 36,697,976 B) has the exe/PDB, runtime DLLs only, the 12 shipped
+    mods + `mods\README.md`, and `main\playlists_sp.info`, with **no game data**
+    (no `localization.txt`/`codlogo.bmp`/`cod.bmp`/`main\*.iwd`/`zone\*.ff`).
+    All **11/11 zones boot PASS** from `pluto_t5_full_game` through `fs_cdpath`,
+    each log has `Server: <zone>`, the
+    `bo1_loosefile: 'localization.txt' ... using the game install copy` line and
+    no `Com_ERROR:`/`BO1_HEADLESS ASSERT`; 10 zones print both
+    `fs_mods: hooks` lines, `zombietron` (Dead Ops) does not run the zombie
+    hook chain (Task 9 behaviour). `pluto_t5_full_game` before/after: 427 files,
+    12,138,748,288 B, listing SHA-256 identical, 0 diffs - never copied or
+    modified. JPG **`docs/shots/task20-build-smoke.jpg`** (800x600, 97,369 B,
+    SHA-256 `c0668c4f...c58c`, real headed runtime frame) + copy
+    `smoke\task20-build-smoke.jpg`. `manifest.md`/`build-info.txt` complete with
+    every runtime file hash. Full write-up `docs/task20-build-verification.md`.
+    **Task 21 (packaging) is next and ships this exact `<id>`.**
+
+    Original layout (kept for Task 21): the old "ON HOLD" marker is lifted.
+    **Task 18 is STOPPED / parked as a future feature (2026-11-26)** and is not
+    part of this build. User instructions that fixed the layout:
 
     > "task 20 output - final goes to bo1zmax - build_verification/timestamp/..."
     > "the folder name should have short git hash and time stamp date yyyy-mm-dd,
