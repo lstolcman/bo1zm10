@@ -107,6 +107,7 @@ cmd_function_s Com_WriteKeyConfig_f_VAR;
 cmd_function_s Com_SaveKeys_f_VAR;
 cmd_function_s Com_RestoreKeys_f_VAR;
 cmd_function_s Com_WriteDefaults_f_VAR;
+cmd_function_s Com_BO1BuildInfo_f_VAR;
 
 char asc_CD51B0[3] = { '[', ']', '\0'};
 
@@ -148,6 +149,7 @@ const dvar_t *scr_rankXpCap;
 const dvar_t *scr_codPointsCap;
 const dvar_t *version;
 const dvar_t *shortversion;
+const dvar_t *bo1_version;
 const dvar_s *com_recommendedSet;
 
 const dvar_s *useFastFile;
@@ -1950,6 +1952,9 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     max = Com_GetBuildName();
     BuildVersion = Com_GetBuildVersion();
     Com_Printf(16, "%s %s build %s %s\n", BuildVersion, max, "win-x86", "Nov    5 2010");
+    // Task 16c: the real port identity (generated at build time). The line above
+    // is the fixed retail identity and is kept for compatibility only.
+    Com_Printf(16, "%s\n", Com_GetBO1BuildInfo());
     Com_ParseCommandLine(commandLine);
     SL_Init(SCRIPTINSTANCE_SERVER);
     SL_Init(SCRIPTINSTANCE_CLIENT);
@@ -2062,6 +2067,9 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     Cmd_AddCommandInternal("savekeys", Com_SaveKeys_f, &Com_SaveKeys_f_VAR);
     Cmd_AddCommandInternal("restorekeys", Com_RestoreKeys_f, &Com_RestoreKeys_f_VAR);
     Cmd_AddCommandInternal("writedefaults", Com_WriteDefaults_f, &Com_WriteDefaults_f_VAR);
+    // Task 16c: print every generated build field (git SHA/branch/dirty, date,
+    // config, arch, compiler) without running git.
+    Cmd_AddCommandInternal("bo1_buildinfo", Com_BO1BuildInfo_f, &Com_BO1BuildInfo_f_VAR);
 
     version = _Dvar_RegisterString("version", (char *)"", 0x40u, "Game version");
     if (bo1_zombies->current.enabled)
@@ -2071,11 +2079,15 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
         char spBuildVersion[128];
         Com_sprintf(spBuildVersion, sizeof(spBuildVersion), "%s.%s.%d CL(%d) %s %s", "7", "0", 152, 966072,
             "CODPCAB-V64 CEG", "Thu Sep 01 16:06:17 2011");
-        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s", "Call of Duty Singleplayer - Ship", "COD_T5_S SP",
-            spBuildVersion, "win-x86"));
+        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s | port build %s", "Call of Duty Singleplayer - Ship", "COD_T5_S SP",
+            spBuildVersion, "win-x86", Com_GetBO1BuildInfo()));
     }
     else
-        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s", Com_GetBuildDisplayName(), Com_GetBuildName(), Com_GetBuildVersion(), "win-x86"));
+        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s | port build %s", Com_GetBuildDisplayName(), Com_GetBuildName(), Com_GetBuildVersion(), "win-x86", Com_GetBO1BuildInfo()));
+    // Task 16c: the generated line alone, so a script/report never has to parse
+    // the retail prefix. `version` keeps its old prefix for protocol/display code.
+    bo1_version = _Dvar_RegisterString("bo1_version", (char *)Com_GetBO1BuildInfo(), 0x40u,
+        "BO1 port build: BO1 <short>[-dirty] <UTC> <config> <arch>");
     shortversion = _Dvar_RegisterString("shortversion", "7", 0x44u, "Short game version");
 
     Sys_Init();

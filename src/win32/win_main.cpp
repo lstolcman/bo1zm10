@@ -2379,6 +2379,8 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
         char emergencyPath[MAX_PATH + 32];
         Sys_EmergencyPath("bo1_emergency.log", emergencyPath, sizeof(emergencyPath));
         DeleteFileA(emergencyPath);
+        // Task 16c: the first line of every emergency log names the port build.
+        Sys_HeadlessEmergencyLog("BO1 build: %s\n", Com_GetBO1BuildInfo());
     }
     s_threadDumpMs = s_headless ? (unsigned int)Sys_CmdlineIntValue(lpCmdLine, "bo1_threaddump") : 0;
     if ( s_threadDumpMs ) // zombies: headless hang evidence (Sys_HeadlessDumpThreads)

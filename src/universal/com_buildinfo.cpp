@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <win32/win_localize.h>
 #include <string.h>
+#include <qcommon/common.h>
 
 char buf[128];
 char *__cdecl Com_GetBuildVersion()
@@ -53,5 +54,43 @@ const char *__cdecl Com_GetBuildName()
 int __cdecl Com_GetChangelist()
 {
     return CHANGELIST_NUMBER;
+}
+
+// Task 16c: the generated port identity. Com_GetBuildVersion() above stays the
+// retail 7.0.61 / Nov 2010 string (compatibility); this is the actual build.
+static char bo1BuildInfo[192];
+static char bo1BuildLabel[64];
+
+const char *__cdecl Com_GetBO1BuildInfo()
+{
+    _snprintf(bo1BuildInfo, sizeof(bo1BuildInfo), "BO1 %s%s %s %s %s",
+        BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "",
+        BO1_BUILD_DATE_UTC, BO1_BUILD_CONFIG, BO1_BUILD_ARCH);
+    bo1BuildInfo[sizeof(bo1BuildInfo) - 1] = 0;
+    return bo1BuildInfo;
+}
+
+const char *__cdecl Com_GetBO1BuildLabel()
+{
+    _snprintf(bo1BuildLabel, sizeof(bo1BuildLabel), "%s%s %.10s",
+        BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "", BO1_BUILD_DATE_UTC);
+    bo1BuildLabel[sizeof(bo1BuildLabel) - 1] = 0;
+    return bo1BuildLabel;
+}
+
+void __cdecl Com_BO1BuildInfo_f()
+{
+    Com_Printf(0, "bo1_buildinfo: %s\n", Com_GetBO1BuildInfo());
+    Com_Printf(0, "  git sha:    %s\n", BO1_BUILD_GIT_SHA);
+    Com_Printf(0, "  git short:  %s (%s)\n", BO1_BUILD_GIT_SHORT,
+        BO1_BUILD_GIT_DIRTY ? "dirty: tracked files modified/staged" : "clean: no tracked modifications");
+    Com_Printf(0, "  git branch: %s\n", BO1_BUILD_GIT_BRANCH);
+    Com_Printf(0, "  git status: %s\n", BO1_BUILD_GIT_STATUS);
+    Com_Printf(0, "  built utc:  %s\n", BO1_BUILD_DATE_UTC);
+    Com_Printf(0, "  built local: %s\n", BO1_BUILD_DATE_LOCAL);
+    Com_Printf(0, "  config:     %s\n", BO1_BUILD_CONFIG);
+    Com_Printf(0, "  arch:       %s\n", BO1_BUILD_ARCH);
+    Com_Printf(0, "  compiler:   %s\n", BO1_BUILD_COMPILER);
+    Com_Printf(0, "  retail:     %s (fixed 2010 identity, not this port build)\n", Com_GetBuildVersion());
 }
 

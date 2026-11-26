@@ -302,7 +302,7 @@ void __cdecl UI_DrawBuildNumber(int contextIndex)
     scale = Com_GetChangelist();
     BuildNumber = Com_GetBuildNumber();
     BuildName = Com_GetBuildName();
-    text = va("%s.%i [CL:%d]", BuildName, BuildNumber, scale);
+    text = va("%s.%i [CL:%d] %s", BuildName, BuildNumber, scale, Com_GetBO1BuildLabel());
     width = UI_TextWidth(text, 64, fh, ui_buildSize->current.value);
     UI_DrawText(
         &scrPlaceView[contextIndex],

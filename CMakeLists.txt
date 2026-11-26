@@ -20,6 +20,17 @@ set(DW_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/DemonWare")
 
 include(cmake_files.cmake)
 
+# ----- Generated build info (Task 16c) -----
+# cmake/build_info.cmake queries git and writes <build>/generated/bo1_build_info.h
+# at configure time; the bo1_build_info target refreshes it on every build so a
+# commit or a tracked modification is reflected without a manual CMake re-run.
+# -DBO1_GIT_EXECUTABLE=<path> overrides the detected git; an empty value
+# (-DBO1_GIT_EXECUTABLE=) simulates a machine without git (SHA becomes "unknown").
+set(BO1_GIT_EXECUTABLE "AUTO" CACHE STRING
+    "git.exe for the generated build info (AUTO = detect; empty = simulate no git)")
+include(cmake/build_info.cmake)
+set(BO1_BUILD_INFO_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_info.h")
+
 # phys_gjk.cpp specific flag (experimental)
 set_source_files_properties(
     "${SRC_DIR}/physics/phys_gjk.cpp"
@@ -71,10 +82,19 @@ target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/li
 target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libtomcrypt-1.17/src/headers")
 target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libtommath-1.0")
 target_include_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libvpx-1.5.0/include")
+target_include_directories(BO1Zombies PUBLIC "${CMAKE_BINARY_DIR}/generated")
 # DXSDK_DIR: the June 2010 DirectX SDK root (Include/, Lib/x86/). Defaults to its installer's path;
 # pass -DDXSDK_DIR=<dir> to use an extracted copy instead.
 set(DXSDK_DIR "C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)" CACHE PATH "June 2010 DirectX SDK root")
 target_include_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Include")
+
+# Task 16c: Release/Debug/Profile from the generator ($<CONFIG> cannot be expanded
+# by configure_file), and recompile com_buildinfo.cpp when the generated header
+# changes. The custom target runs before the compiler reads the header.
+target_compile_definitions(BO1Zombies PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")
+set_source_files_properties("${SRC_DIR}/universal/com_buildinfo.cpp"
+    PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER}")
+add_dependencies(BO1Zombies bo1_build_info)
 
 # ----- Library directories -----
 target_link_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Lib/x86")
