@@ -1,10 +1,64 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-26 (Task 10 DONE: the SP front-end menu opens again, the LAN
-lobby lists 10 connected players (`docs/shots/task10-lobby-10players.jpg`), and
-`bo1_lobbystart` moves all 10 into the zombie map without dropping them). Read
-`PLAN.md` (goals, tasks, code locations) and `COMPILING.md` (requirements,
-build/run steps) first.
+Updated: 2026-11-26 (Task 11 DONE: the real Windows dedicated server ran a
+10-player zombie round and a 9-player game with a 10th client that spectated and
+spawned after round 1). Read `PLAN.md` (goals, tasks, code locations) and
+`COMPILING.md` (requirements, build/run steps) first.
+
+## Task 11 — Windows dedicated server + running-game late join (DONE, 2026-11-26)
+
+Full write-up: `docs/task11-dedicated.md`. Evidence JPGs (800×600):
+`docs/shots/task11-dedicated-play.jpg` (128,502 B: 10-row scoreboard, zombie
+world, HUD) and `docs/shots/task11-late-join.jpg` (124,873 B: the late joiner's
+view after round 1, all 10 rows, Player 10 3000 points). Working copies in
+`%TEMP%\opencode\`.
+
+- **No new build target was needed.** The port already has a real dedicated
+  path: `BO1Zombies.exe +set dedicated 1` runs without a renderer and without a
+  local client; `tools\headless.ps1` without `-Client` is the windowless
+  dedicated form (Task 9 used it), and the plain `dedicated 1` run has only a
+  server console. The client exe is unchanged. The incremental Win32 Release
+  build succeeded (`BO1Zombies.exe` 11,480,576 B, same as Task 10; `copy_mods`
+  copied the new test mod). The plain dedicated run needs `localization.txt` +
+  the runtime DLLs in its working directory (a bare folder fails at
+  `zone\(null)\en_code_pre_gfx_mp.ff`); running from `build\Release` exited 0.
+- **Gather/start (server-side lobby):** the server loads
+  `zombie_cod5_prototype`; clients `+connect`. The retail `difficulty_init`
+  waits for `all_players_connected` with `bo1_expectedplayers` (server dvar);
+  when the expected-th client connects, the initial points are granted and
+  `start_of_round` fires. No client UI/ready trigger is needed; the admin can
+  force a start with the server-console `bo1_lobbystart <map>`
+  (`SV_MapRestart` keeps the clients). `bo1_expectedplayers` 10 was used.
+- **10-player dedicated run (`t11-play10-a`):** `Server: zombie_cod5_prototype`;
+  all 10 `CS_FREE -> CS_CONNECTED -> CS_CLIENTLOADING`;
+  `task8_spawn t=41350 n=10 ... counts=1/3/3/3`;
+  `task8_probe t=45050 n=10` all `h=100 al=1 ss=playing`;
+  `start_of_round t=51600 rn=1 n=10 unfrozen=10`; `task8_zombies ... ec=19`
+  (19 zombies, no 4-player cap); `task9_shot` scheduled to Player 1; zero
+  `BO1_HEADLESS ASSERT`/`Com_ERROR:`, host + all clients exit 0. JPG
+  `task11-dedicated-play.jpg`.
+- **Late join (`t11-late-e`):** 9 initial clients with
+  `bo1_expectedplayers 9`: `task8_spawn n=9`, `start_of_round rn=1 n=9`.
+  Player 10 connected at t=66.75 s: `kbcoop_points apply ... player=Player 10
+  source=initial points=3000`; `late_join ... ss=spectator h=100 score=0`
+  (no mid-round spawn). A test-only cull killed the 18 remaining zombies
+  (`task11ded`), `end_of_round t=102500 rn=1 ec=0`, `late_spawn t=102500
+  player=Player 10 ss=playing h=100 al=1 score=3000`; round 2
+  `start_of_round t=115000 rn=2 n=10`; the late joiner later moved
+  `d=m=200.797` units. Zero `Timing out client`/assert/Com_ERROR; all 10
+  clients + host exit 0. JPG `task11-late-join.jpg`.
+- **Test helper:** `mods/task11ded` is inert unless `task11_kill_zombies 1`; it
+  waits for `kbcoop_late`, waits `task11_kill_delay_ms` (35 s), culls the
+  remaining axis actors to end the round, logs
+  `late_join/late_state/end_of_round/late_spawn`, and pushes the screenshot
+  commands to the late joiner with `SetClientDvar`. Normal dedicated play uses
+  `fs_mods kbcoop,task8shots` and does not need it.
+- **LAN note:** the headless wrapper binds `127.0.0.1`; for real LAN clients use
+  the plain dedicated launcher with `net_ip 0.0.0.0` and allow UDP 3074. The
+  evidence ran on loopback on one machine.
+- **Task 11b was NOT implemented:** the empty-server reset, 20 s join window,
+  score-source matrix and GUID restore remain for Part A (now) / Part B (after
+  Task 18). Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
 
 ## Task 10 — SP front-end lobby, 10 players (DONE, 2026-11-26)
 
@@ -162,10 +216,11 @@ The user was off; all input was automated with SendInput. No
 - Task 8 is DONE; Task 9 (all zombie maps, 10 players) is DONE too (2026-11-26,
   see the Task 9 section above).
 
-## Current session state (2026-11-25-26, Task 9 done; Task 10 next)
+## Current session state (2026-11-26, Task 11 done; Task 11b Part A next)
 
 - Tasks 4-7 DONE (commits `c5ce3d3`, `b3f9086`, `77dd988`; JPGs in `docs/shots/`).
-  Task 8 and Task 9 are DONE; latest head `12c206f`. Project rules: detailed
+  Tasks 8-11 are DONE; Task 10 head `0655524` and the Task 11 commit follow it.
+  Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
   `c546d4d`. Plan additions: Task 15 sound selector (`0f979f4`), Task 16
@@ -256,10 +311,14 @@ The user was off; all input was automated with SendInput. No
   Logs `task8-6b`/`task8-6c-*`/`task8-6d-*`/`task8-6e-*`/`task8-8a-*`/
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
-- Next: **Task 11** (dedicated server, Windows). Task 8, Task 9 and Task 10 are
-  DONE: Task 9 covers all eleven zombie zones with 10 players and a JPG per map
+- Next: **Task 11b Part A** (dedicated-server empty reset / join window /
+  late-join matrix). Task 8, Task 9, Task 10 and Task 11 are DONE: Task 9 covers
+  all eleven zombie zones with 10 players and a JPG per map
   (`docs/task9-results.md`); Task 10 adds the SP front-end LAN lobby and
-  `bo1_lobbystart` (`docs/task10-lobby.md`). New plan tasks: Task 11b
+  `bo1_lobbystart` (`docs/task10-lobby.md`); Task 11 adds the dedicated-server
+  play + running-game late-join evidence (`docs/task11-dedicated.md`, JPGs
+  `docs/shots/task11-dedicated-play.jpg` and
+  `docs/shots/task11-late-join.jpg`). New plan tasks: Task 11b
   dedicated-server late-join (`6b107bd`; Part A after Task 11, Part B after
   Task 18) and Task 16b crash dump/agent handoff (`ed2cdf5`). Task 18 is
   Win10/11-first with Win7 alternatives as research (`85cef5d`); no Win7

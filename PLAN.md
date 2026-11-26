@@ -248,6 +248,12 @@ In `bo1zm10`, in order:
 ## Iteration 2 tasks (added 2026-11-25 by the user — in order, each in its own
 subagent, strictly sequential; no parallel runs, not enough resources)
 
+**Current state (2026-11-26): Tasks 1-11 DONE.** Task 11 built/ran the real
+dedicated Windows server (10 players in a zombie round) and verified the
+running-game late join (9 players + a 10th spectator spawned after the round).
+Next: **Task 11b Part A** (empty reset / join window / late-join matrix), then
+Task 12. Task 20 (full build) and Task 21 (packaging) remain ON HOLD.
+
 **Current state (2026-11-25):** Tasks 1-3 DONE. **Task 4 DONE** on **Nacht der
 Untoten** (`zombie_cod5_prototype`, fast final run "task4-fast3"): 2-player
 zombies with names **Player 1** (slot 0, headed host) and **Player 2** (slot 1,
@@ -571,6 +577,36 @@ port, record it and continue with the next.
    gamer is spawned **once the current round finishes** (all zombies killed).
    **JPG evidence:** clients playing through the dedicated server, and the late
    joiner spawned after the round ends.
+
+   **DONE (2026-11-26).** No new build target was needed: the port already has a
+   real dedicated path. `BO1Zombies.exe +set dedicated 1` runs without a
+   renderer, without a local client and (in the `bo1_headless` form used by Task 9)
+   without a window; `tools\headless.ps1` without `-Client` is the windowless
+   dedicated server, and the plain `dedicated 1` run has only a server console.
+   The incremental Win32 Release build succeeded (`BO1Zombies.exe` 11,480,576 B,
+   unchanged from Task 10; `copy_mods` copied the new test mod). The dedicated
+   server does not need a separate executable; the client exe is unchanged.
+   **Gather/start:** the dedicated server loads `zombie_cod5_prototype`; clients
+   `+connect` and the retail `difficulty_init` waits for `all_players_connected`
+   with `bo1_expectedplayers` (server-side gather). With 10 expected clients all
+   ten reached `CS_CLIENTLOADING`, `task8_spawn` placed all ten (`n=10`,
+   `counts=1/3/3/3`), and `start_of_round rn=1 n=10` fired; 19 zombies ran
+   (`ec=19`), so there is no 4-player cap. The admin can force a start with the
+   server-console `bo1_lobbystart <map>` (`SV_MapRestart` keeps the clients).
+   **Late join:** with `bo1_expectedplayers 9`, round 1 ran with nine players;
+   Player 10 connected at t=66.75 s, `mods/kbcoop` made it a spectator
+   (`late_join ... ss=spectator`), it did not spawn mid-round, and after the
+   round's remaining zombies were killed `end_of_round` fired at t=102.5 s and
+   `late_spawn ... ss=playing ... score=3000` followed in that server frame
+   (`kbcoop_points apply source=initial points=3000`); round 2 started with
+   `n=10` and the late joiner later moved 200.797 units (`d=m=200.797`).
+   **Evidence:** `docs/shots/task11-dedicated-play.jpg` (800x600, 128,502 B; 10-row
+   scoreboard, zombie world, HUD) and `docs/shots/task11-late-join.jpg` (800x600,
+   124,873 B; late joiner's view, all 10 rows, Player 10 3000). Full commands,
+   logs, the test-only `mods/task11ded` round cleaner, distribution layout
+   (relative paths) and limitations: `docs/task11-dedicated.md`. Zero
+   `BO1_HEADLESS ASSERT`/`Com_ERROR:` on both evidence runs; all processes exited
+   0. Task 11b (empty reset/join window/scoring matrix) was NOT implemented.
 9. **Task 11b - late-joining test on the dedicated server** (user instruction
     2026-11-26; after Task 11, scoring part after Task 18):
 

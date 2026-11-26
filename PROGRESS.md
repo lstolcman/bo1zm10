@@ -1476,3 +1476,62 @@ game with 10. Result: **done**, evidence `docs/shots/task10-lobby-10players.jpg`
 - **Logs:** `%TEMP%\opencode\t10-10pb-host.log` (10-player lobby),
   `%TEMP%\opencode\t10-10trans-host.log` and `t10-10trans-c2..c10.log` (lobby ->
   game transition).
+
+## 2026-11-26 - Task 11 DONE (Windows dedicated server + running-game late join)
+
+Goal: a Windows dedicated server that clients join and play zombies on, with the
+SP-lobby gather/start model and a late joiner that spectates and spawns once the
+current round ends (all zombies killed). Result: **done**; evidence
+`docs/shots/task11-dedicated-play.jpg` (800x600, 128,502 B) and
+`docs/shots/task11-late-join.jpg` (800x600, 124,873 B); write-up
+`docs/task11-dedicated.md`.
+
+- **No new target was needed.** The port already has a real dedicated path:
+  `IsDedicatedServer`/`StartingDedicatedServer` plus the headless suffix in
+  `src/win32/win_main.cpp` (`+set dedicated 1`, no renderer, no local client,
+  no window in the `bo1_headless` form). `tools\headless.ps1` without `-Client`
+  is the windowless dedicated server Task 9 used. The client exe is unchanged.
+  Incremental Win32 Release build succeeded (BO1Zombies.exe 11,480,576 B, same
+  as Task 10; `copy_mods` copied `mods/task11ded`).
+- **Plain dedicated run:** `BO1Zombies.exe +set dedicated 1 ...` from
+  `build\Release` exited 0 (`Current language: english`,
+  `Server: zombie_cod5_prototype`, `bo1_autoquit ... sv_running 1`). It has only
+  a server console. A bare run folder fails at
+  `zone\(null)\en_code_pre_gfx_mp.ff` because `Win_InitLocalization` reads
+  `localization.txt` from the working directory; a complete folder works.
+- **Gather/start:** the dedicated server loads the zombie map; clients
+  `+connect`; the retail `difficulty_init` waits for `all_players_connected`
+  with `bo1_expectedplayers` (server-side gather). `bo1_expectedplayers 10`
+  with 10 clients produced `task8_spawn t=41350 n=10 counts=1/3/3/3`,
+  `task8_probe t=45050 n=10` all `h=100 al=1 ss=playing`,
+  `start_of_round t=51600 rn=1 n=10`, and `task8_zombies ... ec=19` (19
+  zombies, no 4-player cap). No `BO1_HEADLESS ASSERT`/`Com_ERROR:`; host and
+  all 10 clients exited 0. A server-console `bo1_lobbystart <map>` can force a
+  start (`SV_MapRestart` reconnects the clients).
+- **Running-game late join (`t11-late-e`):** 9 initial clients
+  (`bo1_expectedplayers 9`): `task8_spawn n=9`, `start_of_round rn=1 n=9`;
+  Player 10 connected at t=66.75 s: `kbcoop_points apply ... player=Player 10
+  source=initial points=3000`; `late_join ... ss=spectator h=100 score=0`;
+  no mid-round spawn. The 18 remaining zombies were culled by the test-only
+  `mods/task11ded` after a 35 s load/spectate delay; `end_of_round t=102500
+  rn=1 ec=0`, `late_spawn t=102500 player=Player 10 ss=playing h=100 al=1
+  score=3000`; round 2 `start_of_round t=115000 rn=2 n=10`; the late joiner
+  later moved `d=m=200.797` units. Zero timeout/assert/Com_ERROR; all clients
+  and host exited 0.
+- **Test mod:** `mods/task11ded` (new) registers
+  `_zombiemode_ffotd::main_start`; inert unless `task11_kill_zombies 1`. It
+  waits for `kbcoop_late`, waits `task11_kill_delay_ms`, culls axis actors with
+  `DoDamage(health+100, origin)` until the round ends, logs
+  `task11_status late_join/late_state/end_of_round/late_spawn`, and pushes the
+  late joiner's `bo1_clientCommands` screenshots with `SetClientDvar`. Normal
+  dedicated play uses `fs_mods kbcoop,task8shots` only.
+- **Distribution:** `docs/task11-dedicated.md` has relative-path server/client
+  launchers (`%~dp0`, `%1` host), `fs_b`/`fs_h`/`fs_cdpath`, `fs_mods
+  kbcoop,task8shots`, the `task11ded` test-only note, and the LAN binding rule
+  (headless forces 127.0.0.1; plain dedicated uses `net_ip 0.0.0.0`, UDP 3074).
+- **Not done:** Task 11b (empty reset, ~20 s join window, score-source matrix,
+  GUID restore) remains for Part A/Part B. Task 20 (full build) and Task 21
+  (packaging) remain ON HOLD and were not run.
+- **Logs:** `%TEMP%\opencode\t11-play10-a-host.log` (+ `-c1..c10`),
+  `%TEMP%\opencode\t11-late-e-host.log` (+ `-c1..c10`); launcher
+  `%TEMP%\opencode\task11-run.ps1` (temp-only, not committed).
