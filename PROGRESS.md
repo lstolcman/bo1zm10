@@ -74,8 +74,7 @@ listen-server host would show 0; 999 means inactive/unconnected; the ping is a
 `Ping` only; no Task 20 rebuild and no Task 14c/20/21 work.
 
 **Doc/JPG:** `docs/task19-ping.md`,
-`docs/shots/task19-ping-scoreboard.jpg`. Commit: recorded in the follow-up docs
-commit.
+`docs/shots/task19-ping-scoreboard.jpg`. Commit: **`275443c`**.
 
 ## 2026-11-26 — Task 14b (minimal names-only loading list, `waiting for players to load:`)
 

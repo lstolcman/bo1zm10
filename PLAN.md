@@ -1253,8 +1253,8 @@ port, record it and continue with the next.
     attempts (`t19-8p`, `t19-10p-b`, `t19-10p-c`) were the known Task 16
     client-load flake (CS_CLIENTLOADING timeout / 0xC0000005) and were rerun;
     they are not the evidence. Full write-up: `docs/task19-ping.md`. Build:
-    incremental Win32 Release exit 0, `BO1Zombies.exe` 11,490,816 B. Commit:
-    recorded in the follow-up docs commit.
+    incremental Win32 Release exit 0, `BO1Zombies.exe` 11,490,816 B. Commit
+    `275443c`.
 
     **Layout:** shrink the name column a little to make room; keep the existing
     Points, Kills and Headshots columns and the Task 17 row colours. Names may

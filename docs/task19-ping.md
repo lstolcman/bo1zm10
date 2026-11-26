@@ -93,7 +93,7 @@ cmake --build build --config Release
 `build\Release\BO1Zombies.exe` = **11,490,816 bytes**, 2026-11-26 12:16:55
 (before this task: 11,489,792 bytes, 11:41:43). Build logs:
 `%TEMP%\opencode\t19-build-1.log` (first layout) and `t19-build-2.log` (with
-the 20-unit inset). No Task 20 full rebuild was run.
+the 20-unit inset). No Task 20 full rebuild was run. Commit: **`275443c`**.
 
 ## Evidence runs
 

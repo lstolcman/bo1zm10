@@ -24,7 +24,7 @@ Task 14c (minimize button) is REQUESTED, not implemented and is next; Task
   `docs/shots/task19-ping-scoreboard.jpg` (800x600, 132,017 B, 10 rows, pings
   24/39/33/48/38/27/50/32/49/43); 8p/6p clean too. Full write-up and data path:
   `docs/task19-ping.md`. Build `BO1Zombies.exe` 11,490,816 B. No online table or
-  server/network change. Commit hash recorded in the follow-up docs commit.
+  server/network change. Commit `275443c`.
 - **Task 14b DONE (2026-11-26)**: minimal names-only
   `waiting for players to load:` list; `docs/task14b-waiting-list.md`, JPG
   `docs/shots/task14b-waiting-list.jpg`.
