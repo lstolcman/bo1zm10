@@ -4,7 +4,7 @@ Status: **DONE (2026-11-26)**, commit `edf53a2`. The normal 800x600 windowed
 game window now has a **minimize** button next to the close X. Borderless and
 exclusive fullscreen, the close path and the 800x600 client size are unchanged.
 
-Follow-up (2026-11-26): the **resize path**
+Follow-up (2026-11-26, commit `3847095`): the **resize path**
 (`R_ResizeWindow`, `src/gfx_d3d/r_init.cpp:796-801`) now also sets
 `WS_MINIMIZEBOX`, so the button also survives `vid_restart` / a video-setting
 change. Before the follow-up that branch re-applied `0x00C80000` and the button

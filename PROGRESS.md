@@ -80,7 +80,7 @@ statement. `PLAN.md` Task 14c stays DONE with the follow-up note; next executabl
 task remains **Task 16** (Task 16c/16b still REQUESTED). Note: one early
 exploratory post-fix run had the second minimize self-restore after ~1 s (style
 stayed `0x14CA0000`); it did not reproduce in the clean run, whose 100 ms-sampled
-3 s holds both passed. No Task 20/21 work.
+3 s holds both passed. No Task 20/21 work. Commit `3847095`.
 
 ## 2026-11-26 — Task 14c (minimize button on the CoD window)
 

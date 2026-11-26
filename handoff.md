@@ -106,7 +106,7 @@ Doc: `docs/task14c-window.md`. Transcripts/logs
 `%TEMP%\opencode\task14c-window\t14c-{c,before,borderless2,fullscreen2}-*`.
 Commit `edf53a2`.
 
-**Resize-path follow-up (2026-11-26).**
+**Resize-path follow-up (2026-11-26, commit `3847095`).**
 `R_ResizeWindow`'s normal-window branch (`r_init.cpp:796-801`) re-applied
 `13107200` (`0x00C80000`, no minimize box), so a `vid_restart`/resolution change
 removed the button until restart. It now sets
