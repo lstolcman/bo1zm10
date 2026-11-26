@@ -5,18 +5,35 @@ Updated: 2026-11-26 (Task 19 DONE; Task 14b DONE; Tasks 8-13, 14b, 19, 15 and
 is MOVED off `main` to branch `task14-loading-screen` (`d5467d1`). Task 11b Part
 B pending Task 18. Linux work is STOPPED: Task 11c is STOPPED / WIP on branch
 `task11c-linux-dedicated`, Task 11d is deferred; nothing is merged to `main`.
-Task 14c (minimize button) is REQUESTED, not implemented and is next; Task
-20/21 ON HOLD). Read `PLAN.md` (goals, tasks, code locations) and
-`COMPILING.md` (requirements, build/run steps) first.
+Task 14c (minimize button) is REQUESTED, not implemented and is next; Task 16c
+(generated build info) and Task 16b (crash report bundle) are REQUESTED and run
+after Task 16 in that order. Task 20/21 ON HOLD). Read `PLAN.md` (goals, tasks,
+code locations) and `COMPILING.md` (requirements, build/run steps) first.
 
 ## Plan state (2026-11-26)
 
 - **Order:** `Task 14b -> Task 19 (ping) -> Task 14c -> Task 15 -> Task 16 ->
-  Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 19 is DONE; the
-  next executable task is **Task 14c** (window minimize button). Task 20/21 stay
-  ON HOLD and last; Task 11b is a lettered track (Part B after Task 18). Task 14
-  (heavy C++ status screen) is not mainline: it is on branch
+  Task 16c -> Task 16b -> Task 17 -> Task 18 -> Task 20 -> Task 21`. Task 19 is
+  DONE; the next executable task is **Task 14c** (window minimize button).
+  Task 20/21 stay ON HOLD and last; Task 11b is a lettered track (Part B after
+  Task 18). Task 14 (heavy C++ status screen) is not mainline: it is on branch
   `task14-loading-screen`.
+- **Task 16c (generated build info) and Task 16b (crash report bundle) are
+  REQUESTED / not implemented.** 16c runs first: it generates full/short git
+  SHA, `-dirty`, branch, build date/time and config at build time (the current
+  `src/universal/com_buildinfo.h:3-6` values are the fixed 2010 retail
+  `794515/61/CODPCAB-V64/Fri Nov 05 11:33:52 2010`) and exposes them to the
+  startup log, `version`/`bo1_buildinfo` and the crash report. 16b then writes
+  every crash to
+  `C:\Users\<username>\Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
+  (Documents known folder, OneDrive-safe; fallbacks `%USERPROFILE%\Documents`
+  and `%LOCALAPPDATA%`, `bo1_crash_dump_dir` override) with a **binary**
+  `MiniDumpWriteDump` `.dmp` (`MDMP`) and a **text** `crash.txt` header
+  (timestamp, build SHA/date, OS, GPU/driver, CPU/RAM, role/map/players,
+  exception, dump size/magic), `README.txt` + `crash-report.zip` for one-step
+  sending, retention/privacy rules and a recursion guard. The dump is not text;
+  the header is. Task 16b quotes the 16c values, not the working tree at crash
+  time.
 - **Task 19 DONE (2026-11-26)**: ping column on the zombie Tab board. Name
   `0.625` -> `0.525`, Ping `0.1f` `CGAME_SB_PING` alignment 2 as the rightmost
   column; solo table count 5; header right-aligned; 20-unit extra right inset
@@ -670,7 +687,8 @@ The user was off; all input was automated with SendInput. No
   applied on `snd_restart` or at the next level load. **Task 19 (ping) is DONE
   (2026-11-26)** (`docs/task19-ping.md`, JPG
   `docs/shots/task19-ping-scoreboard.jpg`); next is Task 14c (minimize button),
-  then Task 16.
+  then Task 16, Task 16c (generated build info) and Task 16b (crash report
+  bundle), in that order.
   Project rules: detailed
   commit messages, new `AGENTS.md` + PLAN.md Rules (`a02275a`). Task 8 fixes
   landed: model wrapper `456d761`, deadlock fix `298a779`, late-join points
@@ -769,7 +787,9 @@ The user was off; all input was automated with SendInput. No
   `task8-10a-*` in `%TEMP%\opencode`. Four 0-byte untracked artifacts
   (`task8-dry.ps1`, `task8fast{6,8,10}d.cfg`) - do not stage.
 - Next: **Task 14c** (window minimize button), then **Task 16** (stuck player /
-  client-load crash). Task 19 (ping column) is DONE (2026-11-26). Task 8, Task 9, Task 10,
+  client-load crash), **Task 16c** (generated build info) and **Task 16b**
+  (crash report bundle), in that order. Task 19 (ping column) is DONE
+  (2026-11-26). Task 8, Task 9, Task 10,
   Task 11, Task 11b Part A, Task 12, Task 13 and Task 15 are DONE: Task 9
   covers all eleven zombie
   zones with 10 players and a JPG per map (`docs/task9-results.md`); Task 10 adds
@@ -791,7 +811,9 @@ The user was off; all input was automated with SendInput. No
   on branch `task11c-linux-dedicated` (resumable handoff
   `docs/task11c-linux-handoff.md` there; not merged to main); **Task 11d (full
   Linux client) is STOPPED / DEFERRED**; no Linux work is running. Task 14b is
-  DONE; Task 14c is REQUESTED, not implemented. Task 18 is Win10/11-first with
+  DONE; Task 14c is REQUESTED, not implemented. Task 16c (generated build info)
+  and Task 16b (crash report bundle) are also REQUESTED / not implemented and
+  run after Task 16 in that order. Task 18 is Win10/11-first with
   Win7 alternatives as research (`85cef5d`); no Win7 build/run is required. Task 20
   (full build) and Task 21 (packaging) remain on hold; do not execute them. Each task
   remains in its own subagent; commits follow the detailed-message rule in

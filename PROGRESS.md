@@ -3,6 +3,72 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-26 — plan extension: crash reports + generated build info (user instruction)
+
+Plan-only change; **no code was implemented, nothing was built or run, and no
+JPG was created.** User instruction: when the game crashes, the player must have
+an easy way to send the report to the developers; the report must live under the
+user's Documents (not the install/build folder), and a crash dump must be
+understood as a **binary** Windows minidump with the human-readable header in a
+separate text file. The build must also carry the real build date and git commit
+instead of the fixed retail build info.
+
+**Confirmed current build info (hardcoded, read-only audit):**
+`src/universal/com_buildinfo.h:3-6` — `CHANGELIST_NUMBER = 794515`,
+`BUILD_NUMBER = 61`, `BUILD_MACHINE = "CODPCAB-V64"`,
+`BUILD_TIME = "Fri Nov 05 11:33:52 2010"`;
+`src/universal/com_buildinfo.cpp:7-14` prints
+`7.0.61 CL(794515) CODPCAB-V64 Fri Nov 05 11:33:52 2010`, `:48-51` returns
+`COD_T5_R MP`; `src/qcommon/common.cpp:1950-1952` prints it with a fixed
+`Nov    5 2010`, `:2066-2078` fills the `version` dvar (the zombie branch
+hardcodes the 2011 SP string `7.0.152 CL(966072) ...`); `win_mini_dumper.cpp:6-9`
+duplicates the constants and `:67-81` names dumps with them; the dump writer
+`win_mini_dumper.cpp:127-132` is stubbed (`return 0;`, real body `#if 0`);
+`PrivateUnhandledExceptionFilter` is `win_main.cpp:2172-2323` (not 2099) and
+`Com_Error(ERR_FATAL)` is at `:2320-2322`; the headless path writes
+`main\bo1_emergency.log`.
+
+**New order:**
+`Task 14b -> Task 19 -> Task 14c -> Task 15 -> Task 16 -> Task 16c -> Task 16b ->
+Task 17 -> Task 18 -> Task 20 -> Task 21`.
+Task 14c is still next; Task 16c and Task 16b are REQUESTED / not implemented.
+Task 19, Task 14b, Task 15, Task 11b Part A and the earlier tasks keep their
+status; Task 20/21 stay ON HOLD; Task 11c/11d stay stopped.
+
+**Task 16c (new, runs before 16b):** generate at build/configure time and embed
+the full git SHA, short SHA (7+), `-dirty` (tracked changes only;
+`git status --porcelain --untracked-files=no`, so untracked `todos/`/artifacts do
+not count), branch, build date/time (UTC + local), config, arch and
+compiler/CMake versions; `unknown` when git is unavailable. Direction:
+`cmake/build_info.cmake` + `bo1_build_info.h.in` via `configure_file()` into the
+build dir, `BO1_BUILD_*` macros, a second startup line
+`BO1 <short>[-dirty] <date> <config>`, `version`/`bo1_buildinfo`; keep the
+retail `7.0.61 CL(...)` string for compatibility and do not overflow
+`com_buildinfo.cpp:6`'s 128-byte buffer. Acceptance includes a clean build whose
+SHA equals `git rev-parse HEAD`, a tracked modification showing `-dirty`, a
+fresh commit updating without source edits, and a real 800x600 JPG
+`docs/shots/task16c-build-info.jpg` (not faked).
+
+**Task 16b (extended, runs after 16c):** crash bundles go to
+`C:\Users\<username>\Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
+via `SHGetKnownFolderPath(FOLDERID_Documents)` (OneDrive-redirected Documents
+works; fallbacks `%USERPROFILE%\Documents`, `%LOCALAPPDATA%`;
+`bo1_crash_dump_dir` override), one subfolder per crash, no admin. The `.dmp` is
+a **binary** `MiniDumpWriteDump` minidump (`MDMP`), not readable text; the
+human-readable header goes in `crash.txt`/`report.md` (first lines: format
+version, local+UTC time, full/short build SHA + dirty + branch, build date,
+product, OS, CPU/RAM, GPU/vendor/driver/VRAM, sound device, role/map/gametype/
+players/round/level time, exception code/address/module+offset/thread, dump
+path/size/magic, command line, `fs_mods`, modules, last ~200 log lines) plus the
+existing exception/stack/symbolization/handoff procedure. Easy send: `README.txt`
++ `crash-report.zip` with the text files and the `.dmp` under a size cap,
+non-headless message box with Open folder/Copy path/Close,
+`bo1_crashreport_open`/`bo1_crashreport_zip`. Retention 20 reports or ~2 GB,
+pruned only inside the crashdumps root; no raw HWID/Steam-ID/serial; recursion
+guard over report+zip+message box+`Com_Error`, one report then exit, dedicated/
+headless never blocked. Build SHA comes from Task 16c, not the crash-time tree.
+JPG `docs/shots/task16b-crash-report.jpg` when implemented; not faked.
+
 ## 2026-11-26 — Task 19 (ping column on the zombie Tab scoreboard)
 
 Goal: show each player's ping in ms as the rightmost Tab column, shrink the name
