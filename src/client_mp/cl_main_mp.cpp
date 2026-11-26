@@ -3982,7 +3982,15 @@ cmd_function_s SV_SaveGameLastCommit_f_VAR;
 static void __cdecl CL_SPFrontEndNoOp_f()
 {
 }
-static const char *s_spFrontEndNoOpCommands[] = { "xstopparty", "xstopprivateparty" };
+static const char *s_spFrontEndNoOpCommands[] = { "xstopparty", "xstopprivateparty",
+    // zombies: the stock Private Match item (GoToCustom) also runs these. There is no Xbox Live
+    // party backend, and the SP front end is already the listen server, so starting/leaving a
+    // party needs no work; without the commands the click printed "Unknown command" on screen.
+    // check_chat_input / ui_enumeratesaved come from the same lobby and chat items.
+    "xstartpartyhost", "xstartprivateparty", "xpartyveto", "check_chat_input", "ui_enumeratesaved",
+    // the custom-game / theater flows and the lobby's party-state push; no backend, nothing to do.
+    // (downloadCustomGametype stays out: ui_gametype_custom_mp.cpp already registers it.)
+    "xupdatepartystate", "xpartyupdatedemo" };
 static cmd_function_s s_spFrontEndNoOpCommandVars[ARRAY_COUNT(s_spFrontEndNoOpCommands)];
 cmd_function_s SV_SaveGameLastCommit_f_VAR_SERVER;
 

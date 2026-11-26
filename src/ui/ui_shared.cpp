@@ -4359,6 +4359,42 @@ void __cdecl Item_TextField_BeginEdit(int localClientNum, int contextIndex, item
     }
 }
 
+// zombies: menu_xboxlive_privatelobby's 'partyList' listbox is fed by the Xbox Live party
+// feeder. This build has no party backend (BO1_LIVE is not defined), so the box stayed empty
+// even while the listen server had players. Repoint it at feeder 7 (UI_BuildPlayerList, every
+// connected client) and lay it out for the stock 235x100 box; the stock menu asset is used as-is.
+static void BO1_OfflinePrivateLobby_RepointList(menuDef_t *menu)
+{
+#ifndef BO1_LIVE
+    if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "menu_xboxlive_privatelobby") )
+        return;
+    itemDef_s *item = Menu_FindItemByName(menu, "partyList");
+    listBoxDef_s *list = item ? Item_GetListBoxDef(item) : nullptr;
+    if ( !list || list->special == 7.0f )
+        return;
+    list->special = 7.0f; // UI_FeederCount case 7 = UI_BuildPlayerList (connected clients)
+    list->maxRows = 4;
+    list->numColumns = 2;
+    list->elementHeight = 22.0f;
+    list->elementWidth = 0.0f;
+    list->drawPadding = 0;
+    memset(list->columnInfo, 0, sizeof(list->columnInfo));
+    // feeder 7 column 0 is a white icon (no image in this port): move it off the list and put the
+    // names at the left edge, as bo1_lobbylist does for menu_players.
+    list->columnInfo[0].rect.x = -1000.0f;
+    list->columnInfo[0].rect.w = 1.0f;
+    list->columnInfo[0].rect.h = 22.0f;
+    list->columnInfo[0].maxChars = 4;
+    list->columnInfo[0].rect.vertAlign = 4;
+    list->columnInfo[1].rect.x = 6.0f;
+    list->columnInfo[1].rect.w = 220.0f;
+    list->columnInfo[1].rect.h = 22.0f;
+    list->columnInfo[1].maxChars = 32;
+    list->columnInfo[1].rect.vertAlign = 4;
+    Com_Printf(13, "Menus_Open: offline private lobby lists feeder 7 (connected clients)\n");
+#endif
+}
+
 void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
 {
     int openSlideSpeed; // [esp+0h] [ebp-1Ch]
@@ -4380,6 +4416,7 @@ void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
             dc->Menus[ia]->window.name ? dc->Menus[ia]->window.name : "");
         Window_RemoveDynamicFlags(dc->contextIndex, &dc->Menus[ia]->window, 2);
     }
+    BO1_OfflinePrivateLobby_RepointList(menu);
     Menus_AddToStack(localClientNum, dc, menu);
     if ( dc->enableSlideAndFadeEffectForMenu )
     {

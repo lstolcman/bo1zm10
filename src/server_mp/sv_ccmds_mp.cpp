@@ -172,6 +172,9 @@ cmd_function_s SV_MapRestart_f_VAR;
 cmd_function_s SV_MapRestart_f_VAR_SERVER;
 cmd_function_s SV_LobbyStart_f_VAR;
 cmd_function_s SV_LobbyStart_f_VAR_SERVER;
+static void __cdecl SV_PartyGo_f();
+cmd_function_s SV_PartyGo_f_VAR;
+cmd_function_s SV_PartyGo_f_VAR_SERVER;
 static void __cdecl SV_LobbyStart_f();
 cmd_function_s SV_FastRestart_f_VAR;
 cmd_function_s SV_FastRestart_f_VAR_SERVER;
@@ -236,6 +239,8 @@ void __cdecl SV_AddOperatorCommands()
         Cmd_AddServerCommandInternal("map_restart", SV_MapRestart_f, &SV_MapRestart_f_VAR_SERVER);
         Cmd_AddCommandInternal("bo1_lobbystart", Cbuf_AddServerText_f, &SV_LobbyStart_f_VAR);
         Cmd_AddServerCommandInternal("bo1_lobbystart", SV_LobbyStart_f, &SV_LobbyStart_f_VAR_SERVER);
+        Cmd_AddCommandInternal("xpartygo", Cbuf_AddServerText_f, &SV_PartyGo_f_VAR);
+        Cmd_AddServerCommandInternal("xpartygo", SV_PartyGo_f, &SV_PartyGo_f_VAR_SERVER);
         Cmd_AddCommandInternal("fast_restart", Cbuf_AddServerText_f, &SV_FastRestart_f_VAR);
         Cmd_AddServerCommandInternal("fast_restart", SV_FastRestart_f, &SV_FastRestart_f_VAR_SERVER);
         Cmd_AddCommandInternal("map", Cbuf_AddServerText_f, &SV_Map_f_VAR_0);
@@ -444,6 +449,20 @@ static void __cdecl SV_LobbyStart_f()
         return;
     Com_Printf(0, "bo1_lobbystart: mapname '%s' -> '%s' (SV_MapRestart keeps the clients)\n",
         sv_mapname->current.string, map);
+    Dvar_SetString((dvar_s *)sv_mapname, map);
+    SV_MapRestart(0);
+}
+
+// zombies: the stock private-match lobby's Start Match item runs `xpartygo`. Retail asked the
+// Xbox Live party to load the match; offline the SP front end is the listen server, so start the
+// level named by ui_mapname (menu_xboxlive_privatelobby sets zombie_theater) with the same
+// SV_MapRestart path as bo1_lobbystart, which keeps the connected clients.
+static void __cdecl SV_PartyGo_f()
+{
+    const char *map = Dvar_GetString("ui_mapname");
+    if (!map || !map[0])
+        map = "zombie_theater";
+    Com_Printf(0, "xpartygo: offline private match, starting '%s'\n", map);
     Dvar_SetString((dvar_s *)sv_mapname, map);
     SV_MapRestart(0);
 }

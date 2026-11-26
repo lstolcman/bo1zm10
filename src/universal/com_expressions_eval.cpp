@@ -3138,11 +3138,28 @@ void __cdecl ShowZombieMap(int localClientNum, itemDef_s *item, OperandStack *da
     AddOperandToStack(dataStack, &result);
 }
 
+#ifndef BO1_LIVE
+// zombies: this build has no Xbox Live party backend. The SP front end runs its own listen
+// server on the 'frontend' level, so offline we are the party host and a private-match lobby
+// exists while xblive_privatematch is set (the stock Private Match item sets it before opening
+// menu_xboxlive_privatelobby). The stock lobby gates its party list, Start Match, Settings and
+// the leave warning's OK on these expressions; with the stubs at 0 only Lobby Chat and Cancel
+// were drawn.
+static bool BO1_OfflinePrivateParty()
+{
+    return com_sv_running && com_sv_running->current.enabled && Dvar_GetBool("xblive_privatematch");
+}
+#endif
+
 void __cdecl PrivatePartyHostInLobby(int localClientNum, itemDef_s *item, OperandStack *dataStack)
 {
     Operand result; // [esp+0h] [ebp-8h] BYREF
 
     result.internals.intVal = 0;
+#ifndef BO1_LIVE
+    if ( BO1_OfflinePrivateParty() )
+        result.internals.intVal = 1;
+#endif
     result.dataType = VAL_INT;
     if ( uiscript_debug && uiscript_debug->current.integer )
         Expression_TraceInternal("PrivatePartyHostInLobby() = %i\n", result.internals.intVal);
@@ -3203,6 +3220,10 @@ void __cdecl GameHost(int localClientNum, itemDef_s *item, OperandStack *dataSta
 
     result.dataType = VAL_INT;
     result.internals.intVal = 0;
+#ifndef BO1_LIVE
+    if ( BO1_OfflinePrivateParty() )
+        result.internals.intVal = 1;
+#endif
     if ( uiscript_debug && uiscript_debug->current.integer )
         Expression_TraceInternal("GameHost() = %i\n", result.internals.intVal);
     AddOperandToStack(dataStack, &result);
@@ -3214,6 +3235,10 @@ void __cdecl InLobby(int localClientNum, itemDef_s *item, OperandStack *dataStac
 
     result.dataType = VAL_INT;
     result.internals.intVal = CL_GetLocalClientConnectionState(localClientNum) == 10;
+#ifndef BO1_LIVE
+    if ( BO1_OfflinePrivateParty() )
+        result.internals.intVal = 1;
+#endif
     if ( uiscript_debug && uiscript_debug->current.integer )
         Expression_TraceInternal("InLobby() = %i\n", result.internals.intVal);
     AddOperandToStack(dataStack, &result);
@@ -3255,11 +3280,12 @@ void __cdecl PrivatePartyHost(int localClientNum, itemDef_s *item, OperandStack 
     result.dataType = VAL_INT;
     result.internals.intVal = 0;
 #ifndef BO1_LIVE
-    // zombies: no party backend in this build. The stock menu_xboxlive hides Find Match and
-    // Private Match behind `privatepartyhost || !inprivateparty`; with the listen server running
-    // InPrivateParty() is true and this host flag was always 0, so both entries disappeared.
-    if ( item && item->parent && item->parent->window.name
-        && !I_stricmp(item->parent->window.name, "menu_xboxlive") )
+    // zombies: no party backend in this build, but the SP front end runs the listen server, so
+    // the local player is the private party host. The stock menu_xboxlive hides Find Match and
+    // Private Match behind `privatepartyhost || !inprivateparty` (InPrivateParty() is true while
+    // com_sv_running), and leavelobbywarning hides its OK behind the same flag, so leaving the
+    // private lobby showed only Cancel.
+    if ( com_sv_running && com_sv_running->current.enabled )
         result.internals.intVal = 1;
 #endif
     if ( uiscript_debug && uiscript_debug->current.integer )

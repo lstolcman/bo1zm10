@@ -2433,6 +2433,17 @@ void Com_InitDvars()
 #endif
     xblive_rankedmatch = _Dvar_RegisterBool("xblive_rankedmatch", 0, 4u, "Current game is a ranked match");
     xblive_privatematch = _Dvar_RegisterBool("xblive_privatematch", 0, 4u, "Current game is a private match");
+    // zombies: the stock private-match menus set these party dvars (menu_xboxlive's Private Match
+    // item and menu_xboxlive_privatelobby's onOpen). This build has no party backend and never
+    // registered them, so Dvar_Command failed and the front end printed "Unknown cmd party_..."
+    // in the corner of the screen. They only carry UI state offline.
+    _Dvar_RegisterInt("party_maxlocalplayers", 2, 1, 4, 0, "Maximum number of local (splitscreen) players in the party");
+    _Dvar_RegisterInt("party_maxlocalplayers_privatematch", 2, 1, 4, 0, "party_maxlocalplayers for a private match");
+    _Dvar_RegisterInt("party_maxplayers_privatematch", 4, 1, 32, 0, "party_maxplayers for a private match");
+    _Dvar_RegisterInt("party_maxlocalplayers_theater", 2, 1, 4, 0, "party_maxlocalplayers for theater");
+    _Dvar_RegisterInt("party_maxplayers_theater", 4, 1, 32, 0, "party_maxplayers for theater");
+    _Dvar_RegisterBool("party_timerVisible", 0, 0, "Show the party countdown timer");
+    _Dvar_RegisterInt("party_readyPercentRequired", 0, 0, 100, 0, "Percent of the party that must be ready");
     useFastFile = _Dvar_RegisterBool("useFastFile", 1, 0x10u, "Enables loading data from fast files.");
     sys_lockThreads = _Dvar_RegisterBool(
                                             "sys_lockThreads",
