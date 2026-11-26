@@ -843,6 +843,98 @@ port, record it and continue with the next.
     `%TEMP%\opencode`; all edits/commits in `bo1zm10`; never edit `bo1z-mp`,
     `bo1-zombies-decompiled`, `KisakBlack`, the PDB folder or
     `pluto_t5_full_game`.
+
+    **Task 16b - readable crash dump + agent handoff on every game crash (user
+    instruction 2026-11-26):**
+
+    - **Goal:** every game crash (client **and** dedicated server) produces a
+      self-contained, readable crash report bundle that another agent can use to
+      find the bug, its origin and the fix. No crash may be silent, and no
+      report may be overwritten.
+    - **Current state (verified 2026-11-26, do not duplicate this path):**
+      `Sys_StartMiniDump` runs by default, but `miniDumper::writeMiniDump`
+      (`src/win32/win_mini_dumper.cpp:127`) is stubbed (`return 0;`, the real
+      body sits behind `#if 0`), so **no `.dmp` is ever written**.
+      `PrivateUnhandledExceptionFilter` (`src/win32/win_main.cpp:2099`) only
+      builds the text `g_ExceptionStr` and then calls `Com_Error(ERR_FATAL)`;
+      the headless paths add text/frame lines to `main\bo1_emergency.log`.
+      Revive/replace this one path; do not add a second unrelated handler. The
+      recursion guard must also cover
+      `PrivateUnhandledExceptionFilter -> Com_Error -> ...`.
+    - **Trigger coverage:** unhandled C++ exceptions/access violations
+      (`SetUnhandledExceptionFilter`, `MiniDumpWriteDump`), fatal `Com_Error`,
+      assertions (`Assert_MyHandler` in `src/universal/assertive.cpp`, `Assert`),
+      `std::terminate`, pure-call/invalid-parameter handlers, and the
+      dedicated-server crash path. Use a recursion guard so a crash inside the
+      crash handler does not loop; the process must exit after the dump attempt.
+    - **Bundle location/naming:** a predictable folder (e.g.
+      `build\Release\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>\` or
+      `%LOCALAPPDATA%\bo1zm10\crashdumps\...`, configurable via
+      `bo1_crash_dump_dir`), one subfolder per crash, never overwrite. No admin
+      rights.
+    - **`crash.txt` / `report.md` must contain:**
+      - Local and UTC **date/time**; build **git SHA** (full + short, plus
+        dirty/clean flag), build date/time, config (Release/Debug, Win32),
+        compiler/CMake versions, exe path/size and PDB path.
+      - Crash **exception code**, faulting address, module+offset, thread id,
+        register/context summary, and a symbolized call stack if PDBs are
+        available (fallback: module+offset list).
+      - Runtime context: command line, map/zone, game mode (SP
+        zombie/dedicated), player count, round/level time, host/client/dedicated
+        role, loaded mods (`fs_mods`), key dvars (`bo1_*`, task8/task19/
+        persistence cvars), OS version, CPU/GPU/RAM, and the last ~200 lines of
+        the console log.
+      - The **complete handoff procedure**: what happened, exact reproduction
+        steps/observations, where the `.dmp`, exe, PDB and logs are, exact
+        symbolization/analysis commands (e.g.
+        `cdb -z crash.dmp -y "<pdb path>;srv*..." -c "!analyze -v; kb; lm; .ecxr"`),
+        how to map the faulting address to source (`dumpbin`/PDB/REA), how to
+        identify the origin, a fix/verification checklist, and a fill-in
+        template for the agent (symptom, conditions, root cause, fix,
+        validation, limitations). Include a short "start here" section so the
+        next agent does not need this chat.
+      - Optional `system.txt`, `dvars.txt`, `mods.txt`, `log-tail.txt`; the raw
+        `.dmp` (minidump; full memory optional via a cvar).
+    - **Build SHA generation:** at CMake configure time run
+      `git rev-parse HEAD` (and `git status --porcelain` for dirty), define
+      `BO1_BUILD_GIT_SHA` / `BO1_BUILD_GIT_DIRTY` / `BO1_BUILD_DATE`; if git is
+      unavailable, record `unknown`. The report must quote the exact SHA the
+      binary was built from, not the working tree at crash time.
+    - **Cvars/defaults:** `bo1_crash_dump 1` (enabled by default),
+      `bo1_crash_dump_dir` (optional), maybe `bo1_crash_dump_full 0` for
+      full-memory dumps. Disabling the dump must not disable the text report.
+    - **Test/acceptance:**
+      1. A deliberate test crash (`bo1_crash_test` / `+crash_test`, or an
+         equivalent dev-only command) produces a bundle with a minidump and a
+         readable report; the SHA matches `git rev-parse HEAD`; the stack
+         points at the intentional fault; the process exits (no loop).
+      2. A `Com_Error`/assert path produces the same bundle (or at least the
+         text report + dump) and still exits as before.
+      3. Dedicated server and client both produce a bundle.
+      4. A second agent can follow the report's handoff procedure to reach the
+         faulting source line (use the deliberate crash as the dry run) and
+         fill in the template.
+      5. No raw HWID/guid/serial or other PII is written; only the short
+         hash/identity prefix.
+      6. Global JPG rule: commit an 800x600 JPG
+         `docs/shots/task16b-crash-report.jpg` showing the generated report
+         (e.g. the `crash.txt`/`report.md` opened in a viewer, or a rendered
+         summary); plus the text report/manifest as evidence. Do not fake it.
+    - **Files/areas (investigate first):** the existing dump path
+      (`Sys_StartMiniDump` / `miniDumper` in `src/win32/win_mini_dumper.cpp`,
+      `PrivateUnhandledExceptionFilter` / `Sys_LoggingExceptionFilter` /
+      `Sys_HeadlessExceptionFilter` in `src/win32/win_main.cpp`; there is no
+      `src/qcommon/sys_win.cpp` - the Win32 sys layer lives in `src/win32/`),
+      `Com_Error` and `Assert_MyHandler` (`src/qcommon/common.cpp`,
+      `src/universal/assertive.cpp`), the dedicated-server startup path
+      (`StartingDedicatedServer`), `CMakeLists.txt` for the git SHA defines, and
+      a new `src/win32/win_crashdump.cpp`/`.h` + a `docs/crash-handoff.md`
+      template if useful. Reuse the existing PDB paths; do not require WinDbg
+      installed to generate the dump (only to analyze).
+    - **Order:** runs after Task 16 and before Task 17; no renumbering. Task 20
+      (full build) and Task 21 (packaging) remain ON HOLD - do not touch their
+      hold markers. The user is off; this is a plan task only, no execution now.
+
 15. **Task 17 - match the Tab stats colours to the overhead player-name
     colours** (user instruction 2026-11-25). User request:
 
