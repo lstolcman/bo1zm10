@@ -140,6 +140,13 @@ struct CrashReport
     bool zipEnabled;
     int zipMaxMb;
     bool zipWritten;
+    int zipEntries;       // Task 26: entries written and verified in crash-report.zip
+    bool dumpInZip;       // the dump fit under bo1_crash_zip_max_mb (planned layout)
+    bool dumpAddedToZip;  // the dump was actually copied into the verified zip
+    bool zipOnly;         // Task 26: the folder now holds only crash-report.zip
+    bool dumpKeptBeside;  // oversize dump left next to the zip
+    int stagedRemoved;    // Task 26: staging files removed after a verified zip
+    char layoutNote[192];
     char zipError[512];
 
     int keepReports;
@@ -1490,6 +1497,15 @@ static void CrashBuildHeader(CrashBuf *b, CrashReport *r)
     CBAddf(b, "report_dir: %s\n", r->folder);
     CBAddf(b, "zip_file: %s\n", r->zipEnabled ? "crash-report.zip" : "(disabled by bo1_crash_zip 0)");
     CBAddf(b, "zip_max_mb: %d\n", r->zipMaxMb);
+    CBAddf(b, "dump_in_zip: %s\n",
+           r->dumpInZip ? "yes"
+                        : (r->dump.written ? "no (over bo1_crash_zip_max_mb; the dump stays beside the zip)"
+                                           : "no (no dump)"));
+    // Task 26: the staged files are removed only after the zip verifies. The zip's own
+    // README and report.md describe the same fallbacks.
+    CBAddf(b, "zip_layout: %s\n",
+           r->zipEnabled ? "zip-only if crash-report.zip verifies (staging files removed; an over-cap dump stays beside it)"
+                         : "folder only (zip disabled by bo1_crash_zip 0)");
     CBAddf(b, "keep_reports: %d\n", r->keepReports);
     CBAddf(b, "keep_mb: %d\n", r->keepMb);
     CBAddf(b, "privacy: the dump may contain parts of process memory, user names and file paths.\n");
@@ -1527,8 +1543,10 @@ static void CrashBuildBody(CrashReport *r)
     CBAddf(&b, "Dump (binary, Windows minidump): %s\n", r->dump.written ? r->dumpPath : "(no dump)");
     CBAddf(&b, "Executable: %s\n", s_exePath);
     CBAddf(&b, "PDB: %s\n", s_pdbPath);
-    CBAddf(&b, "Logs: %s\\main\\console_mp.log, %s\\main\\games_mp.log (copies are in this folder)\n", s_exeDir, s_exeDir);
+    CBAddf(&b, "Logs: %s\\main\\console_mp.log, %s\\main\\games_mp.log (shared-read copies are in this report bundle)\n", s_exeDir, s_exeDir);
     CBAdd(&b, "crash.txt / report.md / system.txt / dvars.txt / mods.txt / log-tail.txt are this report.\n");
+    CBAdd(&b, "After a verified crash-report.zip the report folder holds only the zip (and an\n");
+    CBAdd(&b, "over-cap crash.dmp beside it); if the zip is missing or failed, these files stay.\n");
     CBAdd(&b, "\nWhat happened:\n");
     CBAddf(&b, "  reason: %s\n", r->reason);
     if (s_assertSet)
@@ -1554,6 +1572,8 @@ static void CrashBuildBody(CrashReport *r)
         CBAdd(&b, "  reproduce: run the command_line above in the same role/map; the fault is the\n"
                   "  exception recorded in the header, not a generic test.\n");
     CBAdd(&b, "\nHow to symbolize:\n");
+    if (r->dumpInZip)
+        CBAdd(&b, "  (the dump is inside crash-report.zip; extract it to the report folder first)\n");
     CBAdd(&b, "  cdb -z \"");
     CBAdd(&b, r->dump.written ? r->dumpPath : "<folder>\\crash.dmp");
     CBAdd(&b, "\" -y \"");
@@ -1599,12 +1619,16 @@ static void CrashBuildReadme(CrashReport *r, char *out, size_t cap)
     CBAdd(&b, "SEND ONLY crash-report.zip to the developer (Discord, email or a GitHub issue).\r\n");
     CBAdd(&b, "Also write down what you were doing when the game crashed (map, players, round,\r\n");
     CBAdd(&b, "whether you had just loaded or joined). Do NOT send the whole game folder.\r\n\r\n");
-    CBAdd(&b, "If crash-report.zip is missing (zip disabled or failed), send crash.txt and\r\n");
-    CBAdd(&b, "report.md instead; they contain the same readable report.\r\n");
-    CBAdd(&b, "If crash.dmp sits beside this README instead of inside the zip (it was larger\r\n");
-    CBAdd(&b, "than bo1_crash_zip_max_mb), the text report is still complete; attach the dump\r\n");
-    CBAdd(&b, "only if the developer asks for it.\r\n\r\n");
-    CBAdd(&b, "What is in this folder:\r\n");
+    CBAdd(&b, "After a verified zip, the report folder contains ONLY crash-report.zip:\r\n");
+    CBAdd(&b, "crash.txt, report.md, system.txt, dvars.txt, mods.txt, log-tail.txt, the log\r\n");
+    CBAdd(&b, "copies, this README and crash.dmp are all inside the zip.\r\n");
+    CBAdd(&b, "If crash-report.zip is missing (bo1_crash_zip 0) or the zip failed, the same\r\n");
+    CBAdd(&b, "files stay in the report folder and are not lost; send crash.txt and report.md\r\n");
+    CBAdd(&b, "instead.\r\n");
+    CBAdd(&b, "If crash.dmp sits beside crash-report.zip (it was larger than\r\n");
+    CBAdd(&b, "bo1_crash_zip_max_mb), the text report is still complete; attach the dump only\r\n");
+    CBAdd(&b, "if the developer asks for it.\r\n\r\n");
+    CBAdd(&b, "Inside crash-report.zip:\r\n");
     CBAdd(&b, "  crash.txt       plain-text header, exception, stack, system, dvars, log tail\r\n");
     CBAdd(&b, "  report.md       the same report in Markdown, with the handoff steps\r\n");
     CBAdd(&b, "  crash.dmp       binary Windows minidump (NOT a text file; open it in WinDbg/cdb)\r\n");
@@ -1613,8 +1637,7 @@ static void CrashBuildReadme(CrashReport *r, char *out, size_t cap)
     CBAdd(&b, "  mods.txt        fs_mods / mod folders\r\n");
     CBAdd(&b, "  log-tail.txt    the last ~200 console lines\r\n");
     CBAdd(&b, "  console_mp.log, games_mp.log, bo1_emergency.log (copies when present)\r\n");
-    CBAdd(&b, "  README.txt      this file\r\n");
-    CBAdd(&b, "  crash-report.zip  the files to send\r\n\r\n");
+    CBAdd(&b, "  README.txt      this file\r\n\r\n");
     CBAdd(&b, "Privacy: crash.txt/report.md contain file paths (including your user name) and\r\n");
     CBAdd(&b, "the dump can contain parts of game memory, user names and paths. That is why\r\n");
     CBAdd(&b, "you send only the zip, to the developer, and not the folder to anyone else.\r\n\r\n");
@@ -1647,8 +1670,18 @@ static void CrashBuildMarkdown(CrashReport *r)
     CBAddf(&b, "- Map / role: `%s` / `%s`\n", r->map, r->role);
     CBAddf(&b, "- Dump: `%s` (%llu bytes, magic `%s`)\n", r->dump.written ? r->dumpPath : "(none)",
            r->dump.size, r->dump.magic[0] ? r->dump.magic : "none");
-    CBAddf(&b, "- Zip: `%s`\n\n", r->zipEnabled ? "crash-report.zip" : "(disabled)");
-    CBAdd(&b, "## How to symbolize\n\n```\n");
+    CBAddf(&b, "- Zip: `%s`\n", r->zipEnabled ? "crash-report.zip" : "(disabled)");
+    if (r->zipEnabled)
+        CBAdd(&b, "- Folder layout: after a verified `crash-report.zip`, the staged text files (and\n"
+                  "  the dump, when it fits under `bo1_crash_zip_max_mb`) are removed and only the zip\n"
+                  "  remains. An over-cap dump stays beside the zip. If the zip is missing or failed,\n"
+                  "  every file stays in the folder.\n");
+    CBAdd(&b, "\n## How to symbolize\n\n");
+    if (r->dumpInZip)
+        CBAdd(&b, "The dump is inside `crash-report.zip`; extract the zip into the report folder first\n"
+                  "(right-click > Extract All), then run:\n\n```\n");
+    else
+        CBAdd(&b, "```\n");
     CBAdd(&b, "cdb -z \"");
     CBAdd(&b, r->dump.written ? r->dumpPath : "<folder>\\crash.dmp");
     CBAdd(&b, "\" -y \"");
@@ -1805,9 +1838,156 @@ static bool CrashZipAddFile(HANDLE zip, const char *folder, const char *name, Cr
     return true;
 }
 
-static bool CrashZipReportFolder(CrashReport *r, char *err, size_t errCap)
+// Task 26: structural verification after the zip is closed. The writer computes each
+// entry's CRC while it copies the bytes, so this pass only has to prove that the file
+// it just closed has a readable directory and that every entry it claims is inside the
+// file: EOCD signature, entry count, central-directory bounds, one local header per
+// central-directory record. Nothing is re-read from the dump (a 200 MB cap is allowed).
+static unsigned long CrashRead32(const unsigned char *p)
+{
+    return (unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) |
+           ((unsigned long)p[3] << 24);
+}
+
+static unsigned CrashRead16(const unsigned char *p)
+{
+    return (unsigned)p[0] | ((unsigned)p[1] << 8);
+}
+
+static bool CrashZipVerify(const char *zipPath, int expectedEntries, char *err, size_t errCap, int *entryCount)
+{
+    HANDLE h = CreateFileA(zipPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+    {
+        _snprintf(err, errCap - 1, "verify: cannot reopen the zip (%lu)", (unsigned long)GetLastError());
+        err[errCap - 1] = 0;
+        return false;
+    }
+
+    LARGE_INTEGER size;
+    if (!GetFileSizeEx(h, &size) || size.QuadPart < 22)
+    {
+        CloseHandle(h);
+        _snprintf(err, errCap - 1, "verify: zip is empty or unreadable");
+        err[errCap - 1] = 0;
+        return false;
+    }
+
+    unsigned char head[4];
+    DWORD got = 0;
+    bool ok = ReadFile(h, head, 4, &got, NULL) && got == 4 && CrashRead32(head) == 0x04034b50;
+    if (!ok)
+    {
+        CloseHandle(h);
+        _snprintf(err, errCap - 1, "verify: no local file header at offset 0");
+        err[errCap - 1] = 0;
+        return false;
+    }
+
+    // EOCD is at most 22 bytes + a 64 KB comment from the end.
+    static unsigned char tail[65557];
+    unsigned long long tailLen = (unsigned long long)size.QuadPart < sizeof(tail) ? (unsigned long long)size.QuadPart : sizeof(tail);
+    LARGE_INTEGER from;
+    from.QuadPart = size.QuadPart - (LONGLONG)tailLen;
+    long eocd = -1;
+    if (SetFilePointerEx(h, from, NULL, FILE_BEGIN) && ReadFile(h, tail, (DWORD)tailLen, &got, NULL) && got == tailLen)
+    {
+        for (long i = (long)tailLen - 22; i >= 0; --i)
+        {
+            if (CrashRead32(tail + i) == 0x06054b50)
+            {
+                eocd = i;
+                break;
+            }
+        }
+    }
+    if (eocd < 0)
+    {
+        CloseHandle(h);
+        _snprintf(err, errCap - 1, "verify: no end-of-central-directory record");
+        err[errCap - 1] = 0;
+        return false;
+    }
+
+    const unsigned entries = CrashRead16(tail + eocd + 10);
+    const unsigned long cdSize = CrashRead32(tail + eocd + 12);
+    const unsigned long cdOffset = CrashRead32(tail + eocd + 16);
+    const unsigned long long eocdAbs = (unsigned long long)(from.QuadPart + eocd);
+    if ((int)entries != expectedEntries || entries == 0)
+    {
+        CloseHandle(h);
+        _snprintf(err, errCap - 1, "verify: %u entries in the zip, %d expected", entries, expectedEntries);
+        err[errCap - 1] = 0;
+        return false;
+    }
+    if ((unsigned long long)cdOffset + cdSize != eocdAbs || eocdAbs + 22 != (unsigned long long)size.QuadPart)
+    {
+        CloseHandle(h);
+        _snprintf(err, errCap - 1, "verify: central directory bounds do not match the file size");
+        err[errCap - 1] = 0;
+        return false;
+    }
+
+    // Walk the central directory; every record must point at a local header.
+    static unsigned char cd[64 * 1024];
+    ok = false;
+    if (cdSize <= sizeof(cd))
+    {
+        LARGE_INTEGER cdAt;
+        cdAt.QuadPart = (LONGLONG)cdOffset;
+        if (SetFilePointerEx(h, cdAt, NULL, FILE_BEGIN) && ReadFile(h, cd, cdSize, &got, NULL) && got == cdSize)
+        {
+            ok = true;
+            unsigned long pos = 0;
+            for (unsigned i = 0; i < entries && ok; ++i)
+            {
+                if (pos + 46 > cdSize || CrashRead32(cd + pos) != 0x02014b50)
+                {
+                    ok = false;
+                    break;
+                }
+                const unsigned nameLen = CrashRead16(cd + pos + 28);
+                const unsigned extraLen = CrashRead16(cd + pos + 30);
+                const unsigned commentLen = CrashRead16(cd + pos + 32);
+                const unsigned long localOffset = CrashRead32(cd + pos + 42);
+                if (pos + 46 + nameLen + extraLen + commentLen > cdSize || localOffset + 30 > cdOffset)
+                {
+                    ok = false;
+                    break;
+                }
+                unsigned char lh[4];
+                LARGE_INTEGER at;
+                at.QuadPart = (LONGLONG)localOffset;
+                DWORD lgot = 0;
+                if (!SetFilePointerEx(h, at, NULL, FILE_BEGIN) || !ReadFile(h, lh, 4, &lgot, NULL) || lgot != 4 ||
+                    CrashRead32(lh) != 0x04034b50)
+                {
+                    ok = false;
+                    break;
+                }
+                pos += 46 + nameLen + extraLen + commentLen;
+            }
+        }
+    }
+    CloseHandle(h);
+    if (!ok)
+    {
+        _snprintf(err, errCap - 1, "verify: the central directory is not readable");
+        err[errCap - 1] = 0;
+        return false;
+    }
+    if (entryCount)
+        *entryCount = (int)entries;
+    return true;
+}
+
+static bool CrashZipReportFolder(CrashReport *r, char *err, size_t errCap, int *entryCount)
 {
     err[0] = 0;
+    if (entryCount)
+        *entryCount = 0;
+    r->dumpAddedToZip = false;
     char zipPath[CRASH_PATH];
     CrashJoin(zipPath, sizeof(zipPath), r->folder, "crash-report.zip");
     HANDLE zip = CreateFileA(zipPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -1852,6 +2032,7 @@ static bool CrashZipReportFolder(CrashReport *r, char *err, size_t errCap)
             {
                 ++count;
                 any = true;
+                r->dumpAddedToZip = true;
             }
         }
     }
@@ -1930,6 +2111,21 @@ static bool CrashZipReportFolder(CrashReport *r, char *err, size_t errCap)
         return false;
     }
     CloseHandle(zip);
+
+    // Task 26: verify before the staging files may be removed. A zip that does not
+    // verify is deleted (it is the file this call just wrote), the caller keeps the
+    // folder and reports zip_status: failed.
+    char verifyErr[512];
+    int verified = 0;
+    if (!CrashZipVerify(zipPath, count, verifyErr, sizeof(verifyErr), &verified))
+    {
+        DeleteFileA(zipPath);
+        _snprintf(err, errCap - 1, "%s", verifyErr);
+        err[errCap - 1] = 0;
+        return false;
+    }
+    if (entryCount)
+        *entryCount = verified;
     _snprintf(r->zipPath, sizeof(r->zipPath) - 1, "%s", zipPath);
     r->zipPath[sizeof(r->zipPath) - 1] = 0;
     return true;
@@ -2156,7 +2352,10 @@ static void CrashPruneReports(CrashReport *r, char *log, size_t logCap)
         CrashJoin(d->path, sizeof(d->path), root, fd.cFileName);
         char marker[MAX_PATH + 64];
         CrashJoin(marker, sizeof(marker), d->path, ".bo1-crash-report");
-        d->hasMarker = CrashFileExists(marker);
+        char zipFile[MAX_PATH + 64];
+        CrashJoin(zipFile, sizeof(zipFile), d->path, "crash-report.zip");
+        // Task 26: a zip-only report has no marker file; crash-report.zip identifies it.
+        d->hasMarker = CrashFileExists(marker) || CrashFileExists(zipFile);
         if (!d->hasMarker)
             continue;
         d->size = CrashFolderSizeNoReparse(d->path, 0);
@@ -2196,6 +2395,110 @@ static void CrashPruneReports(CrashReport *r, char *log, size_t logCap)
         --remaining;
         ++r->prunedCount;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Task 26: zip-only report folder (staging files are removed after a verified zip)
+// ---------------------------------------------------------------------------
+// Only exact, plain file names inside the report folder this handler just created.
+// A drive letter, a separator, a "..", or a reparse point is refused; the zip itself
+// is never a candidate.
+static bool CrashRemoveStagedFile(CrashReport *r, const char *name)
+{
+    if (!name || !name[0])
+        return false;
+    if (strchr(name, '\\') || strchr(name, '/') || strstr(name, ".."))
+        return false;
+    char path[CRASH_PATH];
+    CrashJoin(path, sizeof(path), r->folder, name);
+    if (!CrashPathStartsWith(path, r->folder) || !_stricmp(path, r->zipPath))
+        return false;
+    DWORD attr = GetFileAttributesA(path);
+    if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY))
+        return false;
+    if (attr & FILE_ATTRIBUTE_REPARSE_POINT)
+    {
+        CrashLogLine("zip-only: not removing reparse point %s\n", path);
+        return false;
+    }
+    if (!DeleteFileA(path))
+    {
+        CrashLogLine("zip-only: could not remove %s (error %lu)\n", path, (unsigned long)GetLastError());
+        return false;
+    }
+    ++r->stagedRemoved;
+    return true;
+}
+
+static void CrashRemoveStaging(CrashReport *r)
+{
+    if (!r->zipWritten)
+        return; // zip disabled/failed: the folder is the report, keep every file
+    static const char *staged[] = {
+        "crash.txt",   "report.md",      "system.txt",      "dvars.txt",
+        "mods.txt",    "log-tail.txt",   "README.txt",      "console_mp.log",
+        "games_mp.log", "bo1_emergency.log", "bo1_threads.log",
+    };
+    for (size_t i = 0; i < sizeof(staged) / sizeof(staged[0]); ++i)
+    {
+        if (CrashRemoveStagedFile(r, staged[i]))
+            CrashLogLine("zip-only: removed %s\\%s\n", r->folder, staged[i]);
+    }
+    // The dump is only removed when it is actually inside the verified zip. An oversize
+    // or unreadable dump stays beside the zip on purpose (documented fallback).
+    if (r->dumpAddedToZip && CrashRemoveStagedFile(r, "crash.dmp"))
+        CrashLogLine("zip-only: removed %s\\crash.dmp\n", r->folder);
+    // Retention and bo1_crashreport_open accept crash-report.zip as the marker now,
+    // so the marker file is not needed in a zip-only folder.
+    if (CrashRemoveStagedFile(r, ".bo1-crash-report"))
+        CrashLogLine("zip-only: removed %s\\.bo1-crash-report\n", r->folder);
+    CrashLogLine("zip-only: %d staged files removed from %s (zip %d entries, dump in zip: %s)\n",
+                 r->stagedRemoved, r->folder, r->zipEntries,
+                 r->dumpAddedToZip ? "yes" : (r->dump.written ? "no (kept beside the zip)" : "no (no dump)"));
+}
+
+// What is actually left in the folder, so the log and the docs can state the layout
+// instead of assuming that every DeleteFile succeeded.
+static void CrashNoteFolderLayout(CrashReport *r)
+{
+    r->zipOnly = false;
+    r->dumpKeptBeside = false;
+    bool haveZip = false, haveDump = false, haveOther = false;
+    int files = 0;
+    char pattern[CRASH_PATH];
+    CrashJoin(pattern, sizeof(pattern), r->folder, "*");
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+                continue;
+            ++files;
+            if (!_stricmp(fd.cFileName, "crash-report.zip"))
+                haveZip = true;
+            else if (!_stricmp(fd.cFileName, "crash.dmp"))
+                haveDump = true;
+            else
+                haveOther = true;
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    r->zipOnly = haveZip && !haveDump && !haveOther;
+    r->dumpKeptBeside = haveZip && haveDump && !haveOther;
+    if (r->zipOnly)
+        _snprintf(r->layoutNote, sizeof(r->layoutNote) - 1, "zip-only (%d file)", files);
+    else if (r->dumpKeptBeside)
+        _snprintf(r->layoutNote, sizeof(r->layoutNote) - 1,
+                  "zip + crash.dmp beside it (dump over bo1_crash_zip_max_mb)");
+    else if (haveZip)
+        _snprintf(r->layoutNote, sizeof(r->layoutNote) - 1, "zip + %d staged files (a removal failed; see the log)", files - 1);
+    else
+        _snprintf(r->layoutNote, sizeof(r->layoutNote) - 1, "folder, no zip (zip disabled or failed)");
+    r->layoutNote[sizeof(r->layoutNote) - 1] = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -2398,10 +2701,16 @@ static DWORD WINAPI CrashDialogThread(LPVOID param)
 {
     CrashDialogArgs *a = (CrashDialogArgs *)param;
     char text[2048];
-    _snprintf(text, sizeof(text) - 1,
-              "Crash report saved to:\n%s\n\nSend ONLY crash-report.zip (or crash.txt/report.md if the zip is missing) "
-              "and say what you were doing.\n\nThe dump may contain memory, user names and paths.",
-              a->folder);
+    if (a->zip[0])
+        _snprintf(text, sizeof(text) - 1,
+                  "Crash report saved to:\n%s\n\nSend ONLY this crash-report.zip and say what you were doing.\n"
+                  "The folder holds no other report files.\n\nThe dump may contain memory, user names and paths.",
+                  a->zip);
+    else
+        _snprintf(text, sizeof(text) - 1,
+                  "Crash report saved to:\n%s\n\nThe zip is missing (disabled or failed): send crash.txt and report.md "
+                  "instead, with a note about what you were doing.\n\nThe dump may contain memory, user names and paths.",
+                  a->folder);
     text[sizeof(text) - 1] = 0;
 
     WCHAR wfolder[CRASH_PATH], wzip[CRASH_PATH];
@@ -2445,7 +2754,7 @@ static DWORD WINAPI CrashDialogThread(LPVOID param)
             if (pressed == 1001)
                 CrashOpenFolder(a->folder, a->zip);
             else if (pressed == 1002)
-                CrashCopyToClipboard(a->folder);
+                CrashCopyToClipboard(a->zip[0] ? a->zip : a->folder);
         }
     }
     if (!handled)
@@ -2469,7 +2778,7 @@ static void CrashShowDialogBounded(CrashReport *r)
     static CrashDialogArgs args;
     memset(&args, 0, sizeof(args));
     _snprintf(args.folder, sizeof(args.folder) - 1, "%s", r->folder);
-    _snprintf(args.zip, sizeof(args.zip) - 1, "%s", r->zipPath);
+    _snprintf(args.zip, sizeof(args.zip) - 1, "%s", r->zipWritten ? r->zipPath : "");
     args.folder[sizeof(args.folder) - 1] = 0;
     args.zip[sizeof(args.zip) - 1] = 0;
     HANDLE h = CreateThread(NULL, 0, CrashDialogThread, &args, 0, NULL);
@@ -2502,6 +2811,12 @@ static int CrashWriteReport(CrashReport *r)
     InterlockedExchange(&s_reportWritten, 1);
 
     CrashWriteDump(r);
+    // Task 26: decide the dump's fate before the header/README/report are built, so
+    // every copy of the report says the same thing about the folder layout.
+    {
+        const unsigned long long capBytes = (unsigned long long)(r->zipMaxMb > 0 ? r->zipMaxMb : 0) * 1024ULL * 1024ULL;
+        r->dumpInZip = r->dump.written && r->zipMaxMb > 0 && r->dump.size <= capBytes;
+    }
     CrashEnableSymbols();
     CrashBuildExceptionSection(r);
     CrashBuildModuleSection();
@@ -2590,24 +2905,27 @@ static int CrashWriteReport(CrashReport *r)
         else
         {
             char zipErr[512];
-            if (!CrashZipReportFolder(r, zipErr, sizeof(zipErr)))
+            int entries = 0;
+            if (!CrashZipReportFolder(r, zipErr, sizeof(zipErr), &entries))
             {
                 _snprintf(r->zipError, sizeof(r->zipError) - 1, "%s", zipErr);
                 r->zipError[sizeof(r->zipError) - 1] = 0;
             }
             else
+            {
                 r->zipWritten = true;
+                r->zipEntries = entries;
+            }
         }
         char bundle[1024];
         _snprintf(bundle, sizeof(bundle) - 1,
-                  "\n--- Bundle ---\nzip_file: %s\nzip_status: %s\nzip_error: %s\ndump_in_zip: %s\n",
+                  "\n--- Bundle ---\nzip_file: %s\nzip_status: %s\nzip_entries: %d\nzip_error: %s\n"
+                  "dump_in_zip: %s\n",
                   "crash-report.zip",
-                  r->zipWritten ? "ok" : "failed",
+                  r->zipWritten ? "ok (verified)" : "failed",
+                  r->zipEntries,
                   r->zipError[0] ? r->zipError : "(none)",
-                  (r->dump.written && r->zipMaxMb > 0 &&
-                   r->dump.size <= (unsigned long long)r->zipMaxMb * 1024ULL * 1024ULL)
-                      ? "yes"
-                      : "no (dump disabled, missing, or over bo1_crash_zip_max_mb)");
+                  r->dumpAddedToZip ? "yes" : "no (dump disabled, missing, unreadable, or over bo1_crash_zip_max_mb)");
         bundle[sizeof(bundle) - 1] = 0;
         if (crashOk)
             CrashAppendText(crashPath, bundle);
@@ -2636,8 +2954,18 @@ static int CrashWriteReport(CrashReport *r)
     if (!crashOk)
         CrashLogLine("crash.txt could not be written to %s\n", crashPath);
 
-    CrashLogLine("crash report: %s (dump %s, zip %s)\n", r->folder,
-                 r->dump.written ? "written" : "no", r->zipWritten ? "written" : "no");
+    // Task 26: the verified zip is the report. Remove only the staging files this
+    // handler just wrote in its own folder; a disabled/failed zip keeps all of them.
+    if (r->zipWritten)
+    {
+        CrashRemoveStaging(r);
+        CrashNoteFolderLayout(r);
+        CrashLogLine("report layout: %s\n", r->layoutNote);
+    }
+
+    CrashLogLine("crash report: %s (dump %s, zip %s %d entries, layout %s)\n", r->folder,
+                 r->dump.written ? "written" : "no", r->zipWritten ? "written" : "no", r->zipEntries,
+                 r->layoutNote[0] ? r->layoutNote : "folder");
     return 1;
 }
 
@@ -2828,9 +3156,9 @@ void Sys_CrashDump_Register()
     s_dvDumpFull = _Dvar_RegisterBool("bo1_crash_dump_full", false, 0x10,
         "Task 16b: full-memory minidump (large; default MiniDumpNormal)");
     s_dvZip = _Dvar_RegisterBool("bo1_crash_zip", true, 0x10,
-        "Task 16b: build crash-report.zip next to the report (folder and README stay if this fails)");
+        "Task 16b/26: build crash-report.zip; the staged files are removed only after it verifies (disabled/failed keeps the folder)");
     s_dvZipMaxMb = _Dvar_RegisterInt("bo1_crash_zip_max_mb", 200, 0, 4096, 0x10,
-        "Task 16b: include crash.dmp in the zip only when it is at most this many MB");
+        "Task 16b/26: include crash.dmp in the zip only when it is at most this many MB (an over-cap dump stays beside the zip)");
     s_dvKeepReports = _Dvar_RegisterInt("bo1_crash_keep_reports", 20, 1, 1000, 0x10,
         "Task 16b: keep at most this many crash report folders (oldest first)");
     s_dvKeepMb = _Dvar_RegisterInt("bo1_crash_keep_mb", 2048, 0, 65536, 0x10,
@@ -2914,7 +3242,10 @@ static bool CrashFindLatestReport(char *out, size_t cap)
             CrashJoin(candidate, sizeof(candidate), root, fd.cFileName);
             char marker[MAX_PATH + 64];
             CrashJoin(marker, sizeof(marker), candidate, ".bo1-crash-report");
-            if (!CrashFileExists(marker))
+            char zipFile[MAX_PATH + 64];
+            CrashJoin(zipFile, sizeof(zipFile), candidate, "crash-report.zip");
+            // Task 26: a zip-only folder is identified by its zip.
+            if (!CrashFileExists(marker) && !CrashFileExists(zipFile))
                 continue;
             if (!found || _stricmp(fd.cFileName, out) > 0)
             {
@@ -2988,11 +3319,24 @@ void Sys_CrashDump_ZipLatest_f()
         Com_Printf(0, "bo1_crashreport_zip: no crash report found\n");
         return;
     }
+    char staging[CRASH_PATH];
+    CrashJoin(staging, sizeof(staging), folder, "crash.txt");
+    char zipNow[CRASH_PATH];
+    CrashJoin(zipNow, sizeof(zipNow), folder, "crash-report.zip");
+    if (!CrashFileExists(staging) && CrashFileExists(zipNow))
+    {
+        // Task 26: a zip-only report keeps no staging files, so there is nothing to
+        // rebuild. Re-crashing (bo1_crash_test) is the way to get a new zip.
+        Com_Printf(0, "bo1_crashreport_zip: %s is zip-only (crash-report.zip present, no staging files); nothing to rebuild\n",
+                   folder);
+        return;
+    }
     char err[512];
-    if (!CrashZipReportFolder(&report, err, sizeof(err)))
+    int entries = 0;
+    if (!CrashZipReportFolder(&report, err, sizeof(err), &entries))
     {
         Com_Printf(0, "bo1_crashreport_zip: failed for %s: %s\n", folder, err);
         return;
     }
-    Com_Printf(0, "bo1_crashreport_zip: rebuilt %s\n", report.zipPath);
+    Com_Printf(0, "bo1_crashreport_zip: rebuilt and verified %s (%d entries)\n", report.zipPath, entries);
 }
