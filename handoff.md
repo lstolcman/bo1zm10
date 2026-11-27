@@ -1,10 +1,43 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state; **Task 31 DONE, the last task of the
-2026-11-27 set**). State before it, 2026-11-27: Task 30; before that, Task 29; before that, Task 28;
-before that, Task 27; before that, 2026-11-26:
+Updated: 2026-11-27 (the section below is the final joint verification; **Tasks 23-31 PASS
+together on one build**; Task 31 stays DONE). State before it, 2026-11-27: Task 31; before that,
+Task 30; before that, Task 29; before that, Task 28; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 31) - Options > Game player name edit box (DONE, LAST TASK)
+## LAST SESSION (2026-11-27, Tasks 23-31 joint verification) - PASS
+
+All nine finished tasks were re-run together on one build; no feature code changed, and no
+task left DONE was reopened.
+
+- **Build:** `89f5d3a` + fix `bbcb86f` (the `CMakeLists.txt` build-dependency found below),
+  exe `build\Release\BO1Zombies.exe` **11,595,776 B**, SHA-256
+  `0F59D6883ECB2E45181F8CA2663077F0253A2CC4FDAF6D931C5715AD4C0E7CC7`, banner
+  `BO1 89f5d3a-dirty 2026-11-27T12:41:27Z Release Win32`, title
+  `BO1Zombies Build 2026-11-27 13:41:27 (89f5d3a-dirty)`. 0 failed checks in A and B.
+- **A (headless, 4 players):** waiting list 4 names + hidden on every role, `layout rows=4`,
+  `task8_spawn n=4`, `round rn=1 n=4`, connection state 10 on all, 860-node tree +
+  `resolved=37/37` on all, host Tab with Ping and `127.0.0.1:3094`, console `set name` reached
+  the host list. Logs `%TEMP%\opencode\fv-A-*.log`.
+- **B (headed 800x600, 2 players):** title/`bo1_buildinfo` local time match; panel over black
+  then no panel on the first clear frame on both; Game tab `ENABLE CONSOLE YES` + `Player
+  Name: ClientPlayer`; `final name` reached the host Tab; host footer `192.168.1.21:3094` and
+  the client joined that address; maximize 1920x996, resize 1024x768, restore 800x600,
+  minimize/restore; WM_CLOSE exit 0, no `Com_ERROR`/assert/device-lost. Logs
+  `build\run\fv-B-{host,client}\main\console_mp.log`.
+- **C (crash):** `...\final-verify\crash\20261127-134426-89f5d3a-dirty-server` holds only
+  `crash-report.zip` (11 entries, `MDMP`). The first attempt exposed the stale build id:
+  `win_crashdump.cpp` was missing from the generated header's `OBJECT_DEPENDS`, so the crash
+  folder said `c8a7d66`. Fixed in `bbcb86f` and re-verified.
+- **Evidence:** `docs/task23-31-final-verification.md`, JPGs
+  `docs/shots/final-verify-*.jpg` (+ copies in `%TEMP%\opencode`), harnesses
+  `%TEMP%\opencode\fv-{A,B,C}.ps1` (temp-only).
+- **Next:** Task 32 (player-name row visual parity) is queued in `PLAN.md`; that PLAN edit
+  appeared in the working tree during this run from another session and was left unstaged and
+  untouched, together with `COMPILING.md`/`README.md`, `todos/` and the `task8*` files.
+- **Limitations:** Task 25 not re-swiped (source unchanged since `a8613da`); physical mouse
+  drag not used; host/client waiting-panel JPGs are byte-identical.
+
+## PREVIOUS SESSION (2026-11-27, Task 31) - Options > Game player name edit box (DONE)
 
 Task 31 is **DONE**; no task is queued after it. `Esc > Settings > Game` has `Player Name:` under
 `ENABLE CONSOLE`; it is an edit field on the `name` dvar.

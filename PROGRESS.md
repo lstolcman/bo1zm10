@@ -3,6 +3,46 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Tasks 23-31 final joint verification (PASS)
+
+**Scope.** One build re-ran all nine finished tasks together: a headless 4-player session
+(listen host + 3 pure clients, own `fs_h`/`net_port`, private desktops), a headed 2-player
+800x600 session (visible host + visible pure client, SendInput/PrintWindow), and one forced
+crash. No feature code changed for this run.
+
+**Results.** PASS: 0 failed checks in A and B, and C's report folder is zip-only. A:
+4-name wait list and `hidden` on every role, `layout ... rows=4`, `task8_spawn n=4`,
+`task8_round rn=1 n=4`, `connection state 10` on all four, 860-node actor tree with
+`resolved=37/37` on all four, host Tab with the Ping column and `127.0.0.1:3094`, console
+`set name VerifyName` in the host list and `task8_headshots`. B: title
+`BO1Zombies Build 2026-11-27 13:41:27 (89f5d3a-dirty)` matches `bo1_buildinfo` local time;
+panel over black then gone on the first clear frame on both; Game tab `ENABLE CONSOLE YES` +
+`Player Name: ClientPlayer`; typed `final name` reached the host and both Tab boards; host
+footer `192.168.1.21:3094` and the client joined that exact address; 1920x996 maximize,
+1024x768 resize, 800x600 restore, minimize/restore; WM_CLOSE exit 0, no
+Com_ERROR/assert/device-lost. C: `...-89f5d3a-dirty-server` holds only `crash-report.zip`
+(11 entries, `crash.dmp` starts MDMP).
+
+**Found and fixed.** The first crash report was named `...-c8a7d66-dirty-server` while the exe
+was `89f5d3a-dirty`: `win_crashdump.obj` had not rebuilt. Only `com_buildinfo.cpp` had the
+generated header in the CMake `OBJECT_DEPENDS`; `win_crashdump.cpp` also expands the
+`BO1_BUILD_*` macros. Commit `bbcb86f` adds it; a re-crash writes
+`...-89f5d3a-dirty-server`. The re-configure that the edit forced needed the VS-bundled CMake
+3.31 (the cache is 3.31; PATH 4.5.1 over it fails on mixed modules).
+
+**Evidence.** `docs/task23-31-final-verification.md`; JPGs `docs/shots/final-verify-*` (copies
+in `%TEMP%\opencode`); logs `%TEMP%\opencode\fv-A-*.log`, `build\run\fv-B-*\main\console_mp.log`,
+`fv-C-*.txt`; harnesses `%TEMP%\opencode\fv-{A,B,C}.ps1` (temp-only). Exe
+`build\Release\BO1Zombies.exe` 11,595,776 B, banner
+`BO1 89f5d3a-dirty 2026-11-27T12:41:27Z Release Win32`.
+
+**Limitations.** Task 25 was not re-swiped (its two source files are unchanged since
+`a8613da`); a physical mouse drag was not used (Task 27's programmatic path); the host/client
+waiting-panel JPGs are byte-identical (same 800x600 panel over black, as Task 29 also saw).
+`PLAN.md` was edited concurrently by another session during this run (a Task 32 queue
+appeared), so it was left unstaged and untouched; the status note for this run is here and in
+`handoff.md`.
+
 ## 2026-11-27 - Task 31: Options > Game player name edit box (DONE, LAST TASK)
 
 **Requested:** Esc > Settings > Game, under "Enable Console", add `Player Name:` and an edit box
