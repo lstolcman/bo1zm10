@@ -1,5 +1,6 @@
 #include "ui_main.h"
 #include <universal/assertive.h>
+#include <universal/com_expressions_eval.h>
 #include <qcommon/com_clients.h>
 #include <universal/com_files.h>
 #include <qcommon/common.h>
@@ -3986,23 +3987,27 @@ static void UI_ModLockMainMenu_PatchMenus(UiContext *dc)
     }
 }
 
-// Task 31: Options > Game -> "Player Name:" edit field under "Enable Console".
+// Task 31/32: Options > Game -> "PLAYER NAME" row with an edit field under "Enable Console".
 //
 // The stock options_game menu comes from the UI fastfile (code_post_gfx.ff, ui/ingame_options.txt), so there is no
 // menu source to patch in the repo and the T5 fastfile tools cannot unlink menu assets. The row is therefore built
-// at runtime on the loaded menuDef: one ITEM_TYPE_EDITFIELD (type 5, dataType 5) bound to the `name` dvar, placed
-// one stock row (19 virtual units) below the "Enable Console" row.
+// at runtime on the loaded menuDef: one stock row (19 virtual units) below the "Enable Console" row, as the same
+// three items a stock row is made of (Task 32):
+//   1. a type 0 style 3 'white' bar tinted by window.foreColor (the stock darker row background);
+//   2. a type 1 label, literal "PLAYER NAME", font/scale/vertical alignment from the stock label, right edge on the
+//      stock label's right edge;
+//   3. an ITEM_TYPE_EDITFIELD (type 5) bound to the `name` dvar, a blank inline label whose measured width puts
+//      the value's left edge on the stock value ("YES") column, independent of the name's own width.
 //
 // "Enable Console" is the multiplayer "monkeytoy" row: its visibleExp is gated on `ui_allowConsole` (the dvar
 // registered in ui_main_pc.cpp with the description "Show the 'Enable Console' menu item?"). In-game the row is the
-// `monkeytoy` item at the smaller y (-96 at 640x480 virtual); the front-end copy sits one row lower (-77). The new
-// row copies that item's visibleExp and its label item's geometry/colours, so it appears exactly where "Enable
-// Console" does and never overlaps the front-end copy.
+// `monkeytoy` item at the smaller y (-96 at 640x480 virtual); the front-end copy sits one row lower (-77) and is
+// hidden in a level, so its bar/label/value items are the visual template. The new items copy consoleRow's
+// visibleExp, so the row appears exactly where "Enable Console" does and never overlaps the front-end copy.
 //
-// The field itself: the text field paint draws textDef->text as the label and the dvar value 8 units to its right;
-// the edit handler writes the dvar on every key and Item_TextField_HandleKey's caller commits the sanitized value
-// (CL_BO1ApplyPlayerName) when the edit ends, like the console `name` command. maxChars 31 = the server's 32-byte
-// name buffer. No new menu asset, no fastfile rebuild, the stock items and order are untouched.
+// The field: the edit handler writes the dvar on every key and Item_TextField_HandleKey's caller commits the
+// sanitized value (CL_BO1ApplyPlayerName) when the edit ends, like the console `name` command. maxChars 31 = the
+// server's 32-byte name buffer. No new menu asset, no fastfile rebuild, the stock items and order are untouched.
 static const dvar_t *bo1PlayernameMenu;
 static const dvar_t *bo1PlayernameDump;
 
@@ -4017,14 +4022,82 @@ static const char *UI_BO1ItemText(const itemDef_s *item)
     return "";
 }
 
+// Task 32: the text an item actually draws, including a text expression (the stock Game tab labels use one) and,
+// as a last resort, the dvar value (the stock value item is type 10). Used only for measuring/logging.
+static const char *UI_BO1ItemTextValue(const itemDef_s *item)
+{
+    if ( !item || !item->typeData.textDef )
+        return "";
+    const textDef_s *textDef = item->typeData.textDef;
+    if ( textDef->text )
+        return textDef->text;
+    if ( textDef->textExpData && textDef->textExpData->textExp.filename )
+    {
+        const char *result = GetExpressionResultString(0, (itemDef_s *)item, &textDef->textExpData->textExp);
+        if ( result )
+            return *result == '@' ? UI_SafeTranslateString(result + 1) : result;
+    }
+    if ( item->dvar )
+        return Dvar_GetVariantString(item->dvar);
+    return "";
+}
+
+static void UI_BO1CopyTextDef(textDef_s *dst, const textDef_s *src)
+{
+    if ( !dst || !src )
+        return;
+    dst->alignment = src->alignment;
+    dst->fontEnum = src->fontEnum;
+    dst->itemFlags = src->itemFlags;
+    dst->textAlignMode = src->textAlignMode;
+    dst->textalignx = src->textalignx;
+    dst->textaligny = src->textaligny;
+    dst->textscale = src->textscale;
+    dst->textStyle = src->textStyle;
+}
+
+static void UI_BO1CopyWindowColors(windowDef_t *dst, const windowDef_t *src)
+{
+    for ( int i = 0; i < 4; ++i )
+    {
+        dst->foreColor[i] = src->foreColor[i];
+        dst->backColor[i] = src->backColor[i];
+    }
+    // stock items carry 0x10004 in dynamicFlags[0]: bit 4 = shown (Window_IsVisible), bit 0x10000 = the
+    // style-3 text/bar path uses foreColor. A freshly built item starts at 0 and would be hidden.
+    dst->dynamicFlags[0] = 0x10004;
+}
+
+// Right edge of a text item the way Item_SetTextExtents lays it out: horizontal alignment only applies to owner
+// draws and to items with a dvar (the stock labels carry an empty dvar exactly for this), otherwise textalignx is
+// a fixed offset.
+static float UI_BO1TextRightEdge(int contextIndex, itemDef_s *item, const char *text)
+{
+    if ( !item || !item->typeData.textDef )
+        return 0.0f;
+    const textDef_s *textDef = item->typeData.textDef;
+    Font_s *font = Item_GetFont(contextIndex, item);
+    const float width = (float)UI_TextWidth(text, 0, font, textDef->textscale);
+    float left = item->window.rect.x + textDef->textalignx;
+    const int align = textDef->textAlignMode & 3;
+    if ( align && (item->type == 1 || item->type == 6 || item->dvar) )
+    {
+        if ( align == 1 )
+            left += (item->window.rect.w - width) * 0.5f;
+        else
+            left += item->window.rect.w - width;
+    }
+    return left + width;
+}
+
 static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
 {
     if ( !bo1PlayernameMenu )
     {
         bo1PlayernameMenu = _Dvar_RegisterBool("bo1_playername_menu", 1, 0,
-            "zombies: 1 = add the Player Name edit field to Options > Game (Task 31)");
+            "zombies: 1 = add the Player Name row to Options > Game (Task 31/32)");
         bo1PlayernameDump = _Dvar_RegisterInt("bo1_playername_dump", 0, 0, 2, 0,
-            "zombies: 1 = log the options_game rows, 2 = also log every loaded options_game item (Task 31)");
+            "zombies: 1 = log the options_game row and its stock template, 2 = also log every loaded options_game item (Task 31/32)");
     }
     if ( !bo1PlayernameMenu->current.enabled )
         return;
@@ -4055,69 +4128,170 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
             continue;
         }
 
-        // The label/background items share the row's y; the type 1 item is the label (its text is a text expression).
-        itemDef_s *labelItem = nullptr;
+        // A stock Game tab row is three separate painted items at the same y: a type 0 style 3 'white' bar
+        // (style 3 tints it with window.foreColor), a type 1 label (its text is a text expression) and a type 10
+        // value. The front-end copy of the Enable Console row sits one row lower (consoleRow->rect.y + 19) and is
+        // hidden in a level (its visibleExp needs isingame 0), so its items are the template for the new row.
+        const float rowStep = 19.0f; // the stock Game tab rows: -115, -96, -77 at 640x480 virtual
+        const float rowY = consoleRow->window.rect.y + rowStep;
+        itemDef_s *stockBar = nullptr;
+        itemDef_s *stockLabel = nullptr;
+        itemDef_s *stockValue = nullptr;
         for ( int i = 0; i < menu->itemCount; ++i )
         {
             itemDef_s *item = menu->items[i];
-            if ( !item || item == consoleRow || item->type != 1 )
+            if ( !item || item == consoleRow )
                 continue;
-            if ( fabsf(item->window.rect.y - consoleRow->window.rect.y) > 2.0f )
+            if ( fabsf(item->window.rect.y - rowY) > 2.0f )
                 continue;
             if ( fabsf(item->window.rect.x - consoleRow->window.rect.x) > 2.0f )
                 continue;
-            labelItem = item;
-            break;
+            if ( !stockBar && item->type == 0 && item->window.style == 3 && item->window.background )
+                stockBar = item;
+            else if ( !stockLabel && item->type == 1 && !item->dvar && item->typeData.textDef )
+                stockLabel = item;
+            else if ( !stockValue && item->type == 10 && item->dvar )
+                stockValue = item;
         }
 
-        const rectDef_s labelRect = labelItem ? labelItem->window.rect : consoleRow->window.rect;
-        const float rowStep = 19.0f; // the stock Game tab rows: -115, -96, -77 at 640x480 virtual
-        const rectDef_s rowRect = { labelRect.x, consoleRow->window.rect.y + rowStep, consoleRow->window.rect.w,
-            consoleRow->window.rect.h, labelRect.horzAlign, labelRect.vertAlign };
+        // Value column, relative to the item x: a type 10 item with a dvar re-aligns its text inside the item rect
+        // (Item_SetTextExtents), so the left edge is textalignx plus the alignment adjustment.
+        float stockValueLeft = 96.0f; // fallback: the old label column
+        if ( stockValue && stockValue->typeData.textDef )
+        {
+            const textDef_s *valueTextDef = stockValue->typeData.textDef;
+            const char *valueText = Dvar_GetVariantString(stockValue->dvar);
+            Font_s *valueFont = Item_GetFont(dc->contextIndex, stockValue);
+            const float valueWidth = (float)UI_TextWidth(valueText, 0, valueFont, valueTextDef->textscale);
+            const int valueAlign = valueTextDef->textAlignMode & 3;
+            stockValueLeft = valueTextDef->textalignx;
+            if ( valueAlign == 1 )
+                stockValueLeft += (stockValue->window.rect.w - valueWidth) * 0.5f;
+            else if ( valueAlign == 2 )
+                stockValueLeft += stockValue->window.rect.w - valueWidth;
+        }
 
-        itemDef_s *newItem = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+        // Right edge the stock label ends at, so 'PLAYER NAME' ends in the same place even though it is a different
+        // string. Type 1 text is right-aligned through the empty dvar (see UI_BO1TextRightEdge).
+        const char *stockLabelText = "";
+        float stockLabelRight = 0.0f;
+        if ( stockLabel && stockLabel->typeData.textDef )
+        {
+            stockLabelText = UI_BO1ItemTextValue(stockLabel);
+            stockLabelRight = UI_BO1TextRightEdge(dc->contextIndex, stockLabel, stockLabelText);
+        }
+
+        itemDef_s *barItem = nullptr;
+        itemDef_s *labelNew = nullptr;
+        itemDef_s *newItem = nullptr;
+        itemDef_s *newItems[3];
+        int newItemCount = 0;
+
+        // 1. bar: the stock style-3 white background, 170x17, coloured by foreColor. No events: not focusable.
+        if ( stockBar )
+        {
+            barItem = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+            Item_Init(barItem, menu->imageTrack);
+            barItem->window.name = "bo1_player_name_bar";
+            barItem->window.rect = stockBar->window.rect;
+            barItem->window.rect.y = rowY;
+            barItem->window.rectClient = barItem->window.rect;
+            barItem->window.style = stockBar->window.style;
+            barItem->window.border = stockBar->window.border;
+            barItem->window.borderSize = stockBar->window.borderSize;
+            barItem->window.background = stockBar->window.background;
+            UI_BO1CopyWindowColors(&barItem->window, &stockBar->window);
+            barItem->type = 0;
+            // 'decoration', as the stock bar/label items are: Item_SetFocus returns 0 for staticFlags 0x100000,
+            // so the bar can never take focus from the value. Together with no events this makes it non-focusable.
+            barItem->window.staticFlags |= 0x100000;
+            barItem->visibleExp = consoleRow->visibleExp;
+            barItem->parent = menu;
+            Item_ValidateTypeData(barItem, 0);
+            Item_PostParse(barItem);
+            Item_InitControls(barItem);
+            newItems[newItemCount++] = barItem;
+        }
+
+        // 2. label: literal 'PLAYER NAME', textDef from the stock label (font, scale, style, vertical alignment),
+        // right edge moved onto the stock label's right edge. No events: not focusable.
+        if ( stockLabel && stockLabel->typeData.textDef )
+        {
+            labelNew = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+            Item_Init(labelNew, menu->imageTrack);
+            labelNew->window.name = "bo1_player_name_label";
+            labelNew->window.rect = stockLabel->window.rect;
+            labelNew->window.rect.y = rowY;
+            labelNew->window.rectClient = labelNew->window.rect;
+            labelNew->window.style = 0;
+            labelNew->window.border = 0;
+            labelNew->window.borderSize = 1.0f;
+            UI_BO1CopyWindowColors(&labelNew->window, &stockLabel->window);
+            labelNew->type = 1; // ITEM_TYPE_TEXT
+            Item_ValidateTypeData(labelNew, 0);
+            textDef_s *labelField = labelNew->typeData.textDef;
+            UI_BO1CopyTextDef(labelField, stockLabel->typeData.textDef);
+            labelField->text = "PLAYER NAME";
+            labelField->textExpData = nullptr;
+            // The stock label ends in the value column by being right-aligned: Item_SetTextExtents applies the
+            // horizontal mode when the item has a dvar (the stock label has an empty one). Copy its empty dvar and
+            // its textalignx, so right edge = rect.x + textalignx + rect.w independently of the new text's width.
+            labelNew->dvar = stockLabel->dvar ? stockLabel->dvar : "";
+            // cached extents from the template must not be reused: the string is different
+            labelField->textRect[0].x = 0.0f;
+            labelField->textRect[0].y = 0.0f;
+            labelField->textRect[0].w = 0.0f;
+            labelField->textRect[0].h = 0.0f;
+            labelNew->window.staticFlags |= 0x100000; // decoration: never focusable
+            labelNew->visibleExp = consoleRow->visibleExp;
+            labelNew->parent = menu;
+            Item_PostParse(labelNew);
+            Item_InitControls(labelNew);
+            newItems[newItemCount++] = labelNew;
+        }
+
+        // 3. value: the edit field bound to `name`. Its rect stays 290 wide (mouse focus); a blank inline label
+        // of one space is measured by Item_TextField_Paint and the value is drawn 8 units after it, so the value's
+        // left edge lands on the stock YES column (textalignx + space width + 8).
+        newItem = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
         Item_Init(newItem, menu->imageTrack);
-        // geometry and colours from the row's label (type 1); the value is drawn after the label in this item
         newItem->window.name = "bo1_player_name";
-        newItem->window.rect = rowRect;
-        newItem->window.rectClient = rowRect;
-        // Text-only row like the stock labels (the Game tab's rows have no box either). The editable value is
-        // drawn by Item_TextField_Paint with its cursor while editing and the focus colour when selected.
+        newItem->window.rect = stockValue ? stockValue->window.rect : consoleRow->window.rect;
+        newItem->window.rect.y = rowY;
+        newItem->window.rectClient = newItem->window.rect;
         newItem->window.style = 0;
         newItem->window.border = 0;
         newItem->window.borderSize = 1.0f;
-        // stock items carry 0x10004 in dynamicFlags[0]: bit 4 = shown (Window_IsVisible), bit 0x10000 = the
-        // style-3 text path uses foreColor. A freshly built item starts at 0 and would be hidden/unfocusable.
-        newItem->window.dynamicFlags[0] = 0x10004;
-        newItem->window.foreColor[0] = (labelItem ? labelItem : consoleRow)->window.foreColor[0];
-        newItem->window.foreColor[1] = (labelItem ? labelItem : consoleRow)->window.foreColor[1];
-        newItem->window.foreColor[2] = (labelItem ? labelItem : consoleRow)->window.foreColor[2];
-        newItem->window.foreColor[3] = (labelItem ? labelItem : consoleRow)->window.foreColor[3];
-        newItem->window.backColor[0] = consoleRow->window.backColor[0];
-        newItem->window.backColor[1] = consoleRow->window.backColor[1];
-        newItem->window.backColor[2] = consoleRow->window.backColor[2];
-        newItem->window.backColor[3] = consoleRow->window.backColor[3];
+        UI_BO1CopyWindowColors(&newItem->window, stockValue ? &stockValue->window : &consoleRow->window);
         newItem->type = 5; // ITEM_TYPE_EDITFIELD
         Item_ValidateTypeData(newItem, 0);
-        newItem->typeData.textDef->text = "Player Name:";
-        if ( labelItem && labelItem->typeData.textDef )
+        textDef_s *fieldText = newItem->typeData.textDef;
+        const bool haveStockValue = stockValue && stockValue->typeData.textDef;
+        if ( haveStockValue )
         {
-            // the stock label is right-aligned inside its 170-wide cell; this item is wider (the whole row),
-            // so keep the vertical mode but left-align the label at the stock column (96 virtual units in).
-            newItem->typeData.textDef->textalignx = 96.0f;
-            newItem->typeData.textDef->textaligny = labelItem->typeData.textDef->textaligny;
-            newItem->typeData.textDef->textAlignMode = labelItem->typeData.textDef->textAlignMode & 0xC;
-            newItem->typeData.textDef->textscale = labelItem->typeData.textDef->textscale;
-            newItem->typeData.textDef->textStyle = labelItem->typeData.textDef->textStyle;
-            newItem->typeData.textDef->fontEnum = labelItem->typeData.textDef->fontEnum;
-            newItem->typeData.textDef->alignment = labelItem->typeData.textDef->alignment;
+            UI_BO1CopyTextDef(fieldText, stockValue->typeData.textDef);
+            // The text field paints its inline label first and the dvar value 8 units after the label's cached
+            // extents; a single blank space is that label. Its width plus textalignx put the value's left edge on
+            // the stock value column, independent of the value's own width. (An empty label would make
+            // Item_TextField_Paint measure the value itself, and Item_SetTextExtents subtracts a text field's value
+            // width twice, which would make the position depend on the name.)
+            fieldText->text = " ";
+            fieldText->textExpData = nullptr;
+            fieldText->textAlignMode = stockValue->typeData.textDef->textAlignMode & 0xC; // vertical only
+            Font_s *fieldFont = Item_GetFont(dc->contextIndex, newItem);
+            fieldText->textalignx = stockValueLeft - 8.0f -
+                (float)UI_TextWidth(" ", 0, fieldFont, fieldText->textscale);
+            fieldText->textRect[0].x = 0.0f;
+            fieldText->textRect[0].y = 0.0f;
+            fieldText->textRect[0].w = 0.0f;
+            fieldText->textRect[0].h = 0.0f;
         }
         else
         {
-            // no label item: left-align the label in the row, value follows it
-            newItem->typeData.textDef->textalignx = 0.0f;
-            newItem->typeData.textDef->textaligny = 0.0f;
-            newItem->typeData.textDef->textAlignMode = 0;
+            // no stock value item: keep the Task 31 look rather than dropping the row
+            fieldText->text = "Player Name:";
+            fieldText->textalignx = 96.0f;
+            fieldText->textAlignMode = 0;
         }
         newItem->dvar = "name";
         editFieldDef_s *editDef = Item_GetEditFieldDef(newItem);
@@ -4145,6 +4319,7 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
         newItem->parent = menu;
         Item_PostParse(newItem);
         Item_InitControls(newItem);
+        newItems[newItemCount++] = newItem;
 
         int at = 0;
         for ( int i = 0; i < menu->itemCount; ++i )
@@ -4155,21 +4330,66 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
                 break;
             }
         }
-        itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (menu->itemCount + 1), 4);
+        itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (menu->itemCount + newItemCount), 4);
         memcpy(items, menu->items, sizeof(itemDef_s *) * at);
-        items[at] = newItem;
-        memcpy(items + at + 1, menu->items + at, sizeof(itemDef_s *) * (menu->itemCount - at));
+        memcpy(items + at, newItems, sizeof(itemDef_s *) * newItemCount);
+        memcpy(items + at + newItemCount, menu->items + at, sizeof(itemDef_s *) * (menu->itemCount - at));
         menu->items = items;
         if ( menu->cursorItem[0] >= at )
-            ++menu->cursorItem[0];
-        ++menu->itemCount;
+            menu->cursorItem[0] += newItemCount;
+        menu->itemCount += newItemCount;
 
         Com_Printf(16,
-            "bo1_playername: menu '%s' row '%s' after 'Enable Console' (item %d dvar '%s' y %g); new item %d "
-            "'bo1_player_name' dvar 'name' rect %g %g %g %g maxChars %d text '%s'\n",
-            menu->window.name, newItem->window.name, at - 1, consoleRow->dvar, consoleRow->window.rect.y, at,
-            newItem->window.rect.x, newItem->window.rect.y, newItem->window.rect.w, newItem->window.rect.h,
-            editDef ? editDef->maxChars : 0, UI_BO1ItemText(newItem));
+            "bo1_playername: menu '%s' after 'Enable Console' (item %d dvar '%s' y %g): inserted %d items at %d, "
+            "row y %g (3 items: bar, label, value)\n",
+            menu->window.name, at - 1, consoleRow->dvar, consoleRow->window.rect.y, newItemCount, at, rowY);
+        if ( barItem )
+            Com_Printf(16, "bo1_playername: 1 '%s' type 0 style %d rect %g %g %g %g bg '%s' fore %.3f %.3f %.3f %.3f\n",
+                barItem->window.name, barItem->window.style, barItem->window.rect.x, barItem->window.rect.y,
+                barItem->window.rect.w, barItem->window.rect.h,
+                barItem->window.background ? Material_GetName(barItem->window.background) : "",
+                barItem->window.foreColor[0], barItem->window.foreColor[1], barItem->window.foreColor[2],
+                barItem->window.foreColor[3]);
+        if ( labelNew )
+            Com_Printf(16,
+                "bo1_playername: 2 '%s' type 1 rect %g %g %g %g text '%s' alignx %g aligny %g mode %d scale %g "
+                "fore %.3f %.3f %.3f %.3f right %g\n",
+                labelNew->window.name, labelNew->window.rect.x, labelNew->window.rect.y, labelNew->window.rect.w,
+                labelNew->window.rect.h, UI_BO1ItemText(labelNew), labelNew->typeData.textDef->textalignx,
+                labelNew->typeData.textDef->textaligny, labelNew->typeData.textDef->textAlignMode,
+                labelNew->typeData.textDef->textscale, labelNew->window.foreColor[0], labelNew->window.foreColor[1],
+                labelNew->window.foreColor[2], labelNew->window.foreColor[3],
+                UI_BO1TextRightEdge(dc->contextIndex, labelNew, "PLAYER NAME"));
+        Com_Printf(16,
+            "bo1_playername: 3 '%s' type 5 dvar '%s' rect %g %g %g %g maxChars %d alignx %g mode %d column %g\n",
+            newItem->window.name, newItem->dvar, newItem->window.rect.x, newItem->window.rect.y,
+            newItem->window.rect.w, newItem->window.rect.h, editDef ? editDef->maxChars : 0,
+            fieldText->textalignx, fieldText->textAlignMode,
+            fieldText->textalignx + 8.0f +
+                (float)UI_TextWidth(" ", 0, Item_GetFont(dc->contextIndex, newItem), fieldText->textscale));
+        if ( bo1PlayernameDump->current.integer )
+            Com_Printf(16,
+                "bo1_playername: stock template y %g bar '%s' style %d rect %g %g %g %g fore %.3f %.3f %.3f %.3f | "
+                "label '%s' alignx %g mode %d scale %g text '%s' right %g | value dvar '%s' alignx %g mode %d "
+                "scale %g text '%s' left %g\n",
+                rowY, stockBar ? (stockBar->window.background ? Material_GetName(stockBar->window.background) : "")
+                               : "",
+                stockBar ? stockBar->window.style : -1,
+                stockBar ? stockBar->window.rect.x : 0.0f, stockBar ? stockBar->window.rect.y : 0.0f,
+                stockBar ? stockBar->window.rect.w : 0.0f, stockBar ? stockBar->window.rect.h : 0.0f,
+                stockBar ? stockBar->window.foreColor[0] : 0.0f,
+                stockBar ? stockBar->window.foreColor[1] : 0.0f,
+                stockBar ? stockBar->window.foreColor[2] : 0.0f,
+                stockBar ? stockBar->window.foreColor[3] : 0.0f,
+                stockLabel && stockLabel->typeData.textDef ? stockLabel->window.name : "",
+                stockLabel && stockLabel->typeData.textDef ? stockLabel->typeData.textDef->textalignx : 0.0f,
+                stockLabel && stockLabel->typeData.textDef ? stockLabel->typeData.textDef->textAlignMode : 0,
+                stockLabel && stockLabel->typeData.textDef ? stockLabel->typeData.textDef->textscale : 0.0f,
+                stockLabelText, stockLabelRight, stockValue ? stockValue->dvar : "",
+                stockValue && stockValue->typeData.textDef ? stockValue->typeData.textDef->textalignx : 0.0f,
+                stockValue && stockValue->typeData.textDef ? stockValue->typeData.textDef->textAlignMode : 0,
+                stockValue && stockValue->typeData.textDef ? stockValue->typeData.textDef->textscale : 0.0f,
+                stockValue ? Dvar_GetVariantString(stockValue->dvar) : "", stockValueLeft);
         if ( bo1PlayernameDump->current.integer >= 2 )
         {
             for ( int i = 0; i < menu->itemCount; ++i )
@@ -4178,6 +4398,19 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
                 Com_Printf(16, "bo1_playername: %s/%d '%s' type %d dvar '%s' y %g text '%s'%s\n", menu->window.name, i,
                     item->window.name ? item->window.name : "", item->type, item->dvar ? item->dvar : "",
                     item->window.rect.y, UI_BO1ItemText(item), item->visibleExp.filename ? " visible" : "");
+                if ( (item->type == 0 && item->window.style == 3) || item->type == 1 || item->type == 10 )
+                    Com_Printf(16,
+                        "bo1_playername:   y %g x %g w %g style %d dvarNull %d static 0x%x textalignx %g aligny %g "
+                        "mode %d scale %g font %d fore %.3f %.3f %.3f %.3f text '%s'\n",
+                        item->window.rect.y, item->window.rect.x, item->window.rect.w, item->window.style,
+                        item->dvar ? 0 : 1, item->window.staticFlags,
+                        item->typeData.textDef ? item->typeData.textDef->textalignx : 0.0f,
+                        item->typeData.textDef ? item->typeData.textDef->textaligny : 0.0f,
+                        item->typeData.textDef ? item->typeData.textDef->textAlignMode : 0,
+                        item->typeData.textDef ? item->typeData.textDef->textscale : 0.0f,
+                        item->typeData.textDef ? item->typeData.textDef->fontEnum : 0, item->window.foreColor[0],
+                        item->window.foreColor[1], item->window.foreColor[2], item->window.foreColor[3],
+                        UI_BO1ItemTextValue(item));
             }
         }
     }
