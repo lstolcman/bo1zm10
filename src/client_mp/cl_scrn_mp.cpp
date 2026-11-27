@@ -851,18 +851,19 @@ static void SCR_DrawWaitNames(int localClientNum)
     if ( font == NULL )
         return;
 
+    // Task 29: UI_DrawText puts the *bottom* of a text cell at y (the engine draws the glyphs upwards
+    // from it), so the header used to be drawn into the top border: header y = top + 15 measured with
+    // its ink starting at top - 0.8 and ending at top + 13.6, i.e. 2.3 units into the 1.5-unit border.
+    // The panel now gives the header its own band - the border, padTop, the header's text cell - and
+    // starts the rows below a clear gap, with the rows' text cells centred in their 16-unit rows.
     const float panelW = 320.0f;
     const float rowH = 16.0f;
-    const float panelH = 34.0f + rowH * (float)count;
+    const float padTop = 5.0f;       // panel top -> header cell (~6.9 vu of clear space under the border)
+    const float headerGap = 5.0f;    // header cell -> first row band
+    const float padBottom = 6.0f;    // last row band -> bottom border
     const float left = -0.5f * panelW;
-    const float top = -0.5f * panelH;
     const float innerW = panelW - 28.0f;
-
-    UI_FillRect(&scrPlaceView[0], left, top, panelW, panelH, 2, 2, s_bo1WaitPanel);
-    UI_FillRect(&scrPlaceView[0], left, top, panelW, 1.5f, 2, 2, s_bo1WaitBorder);
-    UI_FillRect(&scrPlaceView[0], left, top + panelH - 1.5f, panelW, 1.5f, 2, 2, s_bo1WaitBorder);
-    UI_FillRect(&scrPlaceView[0], left, top, 1.5f, panelH, 2, 2, s_bo1WaitBorder);
-    UI_FillRect(&scrPlaceView[0], left + panelW - 1.5f, top, 1.5f, panelH, 2, 2, s_bo1WaitBorder);
+    const float rowScale = 0.32f;
 
     const char *header = "waiting for players to load:";
     float headerScale = 0.40f;
@@ -872,8 +873,21 @@ static void SCR_DrawWaitNames(int localClientNum)
         headerScale *= innerW / (float)headerWidth;
         headerWidth = UI_TextWidth(header, 0x7FFFFFFF, (Font_s *)font, headerScale);
     }
+    const float headerCellH = (float)UI_TextHeight((Font_s *)font, headerScale);
+    const float rowCellH = (float)UI_TextHeight((Font_s *)font, rowScale);
+    const float panelH = padTop + headerCellH + headerGap + rowH * (float)count + padBottom;
+    const float top = -0.5f * panelH;
+    const float headerY = top + padTop + headerCellH;
+    const float rowsTop = headerY + headerGap;
+
+    UI_FillRect(&scrPlaceView[0], left, top, panelW, panelH, 2, 2, s_bo1WaitPanel);
+    UI_FillRect(&scrPlaceView[0], left, top, panelW, 1.5f, 2, 2, s_bo1WaitBorder);
+    UI_FillRect(&scrPlaceView[0], left, top + panelH - 1.5f, panelW, 1.5f, 2, 2, s_bo1WaitBorder);
+    UI_FillRect(&scrPlaceView[0], left, top, 1.5f, panelH, 2, 2, s_bo1WaitBorder);
+    UI_FillRect(&scrPlaceView[0], left + panelW - 1.5f, top, 1.5f, panelH, 2, 2, s_bo1WaitBorder);
+
     UI_DrawText(&scrPlaceView[0], (char *)header, 0x7FFFFFFF, (Font_s *)font,
-        -0.5f * (float)headerWidth, top + 15.0f, 2, 2, headerScale, s_bo1WaitAccent, 3);
+        -0.5f * (float)headerWidth, headerY, 2, 2, headerScale, s_bo1WaitAccent, 3);
 
     char *p = list;
     for ( int i = 0; i < count && p && *p; ++i )
@@ -881,8 +895,8 @@ static void SCR_DrawWaitNames(int localClientNum)
         char *bar = strchr(p, '|');
         if ( bar )
             *bar = 0;
-        SCR_BO1DrawWaitText((Font_s *)font, p, left + 14.0f, top + 34.0f + rowH * (float)i + rowH * 0.5f,
-            0.32f, s_bo1WaitWhite, innerW);
+        SCR_BO1DrawWaitText((Font_s *)font, p, left + 14.0f,
+            rowsTop + rowH * (float)i + 0.5f * (rowH + rowCellH), rowScale, s_bo1WaitWhite, innerW);
         if ( bar == NULL )
             break;
         p = bar + 1;
@@ -892,6 +906,10 @@ static void SCR_DrawWaitNames(int localClientNum)
     {
         Com_Printf(16, "bo1_waitnames: shown t=%d sv=%d %s conn=%d hud=%d fade=%.2f names='%s'\n",
             now, serverTime, isHost ? "host" : "client", connstate, hudDrawn ? 1 : 0, fadeAlpha, names);
+        // Task 29: one line with the panel/text geometry (virtual 640x480 units, panel centred on
+        // scrPlaceView[0]); the text y values are the bottom of each text cell.
+        Com_Printf(16, "bo1_waitnames: layout panel=%.1fx%.1f top=%.1f headerY=%.1f headerH=%.1f rowsTop=%.1f rowStep=%.1f rows=%d\n",
+            panelW, panelH, top, headerY, headerCellH, rowsTop, rowH, count);
         I_strncpyz(s_bo1WaitLogged, names, sizeof(s_bo1WaitLogged));
     }
     s_bo1WaitShown = true;
