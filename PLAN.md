@@ -3762,6 +3762,70 @@ port, record it and continue with the next.
     `docs/shots/task41-god-soak-*.jpg` (800x600), logs under `build\run\task41-*`,
     `handoff.md` updated; one detailed commit message then push to origin.
 
+42. **Task 42 - restore the front-end seated-player camera (camera inside the model)**
+    (**TO BE STARTED**, 2026-11-28). Owner report: the headed command
+    `.\BO1Zombies.exe +set fs_b "...\build\Release2" +set fs_h "...\build\Release2"
+    +set fs_cdpath "...\pluto_t5_full_game"` loads, the splash takes a key and the
+    main menu opens, but the view is **inside the seated player model** — looking
+    down shows the feet/body sitting on the chair and the model does not move.
+    Expected: the third-person interrogation-room view of the model sitting on the
+    chair with its hands moving, the TV in front showing
+    `ZOMBIES / SETTINGS / QUIT`, and keydown/keyup navigating those items. The
+    report is identical with and without
+    `+set fs_mods "kbcoop task8shots task10lobby"`, so treat this as an engine-side
+    camera regression, not a mod/GSC problem.
+
+    **Latest known-good commit: `1ed1e7f-dirty`** (Task 35 build,
+    2026-11-27T17:10:15Z; the front-end frame
+    `docs/shots/task35-solo-frontend.jpg` is the newest captured working view of
+    that room and TV menu). An earlier good frame is
+    `docs/shots/bug-frontend-black-screen-after.jpg` (`3179c0b`). The owner
+    confirms the feature worked before but could not bisect the exact commit;
+    `1ed1e7f` is the newest commit with direct front-end evidence. The broken exe
+    used for the report is banner `BO1 806c6ac 2026-11-27T22:43:58Z Release Win32`
+    in `build\Release2`.
+
+    Leading hypothesis: the script camera entity set by `isextracam` from
+    `clientscripts/frontend.csc` (`CScr_IsExtraCam`,
+    `src/cgame/cg_scr_sp_client.cpp:1135`) is ignored because four sites in
+    `src/cgame/cg_camera.cpp` gate it behind `zombiemode` while the SP front end
+    runs with `zombiemode 0`: `CG_UpdateExtraCamMode` (:693-713),
+    `CG_ExtraCam_GetViewOrigin` (:3034-3058), `CG_ExtraCamIsActive` (:3073-3095)
+    and `CG_CalcFov_ExtraCam` (:2989-3012). Alternatives to rule out first: the
+    idle-anim threads in `maps/frontend_anim.gsc` never start because
+    `frontend_top_menu_start()` waits on `first_interstitial_go`
+    (`mods/task10lobby/maps/frontend.gsc:1482`), or the chair-link path aborts at
+    `g_utils_mp.cpp(982): FL_SUPPORTS_LINKTO`.
+
+    Steps:
+    1. **A/B, not a manual bisect.** Run the identical reported command against
+       the archived exes `build\run\t35-solo\BO1Zombies.exe` (`1ed1e7f`),
+       `build\run\t36a-solo\`, `build\run\t39f-client\` / `t39f-host\`, and
+       `build\Release2\BO1Zombies.exe` (`806c6ac`). Press the key at the splash,
+       take `screenshotJpeg` on each, and log `dec20_Enabled 1`,
+       `bo1_openmainmenu: builtin 'main'`, view angles and `zombiemode` to place
+       the break without guessing.
+    2. Add a temporary `bo1_extracam:` probe (headless first) printing
+       `extraCamEntity`, `zombiemode`, `CG_ExtraCamViewActive`,
+       `CG_ExtraCamIsActive`, the returned `CameraMode`, view origin and FOV.
+       Confirm whether the script camera is set but ignored or never set. Only
+       then change code: if ignored, make the non-zombie branch honour
+       `extraCamEntity != 1023` and `cameraData.extraCamFov` in the four
+       `cg_camera.cpp` functions, preserving missile/MP-style-cam precedence and
+       leaving the zombie-map branch intact; if never set, fix the front-end
+       client-script/flag path; if an anim thread is dead, fix that path; if the
+       chair-link assert fires, replace only the unsafe link.
+    3. Verify headless/log-only first, then headed 800x600 with before/after JPGs:
+       the default view must show the seated model from outside with hands
+       animating and the TV menu in front, keyboard navigation still works, and
+       looking down still shows the feet/body on the chair. Regression-check one
+       zombie map load and QUIT -> main menu; no `Com_ERROR`, assert, device loss,
+       exit 0.
+    4. Evidence: `docs/task42-front-end-camera.md`,
+       `docs/shots/task42-*.jpg` (800x600, plus `%TEMP%\opencode` copies), logs
+       under `build\run\task42-*`, `handoff.md` updated; one detailed commit
+       message then push to origin.
+
 ## Dedicated server (earlier plan — superseded by Task 11)
 
 Server box runs the exe in `bo1_headless` **dedicated** mode (no player on the server
