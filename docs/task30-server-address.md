@@ -45,7 +45,7 @@ Files:
   The port is the bound `net_port` dvar — `NET_OpenIP` has already moved it to the port it actually
   bound when the requested one was busy. The probe result is cached after the first Tab draw; the
   concrete `net_ip` is re-read each call.
-- `src/client_mp/cl_main_mp.cpp:5032-5093` — `CL_GetServerIPAddress`:
+- `src/client_mp/cl_main_mp.cpp:5032-5087` — `CL_GetServerIPAddress`:
   - when `com_sv_running` is on, the process is the listen host: return
     `NET_GetHostBindAddressString` (the host's own bound/LAN address);
   - otherwise, a connected local client keeps the `clc->serverAddress` path, with the port now passed
