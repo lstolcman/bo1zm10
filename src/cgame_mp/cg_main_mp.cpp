@@ -44,6 +44,8 @@
 #include <qcommon/dobj_management.h>
 #include "cg_ents_mp.h"
 #include <clientscript/cscr_memorytree.h>
+#include <clientscript/cscr_animtree.h>
+#include "cg_actors_mp.h"
 #include <qcommon/threads.h>
 #include <bgame/bg_slidemove.h>
 #include <cgame/cg_draw_names.h>
@@ -2553,6 +2555,12 @@ static void CGScr_LoadClientScripts_SP(const char *mapname, ScriptFunctions *fun
     Scr_PostCompileScripts(SCRIPTINSTANCE_CLIENT);
     CScr_PostLoadScripts();
     Scr_PrecacheAnimTrees(SCRIPTINSTANCE_CLIENT, (void *(__cdecl *)(int))Hunk_AllocXAnimCreate, 0, 1);
+    // zombies: SP 0x006555A0 calls 0x004BD6F0(CLIENT, "generic_human", "body", ...) at this point; fetch the
+    // client actor animtree while animtree_loading is still set (Scr_FindAnimTree asserts afterwards). A
+    // network client's tree is smaller than the game server's (824 vs 860 nodes), so the snapshot anim
+    // commands carry names (AnimCommandNameHash), not indices.
+    XAnim_s *clientActorAnims = Scr_FindAnimTree(SCRIPTINSTANCE_CLIENT, "generic_human").anims;
+    CG_SP_SetClientActorAnims(clientActorAnims);
 }
 
 void __cdecl CGScr_LoadClientScripts(const char *mapname, ScriptFunctions *functions)
@@ -3874,17 +3882,25 @@ void __cdecl CG_LoadAnimTreeInstances(int localClientNum)
 
     // zombies: the actors are SP zombies, not MP dogs (Dog_GetAnims is NULL in zombie mode and XAnimCreateTree
     // asserted). MEASURED choice: the listen server's generic_human actor tree (G_SP_GetActorAnims, SP 0x005687F0),
-    // the one the server side uses (g_main_mp.cpp G_LoadAnimTreeInstances). SP's client gets its own through
-    // 0x004BD6F0(CLIENT, "generic_human", ...) in CScr_LoadScripts (SP 0x006555A0), not ported yet.
+    // the one the server side uses (g_main_mp.cpp G_LoadAnimTreeInstances).
     anims = Com_IsSPLevel() ? G_SP_GetActorAnims() : Dog_GetAnims(); // every SP level (the front end has actors, no dogs)
 
     // zombies: a pure client (no local listen server) has g_actorAnimsSP = NULL —
     // G_SP_FindActorAnimTree runs only at the server's level start — and iassert is
     // compiled out in Release, so XAnimCreateTree below dereferenced NULL (Task 2 LAN
-    // co-op, 0xC0000005 at xanim.cpp:795). Fall back to the client's own generic_human
-    // tree (loaded by CG_LoadAnimTrees above, same set the listen server uses).
+    // co-op, 0xC0000005 at xanim.cpp:795). Use the client actor animtree fetched from the
+    // client script instance (SP 0x004BD6F0, CGScr_LoadClientScripts_SP); its layout is not the
+    // server's, so snapshot anim commands carry names. The MP bgs generic_human (player body
+    // anims) is the last resort.
+    if ( !anims && Com_IsSPLevel() )
+        anims = CG_SP_GetClientActorAnims();
     if ( !anims && Com_IsSPLevel() )
         anims = cgameGlob->bgs.animData->generic_human.tree.anims;
+
+    // zombies: which actor animtree this client got (a network client's is 824 nodes, a listen server's 860;
+    // useful when diagnosing actor animations).
+    if ( anims )
+        Com_Printf(14, "bo1_actoranims: size %u\n", XAnimGetAnimTreeSize(anims));
 
     iassert(anims);
 

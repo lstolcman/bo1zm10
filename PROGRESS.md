@@ -39,6 +39,41 @@ advancing `DObj` for `nextSnap->numEntities`. Round restart stalled once after a
 (`task8_round arm` with no `start_of_round`, server at `pm=6`). The Task 21 package was
 updated in place with the new exe; a repackage is still due.
 
+## 2026-11-27 — Bug: remote client zombies played the wrong animations (DONE)
+
+**Reported:** after the headed join fix the client's zombies moved but played the wrong poses:
+"animation frozen", then "one zombie moves as supposed, the second is frozen", "when breaching
+through window, both animations were broken", and "when breaching a wall the anim is walking
+instead of breaching". Actor origins and snapshots were always fine.
+
+**Cause (two client-side parts).** (1) A pure client has `G_SP_GetActorAnims() == NULL` (that
+tree is built by the *game server* at level start), so actors fell back to cg's MP
+`bgs.animData->generic_human`, the player body tree (`pf_*`, `f_firing_*`). (2) Snapshot anim
+commands carried a tree *index*, and the client's tree is not the server's: measured host 860
+vs client 824 entries because the cgame script set is smaller. The same index names a different
+anim (server `238 = ai_zombie_boardtear_l_4`, client `238 = ai_zombie_door_tear_left`; server
+`807 = ai_zombie_walk_v9`, client `807 = f_firing_v9`).
+
+**Fix.** `CGScr_LoadClientScripts_SP` fetches the client actor animtree with
+`Scr_FindAnimTree(SCRIPTINSTANCE_CLIENT, "generic_human")` (SP 0x004BD6F0) and cgame's actor
+trees use it. The anim command wire record now carries `AnimCommandNameHash(name)` (FNV-1a
+32-bit) instead of the index; the client resolves the hash against its own tree (cached) and
+skips names it does not have (one log line each). `AnimCommand` stays 44 bytes (SP save
+layout); hashes live in parallel arrays and are re-derived at send time for save records.
+
+**Validation.** Host `+devmap zombie_cod5_prototype` on 3094 + headed pure client, probes at
+the same server time print identical names/weights/times (`ai_zombie_attack_v2:1.00:0.095`
+host vs `0.092` client, `walk_v6:0.858/0.861`, boardtear chain matching). Before the fix the
+client printed `f_firing_v9`/`pf_alert_idle` where the host had `ai_zombie_walk_v9`. Full
+write-up `docs/bug-client-zombie-anims.md`; exe 11,569,664 B (02:13) copied into the package.
+
+**Limitations.** The client tree still lacks 36 host-only anims (spets roll/sidestep,
+traverse v1..v7, crawl/shot-leg, bog_melee): those special melee/traversal animations do not
+play on a remote client (logged, skipped). The board/plank removal pose also looks wrong on
+the host (boardtear chain at time 0 while `attack` advances) - separate AI/animscript issue.
+Wire format changed: both ends must run this build and old demos no longer parse. The
+late-joiner round-restart stall is parked in `todos/feature/round-restart-late-joiner.md`.
+
 ## 2026-11-26 — Bug: QUIT from a zombie game now returns to the main menu (DONE)
 
 **Reported:** "when i am in game zombie and click quit, it should go to main

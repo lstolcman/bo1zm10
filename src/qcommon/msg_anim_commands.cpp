@@ -59,7 +59,8 @@ static void MSG_WriteAnimRoot(msg_t *msg, unsigned int root)
 }
 
 // zombies: serialized command writer (SP 0x00656F90).
-void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *state, const AnimCommand *command)
+void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *state, const AnimCommand *command,
+    unsigned int animNameHash)
 {
     if (state->entity != command->entnum)
     {
@@ -80,19 +81,19 @@ void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *sta
     {
     case 1:
         MSG_WriteBits(msg, command->flags, 2);
-        MSG_WriteBits(msg, command->anim, 11);
+        MSG_WriteLong(msg, (int)animNameHash);
         MSG_WriteAnimBlendTime(msg, command->time);
         break;
     case 2:
     case 8:
-        MSG_WriteBits(msg, command->anim, 11);
+        MSG_WriteLong(msg, (int)animNameHash);
         MSG_WriteAnimBlendTime(msg, command->time);
         break;
     case 3:
     case 4:
     case 5:
         MSG_WriteBits(msg, command->flags, 2);
-        MSG_WriteBits(msg, command->anim, 11);
+        MSG_WriteLong(msg, (int)animNameHash);
         if (command->type == 5)
             MSG_WriteAnimRoot(msg, command->root);
         MSG_WriteAnimWeight(msg, command->weight);
@@ -100,14 +101,14 @@ void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *sta
         MSG_WriteAnimRate(msg, command->rate);
         break;
     case 6:
-        MSG_WriteBits(msg, command->anim, 11);
+        MSG_WriteLong(msg, (int)animNameHash);
         // zombies: normalized animation time (SP 0x004E5E80).
         MSG_WriteBits(msg, (int)(command->time * 1000.0f + 0.5f), 11);
         break;
     case 7:
         MSG_WriteAnimWeight(msg, command->weight);
         MSG_WriteAnimRate(msg, command->rate);
-        MSG_WriteBits(msg, command->anim, 11);
+        MSG_WriteLong(msg, (int)animNameHash);
         MSG_WriteAnimBlendTime(msg, command->time);
         break;
     }
@@ -132,9 +133,11 @@ static float MSG_ReadAnimRate(msg_t *msg)
 
 // zombies: serialized command reader (SP 0x005CB6A0). SP's timestamp delta is SIGNED,
 // despite the brief's ushort description: 0x005CB73F uses MOVSX, allowing future commands.
-bool MSG_ReadAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *state, AnimCommand *command)
+bool MSG_ReadAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *state, AnimCommand *command,
+    unsigned int *animNameHash)
 {
     *command = {};
+    *animNameHash = 0;
     for (;;)
     {
         command->type = MSG_ReadBits(msg, 4);
@@ -163,19 +166,19 @@ bool MSG_ReadAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *stat
         {
         case 1:
             command->flags = MSG_ReadBits(msg, 2);
-            command->anim = MSG_ReadBits(msg, 11);
+            *animNameHash = (unsigned int)MSG_ReadLong(msg);
             command->time = MSG_ReadAnimBlendTime(msg);
             break;
         case 2:
         case 8:
-            command->anim = MSG_ReadBits(msg, 11);
+            *animNameHash = (unsigned int)MSG_ReadLong(msg);
             command->time = MSG_ReadAnimBlendTime(msg);
             break;
         case 3:
         case 4:
         case 5:
             command->flags = MSG_ReadBits(msg, 2);
-            command->anim = MSG_ReadBits(msg, 11);
+            *animNameHash = (unsigned int)MSG_ReadLong(msg);
             if (command->type == 5)
                 command->root = MSG_ReadBit(msg) ? MSG_ReadBits(msg, 11) : (MSG_ReadBit(msg) ? 3 : 0);
             command->weight = MSG_ReadAnimWeight(msg);
@@ -183,13 +186,13 @@ bool MSG_ReadAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *stat
             command->rate = MSG_ReadAnimRate(msg);
             break;
         case 6:
-            command->anim = MSG_ReadBits(msg, 11);
+            *animNameHash = (unsigned int)MSG_ReadLong(msg);
             command->time = MSG_ReadBits(msg, 11) * 0.001f;
             break;
         case 7:
             command->weight = MSG_ReadAnimWeight(msg);
             command->rate = MSG_ReadAnimRate(msg);
-            command->anim = MSG_ReadBits(msg, 11);
+            *animNameHash = (unsigned int)MSG_ReadLong(msg);
             command->time = MSG_ReadAnimBlendTime(msg);
             break;
         }

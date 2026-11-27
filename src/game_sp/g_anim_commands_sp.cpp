@@ -30,6 +30,9 @@ namespace
         int sequence;
     };
     AnimCommand commands[1025];
+    // zombies: the network name hash of each record's anim (see AnimCommandNameHash). Kept out of
+    // AnimCommand so the SP save layout (44-byte records) does not change.
+    unsigned int commandAnimHashes[1025];
     int references[1025];
     bool deferred[32][1025];
     AnimCommandRefs nodeRefs[XANIM_INFO_MAX]; // mod: entries >= g_xAnimInfoCount unused (retail 4096)
@@ -243,6 +246,7 @@ int G_StoreAnimCommand(gentity_s *ent, XAnimTree_s *tree, int type, unsigned int
         command.sequence = owner.sequence++;
         command.entnum = ent->s.number;
         command.anim = anim;
+        commandAnimHashes[index] = AnimCommandNameHash(XAnimGetAnimName(XAnimGetAnims(tree), anim));
         command.root = root;
         command.weight = ClampCommandValue(weight, 1.0f);
         command.time = ClampCommandValue(time, 1.5f);
@@ -458,6 +462,7 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
     // SV_SendClientMessages also collects when KB has only snapshot-less bots.
     SV_SP_CollectAnimCommands();
     AnimCommand list[1024];
+    unsigned int listHashes[1024];
     int count = 0;
     for (int i = 1; i < ARRAY_COUNT(commands); ++i)
     {
@@ -470,6 +475,16 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
         if (sent[command.entnum])
         {
             deferred[clientNum][i] = false;
+            // Restored save records (and any record stored before the name hash existed) have no hash;
+            // resolve it from the entity's tree now so the client can map the name onto its own tree.
+            if (!commandAnimHashes[i])
+            {
+                const XAnimTree_s *tree = g_entities[command.entnum].pAnimTree;
+                commandAnimHashes[i] = AnimCommandNameHash(tree ? XAnimGetAnimName(XAnimGetAnims(tree), command.anim) : 0);
+                if (!commandAnimHashes[i])
+                    commandAnimHashes[i] = 1; // 0 means "no name", never a valid FNV hash of a name
+            }
+            listHashes[count] = commandAnimHashes[i];
             list[count++] = command;
         }
         else
@@ -485,6 +500,6 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
     });
     AnimCommandMsgState state;
     for (int i = 0; i < count; ++i)
-        MSG_WriteAnimCommand(msg, svsHeader.time, &state, &list[i]);
+        MSG_WriteAnimCommand(msg, svsHeader.time, &state, &list[i], listHashes[i]);
     MSG_WriteBits(msg, 11, 4);
 }

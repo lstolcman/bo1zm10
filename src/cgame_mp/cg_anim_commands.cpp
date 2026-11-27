@@ -8,6 +8,7 @@
 #include <xanim/xanim_clientnotify.h>
 #include <ragdoll/ragdoll.h>
 #include <algorithm>
+#include <cstdint>
 #include <game_sp/g_sp_measure.h>
 #include <game_mp/g_main_mp.h>
 #include <game/actor_scripted.h>
@@ -29,12 +30,14 @@ namespace
         const snapshot_s *snapshot;
         int count;
         AnimCommand commands[1024];
+        unsigned int hashes[1024];
         bool done[1024];
     };
     struct ClientCommands
     {
         unsigned int next;
         AnimCommand ring[4096];
+        unsigned int ringHashes[4096];
         ParsedCommands parsed[32];
         SnapshotCommands snapshots[2];
         int lastTime;
@@ -44,6 +47,51 @@ namespace
     };
     ClientCommands clients[MAX_LOCAL_CLIENTS];
     const dvar_s *cg_defensive_anim_delay;
+
+    // zombies: the wire carries AnimCommandNameHash(name), not the index: a network client builds
+    // its animtree from the cgame script set, which is smaller than the server's game script set,
+    // so the server index names a different animation here. Resolve the name against this tree.
+    unsigned int ResolveAnimHash(const XAnim_s *anims, unsigned int hash)
+    {
+        struct Entry
+        {
+            const XAnim_s *anims;
+            unsigned int hash;
+            unsigned int anim;
+        };
+        static Entry cache[256];
+        Entry &slot = cache[(hash ^ (unsigned int)(uintptr_t)anims) & 255];
+        if (slot.anims == anims && slot.hash == hash)
+            return slot.anim;
+        unsigned int found = 0;
+        const unsigned int count = XAnimGetAnimTreeSize(anims);
+        for (unsigned int anim = 0; anim < count; ++anim)
+        {
+            if (AnimCommandNameHash(XAnimGetAnimName(anims, anim)) == hash)
+            {
+                found = anim;
+                break;
+            }
+        }
+        slot.anims = anims;
+        slot.hash = hash;
+        slot.anim = found;
+        if (!found)
+        {
+            static unsigned int missing[8];
+            static int missingCount;
+            bool known = false;
+            for (int i = 0; i < missingCount; ++i)
+                known = known || missing[i] == hash;
+            if (!known && missingCount < ARRAY_COUNT(missing))
+            {
+                missing[missingCount++] = hash;
+                Com_Printf(14, "bo1_animcmd: anim name hash %u not in this tree (size %u), command skipped\n",
+                    hash, count);
+            }
+        }
+        return found;
+    }
 
     SnapshotCommands *FindCommands(int localClientNum, const snapshot_s *snapshot)
     {
@@ -165,9 +213,23 @@ namespace
             if (!obj)
                 continue;
             XAnimTree_s *tree = DObjGetTree(obj);
-            if (!tree || command.anim >= tree->anims->size)
+            if (!tree || !tree->anims)
                 continue;
-            CG_ApplyAnimCommand(localClientNum, obj, tree, command);
+            unsigned int anim = command.anim;
+            if (batch->hashes[i])
+            {
+                anim = ResolveAnimHash(tree->anims, batch->hashes[i]);
+                if (!anim)
+                {
+                    batch->done[i] = true;
+                    continue;
+                }
+            }
+            if (anim >= tree->anims->size)
+                continue;
+            AnimCommand resolved = command;
+            resolved.anim = anim;
+            CG_ApplyAnimCommand(localClientNum, obj, tree, resolved);
             batch->done[i] = true;
             if (entnum < 0)
                 client.lastTime = command.startTime;
@@ -196,14 +258,17 @@ void CL_SP_ParseAnimCommands(int localClientNum, msg_t *msg, int messageNum, int
     parsed = {messageNum, client.next, 0};
     AnimCommandMsgState state;
     AnimCommand command;
-    while (MSG_ReadAnimCommand(msg, serverTime, &state, &command))
+    unsigned int hash;
+    while (MSG_ReadAnimCommand(msg, serverTime, &state, &command, &hash))
     {
         if (parsed.count == 1024)
         {
             msg->overflowed = 1;
             return;
         }
-        client.ring[client.next++ & 4095] = command;
+        client.ring[client.next & 4095] = command;
+        client.ringHashes[client.next & 4095] = hash;
+        ++client.next;
         ++parsed.count;
         ++client.readCount;
     }
@@ -232,6 +297,7 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
     for (int i = 0; i < parsed.count; ++i)
     {
         batch->commands[i] = client.ring[(parsed.first + i) & 4095];
+        batch->hashes[i] = client.ringHashes[(parsed.first + i) & 4095];
         batch->done[i] = false;
     }
     return true;

@@ -16,18 +16,23 @@ skips `Com_LoadFrontEnd_SP()` for a pending remote `+connect` (`bo1_joinclient:`
 `docs/bug-headed-join.md`; exe `build\Release\BO1Zombies.exe` 11,568,128 B (01:41) copied
 into package `2026-11-26-16-43-48-0b329ed` in place.
 
-**Two open client-only issues** (headed pure client against a headed listen host):
-1. **Zombie animation frozen on the client.** Actor *positions* arrive and advance
-   (`#339 (1327.5,-771.0,36.0) -> (1094.7,-657.7,10.0)` over 2 s, `cg`/`sv` times
-   advancing) and the host animates them, but the client's models do not animate.
-   Candidate: `CG_UpdateEntInfo` (`cg_view_mp.cpp:5073`) calls `CG_DObjUpdateInfo` only
-   for entities in `nextSnap->numEntities` (the delta), so an entity that does not change
-   in a delta is not animated that frame; check whether the retail per-frame entity loop
-   must also run for a remote client.
-2. **Round restart stalls with a late joiner** (seen once): host log
-   `task8_round arm t=414700` + `kbcoop_points init t=414700`, no following
-   `start_of_round`, server stuck in `pm=6` (round end). Not seen on the dedicated/headless
-   path.
+**Client zombie animations** (headed pure client against a headed listen host): fixed
+2026-11-27. Two causes: a pure client had no actor animtree (fell back to the MP player
+`bgs` tree) and the snapshot anim commands carried a tree *index* while the client tree has a
+different layout (824 vs 860 entries). The client now loads its actor tree from
+`Scr_FindAnimTree(CLIENT,"generic_human")` (SP 0x004BD6F0) and the wire carries
+`AnimCommandNameHash(name)`; the client resolves it against its own tree. Verified: client
+and host probes print the same anim names/weights/times. Write-up
+`docs/bug-client-zombie-anims.md`. Remaining open issues from it:
+- the client tree still lacks 36 host-only anims (`ai_zombie_spets_*`, `traverse_v1..v7`,
+  crawl/shot-leg, `bog_melee_*`); those special animations are skipped on a remote client;
+- the plank/board removal at a window has no hand animation on host *and* client (boardtear
+  sync chain at time 0 while `attack` advances) - separate anim-script issue.
+
+**Round restart stalls with a late joiner** (seen once): host log
+`task8_round arm t=414700` + `kbcoop_points init t=414700`, no following `start_of_round`,
+server stuck in `pm=6`. Parked for later as a reference note:
+`todos/feature/round-restart-late-joiner.md` (reference only, not part of the task set).
 
 Test recipe: host `build\Release\BO1Zombies.exe` with the package's `fs_b`/mods,
 `+set net_port 3094 +set bo1_expectedplayers 1 +devmap zombie_cod5_prototype`, client the

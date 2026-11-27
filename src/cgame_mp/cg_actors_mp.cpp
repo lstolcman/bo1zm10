@@ -71,6 +71,18 @@ static XAnimTree_s **CG_SP_GetActorClientTreeSlot(int localClientNum, centity_s 
 // zombies: SP 0x00646710 (unnamed) - the anims of an entity's es.animtreeIndex: the server's anim tree list while
 // sv_running (0x00519160), else the client's (0x00583C90). 0 means the default actor anims (cg+0xBB618 -> +0x8D39C;
 // KB uses the listen server's actor anims, the MEASURED choice of CG_LoadAnimTreeInstances, cg_main_mp.cpp).
+static XAnim_s *s_clientActorAnims;
+
+void __cdecl CG_SP_SetClientActorAnims(XAnim_s *anims)
+{
+    s_clientActorAnims = anims;
+}
+
+XAnim_s *__cdecl CG_SP_GetClientActorAnims()
+{
+    return s_clientActorAnims;
+}
+
 static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
 {
     XAnim_s *anims;
@@ -87,8 +99,13 @@ static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
     // (es.animtreeIndex 0) gets no anims, CG_UpdateActorDObj skips
     // Com_ClientDObjCreate, and aim assist dereferences the missing DObj
     // (Task 2 LAN co-op, 0xC0000005 in AimTarget_GetTagPos_0 after the round
-    // starts). Same fallback as CG_LoadAnimTreeInstances: the client's own
-    // generic_human anims, the set the listen server gives its actors.
+    // starts). The client script instance's generic_human (Scr_FindAnimTree(CLIENT, ...), SP
+    // 0x004BD6F0, fetched in CGScr_LoadClientScripts_SP) is the actor tree for a network client;
+    // its index layout is NOT the server's (the cgame script set is smaller), which is why the
+    // snapshot anim commands carry names (AnimCommandNameHash) instead of indices. cg's MP
+    // bgs.animData generic_human is the player body tree, so use it last.
+    if ( !anims )
+        anims = CG_SP_GetClientActorAnims();
     if ( !anims )
         anims = CG_GetLocalClientGlobals(0)->bgs.animData->generic_human.tree.anims;
     return anims;
