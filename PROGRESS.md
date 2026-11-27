@@ -34,6 +34,15 @@ known missing anim names (`traverse_v1/v2`, `idle_base`, `idle_v1`) from the 36 
 still wrong on the client; the small "shift back"/clipping during the lean is on both builds
 (including the package build). Both were left for later by the user.
 
+**Follow-up (same day): walking broke after the index fallback.** The client's `%combatrun` group
+is index 739 while the host's is 775 (the client's 775 is the `ai_zombie_walk_v3` leaf); the
+index path's non-leaf guard skipped the client's group clear/knob commands, and the pre-fix
+package skipped them on both. Final fix: always build `XAnim_s::debugAnimNames` and use
+`XAnimGetAnimNodeName` (leaf xanim name or group `.atr` name) for the wire hash and the client
+scan; the index encoding is only a fallback. Verified with `bo1_measure 1`: host
+`bo1_animcmd_hit ... anim=775 name=combatrun` (type 1 and 5), client `anim=739 name=combatrun`,
+`bo1_animcmd_index` 0 on both, only the known 36 names skipped.
+
 
 ## 2026-11-27 — Bug: a headed client joins a host (999 ping / "Lost connection to host") (DONE)
 

@@ -25,9 +25,11 @@ different layout (824 vs 860 entries). The client now loads its actor tree from
 and host probes print the same anim names/weights/times. Write-up
 `docs/bug-client-zombie-anims.md`. Follow-up fixed 2026-11-27: the board-tear pose had been
 lost because `animscripted`'s type 2 `%body` clear is a non-leaf node and has no
-`XAnimGetAnimName`; the wire now sends 1 bit + either the 32-bit name hash (leaf) or the 11-bit
-index (non-leaf, same layout in both trees; `%body` = 3). Host and client logs
-`bo1_animcmd_index type=2 anim=3`; planks animate on both. Remaining open issues:
+`XAnimGetAnimName`; the plain index fallback then broke walking (`%combatrun` is 775 on the host,
+739 on the client). The wire now hashes `XAnimGetAnimNodeName` (leaf xanim name or group `.atr`
+name; `debugAnimNames` is now always built); the index encoding is only a fallback. Host logs
+`anim=775 name=combatrun`, the client `anim=739 name=combatrun`, `bo1_animcmd_index` 0 on both;
+planks and walking work on both. Remaining open issues:
 - the client tree still lacks 36 host-only anims (`ai_zombie_spets_*`, `traverse_v1..v7`,
   crawl/shot-leg, `bog_melee_*`); those special animations are skipped on a remote client;
 - the client's window *lean* (`window_melee` / `ai_zombie_window_attack_arm_*_out`) is wrong on

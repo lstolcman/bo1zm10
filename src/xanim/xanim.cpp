@@ -17,6 +17,10 @@ XAnimInfo g_xAnimInfo[XANIM_INFO_MAX]; // mod: retail 4096 used unless bo1_mod_s
 int g_xAnimInfoCount = 4096;
 unsigned int g_endNotetrackName;
 bool g_anim_developer;
+// zombies: keep every animtree's node names (the .atr group names and the xanim leaf names) even
+// without com_developer. The snapshot anim-command wire identifies a node by name, and non-leaf
+// groups (%body, %combatrun, %walk_and_run_loops) have no XAnimGetAnimName, only a debug name.
+bool g_anim_debugNodeNames = true;
 XAnimClientNotifyList *g_clientList;
 XAnimServerNotifyList *g_currList;
 
@@ -51,6 +55,7 @@ void __cdecl XAnimInit()
     *(unsigned int *)&g_xAnimInfo[0].state.instantWeightChange = 0;
     g_endNotetrackName = SL_GetString_(SCRIPTINSTANCE_SERVER, "end", 0, 3);
     g_anim_developer = com_developer->current.integer != 0;
+    g_anim_debugNodeNames = true;
 }
 
 void __cdecl XAnimShutdown()
@@ -397,7 +402,7 @@ XAnim_s *__cdecl XAnimCreateAnimsWithValues(
     anims->paramSize = iTotalValueCount;
     if ( anims->paramSize )
         anims->params = (XAnimParam *)&anims->entries[size];
-    if ( g_anim_developer )
+    if ( g_anim_developer || g_anim_debugNodeNames )
     {
         newDebugName = (char *)Hunk_UserAlloc(g_DebugHunkUser, strlen(debugName) + 1, 4, "XAnimCreateAnims");
         v7 = debugName;
@@ -1165,6 +1170,18 @@ const char *__cdecl XAnimGetAnimName(const XAnim_s *anims, unsigned int animInde
         return anims->entries[animIndex].parts->name;
     else
         return "";
+}
+
+// zombies: the layout-independent name of any animtree node: the .atr group name for a non-leaf,
+// the xanim asset name for a leaf (debugAnimNames is now always built). Falls back to
+// XAnimGetAnimName, which returns "" for a non-leaf tree built without names.
+const char *__cdecl XAnimGetAnimNodeName(const XAnim_s *anims, unsigned int animIndex)
+{
+    if (!anims || animIndex >= anims->size)
+        return "";
+    if (anims->debugAnimNames && anims->debugAnimNames[animIndex])
+        return anims->debugAnimNames[animIndex];
+    return XAnimGetAnimName(anims, animIndex);
 }
 
 char *__cdecl XAnimGetAnimDebugName(const XAnim_s *anims, unsigned int animIndex)

@@ -75,15 +75,26 @@ non-leaf node, and `XAnimGetAnimName` returns `""` for every non-leaf node, so t
 `AnimCommandNameHash("")`; no tree contains that name, the client skipped the clear, and the
 board-tear anim blended with the walk/idle pose that was never cleared.
 
-Fix: the anim field is 1 bit plus either the 32-bit name hash (leaf) or the 11-bit tree index
-(non-leaf). The internal-node indices are the same in both trees (`%body` is index 3), and the
-receiver only accepts an index when its own node is also non-leaf. `G_StoreAnimCommand` stores 0
-for an empty name; `SV_SP_WriteAnimCommands` re-derives the same for restored saves.
+Fix, step 1: the anim field became 1 bit plus either the 32-bit name hash (leaf) or the 11-bit
+tree index (non-leaf). That restored `%body` (index 3) on the host and on the client, and the
+planks animated on both. It exposed a second layout difference: the client's index 775 is the
+`ai_zombie_walk_v3` leaf, while the host's 775 is the `%combatrun` group (index 739 on the
+client). The receiver guard (an index must land on a non-leaf) skipped the client's `%combatrun`
+clear/knob commands, so the walk knobs lost their parent and walking broke; the pre-fix package,
+which sent hash("") for every group, skipped them on the host too (the "walking broken on both"
+report).
 
-Validation: with `bo1_measure 1` the host and a joined client (tree 824) both log
-`bo1_animcmd_index: ... type=2 anim=3` during a tear and stay responsive; the planks animate on
-both. The old index-only host build (Release22) and the name-hash host both carry the same
-command.
+Fix, step 2 (final): always build `XAnim_s::debugAnimNames` (`g_anim_debugNodeNames`, no longer
+gated on `com_developer`) and add `XAnimGetAnimNodeName`, which returns the leaf's xanim asset
+name or the non-leaf's `.atr` group name. The wire hashes/scans that name, so both trees resolve
+`%body` and `%combatrun` by name; the index encoding stays only as a fallback for a nameless
+node. `G_StoreAnimCommand` and the lazy save re-derive both use the node name.
+
+Validation: `bo1_measure 1`, host + joined client. The host logs
+`bo1_animcmd_hit ... anim=775 name=combatrun` (type 1 and type 5); the client logs
+`anim=739 name=combatrun` for the same command. `bo1_animcmd_index` is 0 on both, and the only
+skipped names are the known 36 (`traverse_v1/v2`, `idle_base`, `idle_v1`). Planks still animate
+on both; both processes stay responsive.
 
 Open: the client's window *lean* (the `window_melee` /
 `ai_zombie_window_attack_arm_*_out` reach-through, not the tear) still looks wrong on the client

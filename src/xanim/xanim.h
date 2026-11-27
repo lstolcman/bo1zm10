@@ -456,6 +456,8 @@ bool __cdecl XAnimHasFinished(const XAnimTree_s *tree, unsigned int animIndex);
 int __cdecl XAnimGetNumChildren(const XAnim_s *anims, unsigned int animIndex);
 unsigned int __cdecl XAnimGetChildAt(const XAnim_s *anims, unsigned int animIndex, unsigned int childIndex);
 const char *__cdecl XAnimGetAnimName(const XAnim_s *anims, unsigned int animIndex);
+// zombies: name of any node (leaf asset name or non-leaf .atr group name; "" if unavailable).
+const char *__cdecl XAnimGetAnimNodeName(const XAnim_s *anims, unsigned int animIndex);
 char *__cdecl XAnimGetAnimDebugName(const XAnim_s *anims, unsigned int animIndex);
 unsigned int __cdecl XAnimGetAnimTreeSize(const XAnim_s *anims);
 void __cdecl XAnimInitInfo(XAnimInfo *info);

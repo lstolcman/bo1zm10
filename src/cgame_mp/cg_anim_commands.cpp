@@ -67,7 +67,7 @@ namespace
         const unsigned int count = XAnimGetAnimTreeSize(anims);
         for (unsigned int anim = 0; anim < count; ++anim)
         {
-            if (AnimCommandNameHash(XAnimGetAnimName(anims, anim)) == hash)
+            if (AnimCommandNameHash(XAnimGetAnimNodeName(anims, anim)) == hash)
             {
                 found = anim;
                 break;
@@ -243,6 +243,25 @@ namespace
                 if (measure && measure->current.enabled)
                     Com_Printf(14, "bo1_animcmd_index: t=%d ent=%d type=%d anim=%u\n",
                         cg->time, command.entnum, command.type, anim);
+            }
+            else
+            {
+                // L15 (TEST, bo1_measure): the window reach-through / board-tear leaves, with the
+                // entity's drawn pose, so a host and a client trace can be compared directly.
+                const dvar_s *measure = Dvar_FindVar("bo1_measure");
+                if (measure && measure->current.enabled)
+                {
+                    const char *animName = XAnimGetAnimNodeName(tree->anims, anim);
+                    if (animName && (strstr(animName, "window_attack") || strstr(animName, "boardtear")
+                        || !strcmp(animName, "combatrun") || !strcmp(animName, "walk_and_run_loops")))
+                    {
+                        const centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
+                        Com_Printf(14, "bo1_animcmd_hit: t=%d ent=%d type=%d anim=%u name=%s flags=%d"
+                            " org %.1f %.1f %.1f yaw %.1f\n", cg->time, command.entnum, command.type, anim,
+                            animName, command.flags, cent->pose.origin[0], cent->pose.origin[1],
+                            cent->pose.origin[2], cent->pose.angles[1]);
+                    }
+                }
             }
             AnimCommand resolved = command;
             resolved.anim = anim;

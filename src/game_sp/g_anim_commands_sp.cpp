@@ -246,10 +246,10 @@ int G_StoreAnimCommand(gentity_s *ent, XAnimTree_s *tree, int type, unsigned int
         command.sequence = owner.sequence++;
         command.entnum = ent->s.number;
         command.anim = anim;
-        // zombies: a non-leaf node has no name (XAnimGetAnimName returns ""), so it cannot be
-        // identified by a name hash; the wire carries its index instead (see MSG_WriteAnimCommand).
-        const char *animName = XAnimGetAnimName(XAnimGetAnims(tree), anim);
-        commandAnimHashes[index] = animName && animName[0] ? AnimCommandNameHash(animName) : 0;
+        // zombies: the wire identifies a command's node by name. Use the animtree/xanim name for
+        // every node, including the non-leaf groups (`XAnimGetAnimName` returns "" for those, but
+        // their .atr name is in debugAnimNames, now always built).
+        commandAnimHashes[index] = AnimCommandNameHash(XAnimGetAnimNodeName(XAnimGetAnims(tree), anim));
         command.root = root;
         command.weight = ClampCommandValue(weight, 1.0f);
         command.time = ClampCommandValue(time, 1.5f);
@@ -480,12 +480,11 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
             deferred[clientNum][i] = false;
             // Restored save records (and any record stored before the name hash existed) have no hash;
             // resolve it from the entity's tree now so the client can map the name onto its own tree.
-            // A non-leaf anim keeps 0: the wire then carries its index (same internal layout).
             if (!commandAnimHashes[i])
             {
                 const XAnimTree_s *tree = g_entities[command.entnum].pAnimTree;
-                const char *animName = tree ? XAnimGetAnimName(XAnimGetAnims(tree), command.anim) : nullptr;
-                commandAnimHashes[i] = animName && animName[0] ? AnimCommandNameHash(animName) : 0;
+                commandAnimHashes[i] = AnimCommandNameHash(
+                    tree ? XAnimGetAnimNodeName(XAnimGetAnims(tree), command.anim) : "");
             }
             listHashes[count] = commandAnimHashes[i];
             list[count++] = command;
