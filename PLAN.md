@@ -55,6 +55,15 @@ check is PASS on one build** (headless sound+UI, headed Game and Sound tabs); se
     — supports **T5** as well. **Full access rights granted by the user** (2026-11-25):
     read, write, modify, merge PRs, compile. T5-related PRs at
     https://github.com/Laupetin/OpenAssetTools/pulls — merge/use once needed.
+- **Capstone 6.0.0** — disassembly framework installed at
+  `C:\dev\software\capstone` (x64 SDK): `bin\cstool.exe` (CLI disassembler for
+  x86/x64/arm/arm64/mips/ppc/riscv/…), `bin\capstone.dll`, a static
+  `lib\capstone.lib`, `include\capstone\*.h`, and the CMake package
+  `lib\cmake\capstone` (`capstone::capstone_shared`, `capstone::capstone_static`,
+  `capstone::cstool`). Use it for standalone disassembly and 64-bit tooling. The
+  shipped binaries are **x64 only**, so they cannot link into the 32-bit
+  `BO1Zombies.exe`; build a 32-bit Capstone separately if in-engine use is ever
+  needed. Not required for the game build.
 - Visual Studio 2022 Community, MSVC 19.44 — developer prompt:
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
 - CMake 4.4.4
