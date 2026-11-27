@@ -3,6 +3,79 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 35 DONE (onlinegame = network session)
+
+`onlinegame` now means "this process is in a network session". The private-match
+guest assert `com_gamemodes.cpp(52): onlinegame && onlinegame->current.enabled` is
+gone: a `+connect` guest never ran the front end's ONLINE action, so the dvar stayed
+0 while `CG_ParseServerInfo` mirrored the host's `xblive_privatematch 1`.
+
+- **Code:** new idempotent `Com_GameMode_SetOnlineSession` (logs
+  `bo1_onlinegame: online|offline (reason)` on transitions); 1 from `CL_Connect_f`
+  (`connect command`), `CL_Connect` (`server browser connect`),
+  `CG_ParseServerInfo` (remote info, or a local private/wager/basic flag as a
+  guard) and an unmarked console `map`/`devmap` in `SV_Map_f` (`console map`,
+  `console devmap`); 0 from `Com_LoadFrontEnd_SP` (`SP front end`) and
+  `CL_Disconnect` with no local server (`client disconnect`). New bool
+  `bo1_scripted_map` (default 0) is set by `G_SP_ExitLevel` and the empty-server
+  reload and consumed at the top of `SV_Map_f`, so a scripted map keeps the
+  current type. `CL_Disconnect` also skips while `cl_serverLoadingMap` is set:
+  `CL_MapLoading` resets the local client for a listen-server map load before
+  `sv_running` and the first `devmap` test bounced 1 -> 0 right before
+  `Server: ...`.
+- **Build:** `BO1 1ed1e7f-dirty 2026-11-27T17:10:15Z Release Win32`, exe
+  11,609,600 B, SHA-256
+  `7A95963430DE56A8B1155D82BA212B6EB4994623B5980ADAE9B39CEF3EF3B0DE`,
+  2026-11-27 18:10:29; no new warning (`%TEMP%\opencode\t35-build-2.log`).
+- **Headless H1-H9:** front end 0; console `devmap` 1; console `map` 1; marked
+  `devmap` 0; listen host + pure guest 1/1; private-flag host + guest 1/1 with the
+  old `Setting state to CA_LOADING in CL_InitCGame` + `dvar set xblive_privatematch 1`
+  sequence and no assert; guest disconnect 0; scripted menu solo
+  (`cmd mlvl startlevel 0`) shows `bo1_scripted_map 1` -> `0`, the solo map loads
+  and `onlinegame` stays 0; an empty dedicated server reloads with the marker and
+  the autoquit dump still reads `onlinegame 0`. Logs `%TEMP%\opencode\t35-h*.log`.
+- **Headed 800x600:** `build\run\t35b` private-flag host + `+connect` guest (both
+  1, guest CA_ACTIVE, no assert); `build\run\t35c` the `Host 10 Players.bat` +
+  `Join Game.bat` shape on port 3074 (host 1 from `devmap`, guest 1 from connect,
+  `start_of_round n=2`); `build\run\t35d-solo` scripted menu solo + ESC pause +
+  Quit to the main menu with `onlinegame 0` after the return. JPGs
+  `docs/shots/task35-*.jpg`; write-up `docs/task35-onlinegame-session.md`.
+- **Not covered:** server-browser/quickmatch (`CL_Connect`) and the remote-info
+  guard standalone (no browser backend to drive; `+connect` sets 1 first); the
+  solo game over (not reached in 220 s, and the port's `exitlevel()` ->
+  `map_rotate` path is unmarked); the 1024 rawfile limit on a long host run
+  (Task 36); a pre-existing `cscr_stringlist.cpp(142)` shutdown assert after a
+  scripted front-end -> level flow (reproduced on `6d978c5`).
+
+## 2026-11-27 - Tasks 35 + 36 queued (TO BE STARTED)
+
+**No code changed.** Two follow-up task specs are kept in `dev/tasks/` so this
+log and `PLAN.md` stay readable. Each task file ends with `---` and a
+`## Result / detailed summary` section; the implementing agent fills that after
+the run and links the evidence there.
+
+- **Task 35 - `onlinegame` = network session (client assert):** TO BE STARTED.
+  Spec: `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md`.
+  Root cause: the guest's `CG_ParseServerInfo` copies `xblive_privatematch 1`
+  from the host, but a `+connect` client never runs the front end's ZOMBIES ->
+  ONLINE action, so `onlinegame` stays 0 and `com_gamemodes.cpp(52)` asserts.
+  The task makes `onlinegame` mean "this process is in a network session"
+  (solo 0, online/console host 1, remote join 1, front end 0) and keeps
+  `xblive_privatematch` as stock state.
+- **Task 36 - rawfile pool 1024 -> 2048 + two-map stress:** TO BE STARTED.
+  Spec: `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md`.
+  The pool array is already 2048 entries, so the raise is free. Stress Kino
+  (`zombie_theater`) and Five (`zombie_pentagon`) plus the original `mp_array`
+  transition, read `cg_drawBudgets 2` after each load, and stop for the user's
+  decision at >= 1800/2048 (yellow) or any `Exceeded limit`.
+
+Suggested order: Task 35 first, then Task 36. Task 36's private host + guest
+sub-test assumes the Task 35 fix; without it, run the host-only stress.
+
+Reference-only future option (not a task; do not implement from it):
+`todos/feature/native-lan-onlinegame-steam-removal.md` - native LAN browser,
+`onlinegame` semantics and Steam removal.
+
 ## 2026-11-27 - Task 32 + Task 33 joint verification (PASS)
 
 **Requested:** prove the two newest changes coexist on one build, not re-verify every

@@ -1,12 +1,61 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (Task 34: player-name cursor/main-menu commit/quit and map-load crash,
-DONE and user-verified; see `docs/task34-player-name-cursor-and-quit.md`). The section below is
-Task 34; Task 33 remains DONE. State before it, 2026-11-27: Task 32+33 joint check PASS on
-`921d4eb`; before that, Task 33; before that, Task 32; before that, the Tasks 23-31 joint
-verification; before that, Task 31; before that, Task 30; before that, 2026-11-26:
+Updated: 2026-11-27 (Task 35: `onlinegame` = "this process is in a network session",
+DONE; the private-match guest assert is fixed, see
+`docs/task35-onlinegame-session.md`). **Task 36** (rawfile pool 1024 -> 2048 +
+two-map stress) is queued **TO BE STARTED**; its spec is in
+`dev/tasks/task36-rawfile-pool-2048/`, with a short pointer in `PLAN.md` /
+`PROGRESS.md`. The section below is Task 35; Task 34 remains DONE. State before
+it, 2026-11-27: Task 34 user-verified; before that, Task 32+33 joint check PASS
+on `921d4eb`; before that, Task 33; before that, Task 32; before that, the
+Tasks 23-31 joint verification; before that, Task 31; before that, Task 30;
+before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 34) - player-name cursor, rename messages, map-load/quit crash (DONE)
+## LAST SESSION (2026-11-27, Task 35) - onlinegame = network session (DONE)
+
+- **Symptom:** private-match guest assert `com_gamemodes.cpp(52): onlinegame &&
+  onlinegame->current.enabled` (`ValidateGameModes <- SCR_UpdateFrame`, map
+  `zombie_theater`). Root cause: only the front end's ONLINE action raised
+  `onlinegame`, and a `+connect` guest never runs it while
+  `CG_ParseServerInfo` mirrors the host's `xblive_privatematch 1`.
+- **Code:** new idempotent `Com_GameMode_SetOnlineSession` (`com_gamemodes.{h,cpp}`),
+  logs `bo1_onlinegame: online|offline (reason)` only on transitions. 1 from
+  `CL_Connect_f` (`connect command`), `CL_Connect` (`server browser connect`),
+  `CG_ParseServerInfo` (remote info / local private flag guard) and an unmarked
+  console `map`/`devmap` in `SV_Map_f`; 0 from `Com_LoadFrontEnd_SP` and
+  `CL_Disconnect` with no local server (skipped while `cl_serverLoadingMap`, see
+  below). New bool `bo1_scripted_map` (default 0) set by `G_SP_ExitLevel` and the
+  empty-server reload, consumed at the top of `SV_Map_f`, so a scripted map keeps
+  the current type. Files: `common.cpp`, `cl_main_pc_mp.cpp`, `cl_main_mp.cpp`,
+  `cg_servercmds_mp.cpp`, `g_sp_level_exit.cpp`, `sv_ccmds_mp.cpp`,
+  `sv_main_mp.cpp`.
+- **Found while testing:** `CL_MapLoading` refreshes the local client for a
+  listen-server map load (it calls `CL_Disconnect` before `sv_running` is set),
+  which turned a fresh `devmap` 1 into 0 right before `Server: ...`. The
+  `cl_serverLoadingMap` guard in `CL_Disconnect` fixes it.
+- **Build:** `BO1 1ed1e7f-dirty 2026-11-27T17:10:15Z Release Win32`, exe
+  11,609,600 B, SHA-256
+  `7A95963430DE56A8B1155D82BA212B6EB4994623B5980ADAE9B39CEF3EF3B0DE`; no new
+  warning. Logs `%TEMP%\opencode\t35-h*.log`, headed `build\run\t35{b,c,d}-*`.
+- **Headless H1-H9:** front end 0; console `devmap` 1; console `map` 1; marked
+  `devmap` 0; host+pure guest 1/1; private-flag host+guest 1/1 with
+  `Setting state to CA_LOADING in CL_InitCGame` + `dvar set xblive_privatematch 1`
+  and no assert; guest disconnect 0; scripted menu solo marker 1 -> 0, map loads,
+  `onlinegame 0`; empty-server reload keeps 0 (marker) and the autoquit dump
+  reads `onlinegame 0`.
+- **Headed 800x600:** private host+guest both 1 and CA_ACTIVE; `Host 10 Players`
+  + `Join Game` shape on 3074 (`start_of_round n=2`); scripted solo + ESC pause +
+  Quit returns to the main menu with `onlinegame 0`. JPGs
+  `docs/shots/task35-*.jpg`.
+- **Not covered:** server-browser/quickmatch (`CL_Connect`) and the remote-info
+  guard standalone (no backend to drive); the solo game over (not reached in
+  220 s; the port's `exitlevel()` -> `map_rotate` -> `map mp_array` path is
+  unmarked, so a 0 session would flip there); the 1024 rawfile limit on a long
+  host run (Task 36); a pre-existing `cscr_stringlist.cpp(142)` shutdown assert
+  after a scripted front-end -> level flow (reproduced on the pre-task build
+  `6d978c5`, report 20261127-183507).
+
+## PREVIOUS SESSION (2026-11-27, Task 34) - player-name cursor, rename messages, map-load/quit crash (DONE)
 
 - **Cursor:** `CL_ScaledMilliseconds` (`src/client_mp/cl_main_mp.cpp`) now returns
   `cls.realtime + cl_pausedRealtime`; SP freezes `cls.realtime` while paused, which froze the

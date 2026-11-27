@@ -10,7 +10,13 @@ scope and stays unmodified — it is used as a read-only reference.
 headed 2p, crash folder); see `docs/task23-31-final-verification.md` and
 `docs/task32-player-name-row.md`. **Task 33 is also DONE and the Task 32 + Task 33 joint
 check is PASS on one build** (headless sound+UI, headed Game and Sound tabs); see
-`docs/task32-33-verification.md`. No follow-up task is queued.
+`docs/task32-33-verification.md`. **Task 34** (player-name cursor/main-menu commit
+and quit/map-load crash) is DONE and user-verified
+(`docs/task34-player-name-cursor-and-quit.md`). **Task 35** (`onlinegame` = network
+session; private-match client assert) is **DONE** (below; write-up
+`docs/task35-onlinegame-session.md`). **Task 36** (rawfile pool 1024 -> 2048 +
+two-map stress) is queued **TO BE STARTED**; its detailed spec lives in
+`dev/tasks/` and is not duplicated here.
 
 ## Task list
 
@@ -3595,6 +3601,49 @@ port, record it and continue with the next.
     their rows are evidenced by that test, not by a new screenshot. Write-up
     `docs/task33-sound-device-names.md`; the wrong Task 15 "log artifact" sentence is
     corrected there. Non-Latin scripts still render `?` (expected).
+
+35. **Task 35 - `onlinegame` = network session (private-match client assert)**
+    (**DONE**, 2026-11-27). Spec:
+    `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md`; write-up
+    `docs/task35-onlinegame-session.md`.
+
+    Fix the `com_gamemodes.cpp(52)` assert and make `onlinegame` mean "this process
+    is in a network session": solo 0, online/private host 1, console-created server
+    (`map`/`devmap`, incl. `Host 10 Players.bat`) 1, remote join 1, front end 0.
+    Keep `xblive_privatematch` and the private/wager/basic mirror. The full change
+    list, decision table and test matrix are in the task file; the post-run summary
+    goes at its bottom after the `---`.
+
+    **Result:** new idempotent `Com_GameMode_SetOnlineSession` logs
+    `bo1_onlinegame: online|offline (reason)` on transitions; 1 from
+    `CL_Connect_f`, `CL_Connect`, `CG_ParseServerInfo` and an unmarked console
+    `map`/`devmap`, 0 from `Com_LoadFrontEnd_SP` and `CL_Disconnect` without a
+    local server; a new `bo1_scripted_map` dvar (set by `G_SP_ExitLevel` and the
+    empty-server reload, consumed at the top of `SV_Map_f`) keeps the current
+    type for scripted maps. `CL_Disconnect` also skips while
+    `cl_serverLoadingMap` is set (a listen-server map load reset the local
+    client before `sv_running` and undid the devmap decision). Build
+    `BO1 1ed1e7f-dirty 2026-11-27T17:10:15Z Release Win32`, exe 11,609,600 B,
+    SHA-256 `7A95963430DE56A8B1155D82BA212B6EB4994623B5980ADAE9B39CEF3EF3B0DE`,
+    no new warning. Headless H1-H9 cover the rows (front end 0, console map/devmap
+    1, marked map 0, host+guest 1/1, private-flag host+guest 1/1 with the old
+    `CA_LOADING` + `xblive_privatematch 1` sequence and no assert, guest
+    disconnect 0, scripted menu solo marker 1 -> 0, empty-server reload keeps 0).
+    Headed 800x600: private host+guest, `Host 10 Players` + `Join Game` on 3074,
+    and solo menu start + pause + quit to the menu; JPGs `docs/shots/task35-*.jpg`.
+    Not covered: server-browser/quickmatch (no backend to drive), the remote-info
+    guard standalone, and the solo game over (the port's `exitlevel()` ->
+    `map_rotate` path is unmarked); the 1024 rawfile limit still hits a long host
+    run (Task 36).
+
+36. **Task 36 - rawfile pool 1024 -> 2048 + two-map stress** (**TO BE STARTED**).
+    Spec: `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md`.
+
+    Raise `POOLSIZE_RAWFILE` to 2048 (the pool array is already 2048 entries, so no
+    memory), then stress Kino/Five and the `mp_array` transition with
+    `cg_drawBudgets 2`. If usage reaches >= 1800/2048 (yellow), stop and ask the
+    user before raising further. Full method and reporting protocol are in the task
+    file; the result goes at its bottom after the `---`.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 
