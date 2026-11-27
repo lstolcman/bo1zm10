@@ -373,8 +373,14 @@ void __cdecl CL_Connect_f()
         clc = CL_GetLocalClientConnection(0);
         clc->serverMessage[0] = 0;
         server = Cmd_Argv(1);
-        if ( !strcmp(server, "localhost") )
-            SV_KillLocalServer();
+        // Task 38: a console connect must stop any local server first, not only for the literal
+        // "localhost". The SP front end runs one ("Server: frontend"), and Com_ClientPacketEvent
+        // reads the client's UDP socket only while com_sv_running is false; otherwise
+        // Com_ServerPacketEvent feeds the remote challengeResponse to SV_PacketEvent and the
+        // client sits at "Awaiting connection...N". The server-browser path (CL_Connect) already
+        // kills it; the boot +connect path runs before the front-end server exists, which is why
+        // Join Game.bat worked and this did not.
+        SV_KillLocalServer();
         cl_serverLoadingMap = 0;
         g_waitingForServer = 0;
         FS_DisablePureCheck(0);
