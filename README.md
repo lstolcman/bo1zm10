@@ -22,16 +22,36 @@ Mods: [`mods/README.md`](mods/README.md) — what every mod does, its dvars, and
 
 Requirements (all present on the build machine):
 
-- Visual Studio 2022 (MSVC 19.44) — developer prompt:
-  `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
+- Visual Studio 2022 **Build Tools** (MSVC 19.44) — use the *x86 Native Tools Command
+  Prompt for VS 2022*, or run
+  `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat -arch=x86`
 - CMake >= 3.16
-- DirectX SDK (June 2010): `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`
+- DirectX SDK (June 2010) at `C:\dev\software\Microsoft DirectX SDK (June 2010)`
 - Game data: `C:\dev\projects\github\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
 
+From a 32-bit VS 2022 developer prompt, in the project dir:
+
 ```
-cmake -S . -B build -G "Visual Studio 17 2022"
+set UseEnv=true
+cmake -S . -B build -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Microsoft DirectX SDK (June 2010)"
 cmake --build build --config Release
 ```
+
+Both extra settings are required on this machine, for configure *and* build:
+
+- `set UseEnv=true` — the 64-bit Windows SDK registry entry
+  (`HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10`) points at
+  `C:\Program Files\Windows Kits\10\`, which has no `Include\` or `Lib\`. Without it
+  MSBuild ignores the developer prompt's `INCLUDE`/`LIB` and fails with
+  `C1083: cannot open include file: 'stdio.h'` (and CMake's compiler check with
+  `LNK1104: cannot open file 'ucrtd.lib'`).
+- `-DDXSDK_DIR=...` — `CMakeLists.txt` defaults to the `Program Files (x86)` installer
+  path, which does not exist here. Without it the build fails in
+  `src/sound/snd_driver_xaudio2.h` with `C3646 ... 'details'` /
+  `XAUDIO2_DEVICE_DETAILS` errors, because the Windows SDK `xaudio2.h` is used instead
+  of the June 2010 one.
+
+Details and troubleshooting: [`COMPILING.md`](COMPILING.md).
 
 Run: `setup.ps1` points the exe at the game data (`-GameDir C:\dev\projects\github\pluto_t5_full_game`),
 then `Play.bat`.
@@ -62,6 +82,35 @@ Also required:
 
 Not required to run: `BO1Zombies.pdb`, `.iobj`, `.ipdb` (crash symbolication only). A Debug
 build uses the debug CRT (`msvcp140d` etc.) and only runs on a machine with the toolset.
+
+## Debug overlay (FPS, pool budgets)
+
+Launch flags (put them before the `+devmap`/`+map` command):
+
+```
++set cg_drawFPS 1 +set cg_drawFPSLabels 1 +set cg_drawBudgets 2
+```
+
+Or type the same in the in-game console (press the grave key, the key above Tab):
+
+```
+cg_drawFPS 1; cg_drawFPSLabels 1; cg_drawBudgets 2
+```
+
+Turn it off:
+
+```
+cg_drawBudgets 0; cg_drawFPS 0
+```
+
+- The top block shows FPS (min-max) and `cg ms/frame` (the frame-time label).
+- `cg_drawBudgets 2` lists every asset pool with capacity >= 64 as `used / limit`.
+  White is below 88%, yellow 88-95%, red 95% and above
+  (`src/cgame/cg_draw_debug.cpp:1193-1201`).
+- `cg_drawBudgets 1` shows only pools at 95% or more; `cg_drawBudgets 0` hides them.
+- Do not use `cg_drawFPS 2` for the budgets: that path also enumerates images through
+  `R_SumOfUsedImages` and trips the pre-existing `r_image.cpp(225)` counter bug (see
+  `docs/task36-rawfile-pool-2048.md`). `cg_drawFPS 1` plus `cg_drawBudgets 2` is enough.
 
 ## Do not edit
 
