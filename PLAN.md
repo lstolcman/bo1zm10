@@ -295,6 +295,15 @@ verification) and Task 21 (packaging) are DONE (2026-11-26)**; **Task 16 is also
 DONE (2026-11-26)**, so the Windows chain has no open item. The Task 21
 distribution predates the Task 16 headless fix and needs a repackage.
 
+**New task set (user instruction 2026-11-27, saved only - NOT STARTED):**
+`Task 23 -> Task 24 -> Task 25 -> Task 26 -> Task 27 -> Task 28 -> Task 29 ->
+Task 30 -> Task 31`, strictly sequential, each in its own fresh subagent. Task
+23 (the 36 host-only client animations) is top priority and must be iterated
+until fixed (user: "ITERATE TILL FIXED, IT MUST BE FIXED!"); Task 24's exact
+title text was supplied on 2026-11-27. These are new entries 24-32 in the
+numbered list below. Saving them changed no code, config, mod or runner
+default; nothing was built or run.
+
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c, 15 and 16 DONE on `main`, Task 11b Part A
 DONE; Task 16's crash and headless `Present` stall are both fixed.** Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
 on main). Task 11c is STOPPED / WIP on branch `task11c-linux-dedicated` (not
@@ -2741,6 +2750,282 @@ port, record it and continue with the next.
     quoted in `build-info.txt`), Task 15 (sound),
     Task 14b/16 (troubleshooting), Task 9 (map coverage), `mods/README.md` (the
     mod table the package README links).
+24. **Task 23 - the 36 host-only zombie animations are missing on a pure client**
+    (**QUEUED, user instruction 2026-11-27; NOT STARTED.** The user's exact
+    instruction: "ITERATE TILL FIXED, IT MUST BE FIXED!")
+
+    Top-priority item of the 2026-11-27 task set. The name-hash anim wire
+    (`95e7c48`, `ff61107`, `2ba4838`) made the animations that exist on both
+    sides correct, but a pure client still builds a smaller actor animtree, so
+    36 special animations are logged once and skipped.
+
+    **Established (2026-11-27 investigation; keep these numbers exact):**
+    - Both sides load the same rawfile `animtrees/generic_human.atr`,
+      **282432 bytes** (instrumented in `Scr_ReadFile_FastFile`). It is not a
+      missing or different file by size - but the **contents** of the two copies
+      have never been compared.
+    - The server builds **860** nodes from the game-server script instance at
+      level start; the client builds **824** from
+      `Scr_FindAnimTree(SCRIPTINSTANCE_CLIENT, "generic_human")` (SP `0x004BD6F0`,
+      called from `CGScr_LoadClientScripts_SP` in
+      `src/cgame_mp/cg_main_mp.cpp`) during client script load. Same file,
+      different script instance/order.
+    - Calling `DB_SyncXAssets()` before `CG_Init` (the server's order) did
+      **not** change 824 and was reverted.
+    - Missing names on the client (36; each command is logged once and skipped):
+      - idle/exposed: `ai_zombie_idle_v1`, `ai_zombie_idle_base`,
+        `ai_zombie_idle_crawl`, `ai_zombie_idle_crawl_base`,
+        `exposed_idle_alert_v1..v3`, `exposed_crouch_idle_alert_v1..v3`,
+        `exposed_crouch_2_stand`;
+      - traversal: `ai_zombie_traverse_v1..v7`, `ai_zombie_traverse_crawl_v1`;
+      - special moves: `ai_zombie_spets_roll_a/b/c`,
+        `ai_zombie_spets_sidestep_left/right_a/b`,
+        `ai_zombie_shot_leg_left/right_2_crawl`, `bog_melee_r_attack`,
+        `bog_melee_r_defend`;
+      - boss/quad: `ai_zombie_boss_idle_a/b`, `ai_zombie_quad_idle`,
+        `ai_zombie_quad_idle_2`.
+    - They form a consistent "special moves / extra idle variants" set, not the
+      normal walk/run/attack/boardtear/window set (that set exists on both
+      sides, which is why the animation fix does not depend on them).
+    - Visually the worst are `idle_v1`/`idle_base` (a standing zombie can keep
+      the previous pose) and the crawl/traverse/melee variants.
+
+    **Why they cannot simply be shipped now:** the client would have to build
+    the same node layout as the server, or receive the server's layout
+    explicitly; the current client tree has different indices, which is exactly
+    why the wire switched to names. Shipping the server's 860-node tree also
+    needs the matching `xanim` parts preloaded on the client, otherwise those
+    nodes exist but play a default/T-pose, which is worse than skipping them.
+
+    **Next step (do it, then iterate to a fix):**
+    1. Dump the `.atr` each realm actually parses (there is a working
+       fastfile-source dump path) and diff the two copies.
+    2. If they differ: fix the zone/load order before
+       `Scr_PrecacheAnimTrees(CLIENT, ...)`.
+    3. If identical: instrument the tree parse (`src/xanim/xanim.cpp`, node
+       insertion / `XAnim_InitTree`) and find which `xanim` lines the client
+       drops, and whether the client script set precaches them at all.
+    4. Make the client tree contain the same names (or make the preload set
+       explicit), then verify the animations actually play on the client.
+
+    **Files/areas:** `src/xanim/xanim.cpp/.h`,
+    `src/cgame_mp/cg_main_mp.cpp` (`CGScr_LoadClientScripts_SP`),
+    `src/cgame_mp/cg_actors_mp.cpp` (`CG_SP_GetActorClientAnims`),
+    `src/cgame_mp/cg_anim_commands.cpp`, `src/qcommon/msg_anim_commands.cpp/.h`,
+    `src/game_sp/g_anim_commands_sp.cpp`, `docs/bug-client-zombie-anims.md`.
+
+    **Acceptance:** a headed host + headed pure client
+    (`+connect 127.0.0.1:<port>`, separate `-HomePath`) produce the same actor
+    tree size, or every one of the 36 names resolves on the client; no
+    "unknown anim name" skip lines for them; visual/`bo1_measure` checks for
+    idle, crawl, traverse, melee and boss/quad idle; planks, walking and the
+    window attack stay correct; no `Com_ERROR`/assert/crash. Both ends must run
+    the same build. **Iterate until fixed - a quiet "skipped" log is not a
+    fix.**
+
+    **Order/process:** first item of the 2026-11-27 set, own fresh subagent,
+    strictly sequential; do not weaken the name-hash wire to "make the log
+    quiet".
+25. **Task 24 - window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`**
+    (**QUEUED, user instruction 2026-11-27;** the user supplied the exact text:
+    "window name should cotaine BO1Zombies Build YYYY-MM-DD HH:MM:SS (<git short
+    tag -dirty optional>)".)
+
+    Current title: `CreateWindowExA(..., "CoDBlackOps", BuildOfficialNameR, ...)`
+    (`src/gfx_d3d/r_init.cpp:1812`), where `Com_GetBuildOfficialNameR()` returns
+    the bare `"Call of Duty"` (`src/universal/com_buildinfo.cpp:27-36`). The
+    window class is `CoDBlackOps`.
+
+    **Required title (exact shape):**
+    `BO1Zombies Build 2026-11-27 03:15:48 (2ba4838)` and, only on a build with
+    tracked modifications, `BO1Zombies Build 2026-11-27 03:15:48 (2ba4838-dirty)`.
+    - `BO1Zombies` is literal.
+    - `YYYY-MM-DD HH:MM:SS` is the **local** build time; the Task 16c generated
+      `BO1_BUILD_DATE_LOCAL` is `YYYY-MM-DDTHH:MM:SS+zzzz`, so take its first 19
+      characters and replace the `T` at index 10 with a space (or add a
+      `BO1_BUILD_DATE_TITLE` macro in `cmake/build_info.cmake` /
+      `cmake/bo1_build_info.h.in` with `string(TIMESTAMP ... "%Y-%m-%d %H:%M:%S")`).
+    - `(<short>[-dirty])` is `BO1_BUILD_GIT_SHORT`, plus `-dirty` only when
+      `BO1_BUILD_GIT_DIRTY` is 1; both already exist (Task 16c).
+    - No config/arch suffix in the title.
+
+    **Implementation direction:** add `Com_GetBO1WindowTitle()` (static buffer,
+    like `Com_GetBO1BuildInfo()` at `com_buildinfo.cpp:64-71`) and pass it to
+    `CreateWindowExA` at `r_init.cpp:1812` in place of
+    `Com_GetBuildOfficialNameR()`. A window re-created by a mode switch gets the
+    same title; `R_ResizeWindow` does not re-create the HWND, so no extra
+    `SetWindowText` is needed unless the task finds one.
+
+    **Acceptance:** the title bar and taskbar show exactly the string above for a
+    clean build, and the `-dirty` form for a dirty one; 4-digit year, 24-hour
+    time, one space between date and time; the title survives `vid_restart` and a
+    windowed/borderless/fullscreen switch; no localization/regression; headed JPG
+    of the title bar; the generated time matches `bo1_buildinfo`'s "built local".
+26. **Task 25 - zombie damage was changed; check and revert it** (**QUEUED,
+    user instruction 2026-11-27**).
+
+    Reported: "the damage from zombies were changed, check it and this is the
+    case, revert it". The check is part of the task: confirm the current
+    zombie-attack damage against the pre-change build and the retail reference,
+    then revert only the damage change.
+
+    **Starting points:**
+    - Measure one zombie melee hit now and compare with the package build
+      `2026-11-26-16-43-48-0b329ed` / the tree before the animation commits
+      (`95e7c48`, `ff61107`, `2ba4838` touch animation commands only, so the
+      damage source is more likely a GSC/dvar change).
+    - Retail/port damage knobs: `_zombiemode` actor damage callback and the
+      `zombie_damage` / melee values, `level.overrideActorDamage` (the
+      `mods/hitmarker` and `mods/unlimitedpap` hooks wrap it), and
+      `player_meleeDamageMultiplier` / `player_radiusDamageMultiplier` /
+      `player_damageMultiplier` in `src/game_sp/g_sp_levelstart.cpp:69-99`.
+    - Check `mods/kbcoop` and `mods/task8shots` for a damage edit and whether a
+      test mod was active in the run that showed the change.
+    - Record health before/after one zombie hit and the `meansofdeath` so the
+      before/after numbers are exact; a `bo1_testclient` health log is an
+      acceptable measurement path.
+
+    **Fix:** revert the offending value/edit, not the animation work. Keep both
+    ends on the same build.
+
+    **Acceptance:** the measured zombie damage equals the pre-change/retail
+    value on host and client; no animation or round-flow regression; logs and a
+    short before/after table in the write-up.
+27. **Task 26 - crash report: keep only the zip, no extra files** (**QUEUED,
+    user instruction 2026-11-27:** "same only zipped, no extra files in crash").
+
+    Current Task 16b behaviour (`src/win32/win_crashdump.cpp`, commit
+    `a951fd5`): one folder
+    `Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\`
+    with `crash.dmp`, `crash.txt`, `report.md`, `system.txt`, `dvars.txt`,
+    `mods.txt`, `log-tail.txt`, `README.txt`, log copies and
+    `crash-report.zip` (`CrashZipReportFolder`, `:1808-1934`; retention
+    `:2130-2190`; the dialog selects the zip, `:2380-2402`).
+
+    Requested: the report folder should contain **only** `crash-report.zip`
+    after a successful crash.
+
+    **Approach:** build the zip from the staging files, close/verify it, then
+    delete the staging files (only the exact paths the handler just created), so
+    the folder is just the zip. Keep a documented fallback for the two failure
+    cases: zip disabled (`bo1_crashreport_zip 0`) and zip failed, plus the dump
+    larger than `bo1_crash_zip_max_mb` (today it is left beside the zip and the
+    README explains it). Decide and document whether an oversized dump is left
+    alone, split, or the cap is raised. The crash dialog and
+    `bo1_crashreport_open` must keep selecting something that exists; retention
+    must keep working.
+
+    **Acceptance:** a forced crash (`bo1_crash_test`) leaves exactly one folder
+    with exactly `crash-report.zip`; the zip opens and contains the dump and the
+    text report; a second crash still retains/prunes correctly; zip-disabled and
+    zip-failure runs are documented and do not lose the report silently; no
+    deletion outside the report folder.
+28. **Task 27 - windowed resize + maximize** (**QUEUED, user instruction
+    2026-11-27;** promoted from the reference-only note
+    `todos/feature/task14c-window-maximize-resize.md`, which stays the detailed
+    design reference).
+
+    Requested: "resize window when window mode, also enable maximize option of
+    window". Task 14c added `WS_MINIMIZEBOX` only; maximize stays disabled and
+    the frame cannot be dragged.
+
+    **Scope:** normal windowed mode only. Add `WS_MAXIMIZEBOX` (and
+    `WS_THICKFRAME` for mouse resize) to both `R_CreateWindow`
+    (`src/gfx_d3d/r_init.cpp:1799`) and `R_ResizeWindow` (`:796-802`); handle
+    `WM_SIZE` / `WM_GETMINMAXINFO` / `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE` in
+    `MainWndProc` (`src/win32/win_wndproc.cpp:250-497`, today no size cases);
+    make the renderer/back buffer and HUD follow the new client rect (the
+    `r_customMode` + `vid_restart` path is least invasive; a direct
+    `R_ResizeWindowToClient` is the alternative); re-apply the maximized state
+    after `vid_restart`; keep the initial client 800x600. Borderless
+    (`WS_POPUP`) and fullscreen (`0x80000000`/exStyle 8) stay unchanged.
+
+    **Acceptance (automated, the existing `%TEMP%\opencode\task14c-window.ps1`
+    harness):** maximize -> `IsZoomed`, client = monitor work area, HUD/viewport
+    match, two frames differ; drag/`SetWindowPos` to 1024x768 and 1280x720;
+    restore to 800x600; minimum tracking size guard; minimize and close still
+    work; no `Com_ERROR`/assert/device-lost; headed JPG of the resized game.
+29. **Task 28 - the "waiting for players to load" panel hides later on a
+    client than on the server** (**QUEUED, user instruction 2026-11-27**).
+
+    Reported: on the server the panel disappears at the beginning of the game
+    appearing from black; on a client it stays while the game appears and
+    disappears only after the reveal finishes. It should behave as on the server.
+
+    Code: `SCR_BO1DrawWaitList` in `src/client_mp/cl_scrn_mp.cpp` (show condition
+    `:803-804`):
+    `show = connstate < CA_ACTIVE || !hudDrawn || fadeAlpha >= 0.12f;`
+    with `fadeAlpha = CG_SP_GetScreenFadeAlpha(localClientNum)`
+    (`src/cgame/cg_sp_hud.cpp:1338`). A pure client's `connstate`/`hudDrawn`
+    latch, or its fade alpha, reaches the hide point later than the listen
+    host's.
+
+    **Fix direction:** latch the hide on the same signal the host uses (the
+    intro fade alpha / first HUD frame) instead of requiring `CA_ACTIVE` and
+    `hudDrawn`, or have the server communicate the exact hide moment. Do not
+    re-show the panel after `CG_Init` (`s_bo1WaitDone`); keep the name list and
+    the `bo1_waitnames:` diagnostics.
+
+    **Acceptance:** headed host + headed pure client, timed captures around the
+    reveal; the client hides within one frame of the host; the panel never
+    covers the first visible game frame and does not hide early on a slow load;
+    `bo1_waitnames: hidden t=...` shows the same shape on both; 1p/2p/10p.
+30. **Task 29 - the "waiting for players to load" text overlaps the box corner**
+    (**QUEUED, user instruction 2026-11-27**).
+
+    Code: same function (`src/client_mp/cl_scrn_mp.cpp:841-876`). Panel
+    `panelW = 320`, `panelH = 34 + 16 * count`; the 1.5-unit border is at `top`;
+    the header is drawn at `top + 15.0f`, scale `0.40`, `vertAlign 3`; rows
+    start at `top + 34.0f + 16 * i + 8`. The header sits too close to the top
+    border, so the text overlaps the corner.
+
+    **Fix:** reserve a header band (for example draw the header top-aligned at
+    `top + 6..8` and start the rows below it) and grow `panelH` accordingly;
+    keep the shrink-to-fit width (`innerW = panelW - 28`) for long text. Do not
+    change the name list content.
+
+    **Acceptance:** 1-, 2- and 10-player lists at 800x600 and 1024x768; the
+    header has clear space from the top and side borders; rows stay inside the
+    box; headed JPGs before/after.
+31. **Task 30 - the Tab board shows the server IP on a client but not on the
+    server/host** (**QUEUED, user instruction 2026-11-27**).
+
+    Code: `CG_DrawBackdropServerInfo` (`src/cgame/cg_sp_hud.cpp:733-763`) draws
+    the host name bottom-left and `CL_GetServerIPAddress()` bottom-right, and
+    blanks the IP when it is `"0.0.0.0:0"` (`:746-747`).
+    `CL_GetServerIPAddress` (`src/client_mp/cl_main_mp.cpp:5021-5043`) formats
+    `clc->serverAddress`, which a listen host never fills (there is no
+    self-connect), so the host shows nothing.
+
+    **Fix:** when the local client is the listen host (`com_sv_running` / local
+    client 0 on the local server), format the server's own bound address from
+    the server netadr (for example `svs` / the listen socket) or the LAN
+    address, and draw it in the same footer slot; keep the connected-client path
+    unchanged. Dedicated server unchanged.
+
+    **Acceptance:** host Tab shows the address bottom-right; a client shows it
+    as before; the footer does not overlap the Task 19 ping column; 800x600 JPG
+    and log evidence.
+32. **Task 31 - Options > Game: player name edit box under "Enable Console"**
+    (**QUEUED, user instruction 2026-11-27**).
+
+    Requested: Esc > Settings > Game, under the "Enable Console" option, add
+    `Player Name:` and an edit box that sets the player name.
+
+    **Starting points:** the stock `options_game` menu comes from the UI
+    fastfile; the port loads a patch list (`ui/menus.txt`, `ui/patch_menus.txt`,
+    `src/ui/ui_main.cpp:4004-4044`), so the item can be added in the patch
+    rather than in the C++ menu data. The UI already supports text fields:
+    `Item_IsTextField` (`ui_shared.cpp:4312`), `Item_TextField_BeginEdit`
+    (`:4333`), `Item_TextField_HandleKey` (`:5475`), `editFieldDef_s` /
+    `typeData.textDef`. Bind the field to the `name` dvar, sanitize/limit it
+    (stock name limit; reject empty -> fall back to `Player`), apply/save so it
+    survives a restart, and update the lobby list, overhead names and Tab rows
+    immediately.
+
+    **Acceptance:** change the name in the menu, back out, and Tab/overhead/lobby
+    show it; reconnect keeps it; host and client; keyboard and gamepad; long and
+    empty names handled; no `Unknown cmd`/menu focus assert; JPG evidence.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

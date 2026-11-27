@@ -2,6 +2,75 @@
 
 Updated: 2026-11-27 (the section below is this session's state). State before it, 2026-11-26:
 
+## QUEUED TASK SET (2026-11-27) - nine user tasks saved, NOT STARTED
+
+The user gave nine tasks and asked to **save them to `PLAN.md` and `handoff.md`
+only**: "do not execute these tasks. just save them to a plan". No code, config,
+mod, build or runner default was changed; nothing was built or run. The only
+edits are this section and the PLAN task list (new entries 24-32 = **Task
+23..Task 31**). Read those PLAN entries for the full scope, files and acceptance
+criteria.
+
+| user # | Task | Short description | Status |
+|---|---|---|---|
+| 1 | Task 23 | Fix the 36 host-only zombie anims missing on a pure client (824 vs 860 nodes) | QUEUED, top priority, "iterate till fixed" |
+| 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | QUEUED (exact text supplied) |
+| 3 | Task 25 | Zombie damage was changed - check and revert it | QUEUED |
+| 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | QUEUED |
+| 5 | Task 27 | Windowed resize + enable maximize | QUEUED (promoted from `todos/feature/task14c-window-maximize-resize.md`) |
+| 6 | Task 28 | "waiting for players to load" hides later on client than server | QUEUED |
+| 7 | Task 29 | "waiting for players to load" text overlaps the box corner | QUEUED |
+| 8 | Task 30 | Tab board: show the server IP on the host/server too | QUEUED |
+| 9 | Task 31 | Options > Game: player name edit box under "Enable Console" | QUEUED |
+
+**Order:** Task 23 -> 24 -> 25 -> 26 -> 27 -> 28 -> 29 -> 30 -> 31, strictly
+sequential, each in its own fresh subagent.
+
+**Task 23 - the facts already established (keep exact):**
+- Both realms parse the same rawfile `animtrees/generic_human.atr`, **282432
+  bytes**; the server tree has **860** nodes, a pure client **824**.
+- Server tree: game-server script instance at level start. Client tree:
+  `Scr_FindAnimTree(SCRIPTINSTANCE_CLIENT, "generic_human")` (SP `0x004BD6F0`,
+  from `CGScr_LoadClientScripts_SP`), i.e. same file, different script
+  instance/load order.
+- An early `DB_SyncXAssets()` before `CG_Init` (the server's order) did not
+  change 824 and was reverted.
+- Missing set: `ai_zombie_idle_v1/base`, `idle_crawl(_base)`,
+  `exposed_idle_alert_v1..v3`, `exposed_crouch_idle_alert_v1..v3`,
+  `exposed_crouch_2_stand`, `ai_zombie_traverse_v1..v7`,
+  `traverse_crawl_v1`, `ai_zombie_spets_roll_a/b/c`,
+  `spets_sidestep_left/right_a/b`, `shot_leg_left/right_2_crawl`,
+  `bog_melee_r_attack/defend`, `boss_idle_a/b`, `quad_idle`, `quad_idle_2`.
+- They are skipped by name on the client (logged once), by design: a wrong
+  index would play a wrong pose. `idle_v1`/`idle_base` and the crawl/traverse/
+  melee variants are the visible ones.
+- Next step: dump and diff the `.atr` each realm actually parses. If they
+  differ, fix the zone/load order before `Scr_PrecacheAnimTrees(CLIENT, ...)`.
+  If identical, instrument the tree parse and find the dropped `xanim` lines.
+  Then make those names resolve on the client **and** preload the matching
+  xanim parts (a node without its parts is a T-pose, worse than skipping).
+
+**Task 24 note:** the title is exactly
+`BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`, for example
+`BO1Zombies Build 2026-11-27 03:15:48 (2ba4838)` or `(2ba4838-dirty)` only on a
+modified build. Use the Task 16c `BO1_BUILD_DATE_LOCAL` first 19 chars with the
+`T` replaced by a space (or a new `%Y-%m-%d %H:%M:%S` generated macro),
+`BO1_BUILD_GIT_SHORT`, and `BO1_BUILD_GIT_DIRTY`; pass it to
+`CreateWindowExA` at `r_init.cpp:1812`.
+
+**Task 25 note:** the animation commits (`95e7c48`, `ff61107`, `2ba4838`) do
+not touch damage code; the likely sources are the retail/GSC actor damage
+values, `level.overrideActorDamage` hooks, or the `player_*DamageMultiplier`
+block in `src/game_sp/g_sp_levelstart.cpp:69-99`. Revert only the damage change.
+
+**Task 27 note:** the reference file
+`todos/feature/task14c-window-maximize-resize.md` has the full design (style
+bits, `WM_SIZE`/`WM_GETMINMAXINFO` handling, `r_customMode` + `vid_restart`
+path, test harness). It remains reference-only until this task is started.
+
+No section below this one was changed; the 2026-11-27 animation/join work and
+the earlier state remain as written.
+
 ## LAST SESSION (2026-11-27) - headed join fixed, two client issues open
 
 The reported **headed join** bug ("Host 10 Players" + "Join Game" on one PC: the host shows
