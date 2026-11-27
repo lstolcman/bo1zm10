@@ -64,6 +64,12 @@ check is PASS on one build** (headless sound+UI, headed Game and Sound tabs); se
   shipped binaries are **x64 only**, so they cannot link into the 32-bit
   `BO1Zombies.exe`; build a 32-bit Capstone separately if in-engine use is ever
   needed. Not required for the game build.
+- **7-Zip 25.01 (x64)** - archiver installed at `C:\Program Files\7-Zip`:
+  `7z.exe` (CLI), `7zG.exe`/`7zFM.exe` (GUI/file manager), `7z.dll`. Use it to
+  build and inspect the mod `.iwd` archives (zip layout: deflate, forward
+  slashes, no leading slash - Task 10 `mods\task10lobby\task10lobby.iwd`) and to
+  package/verify release trees, e.g. `7z a -tzip out.iwd *` and `7z l out.iwd`.
+  Host tool only; nothing in the game links against it.
 - Visual Studio 2022 Community, MSVC 19.44 — developer prompt:
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`
 - CMake 4.4.4
