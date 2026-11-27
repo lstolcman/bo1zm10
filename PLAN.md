@@ -8,7 +8,9 @@ scope and stays unmodified — it is used as a read-only reference.
 
 **2026-11-27 status:** Tasks 23-32 are DONE and passed the joint regression (headless 4p,
 headed 2p, crash folder); see `docs/task23-31-final-verification.md` and
-`docs/task32-player-name-row.md`. Task 33 below is the only queued follow-up.
+`docs/task32-player-name-row.md`. **Task 33 is also DONE and the Task 32 + Task 33 joint
+check is PASS on one build** (headless sound+UI, headed Game and Sound tabs); see
+`docs/task32-33-verification.md`. No follow-up task is queued.
 
 ## Task list
 

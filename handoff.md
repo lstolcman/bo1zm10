@@ -1,6 +1,8 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is Task 33; **Task 33 is DONE** and Tasks 23-32 still
+Updated: 2026-11-27 (Task 32+33 joint check **PASS** on `921d4eb`, no code changed; see
+`docs/task32-33-verification.md`) — the section below is Task 33; **Task 33 is DONE** and
+Tasks 23-32 still
 pass together on their builds). State before it, 2026-11-27: Task 32; before that, the
 Tasks 23-31 joint verification; before that, Task 31; before that, Task 30; before that,
 2026-11-26:

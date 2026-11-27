@@ -3,6 +3,35 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 32 + Task 33 joint verification (PASS)
+
+**Requested:** prove the two newest changes coexist on one build, not re-verify every
+earlier task.
+
+**Build.** Fresh Win32 Release from `main` HEAD `921d4eb` (VsDevCmd x86, `cmake --build
+build --config Release -- /p:UseEnv=true`): `BO1Zombies.exe` 11,607,552 B, SHA-256
+`1AF101A0...3B350A9`, banner `BO1 921d4eb-dirty 2026-11-27T13:56:16Z Release Win32`,
+title `BO1Zombies Build 2026-11-27 14:56:16 (921d4eb-dirty)`. Build log exit 0.
+
+**Headless.** `t3233-headless1.ps1` (`-Client -ClientSound`, 800x600, devmap Nacht,
+`snd_restart`, `bo1_playername_dump 1`): exit 0; 18 `bo1_snd:` lines, 0 bytes above
+`0x7F`; four devices incl. `Sluchawki (2 - GO:PODCAST)` (endpoint present again);
+`bo1_playername` inserted 3 items and focus reached `bo1_player_name`; 0 `Com_ERROR:`,
+0 `BO1_HEADLESS ASSERT`, no Application Error event.
+
+**Headed 800x600.** `t3233-headed.ps1` (Task 31 harness + exit-code log), run
+`build\run\t3233-h6`, real SendInput: GAME tab (`ENABLE CONSOLE YES`,
+`PLAYER NAME Player1`) label ink 419..505 vs stock 395..504, value 544 vs 543, bar
+306..518; SOUND tab cycled EA271U -> `Glosniki (Steam Streaming Speakers)` ->
+`Glosniki (Nahimic mirroring device)` -> `Sluchawki (2 - GO:PODCAST)`, no dots. WM_CLOSE
+`exitcode=0`, no Com_ERROR/assert/Application Error.
+
+**Evidence.** `docs/task32-33-verification.md`; JPGs
+`docs/shots/task32-33-game-menu.jpg`, `task32-33-sound.jpg`,
+`task32-33-sound-podcast.jpg` (+ copies in `%TEMP%\opencode`); logs
+`%TEMP%\opencode\t3233-headless1.log`, `t3233-h6.out.txt`. No code changed, so no
+`taskNN:` code commit.
+
 ## 2026-11-27 - Task 33: sound device names folded to ASCII (DONE)
 
 **Requested:** Settings > SOUND showed `S.uchawki (2 . GO:PODCAST)` on this
