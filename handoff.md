@@ -1,5 +1,39 @@
 # handoff.md — state for the next session
 
+Updated: 2026-11-27 (the section below is this session's state). State before it, 2026-11-26:
+
+## LAST SESSION (2026-11-27) - headed join fixed, two client issues open
+
+The reported **headed join** bug ("Host 10 Players" + "Join Game" on one PC: the host shows
+999 ping and drops the client; the client shows the main menu / later "Lost connection to
+host") is **DONE**. Three client-side causes: the boot-time `+connect` was reset by the SP
+front end's local `map frontend` listen server (`CL_MapLoading`), the front-end server ate
+the remote `challengeResponse` off the shared `ip_socket` (`Com_ServerPacketEvent`), and
+the Task 14b waiting panel never hid for a spectator. Fixes: `Com_IsBootJoinPending()`
+skips `Com_LoadFrontEnd_SP()` for a pending remote `+connect` (`bo1_joinclient:` line),
+`POF_FOLLOW` counts for the panel latch, and `CG_HandleSpecialStateInput` now runs from
+`CL_CreateCmd` so **SPACE** toggles third person on a keyboard. Full write-up:
+`docs/bug-headed-join.md`; exe `build\Release\BO1Zombies.exe` 11,568,128 B (01:41) copied
+into package `2026-11-26-16-43-48-0b329ed` in place.
+
+**Two open client-only issues** (headed pure client against a headed listen host):
+1. **Zombie animation frozen on the client.** Actor *positions* arrive and advance
+   (`#339 (1327.5,-771.0,36.0) -> (1094.7,-657.7,10.0)` over 2 s, `cg`/`sv` times
+   advancing) and the host animates them, but the client's models do not animate.
+   Candidate: `CG_UpdateEntInfo` (`cg_view_mp.cpp:5073`) calls `CG_DObjUpdateInfo` only
+   for entities in `nextSnap->numEntities` (the delta), so an entity that does not change
+   in a delta is not animated that frame; check whether the retail per-frame entity loop
+   must also run for a remote client.
+2. **Round restart stalls with a late joiner** (seen once): host log
+   `task8_round arm t=414700` + `kbcoop_points init t=414700`, no following
+   `start_of_round`, server stuck in `pm=6` (round end). Not seen on the dedicated/headless
+   path.
+
+Test recipe: host `build\Release\BO1Zombies.exe` with the package's `fs_b`/mods,
+`+set net_port 3094 +set bo1_expectedplayers 1 +devmap zombie_cod5_prototype`, client the
+same exe with `+connect 127.0.0.1:3094`, separate `-HomePath` folders. Keep the client
+window focused when judging animation (a background listen server throttles).
+
 Updated: 2026-11-26 (Task 16 is **DONE**: its `0xC0000005` crash and the
 remaining headless `Timing out client` flake are both fixed, with 10 consecutive
 clean 10-player loads. Task 21 final packaging is **DONE**; package

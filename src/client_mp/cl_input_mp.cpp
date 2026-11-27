@@ -606,6 +606,12 @@ usercmd_s *__cdecl CL_CreateCmd(usercmd_s *result, int localClientNum)
         ControllerIndex = Com_LocalClient_GetControllerIndex(localClientNum);
         if ( GPad_IsActive(ControllerIndex) )
             CL_GamepadMove(localClientNum, &cmd);
+        // zombies: the spectator buttons turn into command bits and the 3rd-person toggle in cgame
+        // (CG_HandleSpecialStateInput). Retail reached that from the gamepad move only, so on a keyboard the
+        // on-screen "Press SPACE for 3rd person view" did nothing: SPACE runs +toggleSpec (CL_HandleKeySpectatorInput,
+        // cl_keys.cpp), which sets KB_SPECTATE, but nothing read it. Handle it once per command for every client;
+        // cgame's own check keeps it a no-op outside a spectator state.
+        CG_HandleSpecialStateInput(localClientNum, &cmd.button_bits);
         CL_RandomMove(&cmd);
         if ( (float)(LocalClientGlobals->viewangles[0] - oldAngles) <= 90.0 )
         {
@@ -986,7 +992,7 @@ void __cdecl CL_GamepadMove(int localClientNum, usercmd_s *cmd)
                 }
                 if ( attack >= cl_analog_attack_threshold->current.value )
                     cmd->button_bits.setBit(0);
-                CG_HandleSpecialStateInput(localClientNum, &cmd->button_bits);
+                // zombies: CG_HandleSpecialStateInput moved to CL_CreateCmd (runs for keyboard and gamepad alike)
                 if ( (Demo_IsPlaying() || (LocalClientGlobals->snap.ps.eFlags2 & 0x40000) == 0)
                     && CG_ShouldUpdateViewAngles(localClientNum) )
                 {

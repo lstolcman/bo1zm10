@@ -3,6 +3,42 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 — Bug: a headed client joins a host (999 ping / "Lost connection to host") (DONE)
+
+**Reported:** two batch windows on one PC: "Host 10 Players" plays fine; "Join Game"
+shows the host's scoreboard briefly with the joining player at **999 ping**, then drops
+it, while the joining client shows the **main menu** instead of the game.
+
+**Cause (client side, three parts).** (1) A headed client runs its startup commands and
+then `Com_LoadFrontEnd_SP()` queues `map frontend` — a local listen server. Its
+`SV_SpawnServer -> CL_MapLoading` sees `cls.servername` != `localhost`, so it disconnects
+local client 0 and sends it back to the local server: the boot-time `+connect` is lost
+and the remote host drops the unacked slot. (2) Even from the menu, the client and its
+front-end server share one `ip_socket`; `Com_ServerPacketEvent` hands every UDP packet to
+`SV_PacketEvent` first, so the remote `challengeResponse` is dropped as an unknown server
+command and the client resends `getchallenge` until "Lost connection to host". (3) With
+the join fixed, a late joiner is a spectator (kbcoop `spawnSpectator`) and never draws the
+full HUD, so the Task 14b waiting panel never hid.
+
+**Fix.** `common.cpp` `Com_IsBootJoinPending()` makes `Com_LoadFrontEnd()` skip the SP
+front end when a remote `+connect` is pending (`bo1_joinclient: ...` log line): the headed
+join now runs as the same pure-client shape as the headless tests. `cg_draw_mp.cpp`
+accepts `POF_FOLLOW` for the waiting-panel latch. `cl_input_mp.cpp` calls
+`CG_HandleSpecialStateInput` from `CL_CreateCmd` instead of `CL_GamepadMove`, so the
+keyboard **SPACE** third-person spectator toggle is consumed.
+
+**Validation.** Host `+devmap zombie_cod5_prototype -Players 1` on UDP 3094 + client with
+the package's join line, separate homes: host logs the client in `CS_CLIENTLOADING`;
+client logs `bo1_joinclient`, `CL_InitCGame: 7.45 seconds`, `bo1_waitnames: hidden ...
+hud=1`; each SPACE press logs `dvar set cg_spectateThirdPerson 1/0` and the client renders
+the followed player in third person. Full write-up `docs/bug-headed-join.md`.
+
+**Open (separate).** Zombie *animations* stay frozen on the remote client while the actor
+positions advance (instrumented two-probe deltas); candidate `CG_UpdateEntInfo` only
+advancing `DObj` for `nextSnap->numEntities`. Round restart stalled once after a late join
+(`task8_round arm` with no `start_of_round`, server at `pm=6`). The Task 21 package was
+updated in place with the new exe; a repackage is still due.
+
 ## 2026-11-26 — Bug: QUIT from a zombie game now returns to the main menu (DONE)
 
 **Reported:** "when i am in game zombie and click quit, it should go to main

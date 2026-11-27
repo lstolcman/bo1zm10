@@ -3348,6 +3348,30 @@ static void Com_LoadFrontEnd_SP()
     Cbuf_AddText(primary, "map frontend\n");
 }
 
+// zombies: a headed client started with a boot-time "+connect <host>" must not boot the SP front end. The front
+// end is a level (a local "map frontend" listen server), and it breaks a remote join twice over: its
+// SV_SpawnServer -> CL_MapLoading (cl_main_mp.cpp) takes local client 0 back from the remote server, and while it
+// runs it shares the process's single UDP socket, so Com_ServerPacketEvent (common.cpp) hands the remote server's
+// challengeResponse to the server, which drops it as an unknown command. The client then resends getchallenge
+// forever ("Lost connection to host") while the host shows the joining slot at 999 ping. A headless Join passes
+// bo1_pureclient and already skips this; a headed Join is left with the same pure-client shape here. The address
+// must really be remote: "localhost" and a loopback handle are the local listen server itself.
+static bool Com_IsBootJoinPending()
+{
+    clientConnection_t *clc;
+    connstate_t state;
+
+    if ( !bo1_zombies || !bo1_zombies->current.enabled || IsDedicatedServer() )
+        return false;
+    if ( bo1_pureclient && bo1_pureclient->current.enabled )
+        return false;
+    state = CL_GetLocalClientConnectionState(0);
+    if ( state != CA_CONNECTING && state != CA_CHALLENGING )
+        return false;
+    clc = CL_GetLocalClientConnection(0);
+    return clc && clc->serverAddress.type == NA_IP;
+}
+
 void __cdecl Com_LoadFrontEnd()
 {
     Dvar_SetBool((dvar_s *)xblive_matchEndingSoon, 0);
@@ -3358,6 +3382,9 @@ void __cdecl Com_LoadFrontEnd()
         {
             if ( bo1_pureclient && bo1_pureclient->current.enabled )
                 Com_Printf(16, "bo1_pureclient: no local server at boot (the client joins a remote server via +connect)\n");
+            else if ( Com_IsBootJoinPending() )
+                Com_Printf(16, "bo1_joinclient: %s is pending; no front-end level at boot (the client joins a remote server)\n",
+                    cls.servername);
             else
                 Com_LoadFrontEnd_SP();
         }

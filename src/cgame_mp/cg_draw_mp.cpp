@@ -437,7 +437,10 @@ void __cdecl CG_Draw2DInternal(int localClientNum)
                 // Never clear it per frame: a later cinematic/death frame with the HUD hidden must not
                 // bring the list back over the running game (CG_BO1ResetHudDrawn does that at the
                 // start of a level).
-                if ( hudDrawn )
+                // A late joiner is put in spectator mode by kbcoop (_zombiemode::spawnSpectator) once the
+                // round has started: it follows a player (POF_FOLLOW, otherFlags bit 2) and the full HUD is
+                // hidden, so waiting for hudDrawn left "waiting for players to load" over the game forever.
+                if ( hudDrawn || (ps->otherFlags & POF_FOLLOW) != 0 )
                     s_bo1HudDrawn = true;
                 Sys_HeadlessNoteHud(ps->pm_type, hudDrawn); // zombies: headless restart timeline evidence only (the zombie HUD menus test these two dvars)
             }
