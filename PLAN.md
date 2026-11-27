@@ -57,7 +57,7 @@ check is PASS on one build** (headless sound+UI, headed Game and Sound tabs); se
     https://github.com/Laupetin/OpenAssetTools/pulls — merge/use once needed.
 - **Capstone 6.0.0** — disassembly framework installed at
   `C:\dev\software\capstone` (x64 SDK): `bin\cstool.exe` (CLI disassembler for
-  x86/x64/arm/arm64/mips/ppc/riscv/…), `bin\capstone.dll`, a static
+  x86/x64/arm/arm64/mips/ppc/riscv/...), `bin\capstone.dll`, a static
   `lib\capstone.lib`, `include\capstone\*.h`, and the CMake package
   `lib\cmake\capstone` (`capstone::capstone_shared`, `capstone::capstone_static`,
   `capstone::cstool`). Use it for standalone disassembly and 64-bit tooling. The
