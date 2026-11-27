@@ -59,6 +59,7 @@
 #include <universal/reliablemsg.h>
 #include <client_mp/cl_scrn_mp.h>
 #include <win32/win_workercmds.h>
+#include <qcommon/com_gamemodes.h>
 #include <live/live.h>
 #include <live/live_win.h>
 #include <ui/ui_playlists.h>
@@ -2374,6 +2375,11 @@ void Com_InitDvars()
     // a solo run waiting for party members that never joined (spawnPlayer's synchronize_players:
     // no spawn, black screen / no menu).
     bo1_expectedplayers = _Dvar_RegisterInt("bo1_expectedplayers", 1, 1, 32, 0, "zombies: player count the round is started for (retail: SP party); the launchers set it (1 solo, 10 for 10-player co-op)");
+    // Task 35: marker for a map command that a script (not the user at the console) queued - the solo
+    // menu start, campaign/game-over changelevel and the empty-server auto reload. SV_Map_f consumes it
+    // (sets it back to 0) and then keeps the current session type instead of treating the map as a new
+    // console-created network session. Default 0: a plain console map/devmap means onlinegame 1.
+    _Dvar_RegisterBool("bo1_scripted_map", 0, 0, "zombies: the next map command comes from a script; keep onlinegame unchanged");
     legacy_zombiemode = _Dvar_RegisterBool("legacy_zombiemode", 0, 0x40u, "Current game is a legacy zombie game");
     zombieStopSplitScreen = _Dvar_RegisterBool(
                                                         "zombieStopSplitScreen",
@@ -3329,7 +3335,10 @@ static void Com_LoadFrontEnd_SP()
         Dvar_Reset((dvar_s *)menuLvlNotify, DVAR_SOURCE_INTERNAL);
     Dvar_SetInt((dvar_s *)com_desiredMenu, UI_GetMenuScreen());
     Dvar_SetBoolByName("systemlink", 0);
-    Dvar_SetBoolByName("onlinegame", 0);
+    // Task 35: the front end is not a network session. Com_GameMode_SetOnlineSession is idempotent, so
+    // this logs only when returning to the menu from a session (the boot starts at 0).
+    Com_GameMode_SetOnlineSession(false, "SP front end");
+    Dvar_SetBoolByName("bo1_scripted_map", 0);
     Dvar_SetBoolByName("zombiemode", 0);
     Dvar_SetBoolByName("zombietron", 0);
     Dvar_SetBoolByName("blackopsmode", 0);

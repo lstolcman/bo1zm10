@@ -18,6 +18,8 @@ enum eGameModes : __int32
 
 
 bool __cdecl Com_GameMode_IsOnlineGame();
+// Task 35: onlinegame means "this process is in a network session". Idempotent; logs only transitions.
+void __cdecl Com_GameMode_SetOnlineSession(bool online, const char *reason);
 bool __cdecl Com_GameMode_IsPrivateOnlineGame();
 bool __cdecl Com_GameMode_IsPublicOnlineGame();
 bool __cdecl Com_GameMode_IsGameMode(eGameModes mode);

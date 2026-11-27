@@ -66,6 +66,10 @@ static void G_SP_ExitLevel()
         Cbuf_AddText(0, "disconnect\n");
         return;
     }
+    // Task 35: a scripted map keeps the current session type (solo stays offline, an online level change
+    // stays online). SV_Map_f consumes the marker; without it, the devmap below would look like a
+    // console-created network session.
+    Dvar_SetBoolByName("bo1_scripted_map", 1);
     if (Dvar_GetBool("sv_cheats"))
         Cbuf_AddText(0, va("devmap %s\n", g_spLevelExit.nextMap));
     else

@@ -292,6 +292,9 @@ void __cdecl CL_Connect(serverInfo_t *server)
         v2);
     if ( NET_IsLocalAddress(clc->serverAddress) || CL_LocalClient_GetActiveCount() )
     {
+        // Task 35: a server-browser / quickmatch / invite join is a network session (covers listeners,
+        // which skip CL_Connect_f).
+        Com_GameMode_SetOnlineSession(true, "server browser connect");
         if ( NET_IsLocalAddress(clc->serverAddress) )
             CL_SetLocalClientConnectionState(0, CA_CHALLENGING);
         else
@@ -396,6 +399,9 @@ void __cdecl CL_Connect_f()
                 v1);
             if ( NET_IsLocalAddress(clc->serverAddress) || CL_CDKeyValidate(clc->serverAddress) ) // ADD CDKey for steam
             {
+                // Task 35: the address and the CD-key check passed: this process is joining a network
+                // session (boot +connect and the console connect both run here).
+                Com_GameMode_SetOnlineSession(true, "connect command");
                 if ( Sys_IsLANAddress(clc->serverAddress) 
 #ifdef BO1_DW
                     || dwGetLogOnStatus(0) == 4 

@@ -23,6 +23,7 @@
 #include <live/live_storage_pub.h>
 #include <universal/q_parse.h>
 #include <game_mp/g_main_mp.h>
+#include <qcommon/com_gamemodes.h>
 
 int sv_migrate;
 
@@ -287,6 +288,8 @@ void __cdecl SV_Map_f()
     char mapname[64]; // [esp+10h] [ebp-50h] BYREF
     bool mapIsPreloaded; // [esp+56h] [ebp-Ah]
     bool cheat; // [esp+57h] [ebp-9h]
+    bool scriptedMap; // Task 35: the scripted-map marker seen at the top of this command
+    const dvar_s *scriptedMapDvar; // Task 35: bo1_scripted_map
     const char *basename; // [esp+58h] [ebp-8h]
     const char *cmd; // [esp+5Ch] [ebp-4h]
 
@@ -328,6 +331,20 @@ void __cdecl SV_Map_f()
 
     I_strncpyz(mapname, basename, 64);
     I_strlwr(mapname);
+
+    // Task 35: consume the scripted-map marker before any early return (a failed map must not leave a
+    // stale marker for the next console map). The online/offline decision is made below, once the map is
+    // known to exist.
+    scriptedMap = 0;
+    scriptedMapDvar = Dvar_FindVar("bo1_scripted_map");
+    if ( scriptedMapDvar )
+    {
+        if ( scriptedMapDvar->current.enabled )
+        {
+            scriptedMap = 1;
+            Dvar_SetBool((dvar_s *)scriptedMapDvar, 0);
+        }
+    }
 
 // IDA got this totally wrong. The goto logic is wrong and causes SV_SpawnServer() to be called in an infinite loop
 //    if ( !useFastFile->current.enabled )
@@ -378,6 +395,15 @@ void __cdecl SV_Map_f()
 
     cmd = SV_Cmd_Argv(0);
     isDevmap = I_stricmp(cmd, "devmap") == 0;
+
+    // Task 35: onlinegame means "this process is in a network session". Decide before the sv_cheats
+    // rule below reads the dvar. The front end is never a session; an unmarked console map/devmap (and
+    // the Host bats' +devmap) creates a server this process now plays in; a marked scripted map
+    // (G_SP_ExitLevel, the empty-server reset) keeps the current type so a solo game stays offline.
+    if ( Com_IsSPFrontEndLevel(mapname) )
+        Com_GameMode_SetOnlineSession(false, "SP front end map");
+    else if ( !scriptedMap )
+        Com_GameMode_SetOnlineSession(true, isDevmap ? "console devmap" : "console map");
 
     cheat = (com_developer->current.integer == 2);
 

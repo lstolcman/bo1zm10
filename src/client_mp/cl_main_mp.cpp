@@ -1434,6 +1434,12 @@ void __cdecl CL_Disconnect(unsigned int localClientNum, bool deactivateClient)
         if ( connstate >= CA_CONNECTED )
             memset((unsigned __int8 *)clc, 0, sizeof(clientConnection_t));
         clientUIActives[localClientNum].connectionState = CA_DISCONNECTED;
+        // Task 35: a client with no local server has left the network session (failed join, kick, or the
+        // user quit to the menu). A listen server keeps its session type: the host is still playing.
+        // cl_serverLoadingMap covers SV_SpawnServer's own reset of the local client, which runs before
+        // sv_running is set: a listen-server map load must not clear what SV_Map_f just decided.
+        if ( !com_sv_running->current.enabled && !cl_serverLoadingMap )
+            Com_GameMode_SetOnlineSession(false, "client disconnect");
         if ( !cls.wwwDlDisconnected )
             CL_ClearStaticDownload();
         DynEntCl_Shutdown(localClientNum);

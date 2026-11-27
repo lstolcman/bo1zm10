@@ -1580,6 +1580,8 @@ static void SV_EmptyResetCheck()
     emptySince = 0;
     Com_Printf(0, "bo1_empty_reset: empty for %d ms; restarting '%s' for a fresh game\n",
         emptyResetDelay->current.integer, sv_mapname->current.string);
+    // Task 35: this is an automatic reload, not a user-created server: keep the current session type.
+    Dvar_SetBoolByName("bo1_scripted_map", 1);
     Cbuf_AddText(0, va("map %s\n", sv_mapname->current.string));
 }
 

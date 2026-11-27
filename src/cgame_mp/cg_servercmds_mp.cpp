@@ -38,6 +38,7 @@
 #include <cgame/cg_spawn.h>
 #include <cgame/cg_bolt.h>
 #include <qcommon/com_clients.h>
+#include <qcommon/com_gamemodes.h>
 #include <cgame/offhandweapons.h>
 #include <client_mp/cl_main_pc_mp.h>
 #include <live/live_leaderboard.h>
@@ -121,6 +122,17 @@ void __cdecl CG_ParseServerInfo(int localClientNum)
     v11 = Info_ValueForKey(info, "xblive_basictraining");
     v12 = atoi(v11);
     Dvar_SetBoolByName("xblive_basictraining", v12 != 0);
+    // Task 35: onlinegame means "this process is in a network session". A remote server always is (the
+    // main case: a +connect guest never runs the ONLINE menu action, so this is what stops the stock
+    // ValidateGameModes assert). A local listen server keeps the mode mirror as a cheap guard.
+    if ( !cgs->localServer )
+    {
+        Com_GameMode_SetOnlineSession(true, "remote server info");
+    }
+    else if ( v8 || v10 || v12 )
+    {
+        Com_GameMode_SetOnlineSession(true, "stock online mode flag");
+    }
 }
 
 void __cdecl CG_ParseCodInfo(int localClientNum)

@@ -2,6 +2,7 @@
 #include <universal/dvar.h>
 #include <game_mp/g_main_mp.h>
 #include <universal/assertive.h>
+#include <qcommon/common.h>
 
 const dvar_s *onlinegame;
 //const dvar_s *xblive_privatematch;
@@ -13,6 +14,17 @@ const dvar_s *onlinegame;
 bool __cdecl Com_GameMode_IsOnlineGame()
 {
     return onlinegame && onlinegame->current.enabled;
+}
+
+// Task 35: onlinegame means "this process is in a network session", not "the user picked the
+// ONLINE menu action". Idempotent: only a real transition writes the dvar and leaves a log line
+// ("bo1_onlinegame: online|offline (reason)"), which is the evidence for the decision table.
+void __cdecl Com_GameMode_SetOnlineSession(bool online, const char *reason)
+{
+    if ( !onlinegame || onlinegame->current.enabled == online )
+        return;
+    Com_Printf(16, "bo1_onlinegame: %s (%s)\n", online ? "online" : "offline", reason ? reason : "no reason");
+    Dvar_SetBool((dvar_s *)onlinegame, online);
 }
 
 bool __cdecl Com_GameMode_IsPrivateOnlineGame()
