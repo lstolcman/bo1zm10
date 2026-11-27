@@ -3,6 +3,39 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 28: waiting panel hid later on a client than on the server (DONE)
+
+**Reported:** on the server the "waiting for players to load:" panel disappears at the
+beginning of the game appearing from black; on a client it stays while the game appears and
+disappears only after the reveal finishes.
+
+**Cause.** `SCR_DrawWaitNames` hid the panel when
+`connstate >= CA_ACTIVE && CG_BO1IsHudDrawn() && CG_SP_GetScreenFadeAlpha() < 0.12`.
+The intro fade is armed by `CL_FirstSnapshot` with `delay = loopback ? 500 : 1000` and
+`duration = delay + 750`, so the **client's fade was 500 ms longer and started 500 ms later**
+than the listen host's, and alpha 0.11 is an almost fully clear game: measured 1544-1555 ms
+after the fade start on the client vs 1115 ms on the host, i.e. the panel sat over a visible
+level for ~1.5 s (baseline frame `docs/shots/task28-before-client-panel-over-game.jpg`). The
+`CG_BO1IsHudDrawn()` term alone could also hold the panel until the round start (19.5 s) or
+forever for a downed `pm_type 6` player.
+
+**Fix (3 files).** The zombie intro fade is now `500 + 750 ms` on every role (retail SP only
+runs the loopback branch). The panel hides on the first frame the fade leaves full black
+(`fade >= 1.0f`), so it is never drawn over a frame that can be seen. The HUD latch also
+accepts `pm_type != 4` (spawned / downed / following local player) so a late HUD cannot keep
+the panel over a live view, while the load gap, the group wait and the host's pre-spawn black
+gap (`pm_type 4`) still keep it up. New diagnostics on the existing lines: `sv=` (shared
+server clock), `host|client`, `fade=`, plus a `bo1_introfade: sv=.. delay=..` line.
+
+**Measured (headless first, then headed 800x600).** 1p: host 13 ms / client 14 ms after its
+own fade start (1 frame). 2p: client 42 ms. Slow join (client started 10 s late, 15 fps):
+host kept the panel through the whole wait and hid at its spawn (`sv=18800`), client 60 ms.
+10p (9 clients at 10 fps): every client 85-529 ms (1-5 of its 100 ms frames), host at its
+spawn `sv=21160` (the baseline would have hidden it at the fade and left a 20 s black gap).
+Headed: host `hidden sv=12462`, client `hidden sv=12901 fade=0.98` 19 ms after its fade start;
+frames show the panel over pure black and the first clear frame without it. Full write-up
+`docs/task28-waiting-panel-hide.md`, JPGs `docs/shots/task28-*`.
+
 ## 2026-11-27 - Task 27: windowed maximize + mouse resize (DONE)
 
 **Requested:** "resize window when window mode, also enable maximize option of window"

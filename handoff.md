@@ -1,12 +1,49 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state; Task 27 DONE, next is Task 28). State before it, 2026-11-26:
+Updated: 2026-11-27 (the section below is this session's state; Task 28 DONE, next is Task 29). State before it, 2026-11-27: Task 27; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 27) - windowed maximize + mouse resize (DONE)
+## LAST SESSION (2026-11-27, Task 28) - the waiting panel hid later on a client (DONE)
+
+Task 28 is **DONE**; the next queued task is **Task 29** (the "waiting for players to load" text
+overlaps the box corner — same function, `src/client_mp/cl_scrn_mp.cpp`, panel geometry only).
+
+- **Cause:** the panel's hide waited for `CG_SP_GetScreenFadeAlpha() < 0.12f`, and the intro fade was
+  armed with `delay = loopback ? 500 : 1000`, `duration = delay + 750`. A pure client's fade was
+  therefore 500 ms longer *and* started 500 ms later, and alpha 0.11 is an almost clear game: the
+  client hid 1544-1555 ms after its fade start vs the host's 1115 ms, i.e. ~1.5 s of panel over a
+  visible level. `CG_BO1IsHudDrawn()` alone could also hold it to the round start (19.5 s) or forever
+  for a downed `pm_type 6` player.
+- **Fix (3 files, 0 new dvars):** `src/client_mp/cl_cgame_mp.cpp` arms the zombie intro fade as
+  `500 + 750 ms` on every role (retail SP only uses the loopback branch); `src/client_mp/cl_scrn_mp.cpp`
+  hides on the first frame the fade leaves full black (`fade >= 1.0f`) instead of near its end;
+  `src/cgame_mp/cg_draw_mp.cpp` also latches the HUD flag on `pm_type != 4` (spawned / downed /
+  following local player), so a late HUD never keeps the panel over a live view while the load gap,
+  the group wait and the host's pre-spawn black gap still keep it up.
+- **Diagnostics (permanent):** the `bo1_waitnames: shown/hidden` lines now carry `sv=` (the shared
+  server clock — `t=` is per process), `host|client` and `fade=`; a new
+  `bo1_introfade: sv=<n> delay=<n> fade=750 host|client` line records the snapshot that armed the fade.
+- **Measured (headless first, then headed 800x600):** 1p host 13 ms / client 14 ms after its own fade
+  start (1 frame); 2p client 42 ms; slow join (client started 10 s late, 15 fps) host kept the panel
+  through the wait and hid at its spawn `sv=18800`, client 60 ms; 10p (9 clients at 10 fps) every
+  client 85-529 ms (1-5 of its own 100 ms frames), host at its spawn `sv=21160`. Headed: host
+  `hidden sv=12462`, client `hidden sv=12901 fade=0.98` 19 ms after its fade start; the panel's last
+  frame is over pure black and the first clear frame has no panel. Before: `hidden t` 1551 ms after the
+  fade start with the panel over a fully visible game.
+- Exe `build\Release\BO1Zombies.exe` 11,584,000 B, title `... 2026-11-27 10:11:52 (b2e74a3-dirty)`.
+  Write-up `docs/task28-waiting-panel-hide.md`; JPGs `docs/shots/task28-*`; harness
+  `%TEMP%\opencode\task28-run.ps1` (+ `task28-scan.ps1`, `task28-summary.ps1`, temp-only).
+- **Visual side effect:** a remote client's intro fade is 500 ms shorter (500 + 1250 ms, the host's
+  values) — deliberate, so the client reveals exactly like the host.
+- **Limitation:** host and a late-joiner client never reveal at the same server time (the host's local
+  client spawns at the level start, a joiner after its own fastfile load), so "within one frame" is only
+  measurable relative to each role's own first visible frame; on the raw server clock a 2p session
+  measured 520 ms apart, which is the client's black intro-fade hold.
+
+## PREVIOUS SESSION (2026-11-27, Task 27) - windowed maximize + mouse resize (DONE)
 
 Task 27 is **DONE**; the next queued task is **Task 28** (the "waiting for players to
-load" panel hides later on a client than on the server). Code: `src/gfx_d3d/r_init.cpp`,
-`src/win32/win_wndproc.cpp`, `src/client_mp/cl_main_mp.cpp` (one log line).
+load" panel hides later on a client than on the server). Code: `src/client_mp/cl_scrn_mp.cpp`
+(show condition) and `src/client_mp/cl_cgame_mp.cpp` (intro fade).
 
 - The normal windowed frame is now `0x10CF0000` / re-applied as `0x00CF0000`:
   `WS_VISIBLE|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_THICKFRAME`.
@@ -173,8 +210,8 @@ criteria.
 | 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | **DONE 2026-11-27**: title is the port build identity, verified headless+headed |
 | 3 | Task 25 | Zombie damage was changed - check and revert it | **DONE 2026-11-27**: verified unchanged, 60/swipe current = package = retail |
 | 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | **DONE 2026-11-27**: 1 file `crash-report.zip` after a verified zip; fallbacks keep the folder |
-| 5 | Task 27 | Windowed resize + enable maximize | QUEUED (promoted from `todos/feature/task14c-window-maximize-resize.md`) |
-| 6 | Task 28 | "waiting for players to load" hides later on client than server | QUEUED |
+| 5 | Task 27 | Windowed resize + enable maximize | **DONE 2026-11-27**: maximize 1920x996, 1024x768/1280x720 exact, 640x480 minimum |
+| 6 | Task 28 | "waiting for players to load" hides later on client than server | **DONE 2026-11-27**: client hides 1 frame after its own reveal, same 500+750 ms fade as the host |
 | 7 | Task 29 | "waiting for players to load" text overlaps the box corner | QUEUED |
 | 8 | Task 30 | Tab board: show the server IP on the host/server too | QUEUED |
 | 9 | Task 31 | Options > Game: player name edit box under "Enable Console" | QUEUED |

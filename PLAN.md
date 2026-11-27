@@ -3029,7 +3029,7 @@ port, record it and continue with the next.
     exstyle 8) measured unchanged. Write-up `docs/task27-window-resize.md`; JPGs
     `docs/shots/task27-*`.
 29. **Task 28 - the "waiting for players to load" panel hides later on a
-    client than on the server** (**QUEUED, user instruction 2026-11-27**).
+    client than on the server** (**DONE 2026-11-27, user instruction 2026-11-27**).
 
     Reported: on the server the panel disappears at the beginning of the game
     appearing from black; on a client it stays while the game appears and
@@ -3053,6 +3053,37 @@ port, record it and continue with the next.
     reveal; the client hides within one frame of the host; the panel never
     covers the first visible game frame and does not hide early on a slow load;
     `bo1_waitnames: hidden t=...` shows the same shape on both; 1p/2p/10p.
+
+    **Status: DONE 2026-11-27 (VERIFIED headless first, then headed 800x600).**
+    Root cause: the hide waited for `CG_SP_GetScreenFadeAlpha() < 0.12f`, and
+    `CL_FirstSnapshot` armed the intro fade with `delay = loopback ? 500 : 1000`,
+    `duration = delay + 750`, so a pure client's fade was 500 ms longer *and*
+    started 500 ms later. Alpha 0.11 is an almost clear game: the client hid
+    1544-1555 ms after its own fade start (the host 1115 ms), i.e. ~1.5 s of panel
+    over a visible level (`docs/shots/task28-before-client-panel-over-game.jpg`).
+    The `hudDrawn` term alone could also hold it to the round start (19.5 s) or
+    forever for a downed `pm_type 6` player. Fix (3 files, no new dvar): the zombie
+    intro fade is `500 + 750 ms` on every role (retail SP is always loopback),
+    `SCR_DrawWaitNames` hides on the first frame the fade leaves full black
+    (`fade >= 1.0f`), and `CG_Draw2DInternal` also latches the HUD flag on
+    `pm_type != 4` (spawned / downed / following local player) so a late HUD never
+    keeps the panel over a live view, while the load gap, the group wait and the
+    host's pre-spawn black gap still keep it up. Diagnostics kept and extended:
+    `bo1_waitnames: shown|hidden t=.. sv=.. host|client conn=.. hud=.. fade=..` plus
+    `bo1_introfade: sv=.. delay=..` (the server clock `sv` is comparable across
+    processes, `t=` is not). Measured: 1p host 13 ms / client 14 ms after its own
+    fade start (1 frame); 2p client 42 ms; slow join (client started 10 s late,
+    15 fps) the host kept the panel through the wait and hid at its spawn
+    `sv=18800`, the client 60 ms after its own fade start; 10p (9 clients at
+    10 fps) every client 85-529 ms (1-5 of its own 100 ms frames) and the host at
+    its spawn `sv=21160`; headed host `hidden sv=12462`, client
+    `hidden sv=12901 fade=0.98` 19 ms after its fade start, the panel's last frame
+    over pure black and the first clear frame without it. Write-up
+    `docs/task28-waiting-panel-hide.md`; JPGs `docs/shots/task28-*`. Limitation:
+    the host and a late joiner never reveal at the same server time (10-20 s
+    apart), so "within one frame" is only measurable relative to each role's own
+    first visible frame (520 ms apart on the raw server clock in 2p, which is the
+    client's black intro-fade hold). Tasks 27/24/23 untouched.
 30. **Task 29 - the "waiting for players to load" text overlaps the box corner**
     (**QUEUED, user instruction 2026-11-27**).
 
