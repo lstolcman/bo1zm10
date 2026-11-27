@@ -96,7 +96,9 @@
 #define POOLSIZE_MPHEAD            0
 #define POOLSIZE_CHARACTER         0
 #define POOLSIZE_XMODELALIAS       0
-#define POOLSIZE_RAWFILE          1024
+#define POOLSIZE_RAWFILE          2048 // zombies: SP front end + MP common/code zones + mods fill 1024 on a listen
+                                       // server (mp_array, 2026-11-27 16:59); the pool array is already
+                                       // POOLSIZE_RAWFILE_MOD (2048), so this is free
 #define POOLSIZE_RAWFILE_MOD 2048 // mod: capacity for bo1_mod_zones; in use only with it on the command line (DB_InitXAssets)
 //#define POOLSIZE_STRINGTABLE       256
 #define POOLSIZE_STRINGTABLE      576
