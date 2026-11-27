@@ -11,6 +11,7 @@
 #include "snd_bank.h"
 #include "snd_globals.h"
 #include <win32/win_main.h>
+#include <qcommon/str_fold.h>
 
 const dvar_t *sd_xa2_num_devices;
 const dvar_t *sd_xa2_can_switch_device;
@@ -634,11 +635,16 @@ static bool SD_XAudio2ParseDeviceGUID(const wchar_t *deviceId, _GUID *guid, char
 
 static const char *SD_XAudio2DeviceNameA(const WCHAR *name, char *buffer, int size)
 {
+    char utf8[1024];
+
     if ( buffer && size > 0 )
     {
         buffer[0] = 0;
         if ( name && name[0] )
-            WideCharToMultiByte(0, 0, name, -1, buffer, size, 0, 0);
+        {
+            if ( WideCharToMultiByte(CP_UTF8, 0, name, -1, utf8, sizeof(utf8), 0, 0) > 0 )
+                Str_FoldToAscii(utf8, buffer, size);
+        }
     }
     return (buffer && buffer[0]) ? buffer : "?";
 }
@@ -818,7 +824,7 @@ char __cdecl SD_XAudio2EnumerateDevices()
                 continue;
             }
             SD_XAudio2GetDeviceGUID(details.DeviceID, &newGuidValues[n], newGuids[n], 256);
-            WideCharToMultiByte(0, 0, details.DisplayName, -1, newNames[n], 256, 0, 0);
+            SD_XAudio2DeviceNameA(details.DisplayName, newNames[n], 256);
             Com_Printf(0, "bo1_snd: XAudio2 device %u role=0x%x '%s' guid %s\n",
                 deviceIndex, details.Role, newNames[n], newGuids[n]);
             usable = SD_XAudio2CheckDevice(xa2, &details, deviceIndex) != 0;

@@ -2396,6 +2396,8 @@ set(SRC_QCOMMON
 	"${SRC_DIR}/qcommon/radiant_remote.h"
 	"${SRC_DIR}/qcommon/statmonitor.cpp"
 	"${SRC_DIR}/qcommon/statmonitor.h"
+	"${SRC_DIR}/qcommon/str_fold.cpp"
+	"${SRC_DIR}/qcommon/str_fold.h"
 	"${SRC_DIR}/qcommon/sv_msg_write.cpp"
 	"${SRC_DIR}/qcommon/sv_msg_write.h"
 	"${SRC_DIR}/qcommon/sv_msg_write_mp.cpp"
