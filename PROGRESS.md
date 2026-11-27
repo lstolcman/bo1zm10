@@ -3,6 +3,29 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 37 queued (TO BE STARTED)
+
+**No code changed.** Task 36 changed only `POOLSIZE_RAWFILE` 1024 -> 2048; it did
+not fix or change any other pool. The other numbers from its `cg_drawBudgets 2`
+overlay are recorded as a follow-up task:
+
+- Spec: `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md`.
+- `image`: the `mp_array` screenshot reads **4268 / 4608 (92.6%, yellow)**, not
+  `4268 / 4096` red. `POOLSIZE_IMAGE` is 4608 and `POOLSIZE_MATERIAL` is 4096; the
+  write-up/plan/handoff figure is a transcription error to correct in Task 37.
+  340 entries free, no `Exceeded limit`; the real pool dump on Five is
+  3949 / 4608 (85.7%), while the overlay counts entries (including overrides).
+- `stringtable`: 536 / 576 (93.1%, yellow, 40 free) at `mp_array`, 382 / 576 on
+  Kino. The pool array is already 768, so 576 -> 768 is free; report and decide.
+- `fx`: 387 / 500 Kino (77.4%), 368 / 500 Five (73.6%), 415 / 500 `mp_array`
+  (83.0%). White, no change expected.
+- `r_image.cpp(225)`: decompilation bug at `src/gfx_d3d/r_image.cpp:101`, where
+  `data[(int)data->xmodelPieces++ + 1]` advances the count by 12 instead of 1 and
+  trips after ~598 images; reachable only through `cg_drawFPS 2`, A/B on base
+  `1ed1e7f`. Task 37 fixes it and checks `ImageList::image[7168]` against
+  `POOLSIZE_IMAGE_MOD` (8192).
+- Task 37 must not touch `POOLSIZE_RAWFILE`; the Task 36 max stays 1031/2048.
+
 ## 2026-11-27 - Task 36 DONE (rawfile pool 1024 -> 2048)
 
 `POOLSIZE_RAWFILE` is 2048 (`src/database/db_registry.cpp:99`). The 1024-entry pool was

@@ -15,8 +15,11 @@ and quit/map-load crash) is DONE and user-verified
 (`docs/task34-player-name-cursor-and-quit.md`). **Task 35** (`onlinegame` = network
 session; private-match client assert) is **DONE** (below; write-up
 `docs/task35-onlinegame-session.md`). **Task 36** (rawfile pool 1024 -> 2048 +
-two-map stress) is queued **TO BE STARTED**; its detailed spec lives in
-`dev/tasks/` and is not duplicated here.
+two-map stress) is **DONE** (max rawfile 1031/2048). **Task 37** (other-pool
+budgets + `r_image` list fix, the residual Task 36 observations) is queued
+**TO BE STARTED**; its detailed spec lives in
+`dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` and is
+not duplicated here.
 
 ## Task list
 
@@ -3651,14 +3654,43 @@ port, record it and continue with the next.
     674/2048, `mp_array` 872/2048. Front end 659, Kino 778, Five 771, dedicated 778,
     host/guest 778/778. No `Exceeded limit` for any asset type; comfortable (< 1400), the
     pool was not raised further. Heaviest other pool `fx 387/500` on Kino (`fx 368/500`
-    on Five); the `mp_array` overlay reads `image 4268/4096` red (hash/override count, no
-    pool error) and `stringtable 536/576` yellow. The `cscr_stringlist.cpp(142)`
+    on Five); the `mp_array` overlay reads `image 4268/4608` yellow, 92.6% (the
+    count includes hash/override entries; no pool error) and `stringtable 536/576`
+    yellow. The Task 36 write-up's `4268/4096` red is a transcription error
+    (4096 is the material pool); Task 37 corrects it. The `cscr_stringlist.cpp(142)`
     teardown assert (reports 193152-203647; same on `6d978c5`) and the independent
     `r_image.cpp(225)` image-list assert (new signature 195647, A/B reproduced on base
     `1ed1e7f` 200127; `data->xmodelPieces++` advances by 12 so the 7168 cap trips after
     ~598 images, only via `cg_drawFPS 2`) are pre-existing, not from this change; the
     overlay uses `cg_drawFPS 1`. JPGs `docs/shots/task36-*.jpg`; the debug-overlay
     command is in `README.md` (uncommitted, owner WIP) and the doc.
+
+37. **Task 37 - other-pool budgets + `r_image` list fix** (**TO BE STARTED**,
+    2026-11-27). Spec:
+    `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md`.
+
+    Task 36 changed only `POOLSIZE_RAWFILE` (1024 -> 2048); it did not fix or
+    change any other pool. This task closes the four residual observations from
+    the Task 36 `cg_drawBudgets 2` overlay:
+
+    - `image`: the capture reads **4268/4608 (92.6%, yellow)**, not 4268/4096 red;
+      the docs/plan/handoff number is a transcription error and is corrected here.
+      340 entries free; no `Exceeded limit`; the real pool dump on Five is
+      3949/4608 (85.7%), while the overlay counts entries (including overrides).
+      Measure the worst case and raise 4608 -> 8192 (free; the pool array is
+      already 8192) only on evidence and with the user's decision.
+    - `stringtable`: 536/576 (93.1%, yellow, 40 free) at `mp_array`, 382/576 on
+      Kino. `g_StringTablePool` is already 768, so 576 -> 768 is free; recommend
+      it, but report first.
+    - `fx`: 387/500 Kino, 368/500 Five, 415/500 `mp_array` (77-83%, white).
+      Record and close; no change expected.
+    - `r_image.cpp(225)`: a real decompilation bug at
+      `src/gfx_d3d/r_image.cpp:101` (`data[(int)data->xmodelPieces++ + 1]` treats
+      the count as a pointer and advances it by 12). It trips after ~598 images
+      and blocks `cg_drawFPS 2`; A/B proven on the base `1ed1e7f` binary. Fix it,
+      and reconcile `ImageList::image[7168]` with `POOLSIZE_IMAGE_MOD` (8192).
+
+    Do not touch `POOLSIZE_RAWFILE`; the rawfile max stays 1031/2048.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

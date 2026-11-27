@@ -22,6 +22,8 @@ Convention:
 |---|---|---|
 | Task 35 - `onlinegame` = network session | DONE | `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md` |
 | Task 36 - rawfile pool 1024 -> 2048 + two-map stress | DONE | `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` |
+| Task 37 - other-pool budgets + `r_image` list fix | TO BE STARTED | `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` |
 
-Suggested order: Task 35 first, then Task 36. Task 36's private host + guest
-sub-test assumes the Task 35 fix; without it, run the host-only stress.
+Order: Task 35 and Task 36 are DONE. **Task 37 is next** (the residual Task 36
+observations: image/stringtable/fx headroom and the `r_image.cpp(225)` assert).
+Task 36's private host + guest sub-test assumed the Task 35 fix.

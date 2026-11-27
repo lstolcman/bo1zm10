@@ -2,7 +2,9 @@
 
 Updated: 2026-11-27 (**Task 36: rawfile pool 1024 -> 2048, DONE**; max rawfile
 **1031/2048 (50.3%)**, no `Exceeded limit`, no pool raise, see
-`docs/task36-rawfile-pool-2048.md`). Task 35 remains DONE; **no task is queued next**.
+`docs/task36-rawfile-pool-2048.md`). Task 35 remains DONE. **Task 37 is queued:
+TO BE STARTED** - other-pool budgets + `r_image` list fix, spec
+`dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md`.
 State before Task 36: Task 35; before that Task 34; before that the Tasks 32+33 joint
 check PASS on `921d4eb`; before that Task 33; before that Task 32; before that the
 Tasks 23-31 joint verification; before that Task 31; Task 30; 2026-11-26:
@@ -24,9 +26,13 @@ Tasks 23-31 joint verification; before that Task 31; Task 30; 2026-11-26:
   674/2048, Five 672/2048, host+guest 674/2048, Host-10 shape 674/2048, `mp_array`
   872/2048. **Max 1031/2048**, comfortable; no `Exceeded limit` for any type.
 - **Other pools:** heaviest `fx 387/500` on Kino (`fx 368/500` on Five). At the
-  `mp_array` team screen the overlay shows `image 4268/4096` red and `stringtable
-  536/576` yellow; `DB_GetAssetTypeUsageInfo` counts hash/override entries, so the
-  image row can read >100% without an allocation error (no `Exceeded limit` logged).
+  `mp_array` team screen the overlay shows `image 4268/4608` yellow (92.6%; the
+  write-up's `4268/4096` red is a transcription error - 4096 is the material
+  pool) and `stringtable 536/576` yellow (93.1%). `DB_GetAssetTypeUsageInfo`
+  counts hash/override entries, so the rows are upper bounds and can read >100%
+  without an allocation error; at this capture image is 92.6%, not over 100%, and
+  no `Exceeded limit` was logged. Task 37 measures these and fixes the
+  `r_image.cpp(225)` assert; it does not touch `POOLSIZE_RAWFILE`.
 - **Pre-existing, not from this change:** the `cscr_stringlist.cpp(142)` teardown assert
   (reports `193152`-`203647`, same on `6d978c5`); a new `r_image.cpp(225)` image-list
   assert seen through `cg_drawFPS 2` (report `195647`) is an independent decompilation
