@@ -3007,6 +3007,27 @@ port, record it and continue with the next.
     match, two frames differ; drag/`SetWindowPos` to 1024x768 and 1280x720;
     restore to 800x600; minimum tracking size guard; minimize and close still
     work; no `Com_ERROR`/assert/device-lost; headed JPG of the resized game.
+
+    **Status: DONE 2026-11-27.** The normal windowed style is `0x10CF0000`
+    (`WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_THICKFRAME` added) and `R_ResizeWindow`
+    re-applies `0x00CF0000` while keeping the window's `WS_VISIBLE|WS_MAXIMIZE`;
+    `MainWndProc` handles `WM_SIZE`/`WM_GETMINMAXINFO`/`WM_ENTERSIZEMOVE`/
+    `WM_EXITSIZEMOVE` and records the client rect via `R_WindowOnSize*`, then
+    `vid_restart` makes `R_ResizeWindow`/`R_ResetDevice` follow it instead of
+    `r_mode` (no dvar changed, nothing archived). Measured on the current desktop
+    (1920x1080, work area 1920x1019, exe 11,582,976 B, `59e72a4-dirty`):
+    headless first (private desktop; the harness restarts itself there with
+    `-Attach`) then headed 800x600 - maximize `IsZoomed` 1 and client 1920x996
+    (work area minus the 23 px caption row; a stock WinForms sizable window gives
+    the same), restore 800x600, 1024x768/1280x720/1120x630 exact,
+    drag 1120x760 applied on release only, 640x480 minimum, minimize and
+    WM_CLOSE exit 0; 8 log applies, 8 device resets, one window creation, no
+    `Com_ERROR`/assert/device-lost. The minimum is 640x480, not 320x240: a
+    320x240 client asserts in `rb_postfx.cpp(3928)`
+    (`0.68313, 1.09545, 6, 240`, exit 3) because the DOF math divides by
+    `sceneHeight`/480. Borderless (`0x94000000`) and fullscreen (`0x14000000`,
+    exstyle 8) measured unchanged. Write-up `docs/task27-window-resize.md`; JPGs
+    `docs/shots/task27-*`.
 29. **Task 28 - the "waiting for players to load" panel hides later on a
     client than on the server** (**QUEUED, user instruction 2026-11-27**).
 

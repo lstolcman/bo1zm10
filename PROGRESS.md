@@ -3,6 +3,76 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 27: windowed maximize + mouse resize (DONE)
+
+**Requested:** "resize window when window mode, also enable maximize option of window"
+(promoted from the reference note `todos/feature/task14c-window-maximize-resize.md`).
+Task 14c had added `WS_MINIMIZEBOX` only; the normal window could not be maximized and
+its frame could not be dragged.
+
+**Change (normal windowed mode only):**
+
+- `src/gfx_d3d/r_init.cpp`, `R_CreateWindow`: the windowed style is now
+  `0x10CF0000` = `WS_VISIBLE|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|
+  WS_THICKFRAME` (was `0x10CA0000`). `R_ResizeWindow` re-applies `0x00CF0000` and
+  keeps the window's own `WS_VISIBLE|WS_MAXIMIZE` bits, so a `vid_restart` neither
+  drops the new frame bits nor un-maximizes the window. Borderless (`WS_POPUP`) and
+  fullscreen (`0x80000000`/exstyle 8) are untouched.
+- New `R_WindowCanClientResize` / `R_WindowOnSize` / `R_WindowOnSizeEnd` /
+  `R_WindowRequestClientResize` / `R_WindowClientResizePending` / `R_WindowLogFrame`:
+  the wndproc records the client rect of a maximize/restore or a finished drag, and
+  `R_CheckResizeWindow` waits for it; `R_ResizeWindow` uses the pending rect instead of
+  `r_mode` and `R_ResetDevice` leaves the window rect alone (its own `SetWindowPos`
+  moved the window to (0,0) and would undo a maximize).
+- `src/win32/win_wndproc.cpp`: `WM_SIZE` (ignore `SIZE_MINIMIZED`), `WM_GETMINMAXINFO`
+  (640x480 tracking minimum), `WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE` (ignore `WM_SIZE`
+  while dragging, apply once on release), then `Cbuf_AddText("vid_restart")` - the same
+  call the existing developer fullscreen toggle in that wndproc makes. No dvar is
+  changed, so nothing new is archived into `config.cfg`.
+- `src/client_mp/cl_main_mp.cpp`: one `bo1_windowsize:` line after `CL_SetupViewport`
+  (`vidConfig`/viewport/screen size) as HUD evidence.
+
+**Two bugs found by the tests and fixed:**
+
+- Writing the windowed style without the runtime bits cleared `WS_VISIBLE` and
+  `WS_MAXIMIZE`: the first client resize hid the window and left it "maximized-looking
+  but `IsZoomed` false". The style now keeps `WS_VISIBLE|WS_MAXIMIZE`, and the
+  client-sized `SetWindowPos` keeps the old `SWP_SHOWWINDOW`.
+- A 320x240 client crashed the front end:
+  `rb_postfx.cpp(3928): 0.0f < smallFrac && smallFrac < mediumFrac && mediumFrac < 1.0f`
+  (`0.68313, 1.09545, 6, 240`), exit 3. `RB_GetDepthOfFieldBlurFraction` normalises with
+  `pixelRadiusAtSceneRes * 480 / sceneHeight`, so the minimum client is now 640x480 (the
+  smallest retail mode, 480 = the DOF reference height): `ptMinTrackSize` reports it and
+  `R_WindowRequestClientResize` clamps below it.
+
+**Measured (exe 11,582,976 B at 08:38:16, title `... 2026-11-27 08:38:04
+(59e72a4-dirty)`; desktop 1920x1080, work area 1920x1019):**
+
+- Headless first (`tools\headless.ps1 -Client`, private desktop `WinSta0\bo1_headless`):
+  the harness starts itself with `-Attach` on that desktop because a foreign-desktop
+  HWND cannot be queried. Style `0x14CF0000`, maximize -> `IsZoomed` 1, client
+  `1920x996`, 1024x768 and 1000x700 exact, drag 1024x700 on `WM_EXITSIZEMOVE`,
+  640x480 minimum, undersized 320x240 stopped at 640x480, minimize/restore, WM_CLOSE
+  exit 0. Engine log: 7 applies, 7 device resets, one window creation, no
+  `Com_ERROR`/assert/device-lost. `RESULT: PASS`.
+- Headed 800x600: initial client 800x600 style `0x14CF0000`; maximize (SC_MAXIMIZE)
+  -> `IsZoomed` 1, client `1920x996` = work area minus the 23 px caption row (a stock
+  WinForms sizable window reports the same), engine applied it, `bo1_windowsize:
+  vidConfig 1920x996 viewport 1920x996`, two frames differ; restore 800x600;
+  SetWindowPos 1024x768, 1280x720 and 1120x630 exact; drag 1120x760 applied on release
+  only; 640x480 minimum; 320x240 request stopped at 640x480; back to 800x600; minimize
+  115 ms; WM_CLOSE exit 0 after 2 s. Engine log 16,656 lines: 8 applies, 8 device
+  resets, one window creation, no `Com_ERROR`/assert/device-lost. `RESULT: PASS`.
+- Borderless (`r_borderless 1`): style `0x94000000`, exstyle 0, client = monitor, no
+  `WS_MAXIMIZEBOX`/`WS_THICKFRAME`. Fullscreen (`r_fullscreen 1`): style `0x14000000`,
+  exstyle 8, 1920x1080. Both exit 0 - identical to Task 14c.
+- A request wider than the desktop is clamped by Windows (`1280x720` -> `1156x720` on
+  the 1152x864 desktop); the renderer follows the real client.
+
+Write-up `docs/task27-window-resize.md`; JPGs `docs/shots/task27-*.jpg`; harnesses
+`%TEMP%\opencode\task27-window.ps1`, `task27-modes.ps1`, `task27-control.ps1`.
+
+
 ## 2026-11-27 - Task 26: crash report folder holds only crash-report.zip (DONE)
 
 **Requested:** "same only zipped, no extra files in crash". Task 16b left 13 files

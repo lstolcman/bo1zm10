@@ -1,11 +1,47 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state; Task 26 DONE, next is Task 27). State before it, 2026-11-26:
+Updated: 2026-11-27 (the section below is this session's state; Task 27 DONE, next is Task 28). State before it, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 26) - crash folder holds only crash-report.zip (DONE)
+## LAST SESSION (2026-11-27, Task 27) - windowed maximize + mouse resize (DONE)
 
-Task 26 is **DONE**; the next queued task is **Task 27** (windowed resize +
-maximize). Code `src/win32/win_crashdump.cpp` only.
+Task 27 is **DONE**; the next queued task is **Task 28** (the "waiting for players to
+load" panel hides later on a client than on the server). Code: `src/gfx_d3d/r_init.cpp`,
+`src/win32/win_wndproc.cpp`, `src/client_mp/cl_main_mp.cpp` (one log line).
+
+- The normal windowed frame is now `0x10CF0000` / re-applied as `0x00CF0000`:
+  `WS_VISIBLE|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_THICKFRAME`.
+  Borderless (`WS_POPUP`), fullscreen (`0x80000000`/exstyle 8) and the 800x600 startup
+  are unchanged; the client is still exactly 800x600 (outer 816x639).
+- `MainWndProc` handles `WM_SIZE`, `WM_GETMINMAXINFO`, `WM_ENTERSIZEMOVE`,
+  `WM_EXITSIZEMOVE`: a maximize/restore or a finished drag records the client rect and
+  appends `vid_restart`; `R_WindowCanClientResize`/`R_WindowOnSize`/
+  `R_WindowOnSizeEnd`/`R_WindowRequestClientResize` live in `r_init.cpp`.
+  `R_ResizeWindow` uses the pending rect instead of `r_mode` and keeps
+  `WS_VISIBLE|WS_MAXIMIZE`; `R_ResetDevice` leaves the window rect alone for that reset
+  (its own `SetWindowPos` would move it to (0,0) and un-maximize it). No dvar is changed
+  (nothing new archived; `config.cfg` was restored to `r_fullscreen 0`,
+  `r_borderless 0`, `r_customMode 800x600`, `r_mode 800x600`).
+- Minimum client is **640x480**, not 320x240: a 320x240 client asserts in
+  `rb_postfx.cpp(3928)` (`0.68313, 1.09545, 6, 240`, exit 3) because
+  `RB_GetDepthOfFieldBlurFraction` divides by `sceneHeight`/480. `ptMinTrackSize` reports
+  the outer 656x519 and Windows also clamps a programmatic `SetWindowPos` to it;
+  `R_WindowRequestClientResize` has the same clamp as a fallback.
+- Measured (exe 11,582,976 B, title `... 2026-11-27 08:38:04 (59e72a4-dirty)`,
+  desktop 1920x1080 / work area 1920x1019): headless first (private desktop, harness
+  restarts itself with `-Attach` there) then headed 800x600 - maximize `IsZoomed` 1,
+  client 1920x996 (work area minus the 23 px caption row; a stock WinForms sizable
+  window gives the same), 1024x768/1280x720/1120x630 exact, drag 1120x760 applied on
+  release only, 640x480 minimum, minimize and WM_CLOSE exit 0; 8 applies, 8 device
+  resets, one window creation, no `Com_ERROR`/assert/device-lost. Borderless
+  `0x94000000`/exstyle 0/monitor and fullscreen `0x14000000`/exstyle 8 unchanged.
+- Write-up `docs/task27-window-resize.md`; JPGs `docs/shots/task27-titlebar.jpg`,
+  `task27-maximized.jpg`, `task27-1024x768.jpg`, `task27-1280x720.jpg`,
+  `task27-640x480.jpg`, `task27-restore-800x600.jpg`; harnesses
+  `%TEMP%\opencode\task27-window.ps1` (headed/headless, `-Attach` worker),
+  `task27-modes.ps1` (borderless/fullscreen), `task27-control.ps1` (stock-window
+  baseline). A 1280x720 request is clamped by Windows on a narrower desktop (measured
+  `1156x720` at 1152x864); the renderer follows the real client.
+
 
 - After a verified zip the report folder contains **one file**, `crash-report.zip`
   (11 entries, `crash.dmp` MDMP inside). `CrashZipVerify` checks the EOCD,
