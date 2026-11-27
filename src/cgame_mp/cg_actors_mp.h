@@ -9,6 +9,7 @@ struct XAnim_s;
 void __cdecl CG_ActorProcessSnapshot(int localClientNum, centity_s *cent);
 void __cdecl CG_SP_SetClientActorAnims(XAnim_s *anims);
 XAnim_s *__cdecl CG_SP_GetClientActorAnims();
+XAnim_s *__cdecl CG_SP_GetActorAnimsForClient();
 void __cdecl CG_SP_ActorUseServerAnims(int localClientNum, centity_s *cent);
 void __cdecl CG_UpdateActorDObj(int localClientNum, centity_s *cent, actorInfo_t *ai);
 cgs_t *__cdecl CG_GetLocalClientStaticGlobals(int localClientNum);

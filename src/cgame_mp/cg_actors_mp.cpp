@@ -83,29 +83,43 @@ XAnim_s *__cdecl CG_SP_GetClientActorAnims()
     return s_clientActorAnims;
 }
 
+// zombies: the actor anims this process may build trees from. G_SP_GetActorAnims is the game
+// server's generic_human, set by G_SP_FindActorAnimTree at that server's level start. A network
+// client has no game server of its own, but the SP front end ran one, so the pointer is not NULL:
+// it names the front-end allocation. Joining kills that server and the client script reload frees
+// the front-end tree, leaving the pointer dangling; trees built from it then fault in
+// XAnimGetAnimNodeName (anims->debugAnimNames 0xB) once the zombie actors replay their snapshot
+// anim commands. Only a running local server may use the game server's tree.
+XAnim_s *__cdecl CG_SP_GetActorAnimsForClient()
+{
+    if ( com_sv_running->current.enabled )
+    {
+        XAnim_s *anims = G_SP_GetActorAnims();
+        if ( anims )
+            return anims;
+    }
+    return s_clientActorAnims;
+}
+
 static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
 {
     XAnim_s *anims;
 
     if ( !cent->nextState.animtreeIndex )
-        anims = G_SP_GetActorAnims();
+        anims = CG_SP_GetActorAnimsForClient();
     else if ( com_sv_running->current.enabled )
         anims = Scr_GetAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
     else
         anims = Scr_GetClientAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
 
-    // zombies: a pure client (no local listen server) has g_actorAnimsSP = NULL —
-    // G_SP_FindActorAnimTree runs only at the server's level start — so a zombie
-    // (es.animtreeIndex 0) gets no anims, CG_UpdateActorDObj skips
-    // Com_ClientDObjCreate, and aim assist dereferences the missing DObj
-    // (Task 2 LAN co-op, 0xC0000005 in AimTarget_GetTagPos_0 after the round
-    // starts). The client script instance's generic_human (Scr_FindAnimTree(CLIENT, ...), SP
-    // 0x004BD6F0, fetched in CGScr_LoadClientScripts_SP) is the actor tree for a network client;
-    // its index layout is NOT the server's (the cgame script set is smaller), which is why the
-    // snapshot anim commands carry names (AnimCommandNameHash) instead of indices. cg's MP
-    // bgs.animData generic_human is the player body tree, so use it last.
+    // zombies: a network client's actor anims come from the client script instance's
+    // generic_human (Scr_FindAnimTree(CLIENT, ...), SP 0x004BD6F0, fetched in
+    // CGScr_LoadClientScripts_SP); its layout is NOT the server's (the cgame script set is
+    // smaller), which is why the snapshot anim commands carry names (AnimCommandNameHash)
+    // instead of indices. cg's MP bgs.animData generic_human is the player body tree, so use
+    // it last. The local listen server's tree is valid only while that server runs.
     if ( !anims )
-        anims = CG_SP_GetClientActorAnims();
+        anims = s_clientActorAnims;
     if ( !anims )
         anims = CG_GetLocalClientGlobals(0)->bgs.animData->generic_human.tree.anims;
     return anims;

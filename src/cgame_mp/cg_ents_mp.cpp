@@ -3613,13 +3613,19 @@ XAnim_s *__cdecl CG_GetAnimations(int localClientNum, int entIndex, int entType)
             return 0;
         if ( com_sv_running->current.enabled )
             return Scr_GetAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
-        return Scr_GetClientAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
+        // zombies: a network client has no game-server script realm. CG_Init frees the SERVER
+        // instance right after CG_LoadAnimTrees (Scr_FreeScripts), so its list is empty and
+        // Scr_GetClientAnims asserts (cscr_animtree.cpp:1979, measured "10 not in [1, 0]" on
+        // Pentagon). The index also is not portable: the client's list order differs (Pentagon
+        // has dog and zombie_cymbal_monkey swapped), so mapping by number would animate a mover
+        // with the wrong tree. Give the mover no anim tree, as plain MP does for script models.
+        return 0;
     }
     else if ( entType == 17 || entType == 19 )
     {
         // zombies: actors are SP zombies; same tree as CG_LoadAnimTreeInstances (MEASURED choice, see there)
         if ( zombiemode && zombiemode->current.enabled )
-            return G_SP_GetActorAnims();
+            return CG_SP_GetActorAnimsForClient();
         return Dog_GetAnims();
     }
     else

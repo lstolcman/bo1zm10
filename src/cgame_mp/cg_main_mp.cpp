@@ -3994,18 +3994,11 @@ void __cdecl CG_LoadAnimTreeInstances(int localClientNum)
 
     // zombies: the actors are SP zombies, not MP dogs (Dog_GetAnims is NULL in zombie mode and XAnimCreateTree
     // asserted). MEASURED choice: the listen server's generic_human actor tree (G_SP_GetActorAnims, SP 0x005687F0),
-    // the one the server side uses (g_main_mp.cpp G_LoadAnimTreeInstances).
-    anims = Com_IsSPLevel() ? G_SP_GetActorAnims() : Dog_GetAnims(); // every SP level (the front end has actors, no dogs)
+    // the one the server side uses (g_main_mp.cpp G_LoadAnimTreeInstances). A network client must not take that
+    // pointer: the SP front end set it, but joining frees the front-end tree (see CG_SP_GetActorAnimsForClient).
+    anims = Com_IsSPLevel() ? CG_SP_GetActorAnimsForClient() : Dog_GetAnims(); // every SP level (the front end has actors, no dogs)
 
-    // zombies: a pure client (no local listen server) has g_actorAnimsSP = NULL —
-    // G_SP_FindActorAnimTree runs only at the server's level start — and iassert is
-    // compiled out in Release, so XAnimCreateTree below dereferenced NULL (Task 2 LAN
-    // co-op, 0xC0000005 at xanim.cpp:795). Use the client actor animtree fetched from the
-    // client script instance (SP 0x004BD6F0, CGScr_LoadClientScripts_SP); its layout is not the
-    // server's, so snapshot anim commands carry names. The MP bgs generic_human (player body
-    // anims) is the last resort.
-    if ( !anims && Com_IsSPLevel() )
-        anims = CG_SP_GetClientActorAnims();
+    // zombies: fallbacks for a level whose client script instance has no generic_human yet.
     if ( !anims && Com_IsSPLevel() )
         anims = cgameGlob->bgs.animData->generic_human.tree.anims;
 
