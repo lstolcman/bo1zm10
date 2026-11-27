@@ -3114,8 +3114,8 @@ port, record it and continue with the next.
     logic are untouched. One new `bo1_waitnames: layout panel=.. top=.. headerY=..`
     line per show. Measured header ink clear space under the border: before
     -2.3 vu at every list size/resolution (headed and headless); after +6.5 vu
-    (800x600) / +7.3 vu (1024x768) for 1, 2 and 10 names, last row 9.4-10 vu above
-    the bottom border, every row inside the panel. Write-up
+    (800x600) / +6.6-7.3 vu (1024x768) for 1, 2 and 10 names, last row
+    9.4-10 vu above the bottom border, every row inside the panel. Write-up
     `docs/task29-wait-panel-layout.md`; JPGs `docs/shots/task29-*`. Limitation:
     the vertical centring uses the nominal text cell, so a name without descenders
     keeps ~3.5 vu below its ink; the 10p runs can time out individual clients after

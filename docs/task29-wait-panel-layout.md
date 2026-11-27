@@ -38,10 +38,10 @@ panelW - 28 = 292` (unchanged shrink-to-fit width for long names and for the hea
 |---|---|---|
 | panel height `panelH` | `34 + 16n` | `padTop(5) + headerCell(19) + headerGap(5) + 16n + padBottom(6)` = `35 + 16n` |
 | header text `y` | `top + 15` | `top + padTop + headerCellH` = `top + 24` |
-| header ink band | `[top - 0.8, top + 13.6]` | `[top + 8.4, top + 22.8]` (measured 6.5–7.3 vu clear under the border) |
+| header ink band | `[top - 0.8, top + 13.6]` (measured) | `[top + 8.0, top + 22.4]` (measured; 6.5 vu clear under the 1.5-unit border) |
 | row `i` text `y` | `top + 34 + 16i + 8` | `rowsTop + 16i + (16 + rowCellH)/2`, `rowsTop = top + 29` → `top + 29 + 16i + 15.5` |
-| row ink band | `[rowTop + 13.2, rowTop + 21.6]` below its `top+34` band | centred: `[rowTop + 3.4, rowTop + 12.4]` of its 16-unit row |
-| gap header ink → first row ink | 15.2 vu | 10.5 vu |
+| row `i` ink band | `[top + 28.8 + 16i, top + 37.6 + 16i]` | `[top + 32.4 + 16i, top + 41.4 + 16i]` (centred: 3.4 vu into the row, 3.6 vu above its end) |
+| gap header ink → first row ink | 15.2 vu | 9.6 vu |
 | last row ink → bottom border | 11.2 vu | 9.6 vu |
 
 Both `headerCellH` and `rowCellH` come from `UI_TextHeight` (`48 * scale`, i.e. 19 and 15), so the
