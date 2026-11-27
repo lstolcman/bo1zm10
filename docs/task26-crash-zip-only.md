@@ -16,18 +16,18 @@ no dvar default, no build-system file and no other subsystem changed.
 
 | function / area | line (this commit) | change |
 |---|---|---|
-| `CrashZipVerify` | `:1856` | new: reopen the closed zip, find the end-of-central-directory record, compare the entry count with what was written, check the central-directory bounds against the file size, then walk every central-directory record and require a local file header at its offset. No file data is re-read (the CRC is computed while the writer copies). |
-| `CrashZipReportFolder` | `:1984` | new `entryCount` out parameter; after `CloseHandle` the zip is verified. A zip that does not verify is deleted (that exact file, inside the report folder) and the caller keeps the folder. |
-| `CrashRemoveStagedFile` | `:2403` | deletes one exact staging file name inside `r->folder`; refuses separators, `..`, the zip itself, a reparse point and any path outside the folder; logs each removal or refusal. |
-| `CrashRemoveStaging` | `:2430` | after a verified zip: removes `crash.txt`, `report.md`, `system.txt`, `dvars.txt`, `mods.txt`, `log-tail.txt`, `README.txt`, `console_mp.log`, `games_mp.log`, `bo1_emergency.log`, `bo1_threads.log`, the dump **only when it is inside the zip**, and the `.bo1-crash-report` marker. |
-| `CrashNoteFolderLayout` | `:2459` | re-scans the folder after the removals and records what is actually left (`zip-only`, `zip + crash.dmp`, `zip + leftovers`, `folder, no zip`); the log prints it. |
-| `CrashPruneReports` | `:2312` | a report folder is now recognised by `.bo1-crash-report` **or** `crash-report.zip`, so a zip-only folder (no marker) still counts for the count/size retention and is pruned oldest first. |
-| `CrashFindLatestReport` | `:3237` | the same marker-or-zip rule, so `bo1_crashreport_open` finds zip-only folders. |
-| `Sys_CrashDump_ZipLatest_f` | `:3310` | a zip-only folder has no staging files to rebuild; the command logs `is zip-only (crash-report.zip present, no staging files); nothing to rebuild` instead of failing. |
-| `CrashBuildHeader` / `CrashBuildBody` | `:1391` / `:1500` | header gains `dump_in_zip` and `zip_layout`; the body and `report.md` say that the dump inside the zip must be extracted before `cdb`. |
-| `CrashBuildReadme` | `:1605` | "inside crash-report.zip" list plus the three fallbacks; "START HERE" is unchanged. |
-| `CrashDialogThread` / `CrashShowDialogBounded` | `:2696` / `:2769` | when the zip exists the dialog names the **zip path** and "the folder holds no other report files"; Copy path copies the zip. Without a zip it names the folder and asks for `crash.txt` + `report.md`. |
-| cvar help | `:3220` | `bo1_crash_zip` and `bo1_crash_zip_max_mb` describe the removal/fallback behaviour. |
+| `CrashZipVerify` | `:1857` | new: reopen the closed zip, find the end-of-central-directory record, compare the entry count with what was written, check the central-directory bounds against the file size, then walk every central-directory record and require a local file header at its offset. No file data is re-read (the CRC is computed while the writer copies). |
+| `CrashZipReportFolder` | `:1985` | new `entryCount` out parameter; after `CloseHandle` the zip is verified. A zip that does not verify is deleted (that exact file, inside the report folder) and the caller keeps the folder. |
+| `CrashRemoveStagedFile` | `:2406` | deletes one exact staging file name inside `r->folder`; refuses separators, `..`, the zip itself, a reparse point and any path outside the folder; logs each removal or refusal. |
+| `CrashRemoveStaging` | `:2433` | after a verified zip: removes `crash.txt`, `report.md`, `system.txt`, `dvars.txt`, `mods.txt`, `log-tail.txt`, `README.txt`, `console_mp.log`, `games_mp.log`, `bo1_emergency.log`, `bo1_threads.log`, the dump **only when it is inside the zip**, and the `.bo1-crash-report` marker. |
+| `CrashNoteFolderLayout` | `:2462` | re-scans the folder after the removals and records what is actually left (`zip-only`, `zip + crash.dmp`, `zip + leftovers`, `folder, no zip`); the log prints it. |
+| `CrashPruneReports` | `:2315` | a report folder is now recognised by `.bo1-crash-report` **or** `crash-report.zip`, so a zip-only folder (no marker) still counts for the count/size retention and is pruned oldest first. |
+| `CrashFindLatestReport` | `:3216` | the same marker-or-zip rule, so `bo1_crashreport_open` finds zip-only folders. |
+| `Sys_CrashDump_ZipLatest_f` | `:3313` | a zip-only folder has no staging files to rebuild; the command logs `is zip-only (crash-report.zip present, no staging files); nothing to rebuild` instead of failing. |
+| `CrashBuildHeader` / `CrashBuildBody` | `:1398` / `:1516` | header gains `dump_in_zip` and `zip_layout`; the body and `report.md` say that the dump inside the zip must be extracted before `cdb`. |
+| `CrashBuildReadme` | `:1606` | "inside crash-report.zip" list plus the three fallbacks; "START HERE" is unchanged. |
+| `CrashDialogThread` / `CrashShowDialogBounded` | `:2700` / `:2772` | when the zip exists the dialog names the **zip path** and "the folder holds no other report files"; Copy path copies the zip. Without a zip it names the folder and asks for `crash.txt` + `report.md`. |
+| cvar help | `:3158` | `bo1_crash_zip` and `bo1_crash_zip_max_mb` describe the removal/fallback behaviour. |
 
 The one-report guard (`InterlockedCompareExchange`), the no-git-at-crash-time
 rule, the dump writer, the stack symbolizer and the retention algorithm are
@@ -112,7 +112,7 @@ text report, the README explains the dump in one paragraph, and the header state
 - Keep the last `bo1_crash_keep_reports` (20) or `bo1_crash_keep_mb` (2048 MB),
   oldest first, as before.
 - A report folder is identified by `.bo1-crash-report` **or** `crash-report.zip`
-  (`CrashPruneReports`, `:2312`). Zip-only folders therefore prune correctly even
+  (`CrashPruneReports`, `:2315`). Zip-only folders therefore prune correctly even
   though their marker was removed.
 - Only directories inside the crashdumps root are touched; the folder being
   written is always skipped; reparse points are never followed or removed
