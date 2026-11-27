@@ -94,7 +94,7 @@ extracted `crash.dmp` starts with `MDMP` and `crash.txt` starts with
 
 | case | folder after the crash | what the user is told |
 |---|---|---|
-| zip written and verified, dump at or under `bo1_crash_zip_max_mb` (default 200) | **only** `crash-report.zip` (marker removed; retention recognises the zip) | dialog names the zip and says the folder holds no other report files; README inside the zip says the same. |
+| zip written and verified, dump at or under `bo1_crash_zip_max_mb` (default 200) | **only** `crash-report.zip` (marker removed; retention recognises the zip) | dialog names the zip and says the report files are inside it; README inside the zip says the same. |
 | `bo1_crash_zip 0` | the full staging folder, no zip (12 files, marker kept) | README: send `crash.txt` and `report.md`; nothing is removed. |
 | zip failed (real error or `bo1_crash_test_zip_fail 1`) | the full staging folder, no zip; `crash.txt` has `zip_status: failed`, `zip_entries: 0`, `zip_error: ...` | same as above. |
 | zip written but verification failed | the zip is deleted, the full staging folder stays, `zip_status: failed` and the verify message are recorded | same as above. |
