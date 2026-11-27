@@ -2757,8 +2757,15 @@ port, record it and continue with the next.
     Task 14b/16 (troubleshooting), Task 9 (map coverage), `mods/README.md` (the
     mod table the package README links).
 24. **Task 23 - the 36 host-only zombie animations are missing on a pure client**
-    (**QUEUED, user instruction 2026-11-27; NOT STARTED.** The user's exact
-    instruction: "ITERATE TILL FIXED, IT MUST BE FIXED!")
+    (**DONE 2026-11-27**; the user's instruction was "ITERATE TILL FIXED, IT MUST BE FIXED!".
+    Result: the `.atr` copies are byte-identical (282432 B, FNV `e4b8ec4c`); `ParseNode` pruned
+    34 AI-only leaves + 2 groups because cgame's script set does not name them. On a pure SP
+    client `CGScr_LoadScripts` now seeds those 34 names before `Scr_PrecacheAnimTrees(SERVER,
+    ..., user=0)` (`bo1_animtree_preload`, default 1): client tree **824 -> 860**,
+    `resolved=3/37 -> 37/37` (node + parts), leaf list identical to the host's. Complete parse
+    was rejected (7378 nodes, `Exceeded limit of 6000 'xanim' assets`). Write-up
+    `docs/bug-client-zombie-anims.md`, JPGs `docs/shots/task23-*.jpg`. The entry below is the
+    original queue text, kept as history.)
 
     Top-priority item of the 2026-11-27 task set. The name-hash anim wire
     (`95e7c48`, `ff61107`, `2ba4838`) made the animations that exist on both

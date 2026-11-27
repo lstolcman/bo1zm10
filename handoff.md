@@ -2,6 +2,28 @@
 
 Updated: 2026-11-27 (the section below is this session's state). State before it, 2026-11-26:
 
+## LAST SESSION (2026-11-27, Task 23) - the pure client now builds the full 860-node actor tree (DONE)
+
+Task 23 is **DONE**; the next queued task is **Task 24** (window title), in its own fresh
+subagent. Both the `.atr` copies were confirmed byte-identical (`animtrees/generic_human.atr`,
+282432 B, FNV-1a 32 `e4b8ec4c` in both realms). `ParseNode` prunes every `.atr` node whose name
+the loaded scripts do not reference; a pure client's only actor tree is built by
+`CGScr_LoadScripts` from cgame's SP server-script set, which does not name 34 AI-only leaves
+(the other 2 of the 36 nodes are their parent groups). Fix: `CGScr_LoadScripts` seeds those 34
+names into `generic_human`'s names object just before `Scr_PrecacheAnimTrees(SERVER, ..., user=0)`
+on a pure SP client (`bo1_animtree_preload`, default 1). Measured: pure client **824 -> 860**
+nodes, `resolved=3/37 -> 37/37` (node **and** `XAnimParts`), leaf-name list identical to the
+host's (815 each), no `not in this tree` line for the 36, live hits for `ai_zombie_idle_v1`,
+`ai_zombie_idle_base`, `ai_zombie_idle_v1_delta`, `ai_zombie_traverse_v1/v2` on both headless and
+headed clients. A complete parse was rejected (7378 nodes, `Exceeded limit of 6000 'xanim'
+assets`). Also added a receiver guard for the retail assert on a type-5 KnobAll command naming
+its own root (`type=5 anim=3 root=3 name=body`; now `bo1_animcmd_root` under `bo1_measure`).
+Write-up: `docs/bug-client-zombie-anims.md` (Task 23 follow-up); JPGs
+`docs/shots/task23-client-zombie-window.jpg`, `docs/shots/task23-client-tree-860.jpg`.
+Diagnostics: `bo1_animtree_check 1|2` (actor tree size/names + parts), `bo1_atr` at
+`developer 1`. Remaining open (not Task 23): the client's window lean and the small shift
+back/clipping; the FNV hash `553455173` skip that exists on both 860 trees.
+
 ## QUEUED TASK SET (2026-11-27) - nine user tasks saved, NOT STARTED
 
 The user gave nine tasks and asked to **save them to `PLAN.md` and `handoff.md`
@@ -13,7 +35,7 @@ criteria.
 
 | user # | Task | Short description | Status |
 |---|---|---|---|
-| 1 | Task 23 | Fix the 36 host-only zombie anims missing on a pure client (824 vs 860 nodes) | QUEUED, top priority, "iterate till fixed" |
+| 1 | Task 23 | Fix the 36 host-only zombie anims missing on a pure client (824 vs 860 nodes) | **DONE 2026-11-27**: client 860, resolved 37/37, same leaf names as host |
 | 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | QUEUED (exact text supplied) |
 | 3 | Task 25 | Zombie damage was changed - check and revert it | QUEUED |
 | 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | QUEUED |
@@ -26,29 +48,20 @@ criteria.
 **Order:** Task 23 -> 24 -> 25 -> 26 -> 27 -> 28 -> 29 -> 30 -> 31, strictly
 sequential, each in its own fresh subagent.
 
-**Task 23 - the facts already established (keep exact):**
+**Task 23 - DONE 2026-11-27 (keep the measured numbers):**
 - Both realms parse the same rawfile `animtrees/generic_human.atr`, **282432
-  bytes**; the server tree has **860** nodes, a pure client **824**.
-- Server tree: game-server script instance at level start. Client tree:
-  `Scr_FindAnimTree(SCRIPTINSTANCE_CLIENT, "generic_human")` (SP `0x004BD6F0`,
-  from `CGScr_LoadClientScripts_SP`), i.e. same file, different script
-  instance/load order.
-- An early `DB_SyncXAssets()` before `CG_Init` (the server's order) did not
-  change 824 and was reverted.
-- Missing set: `ai_zombie_idle_v1/base`, `idle_crawl(_base)`,
-  `exposed_idle_alert_v1..v3`, `exposed_crouch_idle_alert_v1..v3`,
-  `exposed_crouch_2_stand`, `ai_zombie_traverse_v1..v7`,
-  `traverse_crawl_v1`, `ai_zombie_spets_roll_a/b/c`,
-  `spets_sidestep_left/right_a/b`, `shot_leg_left/right_2_crawl`,
-  `bog_melee_r_attack/defend`, `boss_idle_a/b`, `quad_idle`, `quad_idle_2`.
-- They are skipped by name on the client (logged once), by design: a wrong
-  index would play a wrong pose. `idle_v1`/`idle_base` and the crawl/traverse/
-  melee variants are the visible ones.
-- Next step: dump and diff the `.atr` each realm actually parses. If they
-  differ, fix the zone/load order before `Scr_PrecacheAnimTrees(CLIENT, ...)`.
-  If identical, instrument the tree parse and find the dropped `xanim` lines.
-  Then make those names resolve on the client **and** preload the matching
-  xanim parts (a node without its parts is a T-pose, worse than skipping).
+  bytes**, FNV-1a 32 hash **e4b8ec4c** on both; the copies are byte-identical.
+  Server tree **860** nodes / 815 leaves, pure client before the fix **824** /
+  781 (34 leaves + 2 groups).
+- The client's tree is the cgame-built server-instance tree (`CGScr_LoadScripts`,
+  user=0) returned by `CScr_RetrieveAnimTree`; `ParseNode` pruned the AI-only
+  leaves because cgame's script set does not name them.
+- Fix: seed the 34 AI-only names into `generic_human`'s names object before
+  `Scr_PrecacheAnimTrees(SERVER, ..., user=0)` on a pure SP client
+  (`bo1_animtree_preload`, default 1). Result: client **860**, `resolved=37/37`
+  (node + `XAnimParts`), leaf list identical to the host.
+- Complete parse rejected: 7378 nodes, `Exceeded limit of 6000 'xanim' assets`.
+- Diagnostics: `bo1_animtree_check 1|2`, `bo1_atr` at `developer 1`.
 
 **Task 24 note:** the title is exactly
 `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`, for example

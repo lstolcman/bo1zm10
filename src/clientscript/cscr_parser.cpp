@@ -1322,6 +1322,23 @@ char *__cdecl Scr_ReadFile_FastFile(
             }
             Scr_ModPatchSource(inst, extFilename, sourceBuf, len); // mod (L43) bo1_mod_scriptperf (own buffer)
         }
+        // zombies (Task 23): both realms read animtrees/*.atr from a fastfile rawfile. Log a content hash of the
+        // buffer each realm actually parses so the two copies can be compared; 'developer 2' also writes it out.
+        if ( !I_stricmp(extension, ".atr") )
+        {
+            unsigned int hash = 2166136261u;
+            for ( int i = 0; i < len; ++i )
+                hash = (hash ^ (unsigned __int8)sourceBuf[i]) * 16777619u;
+            if ( com_developer->current.integer >= 1 )
+                Com_Printf(14, "bo1_atr: inst=%d file=%s len=%d hash=%08x\n", (int)inst, extFilename, len, hash);
+            if ( com_developer->current.integer >= 2 )
+            {
+                char dumpName[128];
+                const char *leaf = strrchr(extFilename, '/');
+                Com_sprintf(dumpName, sizeof(dumpName), "bo1_atr_%d_%s", (int)inst, leaf ? leaf + 1 : extFilename);
+                FS_WriteFile(dumpName, sourceBuf, len);
+            }
+        }
         Scr_AddSourceBufferInternal(inst, extFilename, codePos, sourceBuf, len, 1, archive);
         return sourceBuf;
     }

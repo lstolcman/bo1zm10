@@ -3,6 +3,48 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 23: the 36 host-only zombie anims on a pure client (DONE)
+
+**Reported:** a joined client skipped `ai_zombie_idle_v1/base`, the crawl/traverse/spets/melee
+variants and boss/quad idle (36 nodes). "ITERATE TILL FIXED, IT MUST BE FIXED!"
+
+**Measured:** both realms read the same rawfile `animtrees/generic_human.atr`, 282432 bytes,
+FNV-1a 32 hash `e4b8ec4c` on both (new `bo1_atr` log in `Scr_ReadFile_FastFile`, `developer 1`).
+Host tree 860 nodes / 815 leaf names; pure client before the fix 824 / 781. The diff is exactly
+34 leaves + their 2 parent groups = 36 nodes.
+
+**Cause:** `ParseNode` (`cscr_animtree.cpp:1538`) prunes every `.atr` node whose name is not in
+the tree's names object unless `bComplete`/`com_animCheck` is set. A pure client has no game
+server, so its only actor tree is the one `CGScr_LoadScripts` builds from cgame's SP
+server-script set; the 34 AI-only leaves are named only by the game/AI scripts. Complete parse
+was tried and rejected: the `.atr` has 7378 nodes and the client hit
+`Com_ERROR: Exceeded limit of 6000 'xanim' assets`.
+
+**Fix:** `CGScr_LoadScripts` (cg_main_mp.cpp) seeds the 34 AI-only names into `generic_human`'s
+names object before `Scr_PrecacheAnimTrees(SERVER, ..., user=0)` on a pure SP client
+(`bo1_animtree_preload`, default 1), so `ParseNode` creates exactly those leaves and groups:
+860 nodes, byte-for-byte the same leaf-name list as the host (815 each). Also guarded a type-5
+KnobAll command whose root is its own anim (`type=5 anim=3 root=3 name=body`): retail asserts
+inside `XAnimSetCompleteGoalWeightKnobAll`; the client now logs `bo1_animcmd_root` under
+`bo1_measure` and drops only that invalid command.
+
+**Validation:** headless first, then headed.
+- pure client before: `bo1_actoranims: size 824`, `resolved=3/37`, 34 `MISSING ... (no node)`;
+  after: `bo1_animtree_preload: seeded 34`, `size 860`, `resolved=37/37` (node **and**
+  `XAnimParts`), no `not in this tree` for the 36, host and client leaf lists identical.
+- headed host + pure client (same build, 800x600, separate `fs_h`): client 860, `resolved=37/37`,
+  live hits `ai_zombie_idle_v1`, `ai_zombie_idle_base`, `ai_zombie_idle_v1_delta`,
+  `ai_zombie_traverse_v1/v2`; no assert in `bo1_emergency.log`.
+- JPGs: `docs/shots/task23-client-zombie-window.jpg`,
+  `docs/shots/task23-client-tree-860.jpg` (also in `%TEMP%\opencode\`).
+
+**Limitations:** the 34-name list is tied to this install's shared `generic_human.atr`; crawl,
+spets, shot-leg, bog_melee and boss/quad were proven by node+parts and the name wire, not by
+forcing each in a live round (idle/traverse were observed). Window lean/clipping remain separate
+open issues.
+
+Full write-up: `docs/bug-client-zombie-anims.md` (Task 23 follow-up section).
+
 ## 2026-11-27 - Bug: the board tear lost its hand animation on both sides (DONE)
 
 **Reported:** after the client-animation fix, "when zombie is breaching wall, removing planks,

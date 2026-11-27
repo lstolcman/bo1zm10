@@ -235,6 +235,20 @@ namespace
             }
             if (anim >= tree->anims->size)
                 continue;
+            // Task 23: a KnobAll command that names its own root cannot be applied (XAnimSetGoalCompleteGoalWeight-
+            // KnobAll asserts animIndex != rootIndex and the result is meaningless). The server's tree has the same
+            // node layout as this client's now, so a hash-named leaf that resolves to the raw root index is an
+            // invalid command, not a layout difference; log it and drop it instead of asserting.
+            if (command.type == 5 && anim == command.root)
+            {
+                const dvar_s *measure = Dvar_FindVar("bo1_measure");
+                if (measure && measure->current.enabled)
+                    Com_Printf(14, "bo1_animcmd_root: t=%d ent=%d type=%d anim=%u root=%u name=%s\n",
+                        cg->time, command.entnum, command.type, anim, command.root,
+                        XAnimGetAnimNodeName(tree->anims, anim));
+                batch->done[i] = true;
+                continue;
+            }
             if (!batch->hashes[i])
             {
                 // L15 (TEST, bo1_measure): an index-encoded (non-leaf) command, e.g. the animscripted
@@ -253,7 +267,11 @@ namespace
                 {
                     const char *animName = XAnimGetAnimNodeName(tree->anims, anim);
                     if (animName && (strstr(animName, "window_attack") || strstr(animName, "boardtear")
-                        || !strcmp(animName, "combatrun") || !strcmp(animName, "walk_and_run_loops")))
+                        || !strcmp(animName, "combatrun") || !strcmp(animName, "walk_and_run_loops")
+                        // Task 23: the AI-only anims a pure client used to skip.
+                        || strstr(animName, "ai_zombie_idle") || strstr(animName, "traverse")
+                        || strstr(animName, "spets_") || strstr(animName, "bog_melee")
+                        || strstr(animName, "quad_idle") || strstr(animName, "exposed_")))
                     {
                         const centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
                         Com_Printf(14, "bo1_animcmd_hit: t=%d ent=%d type=%d anim=%u name=%s flags=%d"

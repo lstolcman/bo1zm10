@@ -963,6 +963,11 @@ void __cdecl Scr_LoadAnimTreeAtIndex(
                 iassert(size);
 
                 iValueCount = Scr_GetAnimTreeValueCount(inst, gScrAnimPub[inst].animtree_node);
+                // zombies (Task 23): the parsed node count of each tree; ParseNode prunes nodes whose name the
+                // loaded scripts do not reference unless com_animCheck (or bComplete) is set.
+                Com_Printf(14, "bo1_animtree: inst=%d user=%d index=%d file=%s nodes=%d values=%d animcheck=%d\n",
+                    (int)inst, user, index, SL_ConvertToString(filenameId, inst), size, iValueCount,
+                    gScrAnimGlob[inst].bAnimCheck);
                 g_pCurrClientData->pTreeNameMap = (TreeNameMap *)Hunk_Alloc(84 * size, "Client AnimScript", 16);
                 memset((unsigned __int8 *)g_pCurrClientData->pTreeNameMap, 0, 84 * size);
                 g_pCurrClientData->numIndices = size;
@@ -2714,6 +2719,10 @@ scr_animtree_t __cdecl CScr_RetrieveAnimTree(
         }
     }
     pCurrTree = &gGScrXAnimTreesForClient[iSource][iTreeIx];
+    // zombies (Task 23): a pure client retrieves the cgame-built server-instance tree (iSource 1 when a local
+    // server built it, 0 for the client instance); log which tree and its node count.
+    Com_Printf(14, "bo1_animtree_client: file=%s source=%d tree=%d nodes=%d\n",
+        strAnimTreeName, iSource, iTreeIx, pCurrTree->numIndices);
     for (nodeRef = FindFirstSibling(SCRIPTINSTANCE_CLIENT, names);
         nodeRef;
         nodeRef = FindNextSibling(SCRIPTINSTANCE_CLIENT, nodeRef))
