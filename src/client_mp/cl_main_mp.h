@@ -1190,6 +1190,11 @@ Font_s *__cdecl CL_RegisterFont(const char *fontName, int imageTrack);
 float (*__cdecl CL_GetMapCenter())[3];
 void __cdecl CL_SanitizeClanName();
 int __cdecl CL_FilterChar(unsigned __int8 input);
+// Task 31: the Options > Game "Player Name:" field. Sanitizes with the server's own rule
+// (SV_SanitizeName: alnum + spaces, at least 4 alnum, 32 bytes; color codes stripped) and writes the
+// `name` dvar, which is ARCHIVE|USERINFO so the value is saved and the userinfo is resent.
+bool __cdecl CL_BO1SanitizePlayerName(const char *raw, char *out, int outSize);
+void __cdecl CL_BO1ApplyPlayerName(const char *raw);
 //bdTrulyRandomImpl *__cdecl bdSingleton<bdTrulyRandomImpl>::getInstance();
 //void bdSingleton<bdTrulyRandomImpl>::destroyInstance();
 //bdSingletonRegistryImpl *__cdecl bdSingleton<bdSingletonRegistryImpl>::getInstance();

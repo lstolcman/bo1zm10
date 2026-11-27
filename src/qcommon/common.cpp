@@ -3708,7 +3708,11 @@ unsigned int Com_Frame_Try_Block_Function()
         }
         G_SP_FramePerfMark(FRAMEPERF_CL);
 
-        dvar_modifiedFlags &= ~2u;
+        // Task 31: CL_CheckUserinfo deliberately sends nothing while cl_paused (the Esc menu pauses the SP
+        // game), so clearing the userinfo bit here would drop a Player Name change made in the pause menu.
+        // Keep it pending and let the first unpaused frame send it (and the flag clears then).
+        if (!cl_paused || !cl_paused->current.integer)
+            dvar_modifiedFlags &= ~2u;
         Com_UpdateMenu();
         CG_UpdateClouds(mseca);
         PhysicsSystem_Update();

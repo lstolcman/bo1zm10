@@ -1944,9 +1944,134 @@ static void Sys_HeadlessWmClose_f()
         PostMessageA(g_wv.hWnd, WM_CLOSE, 0, 0);
 }
 
+// Task 31 evidence: type a player name into the Options > Game field through the menu's own key path
+// (Menu_HandleKey: what UI_KeyEvent hands the focused menu), including the character events CL_CharEvent
+// produces (key | 0x400). The name is written to the name dvar on every character and committed when the
+// edit ends (Return), where CL_BO1ApplyPlayerName applies the server's sanitize rule. Headless only in
+// practice; it does nothing unless called.
+static void Sys_HeadlessPlayerNameTest_f()
+{
+    if (Cmd_Argc() < 2)
+    {
+        Com_Printf(16, "usage: bo1_playername_test <text>|EMPTYNONE   (~ types '^', all args joined by spaces)\n");
+        return;
+    }
+    // start from an empty field, as a player who cleared it would; the stock field appends at the cursor
+    Dvar_SetStringByName("name", (char *)"");
+    char text[256];
+    text[0] = 0;
+    for (int i = 1; i < Cmd_Argc(); ++i)
+    {
+        if (i > 1)
+            I_strncat(text, sizeof(text), " ");
+        I_strncat(text, sizeof(text), Cmd_Argv(i));
+    }
+    const bool typeNothing = !strcmp(text, "EMPTYNONE"); // the console's tokenizer drops parentheses
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    menuDef_t *menu = Menus_FindByName(dc, "options_game");
+    itemDef_s *item = menu ? Menu_FindItemByName(menu, "bo1_player_name") : nullptr;
+    if (!item)
+    {
+        Com_Printf(16, "bo1_playername_test: no bo1_player_name item (menu '%s')\n",
+            menu ? menu->window.name : "");
+        return;
+    }
+    if (!Menus_MenuIsInStack(dc, menu))
+        Menus_OpenByName(0, dc, "options_game");
+    const int focused = Item_SetFocus(0, dc, item, item->window.rect.x + item->window.rect.w * 0.5f,
+        item->window.rect.y + item->window.rect.h * 0.5f);
+    // the click/key path that starts editing also resets the field's cursor to the current string length
+    Item_TextField_BeginEdit(0, dc->contextIndex, item);
+    for (const char *p = text; !typeNothing && *p; ++p)
+    {
+        // '~' stands in for '^': the console tokenizer eats a literal caret before the command sees it
+        const unsigned __int8 c = (unsigned __int8)(*p == '~' ? '^' : *p);
+        Menu_HandleKey(0, dc, menu, c | 0x400, 1);
+    }
+    char typed[128];
+    I_strncpyz(typed, Dvar_GetString("name"), sizeof(typed));
+    Menu_HandleKey(0, dc, menu, K_ENTER, 1);
+    Menu_HandleKey(0, dc, menu, K_ENTER, 0);
+    Com_Printf(16, "bo1_playername_test: focus %d typed '%s' -> dvar '%s' editing %d\n", focused, typed,
+        Dvar_GetString("name"), g_editingField);
+}
+
+// Task 31 gamepad evidence: a pad's Start button reaches the UI as key K_BUTTON_START (0x0E), which
+// Menu_HandleKey treats like Enter (case 14 in the begin/commit group). This drives that exact UI key
+// through UI_KeyEvent (with the UI catcher on, as the real pause menu has) to begin and commit the field,
+// and types the characters through the same Menu_HandleKey character path.
+static void Sys_HeadlessPlayerNamePad_f()
+{
+    if (Cmd_Argc() < 2)
+    {
+        Com_Printf(16, "usage: bo1_playername_pad <text>\n");
+        return;
+    }
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    menuDef_t *menu = Menus_FindByName(dc, "options_game");
+    itemDef_s *item = menu ? Menu_FindItemByName(menu, "bo1_player_name") : nullptr;
+    if (!item)
+    {
+        Com_Printf(16, "bo1_playername_pad: no bo1_player_name item\n");
+        return;
+    }
+    Dvar_SetStringByName("name", (char *)"");
+    if (!Menus_MenuIsInStack(dc, menu))
+        Menus_OpenByName(0, dc, "options_game");
+    Key_AddCatcher(0, 16); // the pause menu's UI catcher (UI_KeyEvent gates Menu_HandleKey on it)
+    const int focused = Item_SetFocus(0, dc, item, item->window.rect.x + item->window.rect.w * 0.5f,
+        item->window.rect.y + item->window.rect.h * 0.5f);
+    UI_KeyEvent(0, K_BUTTON_START, 1); // pad Start down: begin editing
+    UI_KeyEvent(0, K_BUTTON_START, 0);
+    const int editing = g_editingField;
+    for (const char *p = Cmd_Argv(1); *p; ++p)
+        Menu_HandleKey(0, dc, menu, (unsigned __int8)*p | 0x400, 1);
+    char typed[128];
+    I_strncpyz(typed, Dvar_GetString("name"), sizeof(typed));
+    UI_KeyEvent(0, K_BUTTON_START, 1); // pad Start down: commit
+    UI_KeyEvent(0, K_BUTTON_START, 0);
+    Com_Printf(16, "bo1_playername_pad: focus %d editing %d typed '%s' -> dvar '%s'\n", focused, editing, typed,
+        Dvar_GetString("name"));
+    Key_RemoveCatcher(0, ~16); // AND mask: clear the UI catcher bit
+}
+
+// Task 31 diagnosis: start on the "Enable Console" row and ask the menu's own next-cursor path for the next
+// item, logging what it chose and whether the Player Name item is visible/focusable at the current cursor.
+static void Sys_HeadlessPlayerNameFocus_f()
+{
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    menuDef_t *menu = Menus_FindByName(dc, "options_game");
+    itemDef_s *item = menu ? Menu_FindItemByName(menu, "bo1_player_name") : nullptr;
+    if (!item)
+    {
+        Com_Printf(16, "bo1_playername_focus: no bo1_player_name item\n");
+        return;
+    }
+    itemDef_s *anchor = nullptr;
+    for (int i = 0; i < menu->itemCount; ++i)
+        if (menu->items[i]->dvar && !I_stricmp(menu->items[i]->dvar, "monkeytoy") &&
+            (!anchor || menu->items[i]->window.rect.y < anchor->window.rect.y))
+            anchor = menu->items[i];
+    if (!Menus_MenuIsInStack(dc, menu))
+        Menus_OpenByName(0, dc, "options_game");
+    if (anchor)
+        Item_SetFocus(0, dc, anchor, anchor->window.rect.x + anchor->window.rect.w * 0.5f,
+            anchor->window.rect.y + anchor->window.rect.h * 0.5f);
+    itemDef_s *next = Menu_SetNextCursorItem(0, dc, menu, 0, 0);
+    Com_Printf(16, "bo1_playername_focus: anchor '%s' next '%s' itemVisible %d windowVisible %d cursor %.1f %.1f "
+        "static 0x%x dyn 0x%x\n",
+        anchor ? anchor->window.name : "", next ? (next->window.name ? next->window.name : "<unnamed>") : "<null>",
+        Item_IsVisible(0, dc->contextIndex, item),
+        (Window_GetDynamicFlags(dc->contextIndex, &item->window) & 4) != 0, dc->cursor.x,
+        dc->cursor.y, item->window.staticFlags, item->window.dynamicFlags[0]);
+}
+
 static cmd_function_s Sys_HeadlessWmClose_f_VAR;
 static cmd_function_s Sys_HeadlessUiMouse_f_VAR;
 static cmd_function_s Sys_HeadlessUiKey_f_VAR;
+static cmd_function_s Sys_HeadlessPlayerNameTest_f_VAR;
+static cmd_function_s Sys_HeadlessPlayerNameFocus_f_VAR;
+static cmd_function_s Sys_HeadlessPlayerNamePad_f_VAR;
 static cmd_function_s Sys_HeadlessMenuAction_f_VAR;
 static cmd_function_s Sys_HeadlessItemKey_f_VAR;
 static cmd_function_s Sys_HeadlessMenuSweep_f_VAR;
@@ -2025,6 +2150,9 @@ void __cdecl Sys_Init()
     Cmd_AddCommandInternal("bo1_uikey", Sys_HeadlessUiKey_f, &Sys_HeadlessUiKey_f_VAR);
     Cmd_AddCommandInternal("bo1_menuaction", Sys_HeadlessMenuAction_f, &Sys_HeadlessMenuAction_f_VAR);
     Cmd_AddCommandInternal("bo1_itemkey", Sys_HeadlessItemKey_f, &Sys_HeadlessItemKey_f_VAR);
+    Cmd_AddCommandInternal("bo1_playername_test", Sys_HeadlessPlayerNameTest_f, &Sys_HeadlessPlayerNameTest_f_VAR);
+    Cmd_AddCommandInternal("bo1_playername_focus", Sys_HeadlessPlayerNameFocus_f, &Sys_HeadlessPlayerNameFocus_f_VAR);
+    Cmd_AddCommandInternal("bo1_playername_pad", Sys_HeadlessPlayerNamePad_f, &Sys_HeadlessPlayerNamePad_f_VAR);
     Cmd_AddCommandInternal("bo1_menusweep", Sys_HeadlessMenuSweep_f, &Sys_HeadlessMenuSweep_f_VAR);
     Cmd_AddCommandInternal("bo1_openmenu", Sys_OpenMenu_f, &Sys_OpenMenu_f_VAR);
     Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);

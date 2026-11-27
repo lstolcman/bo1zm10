@@ -58,6 +58,7 @@
 #include "cl_scrn_mp.h"
 #include <DW/dwUtils_pc.h>
 #include <win32/win_net.h>
+#include "sv_client_mp.h" // Task 31: SV_SanitizeName, the server's own player-name rule
 #include <stringed/stringed_hooks.h>
 #include <client/cl_voice.h>
 #include "cl_net_chan_mp.h"
@@ -5569,6 +5570,71 @@ Font_s *__cdecl CL_RegisterFont(const char *fontName, int imageTrack)
 float (*__cdecl CL_GetMapCenter())[3]
 {
     return (float (*)[3])cls.mapCenter;
+}
+
+// Task 31: Options > Game "Player Name:" (and the console `name` value the field writes) goes through the
+// server's own name rule. SV_UserinfoChanged keeps SV_SanitizeName(name, clean, 32): alphanumerics and
+// spaces, the first kept char must be alnum, at most 31 chars, and at least 4 alnum or the server replaces
+// the name with "sv_noname <idx>" / "Unknown Soldier <idx>" and sends EXE_CANNOTUSENAME. Using the same
+// function here means the Tab board, overhead names, lobby list and the client's own dvar agree.
+// Colour codes are removed first: '^' is a colour escape, and SV_SanitizeName would otherwise keep the
+// colour digit as the first character ("^1Red" -> "1Red").
+bool __cdecl CL_BO1SanitizePlayerName(const char *raw, char *out, int outSize)
+{
+    char stripped[512];
+    char clean[32];
+    int n = 0;
+    int len;
+    bool ok;
+
+    if ( outSize <= 0 )
+        return false;
+    out[0] = 0;
+    for ( const char *p = raw ? raw : ""; *p && n < (int)sizeof(stripped) - 1; ++p )
+    {
+        if ( *p == '^' )
+        {
+            if ( p[1] == '^' ) // retail escape for a literal caret
+                ++p;
+            else if ( p[1] )
+                ++p; // colour code: drop the caret and its code character
+            continue;
+        }
+        stripped[n++] = *p;
+    }
+    stripped[n] = 0;
+    ok = SV_SanitizeName(stripped, clean, sizeof(clean));
+    len = (int)strlen(clean);
+    while ( len > 0 && clean[len - 1] == ' ' ) // the server keeps a trailing space in cl->name; do not
+        clean[--len] = 0;
+    if ( !ok || len == 0 )
+        I_strncpyz(out, "Player", outSize); // the port's no-steam default (live_win.cpp); never blank
+    else
+        I_strncpyz(out, clean, outSize);
+    return ok && len != 0;
+}
+
+void __cdecl CL_BO1ApplyPlayerName(const char *raw)
+{
+    char sane[64];
+    char rawCopy[128];
+    const char *current = Dvar_GetString("name");
+
+    // `raw` normally points at name->current.string; Dvar_SetStringByName frees that allocation, so the log
+    // must use a copy (the first version printed a freed/reused string).
+    I_strncpyz(rawCopy, raw ? raw : "", sizeof(rawCopy));
+    CL_BO1SanitizePlayerName(rawCopy, sane, sizeof(sane));
+    if ( current && !strcmp(current, sane) )
+    {
+        Com_Printf(16, "bo1_playername: '%s' -> '%s' (unchanged)\n", rawCopy, sane);
+        return;
+    }
+    Dvar_SetStringByName("name", (char *)sane);
+    // name is registered with flags 3 (ARCHIVE|USERINFO): Dvar_SetVariant already ORs them into
+    // dvar_modifiedFlags and CL_CheckUserinfo resends the userinfo, so the server, Tab board, overhead
+    // names and lobby list follow without a reconnect. Set the bit explicitly anyway (cheap, no side effect).
+    dvar_modifiedFlags |= 2u;
+    Com_Printf(16, "bo1_playername: '%s' -> '%s' (name dvar set, userinfo resent)\n", rawCopy, sane);
 }
 
 void __cdecl CL_SanitizeClanName()

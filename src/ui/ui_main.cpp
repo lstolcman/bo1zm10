@@ -3986,6 +3986,203 @@ static void UI_ModLockMainMenu_PatchMenus(UiContext *dc)
     }
 }
 
+// Task 31: Options > Game -> "Player Name:" edit field under "Enable Console".
+//
+// The stock options_game menu comes from the UI fastfile (code_post_gfx.ff, ui/ingame_options.txt), so there is no
+// menu source to patch in the repo and the T5 fastfile tools cannot unlink menu assets. The row is therefore built
+// at runtime on the loaded menuDef: one ITEM_TYPE_EDITFIELD (type 5, dataType 5) bound to the `name` dvar, placed
+// one stock row (19 virtual units) below the "Enable Console" row.
+//
+// "Enable Console" is the multiplayer "monkeytoy" row: its visibleExp is gated on `ui_allowConsole` (the dvar
+// registered in ui_main_pc.cpp with the description "Show the 'Enable Console' menu item?"). In-game the row is the
+// `monkeytoy` item at the smaller y (-96 at 640x480 virtual); the front-end copy sits one row lower (-77). The new
+// row copies that item's visibleExp and its label item's geometry/colours, so it appears exactly where "Enable
+// Console" does and never overlaps the front-end copy.
+//
+// The field itself: the text field paint draws textDef->text as the label and the dvar value 8 units to its right;
+// the edit handler writes the dvar on every key and Item_TextField_HandleKey's caller commits the sanitized value
+// (CL_BO1ApplyPlayerName) when the edit ends, like the console `name` command. maxChars 31 = the server's 32-byte
+// name buffer. No new menu asset, no fastfile rebuild, the stock items and order are untouched.
+static const dvar_t *bo1PlayernameMenu;
+static const dvar_t *bo1PlayernameDump;
+
+static const char *UI_BO1ItemText(const itemDef_s *item)
+{
+    if ( !item || !item->typeData.textDef )
+        return "";
+    if ( item->typeData.textDef->text )
+        return item->typeData.textDef->text;
+    if ( item->typeData.textDef->textExpData && item->typeData.textDef->textExpData->textExp.filename )
+        return "<exp>";
+    return "";
+}
+
+static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
+{
+    if ( !bo1PlayernameMenu )
+    {
+        bo1PlayernameMenu = _Dvar_RegisterBool("bo1_playername_menu", 1, 0,
+            "zombies: 1 = add the Player Name edit field to Options > Game (Task 31)");
+        bo1PlayernameDump = _Dvar_RegisterInt("bo1_playername_dump", 0, 0, 2, 0,
+            "zombies: 1 = log the options_game rows, 2 = also log every loaded options_game item (Task 31)");
+    }
+    if ( !bo1PlayernameMenu->current.enabled )
+        return;
+
+    for ( int m = 0; m < dc->menuCount; ++m )
+    {
+        menuDef_t *menu = dc->Menus[m];
+        if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "options_game") )
+            continue;
+        if ( Menu_FindItemByName(menu, "bo1_player_name") )
+            continue; // already patched (the menu asset survives UI_Init; do not insert twice)
+
+        // "Enable Console" row: the monkeytoy dvar item. Two copies exist (in-game and front end); the in-game one
+        // is the one higher on the screen (smaller y), and its visibleExp is what the new row copies.
+        itemDef_s *consoleRow = nullptr;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *item = menu->items[i];
+            if ( !item || !item->dvar || I_stricmp(item->dvar, "monkeytoy") )
+                continue;
+            if ( !consoleRow || item->window.rect.y < consoleRow->window.rect.y )
+                consoleRow = item;
+        }
+        if ( !consoleRow )
+        {
+            if ( bo1PlayernameDump->current.integer || Dvar_GetBool("bo1_headless_client") )
+                Com_Printf(16, "bo1_playername: menu 'options_game' has no monkeytoy (Enable Console) row; not patched\n");
+            continue;
+        }
+
+        // The label/background items share the row's y; the type 1 item is the label (its text is a text expression).
+        itemDef_s *labelItem = nullptr;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *item = menu->items[i];
+            if ( !item || item == consoleRow || item->type != 1 )
+                continue;
+            if ( fabsf(item->window.rect.y - consoleRow->window.rect.y) > 2.0f )
+                continue;
+            if ( fabsf(item->window.rect.x - consoleRow->window.rect.x) > 2.0f )
+                continue;
+            labelItem = item;
+            break;
+        }
+
+        const rectDef_s labelRect = labelItem ? labelItem->window.rect : consoleRow->window.rect;
+        const float rowStep = 19.0f; // the stock Game tab rows: -115, -96, -77 at 640x480 virtual
+        const rectDef_s rowRect = { labelRect.x, consoleRow->window.rect.y + rowStep, consoleRow->window.rect.w,
+            consoleRow->window.rect.h, labelRect.horzAlign, labelRect.vertAlign };
+
+        itemDef_s *newItem = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+        Item_Init(newItem, menu->imageTrack);
+        // geometry and colours from the row's label (type 1); the value is drawn after the label in this item
+        newItem->window.name = "bo1_player_name";
+        newItem->window.rect = rowRect;
+        newItem->window.rectClient = rowRect;
+        // Text-only row like the stock labels (the Game tab's rows have no box either). The editable value is
+        // drawn by Item_TextField_Paint with its cursor while editing and the focus colour when selected.
+        newItem->window.style = 0;
+        newItem->window.border = 0;
+        newItem->window.borderSize = 1.0f;
+        // stock items carry 0x10004 in dynamicFlags[0]: bit 4 = shown (Window_IsVisible), bit 0x10000 = the
+        // style-3 text path uses foreColor. A freshly built item starts at 0 and would be hidden/unfocusable.
+        newItem->window.dynamicFlags[0] = 0x10004;
+        newItem->window.foreColor[0] = (labelItem ? labelItem : consoleRow)->window.foreColor[0];
+        newItem->window.foreColor[1] = (labelItem ? labelItem : consoleRow)->window.foreColor[1];
+        newItem->window.foreColor[2] = (labelItem ? labelItem : consoleRow)->window.foreColor[2];
+        newItem->window.foreColor[3] = (labelItem ? labelItem : consoleRow)->window.foreColor[3];
+        newItem->window.backColor[0] = consoleRow->window.backColor[0];
+        newItem->window.backColor[1] = consoleRow->window.backColor[1];
+        newItem->window.backColor[2] = consoleRow->window.backColor[2];
+        newItem->window.backColor[3] = consoleRow->window.backColor[3];
+        newItem->type = 5; // ITEM_TYPE_EDITFIELD
+        Item_ValidateTypeData(newItem, 0);
+        newItem->typeData.textDef->text = "Player Name:";
+        if ( labelItem && labelItem->typeData.textDef )
+        {
+            // the stock label is right-aligned inside its 170-wide cell; this item is wider (the whole row),
+            // so keep the vertical mode but left-align the label at the stock column (96 virtual units in).
+            newItem->typeData.textDef->textalignx = 96.0f;
+            newItem->typeData.textDef->textaligny = labelItem->typeData.textDef->textaligny;
+            newItem->typeData.textDef->textAlignMode = labelItem->typeData.textDef->textAlignMode & 0xC;
+            newItem->typeData.textDef->textscale = labelItem->typeData.textDef->textscale;
+            newItem->typeData.textDef->textStyle = labelItem->typeData.textDef->textStyle;
+            newItem->typeData.textDef->fontEnum = labelItem->typeData.textDef->fontEnum;
+            newItem->typeData.textDef->alignment = labelItem->typeData.textDef->alignment;
+        }
+        else
+        {
+            // no label item: left-align the label in the row, value follows it
+            newItem->typeData.textDef->textalignx = 0.0f;
+            newItem->typeData.textDef->textaligny = 0.0f;
+            newItem->typeData.textDef->textAlignMode = 0;
+        }
+        newItem->dvar = "name";
+        editFieldDef_s *editDef = Item_GetEditFieldDef(newItem);
+        if ( editDef )
+        {
+            editDef->maxChars = 31; // SV_SanitizeName(name, clean, 32): 31 characters plus the terminator
+            editDef->maxPaintChars = 31;
+            editDef->maxCharsGotoNext = 0;
+            editDef->minVal = 0.0f;
+            editDef->maxVal = 0.0f;
+            editDef->defVal = 0.0f;
+            editDef->range = 0.0f;
+            editDef->cursorPos[0] = 0;
+            editDef->paintOffset = 0;
+        }
+        // Same show/hide conditions as the Enable Console row (shares the compiled expression; the UI context is
+        // the fastfile runtime copy, and menu memory is not freed while useFastFile is on).
+        newItem->visibleExp = consoleRow->visibleExp;
+        // Keyboard / gamepad cursor movement (Menu_SetNextCursorItem with usedKeyboard=1) only accepts an item
+        // that has an onFocus or leaveFocus event (Item_HasFocusEvent); the stock rows all do. An empty onFocus
+        // event is enough: it has no script, so nothing runs, and the row becomes reachable with Down/Up.
+        newItem->onEvent = (GenericEventHandler *)UI_Alloc(sizeof(GenericEventHandler), 4);
+        memset(newItem->onEvent, 0, sizeof(GenericEventHandler));
+        newItem->onEvent->name = "onFocus";
+        newItem->parent = menu;
+        Item_PostParse(newItem);
+        Item_InitControls(newItem);
+
+        int at = 0;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            if ( menu->items[i] == consoleRow )
+            {
+                at = i + 1;
+                break;
+            }
+        }
+        itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (menu->itemCount + 1), 4);
+        memcpy(items, menu->items, sizeof(itemDef_s *) * at);
+        items[at] = newItem;
+        memcpy(items + at + 1, menu->items + at, sizeof(itemDef_s *) * (menu->itemCount - at));
+        menu->items = items;
+        if ( menu->cursorItem[0] >= at )
+            ++menu->cursorItem[0];
+        ++menu->itemCount;
+
+        Com_Printf(16,
+            "bo1_playername: menu '%s' row '%s' after 'Enable Console' (item %d dvar '%s' y %g); new item %d "
+            "'bo1_player_name' dvar 'name' rect %g %g %g %g maxChars %d text '%s'\n",
+            menu->window.name, newItem->window.name, at - 1, consoleRow->dvar, consoleRow->window.rect.y, at,
+            newItem->window.rect.x, newItem->window.rect.y, newItem->window.rect.w, newItem->window.rect.h,
+            editDef ? editDef->maxChars : 0, UI_BO1ItemText(newItem));
+        if ( bo1PlayernameDump->current.integer >= 2 )
+        {
+            for ( int i = 0; i < menu->itemCount; ++i )
+            {
+                const itemDef_s *item = menu->items[i];
+                Com_Printf(16, "bo1_playername: %s/%d '%s' type %d dvar '%s' y %g text '%s'%s\n", menu->window.name, i,
+                    item->window.name ? item->window.name : "", item->type, item->dvar ? item->dvar : "",
+                    item->window.rect.y, UI_BO1ItemText(item), item->visibleExp.filename ? " visible" : "");
+            }
+        }
+    }
+}
+
 void __cdecl UI_LoadIngameMenus(int contextIndex)
 {
     const char *v1; // eax
@@ -4042,6 +4239,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
         }
         UI_ModFov_PatchMenus(&uiInfo->uiDC); // mod: bo1_mod_fov
         UI_ModLockMainMenu_PatchMenus(&uiInfo->uiDC);
+        UI_BO1PlayerName_PatchMenus(&uiInfo->uiDC); // Task 31: Options > Game player name field
     }
 }
 

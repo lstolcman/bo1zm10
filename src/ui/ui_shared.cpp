@@ -37,6 +37,7 @@
 #include <game_sp/g_sp_savegame.h>
 #include "ui_main.h"
 #include <client/client.h>
+#include <client_mp/cl_main_mp.h> // Task 31: CL_BO1ApplyPlayerName on edit-field commit
 #include <live/live_steam.h>
 
 cmd_function_s UI_SetLocalVarBool_f_VAR;
@@ -4785,6 +4786,11 @@ void    Menu_HandleKey(int localClientNum, UiContext *dc, menuDef_t *menu, int k
         goto LABEL_15;
     if (!Item_TextField_HandleKey(localClientNum, dc, g_editItem, key))
     {
+        // Task 31: leaving the Player Name edit field (Return, Esc, Tab, a pad button) commits the
+        // sanitized name through the same path as the console `name` command. The field wrote the raw
+        // string to the dvar on every key, so the commit is where the server's rule is applied.
+        if (g_editItem && g_editItem->dvar && !I_stricmp(g_editItem->dvar, "name"))
+            CL_BO1ApplyPlayerName(Dvar_GetString("name"));
         g_editingField = 0;
         g_editItem = 0;
         inHandler = 0;
@@ -4792,6 +4798,9 @@ void    Menu_HandleKey(int localClientNum, UiContext *dc, menuDef_t *menu, int k
     }
     if (key == 200 || key == 201 || key == 202)
     {
+        // Task 31: a mouse click ends the edit the same way; commit there too.
+        if (g_editItem && g_editItem->dvar && !I_stricmp(g_editItem->dvar, "name"))
+            CL_BO1ApplyPlayerName(Dvar_GetString("name"));
         g_editingField = 0;
         g_editItem = 0;
         Display_MouseMove(0, dc);
