@@ -3,7 +3,53 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
-## 2026-11-27 - Task 32: player name row visual parity (DONE, LAST TASK)
+## 2026-11-27 - Task 33: sound device names folded to ASCII (DONE)
+
+**Requested:** Settings > SOUND showed `S.uchawki (2 . GO:PODCAST)` on this
+Polish-locale machine. Implement the investigated portable fold (no OS
+dependency), not a best-fit/`normaliz.lib` shortcut.
+
+**What changed.** New `tools/gen_str_fold_table.py` (Python 3.15.2, Unicode
+17.0.0, self-test vectors pass) generated `src/qcommon/str_fold_table.inc` (681
+entries, sorted, ASCII comments) and the pure helper
+`src/qcommon/str_fold.{h,cpp}` (`Str_FoldToAscii`: UTF-8 decoder, binary search,
+`?` fallback, NUL-terminated). `cmake_files.cmake:2399-2400` lists both files.
+`SD_XAudio2DeviceNameA` (`src/sound/snd_driver_xaudio2.cpp:636-650`) now converts
+with `CP_UTF8` into 1024 bytes and folds; the enumeration stores the folded name
+at `:827`. GUID/selection code untouched.
+
+**Why.** The old code converted `WCHAR` with `WideCharToMultiByte(CP_ACP)` (ACP
+1250) and the ASCII-only retail fonts draw any byte above `0x7F` as glyph 14
+(`.`); the text pipeline is one byte per character (`SEH_DecodeLetter`), so UTF-8
+could not simply be fed to the menu.
+
+**Headless first.** `%TEMP%\opencode\t33-headless1.log` (boot + `snd_restart`) and
+`t33-headless3.log` (menu Apply): 0 `bo1_snd:` lines with a byte above `0x7F`;
+devices read `EA271U (NVIDIA High Definition Audio)`,
+`Glosniki (Nahimic mirroring device)`, `Glosniki (Steam Streaming Speakers)`. The
+menu path (two `bo1_itemkey ... 123 157`, Apply + popup confirm) selected Steam;
+the rescan logged `saved device 'Glosniki (Steam Streaming Speakers)' (list 2)
+overrides the Windows default` and reopened GUID `{39e4408b-...}` at index 2. A
+second `snd_restart` kept the same GUID/index. No Com_ERROR/assert, exit 0.
+
+**Headed 800x600.** `t31-headed.ps1`, run `build\run\t33-h4`, banner
+`BO1Zombies Build 2026-11-27 14:39:22 (9c35d85-dirty)`: ESC -> Settings -> SOUND,
+14 x DOWN to SOUND DEVICE, ENTER x2 -> `Glosniki (Steam Streaming Speakers)` with
+no dots and the Apply button visible. JPG
+`docs/shots/task33-sound-device-ascii.jpg` (54,318 B) + temp copy; before
+`docs/shots/task15-audio-device.jpg` shows `S.uchawki (2 . GO:PODCAST)`.
+WM_CLOSE exit 0, no Com_ERROR/assert.
+
+**Environment limitation.** Only three endpoints were present on 2026-11-27
+(GO:PODCAST and Realtek `Present=False`), so the headed shot cannot show the
+`Sluchawki` row. A compiled 13-case test against the committed table verifies all
+five Task 15 names, including `Sluchawki (2 - GO:PODCAST)`.
+
+**Evidence.** `docs/task33-sound-device-names.md`; the wrong Task 15 sentence
+("only a log encoding artifact") is corrected in `docs/task15-audio.md`.
+Build `%TEMP%\opencode\t33-build-1.log` exit 0, exe 11,607,552 B.
+
+## 2026-11-27 - Task 32: player name row visual parity (DONE)
 
 **Requested:** the Task 31 row (`Player Name: Player1`, one mixed-case line, no bar) had to look
 like `ENABLE CONSOLE  YES`: `PLAYER NAME` in capitals with no colon, white on the darker bar, and

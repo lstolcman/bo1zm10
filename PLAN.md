@@ -3300,9 +3300,8 @@ port, record it and continue with the next.
     `docs/task32-player-name-row.md`; JPGs `docs/shots/task32-{player-name-row,editing,focused}.jpg`.
 
 34. **Task 33 - Settings > Sound: Polish/Unicode device names draw as '.'**
-    (**QUEUED, user instruction 2026-11-27**). Implements the portable Unicode->ASCII
-    fold investigated on 2026-11-27. Nothing was implemented or built during that
-    investigation; this entry is the handoff.
+    (**DONE 2026-11-27**, user instruction 2026-11-27). Implements the portable
+    Unicode->ASCII fold; result and evidence at the end of this entry.
 
     **Symptom.** On this Polish-locale machine (`ACP=1250`) the Settings > SOUND row
     reads `S.uchawki (2 . GO:PODCAST)` instead of `Sluchawki (2 - GO:PODCAST)`; the
@@ -3554,6 +3553,31 @@ port, record it and continue with the next.
     is a known limitation of this task, not a regression. The helper is expected to be
     reused unchanged by the Linux sound driver (Task 11c/11d) on its UTF-8 sink
     descriptions.
+
+    **Result (DONE 2026-11-27).** `tools/gen_str_fold_table.py` ran on Python 3.15.2 /
+    Unicode 17.0.0 (self-test vectors pass) and produced
+    `src/qcommon/str_fold_table.inc` (681 sorted entries, ASCII comments); the pure
+    helper `src/qcommon/str_fold.{h,cpp}` does UTF-8 -> binary search -> ASCII with a
+    `?` fallback. `cmake_files.cmake` lists both files; `SD_XAudio2DeviceNameA` now
+    converts with `CP_UTF8` into a 1024-byte buffer and folds, and the enumeration
+    stores that folded name (`src/sound/snd_driver_xaudio2.cpp:14,636-650,827`). The
+    GUID/open path was untouched. Build `build\Release\BO1Zombies.exe` 11,607,552 B
+    (2026-11-27 14:39:36), no new warning. Headless `t33-headless1.log` /
+    `t33-headless3.log`: every `bo1_snd:` device line is ASCII-only, the device list
+    reads `EA271U ...`, `Glosniki (Nahimic mirroring device)`,
+    `Glosniki (Steam Streaming Speakers)`; the menu Apply + popup path selected Steam
+    and a second `snd_restart` rescanned and reopened the same GUID
+    `{39e4408b-...}` at list index 2, with `saved device ... (list 2) overrides the
+    Windows default` still logged. Headed 800x600 (`build\run\t33-h4`, real input):
+    `docs/shots/task33-sound-device-ascii.jpg` shows `Glosniki (Steam Streaming
+    Speakers)` with no dots (before: `docs/shots/task15-audio-device.jpg` shows
+    `S.uchawki (2 . GO:PODCAST)`); WM_CLOSE exit 0, no Com_ERROR/assert. A compiled
+    13-case helper test also verifies all five Task 15 names byte-for-byte
+    (`Sluchawki (2 - GO:PODCAST)` etc.). The GO:PODCAST and Realtek endpoints were
+    not present in Windows during this verification (only three XAudio2 devices), so
+    their rows are evidenced by that test, not by a new screenshot. Write-up
+    `docs/task33-sound-device-names.md`; the wrong Task 15 "log artifact" sentence is
+    corrected there. Non-Latin scripts still render `?` (expected).
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

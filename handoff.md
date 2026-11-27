@@ -1,13 +1,48 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is Task 32; **Task 32 is DONE** and Tasks 23-31 still pass
-together on the earlier build). State before it, 2026-11-27: Tasks 23-31 joint verification; before
-that, Task 31; before that, Task 30; before that, Task 29; before that, 2026-11-26:
+Updated: 2026-11-27 (the section below is Task 33; **Task 33 is DONE** and Tasks 23-32 still
+pass together on their builds). State before it, 2026-11-27: Task 32; before that, the
+Tasks 23-31 joint verification; before that, Task 31; before that, Task 30; before that,
+2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 32) - player name row visual parity (DONE)
+## LAST SESSION (2026-11-27, Task 33) - sound device names folded to ASCII (DONE)
 
-Task 32 is **DONE**; the only queued task is **Task 33** (Polish/Unicode sound device names, entry
-34 in `PLAN.md`). The `name` data path is unchanged from Task 31.
+Task 33 is **DONE**; no task is queued next in the 2026-11-27 set. Tasks 23-32 are
+unchanged.
+
+- **Code:** new `tools/gen_str_fold_table.py` (Python 3.15.2, Unicode 17.0.0) and
+  committed `src/qcommon/str_fold_table.inc` (681 entries); pure helper
+  `src/qcommon/str_fold.{h,cpp}` (`Str_FoldToAscii`, UTF-8 -> binary search ->
+  ASCII, `?` fallback); `cmake_files.cmake:2399-2400`;
+  `SD_XAudio2DeviceNameA` (`src/sound/snd_driver_xaudio2.cpp:636-650`) converts
+  `WCHAR` with `CP_UTF8` into 1024 bytes and folds; enumeration stores it at
+  `:827`. GUID/selection code untouched.
+- **Build:** `build\Release\BO1Zombies.exe` **11,607,552 B** (2026-11-27
+  14:39:36), banner `BO1 9c35d85-dirty ... Release Win32`; no new compiler
+  warning (`%TEMP%\opencode\t33-build-1.log`).
+- **Headless:** `t33-headless1.log` / `t33-headless3.log`: 0 `bo1_snd:` lines with
+  a byte above `0x7F`; names `EA271U ...`, `Glosniki (Nahimic mirroring device)`,
+  `Glosniki (Steam Streaming Speakers)`. Menu Apply selected Steam, the rescan
+  kept GUID `{39e4408b-...}` at index 2 and the `saved device ... (list 2)
+  overrides the Windows default` line; a second `snd_restart` reopened the same
+  GUID. Exit 0, no real Com_ERROR/assert.
+- **Headed 800x600:** run `build\run\t33-h4`, real SendInput; SOUND list shows
+  `Glosniki (Steam Streaming Speakers)` with no dots.
+  `docs/shots/task33-sound-device-ascii.jpg`; before
+  `docs/shots/task15-audio-device.jpg` (`S.uchawki (2 . GO:PODCAST)`).
+- **Limitation:** only three XAudio2 endpoints were present (GO:PODCAST and
+  Realtek `Present=False`), so the `Sluchawki` row could not be photographed; a
+  compiled 13-case test verifies all five Task 15 names byte-for-byte. Non-Latin
+  scripts still render `?`.
+- **Evidence:** `docs/task33-sound-device-names.md`; the Task 15 "only a log
+  artifact" sentence is corrected in `docs/task15-audio.md`; harnesses
+  `%TEMP%\opencode\t33-headless{1,2,3}.ps1`, `t33-foldtest\test.cpp`, reused
+  `t31-headed.ps1`.
+
+## PREVIOUS SESSION (2026-11-27, Task 32) - player name row visual parity (DONE)
+
+Task 32 is **DONE**; Task 33 was the queued task and is now also DONE (see the section
+above). The `name` data path is unchanged from Task 31.
 
 - **Look only:** `UI_BO1PlayerName_PatchMenus` (`src/ui/ui_main.cpp`) now inserts three items after
   the in-game `monkeytoy` row (`y=-77`, `consoleRow->visibleExp`): `bo1_player_name_bar` (type 0,

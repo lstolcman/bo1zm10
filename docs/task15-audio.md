@@ -84,9 +84,13 @@ All in `bo1zm10`; the install's fastfiles were only read, never edited.
    bounds-check the enum index, fall back to the first usable XAudio2 device and
    log it, fix the cinematic GUID to use the selected device's list index, retry
    the default XAudio2 device if `CreateMasteringVoice` fails, and log every
-   enumerated device plus the active name/GUID/index. The GAL/Polish device name
-   is written to the console as ANSI (`S?uchawki (2 ? GO:PODCAST)`), which is
-   only a log encoding artifact; the menu and the device are correct.
+   enumerated device plus the active name/GUID/index. The device name was
+   converted with `WideCharToMultiByte(CP_ACP)` (ACP 1250 here) but the retail
+   fonts are ASCII-only, so `R_GetCharacterGlyph` drew every byte above `0x7F` as
+   glyph 14 (`.`): the menu really showed `S.uchawki (2 . GO:PODCAST)` and the
+   console printed the same CP1250 bytes as `S?uchawki (2 ? GO:PODCAST)`. This was
+   **not** only a log artifact; Task 33 fixed it with the UTF-8 + ASCII fold in
+   `docs/task33-sound-device-names.md`.
 
 ## Verification
 
@@ -129,8 +133,10 @@ The menu was reopened after the switch and the committed JPG was taken from the
 game's back buffer (`bo1_backbuffer: back buffer 800x600 saved ...`):
 
 * `docs/shots/task15-audio-device.jpg` — **800x600, 113,651 B**, Settings ->
-  SOUND, `SOUND DEVICE` row reads `Słuchawki (2 – GO:PODCAST)` (the JPEG/console
-  font drops some Polish diacritics).
+  SOUND, `SOUND DEVICE` row shows the broken pre-Task-33 name
+  `S.uchawki (2 . GO:PODCAST)` (each CP1250 byte above `0x7F` is drawn as `.`).
+  The Task 33 screenshot `docs/shots/task33-sound-device-ascii.jpg` shows the
+  folded names instead.
 
 ### B. Menu change, Back, next level load
 
@@ -189,8 +195,10 @@ of the Task 15 runs (only the usual benign `Redundant asset ...` lines).
   (same operation as the menu Apply); it was tested to keep the game running,
   but the retail "Listen server cannot sound restart" guard is intentionally
   relaxed only for a connected local client.
-* The console log writes the Polish device name as ANSI (`S?uchawki ...`); the
-  menu and the actual XAudio2 device name are correct.
+* The pre-Task-33 console/menu wrote the Polish device name as CP1250 bytes and
+  the ASCII-only retail fonts drew them as `.` (see the corrected root-cause
+  section); Task 33 folds the UTF-8 name to ASCII, so the menu and the log now
+  read `Sluchawki (2 - GO:PODCAST)`.
 * Task 20 (full build) and Task 21 (packaging) remain ON HOLD; Task 11b Part B
   still waits for Task 18. Task 16b is plan-only.
 
