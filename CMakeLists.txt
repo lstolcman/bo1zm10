@@ -89,10 +89,16 @@ set(DXSDK_DIR "C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)" CACHE P
 target_include_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Include")
 
 # Task 16c: Release/Debug/Profile from the generator ($<CONFIG> cannot be expanded
-# by configure_file), and recompile com_buildinfo.cpp when the generated header
-# changes. The custom target runs before the compiler reads the header.
+# by configure_file), and recompile the sources that expand the BO1_BUILD_* macros
+# when the generated header changes. MSBuild does not reliably track a header that a
+# custom target rewrites in the same build, so both com_buildinfo.cpp (the banner/title)
+# and win_crashdump.cpp (the crash folder name, crash.txt identity) list it explicitly;
+# without the second entry an incremental rebuild keeps the previous commit's short in
+# crash reports. The custom target runs before the compiler reads the header.
 target_compile_definitions(BO1Zombies PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")
-set_source_files_properties("${SRC_DIR}/universal/com_buildinfo.cpp"
+set_source_files_properties(
+    "${SRC_DIR}/universal/com_buildinfo.cpp"
+    "${SRC_DIR}/win32/win_crashdump.cpp"
     PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER}")
 add_dependencies(BO1Zombies bo1_build_info)
 
