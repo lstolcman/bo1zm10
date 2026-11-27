@@ -740,8 +740,9 @@ DemoType __cdecl CL_GetDemoType()
 // The fastfile progress screen ends before the world exists; the zombie group gate then keeps the
 // screen black until every expected player has loaded. This draws only the connected player names
 // from the server's bo1_waitnames list (it arrives through CL_ParseCommandString, so it is available
-// while cgame does not exist yet). It stays until the first real HUD frame and the intro fade are
-// clear, then latches done for this level so later scripted fades do not overlay gameplay.
+// while cgame does not exist yet). It stays until the first real game view (the HUD latch, now also set by the
+// spawned player and a following spectator) and the intro fade are clear, then latches done for this level so
+// later scripted fades do not overlay gameplay.
 static const float s_bo1WaitWhite[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 static const float s_bo1WaitAccent[4] = { 1.0f, 0.82f, 0.30f, 1.0f };
 static const float s_bo1WaitPanel[4] = { 0.0f, 0.0f, 0.0f, 0.78f };
@@ -774,13 +775,20 @@ static void SCR_DrawWaitNames(int localClientNum)
     const int connstate = CL_GetLocalClientConnectionState(localClientNum);
     const bool hudDrawn = CG_BO1IsHudDrawn();
     const int now = (int)Sys_Milliseconds();
+    // Task 28 diagnostics: t= is this process's Sys_Milliseconds and cannot be compared between two
+    // processes (each has its own timeGetTime base); sv= is the server clock every machine shares, so
+    // host and client hide lines can be compared directly. fade= is the intro fade alpha in this frame.
+    const clientConnection_t *clc = CL_GetLocalClientConnection(localClientNum);
+    const bool isHost = clc != NULL && clc->serverAddress.type == NA_LOOPBACK;
+    const int serverTime = CL_GetLocalClientGlobals(localClientNum)->serverTime;
+    const float fadeAlpha = CG_SP_GetScreenFadeAlpha(localClientNum);
 
     if ( connstate < CA_LOADING )
     {
         // a new connect/level starts a new hand-off (and a new log line)
         if ( s_bo1WaitShown )
-            Com_Printf(16, "bo1_waitnames: hidden t=%d conn=%d hud=%d (left loading)\n",
-                now, connstate, hudDrawn ? 1 : 0);
+            Com_Printf(16, "bo1_waitnames: hidden t=%d sv=%d %s conn=%d hud=%d fade=%.2f (left loading)\n",
+                now, serverTime, isHost ? "host" : "client", connstate, hudDrawn ? 1 : 0, fadeAlpha);
         s_bo1WaitDone = false;
         s_bo1WaitShown = false;
         s_bo1WaitHudWasDrawn = false;
@@ -799,15 +807,20 @@ static void SCR_DrawWaitNames(int localClientNum)
     if ( s_bo1WaitDone )
         return;
 
-    // keep the list over the group wait and the black intro fade, then hand off per level
-    const float fadeAlpha = CG_SP_GetScreenFadeAlpha(localClientNum);
-    const bool show = connstate < CA_ACTIVE || !hudDrawn || fadeAlpha >= 0.12f;
+    // The hand-off is the first frame the local game view can be seen (Task 28): the HUD latch - now also set by
+    // the spawned player (pm_type 0) and by a following spectator - says the view exists, and the intro fade says
+    // whether it is still black. CL_FirstSnapshot arms the fade at alpha 1.0 (full black) and it only leaves 1.0 on
+    // the frame the world starts to become visible, so the panel is never drawn over a game frame that can be
+    // seen - the old ">= 0.12" test kept it up for most of the reveal, and on a client (whose fade used to be
+    // 500 ms longer) that ran past the reveal and over an already clear game, which is the reported bug. The fade
+    // delay is the same on the listen host and on a pure client now, so both reach this point at the same offset.
+    const bool show = connstate < CA_ACTIVE || !hudDrawn || fadeAlpha >= 1.0f;
     if ( !show )
     {
         s_bo1WaitDone = true;
         if ( s_bo1WaitShown )
-            Com_Printf(16, "bo1_waitnames: hidden t=%d conn=%d hud=%d names='%s'\n",
-                now, connstate, hudDrawn ? 1 : 0, names);
+            Com_Printf(16, "bo1_waitnames: hidden t=%d sv=%d %s conn=%d hud=%d fade=%.2f names='%s'\n",
+                now, serverTime, isHost ? "host" : "client", connstate, hudDrawn ? 1 : 0, fadeAlpha, names);
         s_bo1WaitShown = false;
         return;
     }
@@ -816,8 +829,8 @@ static void SCR_DrawWaitNames(int localClientNum)
     {
         // no names yet: leave the screen black, do not draw an empty panel
         if ( s_bo1WaitShown )
-            Com_Printf(16, "bo1_waitnames: hidden t=%d conn=%d hud=%d (no names)\n",
-                now, connstate, hudDrawn ? 1 : 0);
+            Com_Printf(16, "bo1_waitnames: hidden t=%d sv=%d %s conn=%d hud=%d fade=%.2f (no names)\n",
+                now, serverTime, isHost ? "host" : "client", connstate, hudDrawn ? 1 : 0, fadeAlpha);
         s_bo1WaitShown = false;
         return;
     }
@@ -877,8 +890,8 @@ static void SCR_DrawWaitNames(int localClientNum)
 
     if ( !s_bo1WaitShown || strcmp(names, s_bo1WaitLogged) )
     {
-        Com_Printf(16, "bo1_waitnames: shown t=%d conn=%d hud=%d names='%s'\n",
-            now, connstate, hudDrawn ? 1 : 0, names);
+        Com_Printf(16, "bo1_waitnames: shown t=%d sv=%d %s conn=%d hud=%d fade=%.2f names='%s'\n",
+            now, serverTime, isHost ? "host" : "client", connstate, hudDrawn ? 1 : 0, fadeAlpha, names);
         I_strncpyz(s_bo1WaitLogged, names, sizeof(s_bo1WaitLogged));
     }
     s_bo1WaitShown = true;

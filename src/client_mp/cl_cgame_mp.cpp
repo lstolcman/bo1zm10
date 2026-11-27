@@ -1278,7 +1278,19 @@ void __cdecl CL_FirstSnapshot(int localClientNum)
         // zombies: SP CL_FirstSnapshot (0x00516F20, at 0x0051700D) starts the screen fade-in for an active local
         // client: 500 ms of black on a loopback server (clc serverAddress type 2), else 1000, then the fade (+750 ms).
         if ( zombiemode && zombiemode->current.enabled )
-            CG_SP_ScreenFadeIn(localClientNum, clc->serverAddress.type == NA_LOOPBACK ? 500 : 1000, 750);
+        {
+            // Task 28: SP only ever runs the loopback branch (single player is always a local server); the port's
+            // extra 1000 ms for a remote client made the client's black hold and fade 500 ms longer than the listen
+            // host's, so the same "fade alpha says the world is clear" test fired half a second later on the client and
+            // the waiting panel sat over a visible game. Every zombie client now reveals exactly like the host.
+            const int fadeDelay = 500;
+            CG_SP_ScreenFadeIn(localClientNum, fadeDelay, 750);
+            // sv= is the server clock of the snapshot that armed the fade - the same value on the listen host and on
+            // every pure client, so the reveal/hide instant can be compared (t= is per process and cannot).
+            Com_Printf(16, "bo1_introfade: sv=%d delay=%d fade=750 %s\n",
+                LocalClientGlobals->snap.serverTime, fadeDelay,
+                clc->serverAddress.type == NA_LOOPBACK ? "host" : "client");
+        }
         Con_TimeJumped(localClientNum, LocalClientGlobals->serverTime);
         if ( *(_BYTE *)cl_activeAction->current.integer )
         {

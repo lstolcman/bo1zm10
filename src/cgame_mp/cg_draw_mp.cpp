@@ -440,7 +440,11 @@ void __cdecl CG_Draw2DInternal(int localClientNum)
                 // A late joiner is put in spectator mode by kbcoop (_zombiemode::spawnSpectator) once the
                 // round has started: it follows a player (POF_FOLLOW, otherFlags bit 2) and the full HUD is
                 // hidden, so waiting for hudDrawn left "waiting for players to load" over the game forever.
-                if ( hudDrawn || (ps->otherFlags & POF_FOLLOW) != 0 )
+                // Task 28: pm_type 4 is a connected client that has not been spawned yet (ClientBegin sets it and
+                // only the spawn clears it). Any other value means the local view is live - the client's HUD can
+                // appear seconds after its view (and a downed "last stand" player is pm_type 6 with no HUD), and
+                // the waiting list must not sit over it.
+                if ( hudDrawn || ps->pm_type != 4 || (ps->otherFlags & POF_FOLLOW) != 0 )
                     s_bo1HudDrawn = true;
                 Sys_HeadlessNoteHud(ps->pm_type, hudDrawn); // zombies: headless restart timeline evidence only (the zombie HUD menus test these two dvars)
             }
