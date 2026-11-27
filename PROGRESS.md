@@ -3,6 +3,56 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 32: player name row visual parity (DONE, LAST TASK)
+
+**Requested:** the Task 31 row (`Player Name: Player1`, one mixed-case line, no bar) had to look
+like `ENABLE CONSOLE  YES`: `PLAYER NAME` in capitals with no colon, white on the darker bar, and
+the value in the `YES` column. Look only; the `name` dvar / sanitize / userinfo / persistence path
+must not change.
+
+**What changed.** `UI_BO1PlayerName_PatchMenus` (`src/ui/ui_main.cpp`) now inserts three items
+after the in-game `monkeytoy` row instead of one edit field:
+`bo1_player_name_bar` (type 0, style 3, stock `white` material, 170x17, foreColor `0 0 0 0.3`),
+`bo1_player_name_label` (type 1, literal `PLAYER NAME`, stock `textalignx -10` / mode 10 so its
+right edge is `rect.x + textalignx + rect.w` = 84.5336 vu = 505.7 px) and the existing type 5
+`bo1_player_name` value. Bar and label are `decoration` (`staticFlags 0x100000`), so Down/Up still
+stops only on the value. All three copy `consoleRow->visibleExp`, sit at `y=-77`, and the insert
+bumps `cursorItem[0]` by 3; the `bo1_player_name` duplicate guard is unchanged.
+`bo1_playername_dump` now logs the stock bar/label/value `textalignx`, `textAlignMode`, foreColor
+and the computed columns.
+
+**Value column.** The stock value is type 10, `textalignx 190`, horizontal mode 0, so its text
+starts 190 vu right of the item x (543.2 px). The edit field needs a different route: an empty
+inline label makes `Item_TextField_Paint` measure the value itself, and `Item_SetTextExtents`
+subtracts a text field's dvar width twice, so the position would depend on the name (right-aligning
+would put the right edge on the column). `Item_SetScreenCoords` also clears a cached `textRect`
+width every menu update. The field therefore uses a one-space inline label + `textalignx 179`
+(179 + space width 3 + 8 = 190), which is blank on screen and independent of the name's width.
+
+**Headless first.** `t32-headless6.log`/`t32-headless7.log`/`t32-headless8.log`: the patch log lists
+the three items; the stock template is `label alignx -10 mode 10 right 84.5336 | value alignx 190
+mode 8 left 190`; the new items are `label ... right 84.5336` and `value ... column 190`;
+`bo1_playername_focus` reaches `bo1_player_name`; `_test TestPilot` and `_pad PadTester` (separate
+sessions) pass; `bo1_playername_menu 0` prints `no bo1_player_name item`; exit 0, no Application
+Error.
+
+**Headed 800x600.** `t31-headed.ps1` reused, run `build\run\t32-h2`, banner
+`BO1 7c7dd16-dirty 2026-11-27T13:27:31Z Release Win32`, exe 11,601,408 B. JPG ink: stock label
+395..504 with `YES` 543..565; new label 419..505 with `Player1` 544..586 (1 px); bar 306..517 as the
+stock row; label stays white on focus, value turns yellow with `_`; Enter commits
+(`bo1_playername: 'task32 name' -> 'task32 name'`), server/waitnames/headshots see `task32 name`,
+`players\config.cfg` has `seta name "task32 name"`; no Com_ERROR/assert, WM_CLOSE exit 0.
+
+**Evidence.** `docs/task32-player-name-row.md`; JPGs
+`docs/shots/task32-{player-name-row,editing,focused}.jpg` (+ copies in `%TEMP%\opencode`);
+harnesses `%TEMP%\opencode\t32-headless{6,7,8}.ps1` (temp-only) and the reused `t31-headed.ps1`.
+
+**Limitations.** No focused bar/label duplicates (Option A); a long name still paints past the
+column (`maxPaintChars 31`, out of scope); the test and pad evidence commands were run in separate
+headless sessions because running the pad test after the text test in one session typed nothing
+(the test leaves that session's UI/key state; both pass alone). The Task 31 overhead/lobby and
+physical-pad limits are unchanged.
+
 ## 2026-11-27 - Tasks 23-31 final joint verification (PASS)
 
 **Scope.** One build re-ran all nine finished tasks together: a headless 4-player session

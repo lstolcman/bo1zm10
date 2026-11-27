@@ -6,6 +6,10 @@ zombies), with max players raised from 4 to 10.
 Scope: **the Windows .exe only.** The web/wasm build (vel.gg/bo1z, `bo1z-mp`) is out of
 scope and stays unmodified — it is used as a read-only reference.
 
+**2026-11-27 status:** Tasks 23-32 are DONE and passed the joint regression (headless 4p,
+headed 2p, crash folder); see `docs/task23-31-final-verification.md` and
+`docs/task32-player-name-row.md`. Task 33 below is the only queued follow-up.
+
 ## Task list
 
 1. **Compile the game** — make `BO1Zombies.exe` work.
@@ -159,6 +163,12 @@ Run the exe against the game data in place:
     fires earlier than auto-compaction.
   - Applies to main sessions and subagents. A subagent that crosses 450k reports it in
     its result/notice; the spawning/main agent decides when to compact.
+- **One task = one fresh subagent (user instruction 2026-11-27, ALWAYS)** — every
+  numbered task is executed by its **own separate, fresh subagent**. Never combine two
+  tasks in one agent, never let an agent start the next task after finishing its own,
+  and never reuse a previous task's session for a new task. The coordinator spawns one
+  child per task, reviews its result, closes it, and only then spawns the next fresh
+  child. A subagent's prompt names exactly one task and forbids touching any other.
 - **Headless first, then headed (user instruction 2026-11-27)** — every new task's
   verification must first pass in **headless/log-only** mode, then be repeated in
   **headed** mode (visible 800x600 window), because earlier work passed headless
@@ -307,8 +317,10 @@ Task 30 -> Task 31`, strictly sequential, each in its own fresh subagent. Task
 23 (the 36 host-only client animations) is top priority and must be iterated
 until fixed (user: "ITERATE TILL FIXED, IT MUST BE FIXED!"); Task 24's exact
 title text was supplied on 2026-11-27. These are new entries 24-32 in the
-numbered list below. Saving them changed no code, config, mod or runner
-default; nothing was built or run.
+numbered list below. **Task 32 (player-name row visual parity, Option A) is
+QUEUED as entry 33 (user instruction 2026-11-27)**; it refines the DONE Task 31.
+Saving these changed no code, config, mod or runner default; nothing was built or
+run.
 
 **Current state (2026-11-26): Tasks 1-13, 14b, 19, 14c, 15 and 16 DONE on `main`, Task 11b Part A
 DONE; Task 16's crash and headless `Present` stall are both fixed.** Task 14's C++ status screen is MOVED to branch `task14-loading-screen` (not
@@ -3211,7 +3223,337 @@ port, record it and continue with the next.
     Write-up `docs/task31-player-name.md`; JPGs `docs/shots/task31-*`. Limitations:
     no physical gamepad (pad Start tested at the UI boundary), overhead/lobby
     screens not captured (same `bgs.clientinfo[].name` / server name as Tab), the
-    row is text-only like the stock rows.
+    row is text-only like the stock rows. Visual follow-up queued as Task 32.
+33. **Task 32 - Options > Game: player name row visual parity (Option A)**
+    (**DONE, 2026-11-27**). Refines DONE Task 31; its data path was not changed.
+
+    Requested: the Task 31 row currently renders as one mixed-case line with no bar
+    (`Player Name: Player1`). Make it look like the other Game-tab rows, e.g.
+    `ENABLE CONSOLE  YES`: label `PLAYER NAME` in all caps with no colon, white text on
+    the same darker bar, and the value left-aligned in the same column as `YES`.
+
+    **Stock row composition** (from the `bo1_menudump` output saved as
+    `%TEMP%\opencode\t31-items.txt` / `t31-explore2.log`, and the 800x600 JPG
+    `docs/shots/task31-game-menu.jpg`), menu `options_game` at the `-77` slot:
+    - bar: type 0, style 3, bg `white`, rect `-75.4664 -77 170 17` (pixels 306..517);
+      style 3 tints the bar with `window.foreColor` (not `backColor`), which is why the
+      earlier style-1/backColor attempt did not render;
+    - label: type 1, right-aligned, white; its text is a text expression, right edge
+      ~504 px;
+    - value: type 10 item, rect `-75.4664 -77 290 17`; `YES` starts ~544 px, i.e.
+      ~190.7 virtual units from the item x.
+    The Task 31 row has its label at ~427..506 and value at ~519..560, no bar.
+
+    **Fix (Option A, user-confirmed 2026-11-27):** in
+    `UI_BO1PlayerName_PatchMenus` (`src/ui/ui_main.cpp`) insert three items immediately
+    after the `monkeytoy` row, all at `consoleRow->rect.y + 19` (`-77`) and all with
+    `consoleRow->visibleExp` (same show conditions):
+    1. bar (`bo1_player_name_bar`): type 0, windowDef cloned from the stock type 0
+       style 3 `white` item at `-77` (foreColor, style, background, dynamicFlags
+       `0x10004`); 170x17; no events, so it is not focusable;
+    2. label (`bo1_player_name_label`): type 1, text literal `PLAYER NAME` (no colon),
+       textDef cloned from the stock type 1 label at `-77` (font, scale, right
+       alignment, foreColor); do not use `textExpData`; clear the cached `textRect`
+       (`w = 0`) so it re-measures; no events;
+    3. edit field (keep the name `bo1_player_name`): type 5, dvar `name`, inline label
+       text empty, textDef from the stock value item for font/scale/vertical alignment,
+       horizontal alignment forced right with `textalignx = stockValueLeft - 290` so the
+       value starts at the `YES` column (~190.7 vu); keep `maxChars 31`, the empty
+       `onFocus` (Down/Up), and the existing `CL_BO1ApplyPlayerName` commit path.
+    Insert in that order (paint order bar, label, value; the edit field's 290-wide rect
+    keeps mouse focus working), bump `menu->cursorItem[0]` by 3, and keep the
+    `Menu_FindItemByName(menu, "bo1_player_name")` duplicate guard. Do NOT add the
+    focused bar/label duplicates: the user chose Option A, and the yellow value + `_`
+    edit cursor remain the selection/editing cue. Extend `bo1_playername_dump` to log
+    `textalignx` / `textAlignMode` / foreColor of the stock bar, label and value items
+    and the computed value column, so the alignment is evidenced.
+
+    **Acceptance:** headless patch log shows the three items and `bo1_playername_focus`
+    still reaches `bo1_player_name`; `bo1_playername_test`/`_pad` results unchanged.
+    Headed 800x600 (reuse `%TEMP%\opencode\t31-headed.ps1`): new JPG
+    `docs/shots/task32-player-name-row.jpg` shows the same bar (306..517), label right
+    edge (~504) and value start (~544) as `ENABLE CONSOLE`; editing still shows the
+    yellow text and `_`, Enter commits, Tab/persistence unchanged; no
+    `Com_ERROR`/focus assert/`Application Error`, WM_CLOSE exit 0. Update
+    `docs/task31-player-name.md` (the "text-only row" limitation no longer applies) and
+    `PROGRESS.md`/`handoff.md`.
+
+    **Constraints/scope:** runtime patch only (no fastfile rebuild, no new menu asset);
+    no new dvar; `bo1_playername_menu 0` still removes the row; stock items and order
+    untouched. Out of scope: focused bar/label duplicates, and a long name's painted
+    overflow past the value column (existing `maxPaintChars 31` behavior).
+
+    **Result (DONE 2026-11-27).** `UI_BO1PlayerName_PatchMenus` now inserts three items at
+    `y-77`: `bo1_player_name_bar` (type 0 style 3 white, foreColor `0 0 0 0.3`, 170x17),
+    `bo1_player_name_label` (type 1, `PLAYER NAME`, stock `textalignx -10` / mode 10, right
+    edge 84.5336 vu = 505.7 px) and the type 5 `bo1_player_name` value. Both decoration items
+    carry `staticFlags 0x100000`, so Down/Up still reaches only the value. The value uses a
+    one-space inline label and `textalignx 179` (column 190 vu = 543.2 px): an empty or
+    right-aligned field would place the value by its own width because
+    `Item_SetTextExtents` subtracts a text field's dvar width twice, and
+    `Item_SetScreenCoords` clears a cached `textRect` width every update. Headless: dump shows
+    the three items, stock template bar/label/value `alignx -10/190`, new label right 84.5336,
+    value column 190; focus reaches `bo1_player_name`; `_test`/`_pad` unchanged; `menu 0`
+    removes the row; exit 0. Headed 800x600: JPG ink label 419..505 vs stock 395..504, value
+    544 vs 543, same bar 306..517, yellow value + `_` while editing, Enter commits,
+    `config.cfg` `seta name "task32 name"`, WM_CLOSE exit 0, no Com_ERROR/assert. Write-up
+    `docs/task32-player-name-row.md`; JPGs `docs/shots/task32-{player-name-row,editing,focused}.jpg`.
+
+34. **Task 33 - Settings > Sound: Polish/Unicode device names draw as '.'**
+    (**QUEUED, user instruction 2026-11-27**). Implements the portable Unicode->ASCII
+    fold investigated on 2026-11-27. Nothing was implemented or built during that
+    investigation; this entry is the handoff.
+
+    **Symptom.** On this Polish-locale machine (`ACP=1250`) the Settings > SOUND row
+    reads `S.uchawki (2 . GO:PODCAST)` instead of `Sluchawki (2 - GO:PODCAST)`; the
+    committed Task 15 JPG `docs/shots/task15-audio-device.jpg` shows it. The five
+    devices on this machine are `28E850 (NVIDIA High Definition Audio)`,
+    `Głośniki (Steam Streaming Speakers)` -> `Glosniki (Steam Streaming Speakers)`,
+    `Słuchawki (2 – GO:PODCAST)` -> `Sluchawki (2 - GO:PODCAST)`,
+    `Głośniki (Nahimic mirroring device)` -> `Glosniki (Nahimic mirroring device)`,
+    `Głośniki (Realtek(R) Audio)` -> `Glosniki (Realtek(R) Audio)`.
+
+    **Root cause (already traced; do not re-investigate).**
+    `SD_XAudio2EnumerateDevices` converts `XAUDIO2_DEVICE_DETAILS.DisplayName` with
+    `WideCharToMultiByte(CP_ACP, 0, ...)` at `src/sound/snd_driver_xaudio2.cpp:821`,
+    and `SD_XAudio2DeviceNameA` (`:641`) does the same for the log lines. With ACP 1250
+    the Polish letters survive as CP1250 bytes (`ł` 0xB3, `ś` 0x9C, `–` 0x96), but the
+    retail fonts carry ASCII glyphs only: `R_GetCharacterGlyph`
+    (`src/gfx_d3d/r_font.cpp:94-108`) binary-searches the glyph list and returns
+    `font->glyphs + 14` for any letter outside 0x20..0x7F - glyph index 14 is `.`
+    (letter 46), which is exactly the dot on screen. The text pipeline is not UTF-8:
+    `SEH_DecodeLetter` (`src/stringed/stringed_hooks.cpp:649-687`) returns one byte per
+    character for non-Asian languages, so UTF-8 input would draw two dots per letter.
+    The Task 15 claim "the Polish device name in the console is only a log encoding
+    artifact; the menu and the device are correct" is wrong - fix that sentence in
+    `docs/task15-audio.md`.
+
+    **Decision (user, 2026-11-27): one portable fold, no OS dependency, future-proof
+    for Linux.** Rejected alternatives (measured on 2026-11-27, do not re-litigate):
+    - `WideCharToMultiByte(20127, 0, ...)` best-fit (2-line change): Polish/Croatian/
+      Czech/French/Spanish/Portuguese/Turkish OK, but `Straße` -> `Stra?e`,
+      `Ștefan` -> `?tefan`, Vietnamese `ế` -> `?`, `Ærø` -> `Aro`, and the MS docs
+      say best-fit tables are approximate and may change between Windows versions.
+    - `NormalizeString(NormalizationKD)` + `normaliz.lib`: correct today on Windows,
+      but it is a Windows-only import and would need a second implementation on
+      Linux.
+    - ICU / `iconv//TRANSLIT`: too heavy and non-deterministic across libc.
+    The chosen shape is a pure helper in `src/qcommon/` with a generated, compiled-in
+    table; the Windows driver converts `WCHAR` -> UTF-8 and calls it, and a future
+    Linux sound driver passes its UTF-8 sink description straight in. No `normaliz.lib`,
+    no ICU, no runtime table file.
+
+    **Files.**
+    | path | role |
+    |---|---|
+    | `src/qcommon/str_fold.h` | `void Str_FoldToAscii(const char *utf8, char *out, int outSize);` |
+    | `src/qcommon/str_fold.cpp` | UTF-8 decoder + binary search over the table (~90 lines) |
+    | `src/qcommon/str_fold_table.inc` | generated, committed, ~600 `{ 0xXXXX, "ascii" },` lines |
+    | `tools/gen_str_fold_table.py` | generator; run once, commit the output; header records the Unicode version |
+    | `cmake_files.cmake` | add `str_fold.cpp` / `str_fold.h` to `SRC_QCOMMON` (2 lines) |
+    | `src/sound/snd_driver_xaudio2.cpp` | `SD_XAudio2DeviceNameA` converts to UTF-8 then folds; line 821 calls it |
+
+    The table is compiled in (no file I/O, no load-order or deployment problem), sorted
+    by code point, and its comments are ASCII-only (`// LATIN SMALL LETTER L WITH
+    STROKE`) so no MSVC codepage warning and no `/utf-8` build flag is needed.
+
+    The code fences below are indented to sit inside this list item; **dedent them by
+    four spaces** when creating the files.
+
+    **Generator (`tools/gen_str_fold_table.py`, the whole rule in ~40 lines):**
+    ```
+    #!/usr/bin/env python3
+    """Generate src/qcommon/str_fold_table.inc. Run once, commit the output."""
+    import sys, unicodedata
+
+    RANGES = [
+        (0x00A0, 0x024F),   # Latin-1 Supplement, Latin Extended-A/B
+        (0x1E00, 0x1EFF),   # Latin Extended Additional (Vietnamese, ...)
+        (0x2C60, 0x2C7F),   # Latin Extended-C
+        (0xA720, 0xA7FF),   # Latin Extended-D
+        (0x2000, 0x206F),   # dashes, quotes, ellipsis
+        (0xFF01, 0xFF5E),   # fullwidth ASCII
+    ]
+    MARKS = ("Mn", "Mc", "Me")
+
+    # Letters Unicode never decomposes + punctuation NFKD keeps.
+    EXPLICIT = {
+        0x00C6: "AE", 0x00E6: "ae", 0x0152: "OE", 0x0153: "oe", 0x00DF: "ss",
+        0x0141: "L",  0x0142: "l",  0x00D8: "O",  0x00F8: "o",
+        0x0110: "D",  0x0111: "d",  0x00D0: "D",  0x00F0: "d",
+        0x00DE: "Th", 0x00FE: "th", 0x0131: "i",
+        0x0126: "H",  0x0127: "h",  0x0166: "T",  0x0167: "t",
+        0x014A: "N",  0x014B: "n",  0x0192: "f",  0x017F: "s",
+        0x2010: "-", 0x2011: "-", 0x2012: "-", 0x2013: "-",
+        0x2014: "-", 0x2015: "-",
+        0x2018: "'", 0x2019: "'", 0x201A: "'", 0x201B: "'", 0x2032: "'",
+        0x201C: '"', 0x201D: '"', 0x201E: '"', 0x201F: '"', 0x2033: '"',
+        0x00AB: '"', 0x00BB: '"', 0x00BF: "?", 0x00A1: "!", 0x00B7: ".", 0x00D7: "x",
+    }
+
+    def fold(cp):
+        ch = chr(cp)
+        s = unicodedata.normalize("NFKD", ch)
+        base = "".join(c for c in s if unicodedata.category(c) not in MARKS)
+        if not base or base == ch or any(ord(c) >= 0x80 for c in base):
+            return None
+        return base
+
+    table = {}
+    for lo, hi in RANGES:
+        for cp in range(lo, hi + 1):
+            rep = fold(cp)
+            if rep:
+                table[cp] = rep
+    for cp, rep in EXPLICIT.items():
+        table.setdefault(cp, rep)
+
+    out = ["// Generated by tools/gen_str_fold_table.py from Unicode %s."
+           % unicodedata.unidata_version,
+           "// One entry per code point: the ASCII replacement for the ASCII-only fonts.",
+           ""]
+    for cp in sorted(table):
+        name = unicodedata.name(chr(cp), "?")
+        rep = table[cp].replace("\\", "\\\\").replace('"', '\\"')
+        out.append('{ 0x%04X, "%s" }, // %s' % (cp, rep, name))
+    sys.stdout.write("\n".join(out) + "\n")
+    ```
+    The generator must self-test these vectors (assert exact output):
+    `Głośniki` -> `Glosniki`, `čćđšž ČĆĐŠŽ` -> `ccdsz CCDSZ`,
+    `Kopfhörer` -> `Kopfhorer`, `Straße` -> `Strasse`, `ếộữ` -> `eou`,
+    `Ærø` -> `AEro`, `Ștefan` -> `Stefan`, `Наушники` -> `????????`.
+
+    **`src/qcommon/str_fold.h`:**
+    ```
+    #ifndef STR_FOLD_H
+    #define STR_FOLD_H
+
+    // Fold UTF-8 to printable ASCII for the ASCII-only retail fonts. Accented Latin
+    // letters lose their diacritics (Głosniki -> Glosniki, ế -> e), typographic
+    // punctuation becomes ASCII, everything else becomes '?'. outSize includes the
+    // terminating NUL; the output is always NUL-terminated.
+    void Str_FoldToAscii(const char *utf8, char *out, int outSize);
+
+    #endif
+    ```
+
+    **`src/qcommon/str_fold.cpp`:** table included inside the array initializer; no OS
+    headers.
+    ```
+    #include "str_fold.h"
+
+    struct StrFoldEntry { unsigned int code; const char *ascii; };
+    static const StrFoldEntry str_fold_table[] = {
+    #include "str_fold_table.inc"
+    };
+
+    // Decode one UTF-8 code point; malformed bytes yield U+FFFD and advance one byte.
+    static void Str_FoldNext(const unsigned char **p, unsigned int *code)
+    {
+        const unsigned char *s = *p;
+        unsigned int c = 0xFFFD, v;
+        int n, i;
+
+        if (s[0] < 0x80)                { *code = s[0]; *p = s + 1; return; }
+        else if ((s[0] & 0xE0) == 0xC0) { v = s[0] & 0x1F; n = 1; }
+        else if ((s[0] & 0xF0) == 0xE0) { v = s[0] & 0x0F; n = 2; }
+        else if ((s[0] & 0xF8) == 0xF0) { v = s[0] & 0x07; n = 3; }
+        else                            { *p = s + 1; *code = c; return; }
+        for (i = 1; i <= n; ++i) {
+            if (!s[i] || (s[i] & 0xC0) != 0x80) { *p = s + i; *code = c; return; }
+            v = (v << 6) | (s[i] & 0x3F);
+        }
+        *p = s + n + 1;
+        *code = v;
+    }
+
+    static const char *Str_FoldLookup(unsigned int code)
+    {
+        int lo = 0, hi = (int)(sizeof(str_fold_table) / sizeof(str_fold_table[0])) - 1;
+
+        while (lo <= hi) {
+            int mid = (lo + hi) / 2;
+            if (str_fold_table[mid].code == code) return str_fold_table[mid].ascii;
+            if (str_fold_table[mid].code < code) lo = mid + 1; else hi = mid - 1;
+        }
+        return 0;
+    }
+
+    void Str_FoldToAscii(const char *utf8, char *out, int outSize)
+    {
+        const unsigned char *p;
+        int o = 0;
+
+        if (!out || outSize <= 0) return;
+        out[0] = 0;
+        if (!utf8) return;
+        p = (const unsigned char *)utf8;
+        while (*p && o < outSize - 1) {
+            unsigned int code;
+            const char *rep;
+            Str_FoldNext(&p, &code);
+            if (code < 0x80) { out[o++] = (char)code; continue; }
+            rep = Str_FoldLookup(code);
+            if (!rep) rep = "?";
+            while (*rep && o < outSize - 1) out[o++] = *rep++;
+        }
+        out[o] = 0;
+    }
+    ```
+
+    **Wiring (`src/sound/snd_driver_xaudio2.cpp`):**
+    ```
+    +#include <qcommon/str_fold.h>
+
+     static const char *SD_XAudio2DeviceNameA(const WCHAR *name, char *buffer, int size)
+     {
+    +    char utf8[1024];
+         if ( buffer && size > 0 )
+         {
+             buffer[0] = 0;
+             if ( name && name[0] )
+    -            WideCharToMultiByte(0, 0, name, -1, buffer, size, 0, 0);
+    +        {
+    +            if ( WideCharToMultiByte(CP_UTF8, 0, name, -1, utf8, sizeof(utf8), 0, 0) > 0 )
+    +                Str_FoldToAscii(utf8, buffer, size);
+    +        }
+         }
+         return (buffer && buffer[0]) ? buffer : "?";
+     }
+    ...
+    -            WideCharToMultiByte(0, 0, details.DisplayName, -1, newNames[n], 256, 0, 0);
+    +            SD_XAudio2DeviceNameA(details.DisplayName, newNames[n], 256);
+    ```
+    `XAUDIO2_DEVICE_DETAILS.DisplayName` is `WCHAR[256]`; the UTF-8 buffer is at most
+    255*3+1 bytes, so 1024 is safe. Do not change the GUID path
+    (`SD_XAudio2GetDeviceGUID`) - GUID text is ASCII. The enum lists, indices and
+    `sd_xa2_device_guid` semantics stay exactly as in Task 15/Task 22; only the display
+    strings change, and they are transliterated identically on every scan, so
+    `SD_FindListIndexByName`/`Apply` keep working.
+
+    **Acceptance / validation (headless first, then headed, per repo rule):**
+    - generator self-test vectors pass; `str_fold_table.inc` is committed and sorted;
+    - build `build\Release\BO1Zombies.exe`;
+    - headless `tools\headless.ps1 -Client -ClientSound`: `bo1_snd: XAudio2 device N
+      role=... 'Glosniki ...'` / `'Sluchawki (2 - GO:PODCAST)'`, no byte >0x7F in the
+      device lines and no `Com_ERROR`/assert;
+    - headed 800x600 front end (reuse the Task 15 harness): open Settings > Sound; the
+      row shows `Sluchawki (2 - GO:PODCAST)` (no dots); JPG
+      `docs/shots/task33-sound-device-ascii.jpg`;
+    - menu Apply / `set sd_xa2_device_name 2; snd_restart` still opens the same XAudio2
+      GUID, and a `snd_restart` rescan keeps the saved selection by name;
+    - write `docs/task33-sound-device-names.md` (before/after, mapping table, the
+      best-fit/NormalizeString comparison, limitations) and correct the misleading
+      sentence in `docs/task15-audio.md`; update `PROGRESS.md`/`handoff.md`; commit with
+      the detailed template and push.
+
+    **Constraints / out of scope.** Do not add glyphs to the retail fonts, do not edit
+    fastfiles, do not add ICU or `normaliz.lib`, do not ship or parse a table at
+    runtime, do not change `SEH_DecodeLetter`/`R_GetCharacterGlyph`. Non-Latin scripts
+    (Cyrillic, Greek, CJK) still render as `?` because the fonts have no glyphs; that
+    is a known limitation of this task, not a regression. The helper is expected to be
+    reused unchanged by the Linux sound driver (Task 11c/11d) on its UTF-8 sink
+    descriptions.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 

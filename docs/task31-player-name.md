@@ -5,6 +5,11 @@
 server's own name rule, the userinfo is resent, and the Tab board, overhead names and the lobby list
 read the same updated name. The value is archived in `players\config.cfg` and survives a restart.
 
+**Task 32 (2026-11-27) changed the row's look only:** it is now the same three-item shape as the
+stock rows — a `PLAYER NAME` label in capitals (no colon) on the darker bar, and the value starting
+in the `YES` column. The data path described below is unchanged. See
+`docs/task32-player-name-row.md`.
+
 ## What the stock menu has
 
 `options_game` comes from the UI fastfile (`code_post_gfx.ff`, loaded through
@@ -155,6 +160,10 @@ Down uses; the onFocus event is what makes it accept the row). A physical pad wa
   `task8_headshots`) and on the host's Tab, but the front-end lobby screen itself was not captured.
 - The row is text-only, like the stock rows of this menu (no drawn box). It is an edit field with a
   cursor and the focus colour; a style-1 background fill did not render in this menu and was dropped.
+  **This limitation no longer applies after Task 32:** the row is now a stock style-3 bar plus a
+  separate type 1 label and the type 5 value, so it matches the other Game-tab rows. The focused
+  bar/label duplicates were deliberately not added (Option A); the yellow value and cursor are the
+  selection cue.
 - `maxChars` is 31 because the server's buffer is 32 bytes; names longer than that are truncated at
   the field, and the sanitizer enforces the same limit.
 - The test commands (`bo1_playername_test`, `bo1_playername_pad`, `bo1_playername_focus`) are

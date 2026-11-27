@@ -1,10 +1,49 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is the final joint verification; **Tasks 23-31 PASS
-together on one build**; Task 31 stays DONE). State before it, 2026-11-27: Task 31; before that,
-Task 30; before that, Task 29; before that, Task 28; before that, 2026-11-26:
+Updated: 2026-11-27 (the section below is Task 32; **Task 32 is DONE** and Tasks 23-31 still pass
+together on the earlier build). State before it, 2026-11-27: Tasks 23-31 joint verification; before
+that, Task 31; before that, Task 30; before that, Task 29; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Tasks 23-31 joint verification) - PASS
+## LAST SESSION (2026-11-27, Task 32) - player name row visual parity (DONE)
+
+Task 32 is **DONE**; the only queued task is **Task 33** (Polish/Unicode sound device names, entry
+34 in `PLAN.md`). The `name` data path is unchanged from Task 31.
+
+- **Look only:** `UI_BO1PlayerName_PatchMenus` (`src/ui/ui_main.cpp`) now inserts three items after
+  the in-game `monkeytoy` row (`y=-77`, `consoleRow->visibleExp`): `bo1_player_name_bar` (type 0,
+  style 3, stock `white`, 170x17, foreColor `0 0 0 0.3`), `bo1_player_name_label` (type 1,
+  `PLAYER NAME`, stock `textalignx -10` / mode 10, right edge 84.5336 vu = 505.7 px) and the
+  type 5 `bo1_player_name` value. The bar and label carry `staticFlags 0x100000` (decoration), so
+  Down/Up still reaches only the value; the insert bumps `cursorItem[0]` by 3 and keeps the
+  duplicate guard. `bo1_playername_dump` logs the stock/new `textalignx` / `textAlignMode` /
+  foreColor and the columns.
+- **Value column:** stock value is type 10 `textalignx 190` mode 0 = 543.2 px. The field uses a
+  one-space inline label + `textalignx 179` (179 + space width 3 + 8 = 190) because an empty or
+  right-aligned text field places the value by its own width (`Item_SetTextExtents` subtracts a
+  text field's dvar width twice) and `Item_SetScreenCoords` clears a cached `textRect` width each
+  update.
+- **Headless first:** patch log lists the three items; stock template `label alignx -10 mode 10
+  right 84.5336 | value alignx 190 mode 8 left 190`; new `label right 84.5336`, `value column 190`;
+  focus reaches `bo1_player_name`; `_test TestPilot` and `_pad PadTester` pass (separate sessions);
+  `bo1_playername_menu 0` prints `no bo1_player_name item`; exit 0, no Application Error.
+- **Headed 800x600:** run `build\run\t32-h2`, banner
+  `BO1 7c7dd16-dirty 2026-11-27T13:27:31Z Release Win32`, exe 11,601,408 B. JPG ink: stock label
+  395..504 / `YES` 543..565; new label 419..505 / `Player1` 544..586; bar 306..517; label white on
+  focus, value yellow + `_` while editing; Enter committed (`bo1_playername: 'task32 name' ->
+  'task32 name'`), server/waitnames/headshots saw `task32 name`, `players\config.cfg` has
+  `seta name "task32 name"`; no `Com_ERROR`/assert, WM_CLOSE exit 0.
+- **Evidence:** `docs/task32-player-name-row.md`; JPGs
+  `docs/shots/task32-{player-name-row,editing,focused}.jpg` (+ copies `%TEMP%\opencode\t32-*.jpg`);
+  harness `%TEMP%\opencode\t31-headed.ps1` (reused), `t32-headless{6,7,8}.ps1` (temp-only).
+- **Limitations:** no focused bar/label duplicates (Option A); a long name still paints past the
+  column (`maxPaintChars 31`, out of scope); test and pad were run in separate headless sessions
+  (pad after test in one session typed nothing; both pass alone). `docs/task31-player-name.md` now
+  records that its text-only-row limitation is gone.
+- **Committed together:** this session also commits the owner-written `PLAN.md` entries 33/34 and
+  the 2026-11-27 status block that were uncommitted in the tree. `COMPILING.md`/`README.md` are
+  another session's work and were left unstaged.
+
+## PREVIOUS SESSION (2026-11-27, Tasks 23-31 joint verification) - PASS
 
 All nine finished tasks were re-run together on one build; no feature code changed, and no
 task left DONE was reopened.
@@ -31,16 +70,17 @@ task left DONE was reopened.
 - **Evidence:** `docs/task23-31-final-verification.md`, JPGs
   `docs/shots/final-verify-*.jpg` (+ copies in `%TEMP%\opencode`), harnesses
   `%TEMP%\opencode\fv-{A,B,C}.ps1` (temp-only).
-- **Next:** Task 32 (player-name row visual parity) is queued in `PLAN.md`; that PLAN edit
-  appeared in the working tree during this run from another session and was left unstaged and
-  untouched, together with `COMPILING.md`/`README.md`, `todos/` and the `task8*` files.
+- **Next:** Task 32 (player-name row visual parity) was queued in `PLAN.md` at the time; it is
+  DONE in the section above, and Task 33 is now queued. That PLAN edit appeared during this run
+  from another session and was left unstaged then; it is committed with Task 32.
 - **Limitations:** Task 25 not re-swiped (source unchanged since `a8613da`); physical mouse
   drag not used; host/client waiting-panel JPGs are byte-identical.
 
 ## PREVIOUS SESSION (2026-11-27, Task 31) - Options > Game player name edit box (DONE)
 
-Task 31 is **DONE**; no task is queued after it. `Esc > Settings > Game` has `Player Name:` under
-`ENABLE CONSOLE`; it is an edit field on the `name` dvar.
+Task 31 is **DONE**; Task 32 was the next queued task and is now done in the section above. `Esc >
+Settings > Game` has a `PLAYER NAME` row under `ENABLE CONSOLE`; it is an edit field on the `name`
+dvar.
 
 - **Why runtime, not a menu patch:** `options_game` is a compiled menu asset in `code_post_gfx.ff`
   and the T5 OpenAssetTools build cannot unlink menu assets, so there is no `.menu` source to patch.
@@ -76,8 +116,8 @@ Task 31 is **DONE**; no task is queued after it. `Esc > Settings > Game` has `Pl
   console}.ps1` (temp-only). Exe `build\Release\BO1Zombies.exe` **11,596,288 B**, banner
   `BO1 899fba0-dirty 2026-11-27T12:09:15Z Release Win32`.
 - **Limitations:** no physical gamepad (pad Start tested at the UI boundary); the overhead name and
-  the front-end lobby screen were not captured (both read the same server name); the row is
-  text-only like the stock rows of this menu.
+  the front-end lobby screen were not captured (both read the same server name); the row was
+  text-only at the time — Task 32 (section above) gave it the stock bar/label/value look.
 
 ## PREVIOUS SESSION (2026-11-27, Task 30) - the host's Tab board had no server address (DONE)
 
