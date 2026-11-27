@@ -159,6 +159,12 @@ Run the exe against the game data in place:
     fires earlier than auto-compaction.
   - Applies to main sessions and subagents. A subagent that crosses 450k reports it in
     its result/notice; the spawning/main agent decides when to compact.
+- **Headless first, then headed (user instruction 2026-11-27)** — every new task's
+  verification must first pass in **headless/log-only** mode, then be repeated in
+  **headed** mode (visible 800x600 window), because earlier work passed headless
+  while the headed path was broken. A task is not done on headless evidence alone;
+  the headed run, its log and its JPG are required. Automation/pokes for the
+  2026-11-27 coordinator chain use this order too.
 - **Unattended headed runs (user instruction 2026-11-26)** — the user may be off. A
   headed run must never require the user to move, aim, fire, press keys, hold Tab,
   take screenshots or confirm anything.
