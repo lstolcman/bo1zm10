@@ -871,6 +871,14 @@ bool __cdecl R_GetMonitorDimensions(int *width, int *height);
 int __cdecl R_GetDeviceType();
 void __cdecl R_CheckResizeWindow();
 void __cdecl R_ResizeWindow();
+// Task 27: normal windowed maximize / mouse resize (WM_SIZE / WM_GETMINMAXINFO / WM_ENTERSIZEMOVE /
+// WM_EXITSIZEMOVE in src/win32/win_wndproc.cpp). R_WindowOnSize/R_WindowOnSizeEnd record the client
+// rect and return true when a vid_restart is needed; the renderer then follows it instead of r_mode.
+bool __cdecl R_WindowCanClientResize(HWND hwnd);
+bool __cdecl R_WindowOnSize(HWND hwnd, int sizeType);
+bool __cdecl R_WindowOnSizeEnd(HWND hwnd);
+bool __cdecl R_WindowClientResizePending();
+void __cdecl R_WindowLogFrame(const char *when, HWND hwnd);
 void __cdecl R_StoreWindowSettings(const GfxWindowParms *wndParms);
 void __cdecl R_SetWndParms(GfxWindowParms *wndParms);
 const char *__cdecl R_ClosestRefreshRateForMode(unsigned int width, unsigned int height, int refreshRate);

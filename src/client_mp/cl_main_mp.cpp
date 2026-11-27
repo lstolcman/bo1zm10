@@ -1643,6 +1643,17 @@ void __cdecl CL_Vid_Restart_f()
     memcpy(&cls.vidConfig, &vidConfig, sizeof(cls.vidConfig));
     CG_InitScreenDimensions(0);
     CL_SetupViewport();
+    // Task 27: one line that proves the HUD/viewport followed a maximize or a mouse resize: the client
+    // viewport is the new display size, so the 640x480 virtual UI is scaled to it instead of letterboxed.
+    Com_Printf(
+        0,
+        "bo1_windowsize: vidConfig %ix%i viewport %.0fx%.0f screen %.0fx%.0f\n",
+        cls.vidConfig.displayWidth,
+        cls.vidConfig.displayHeight,
+        scrPlaceFull.realViewportSize[0],
+        scrPlaceFull.realViewportSize[1],
+        scrPlaceFullUnsafe.realViewportSize[0],
+        scrPlaceFullUnsafe.realViewportSize[1]);
 }
 
 static bool s_bo1SndDevicePending; // Task 15: an Options -> Audio change waits for snd_restart / level load

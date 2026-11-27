@@ -9,6 +9,11 @@
 #include <cgame_mp/cg_newDraw_mp.h>
 #include <gfx_d3d/rb_backend.h>
 
+// Task 27: true between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE, i.e. while the user drags the frame or
+// the title bar of the normal windowed frame. WM_SIZE is then ignored and the client rect is applied
+// once when the drag ends (win_wndproc.cpp, case 0x232).
+static bool s_bo1InSizeMove;
+
 unsigned __int8 virtualKeyConvert[146][2] =
 {
   { 0u, 0u },
@@ -316,6 +321,15 @@ int __stdcall MainWndProc(HWND__ *hWnd, UINT uMsg, signed int wParam, LPARAM lPa
                         return DefWindowProcA(hWnd, uMsg, wParam, lParam);
                     result = 1112363332;
                     break;
+                case 0x231u: // Task 27: WM_ENTERSIZEMOVE - the user grabbed the frame/title bar; keep the old
+                             // back buffer while dragging and apply the client rect in WM_EXITSIZEMOVE
+                    s_bo1InSizeMove = 1;
+                    return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+                case 0x232u: // Task 27: WM_EXITSIZEMOVE - apply the client rect the drag ended on
+                    s_bo1InSizeMove = 0;
+                    if ( R_WindowOnSizeEnd(hWnd) )
+                        Cbuf_AddText(0, "vid_restart\n");
+                    return DefWindowProcA(hWnd, uMsg, wParam, lParam);
                 default:
                     return DefWindowProcA(hWnd, uMsg, wParam, lParam);
             }
@@ -440,6 +454,33 @@ LABEL_60:
                         IN_Activate(1);
                 }
                 return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+            case 5u: // Task 27: WM_SIZE - maximize/restore of the normal windowed frame
+                // SIZE_MINIMIZED is ignored inside R_WindowOnSize; during a frame drag the size is only
+                // applied when the drag ends (WM_EXITSIZEMOVE), so a drag does not restart one time per pixel.
+                if ( !s_bo1InSizeMove && R_WindowOnSize(hWnd, (int)wParam) )
+                    Cbuf_AddText(0, "vid_restart\n");
+                return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+            case 0x24u: // Task 27: WM_GETMINMAXINFO - keep a usable client for the mouse resize
+            {
+                // 640x480 is the smallest retail mode and the height the depth-of-field math needs; a
+                // 320x240 client asserted in rb_postfx.cpp (0.68313, 1.09545, 6, 240). R_WindowRequest-
+                // ClientResize clamps a programmatic SetWindowPos to the same floor.
+                int minWidth = 640;
+                int minHeight = 480;
+                LRESULT defResult = DefWindowProcA(hWnd, uMsg, wParam, lParam);
+                if ( lParam && R_WindowCanClientResize(hWnd) )
+                {
+                    tagRECT minRc;
+                    minRc.left = 0;
+                    minRc.top = 0;
+                    minRc.right = minWidth;
+                    minRc.bottom = minHeight;
+                    AdjustWindowRectEx(&minRc, GetWindowLongA(hWnd, GWL_STYLE), 0, GetWindowLongA(hWnd, GWL_EXSTYLE));
+                    ((tagMINMAXINFO *)lParam)->ptMinTrackSize.x = minRc.right - minRc.left;
+                    ((tagMINMAXINFO *)lParam)->ptMinTrackSize.y = minRc.bottom - minRc.top;
+                }
+                return defResult;
+            }
             case 6u:
                 VID_AppActivate((unsigned __int16)wParam, HIWORD(wParam));
                 return DefWindowProcA(hWnd, uMsg, wParam, lParam);

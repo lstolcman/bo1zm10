@@ -737,9 +737,127 @@ void __cdecl R_BorderlessLogWindow(const char *when)
         R_BorderlessWindowDpiAwareness(hwnd));
 }
 
+// Task 27: normal windowed maximize / mouse resize. MainWndProc (src/win32/win_wndproc.cpp) records the
+// client rect Windows produced for a maximize/restore or for a finished frame drag; the next vid_restart
+// applies it to the back buffer and vidConfig instead of r_mode, and the device reset keeps the window rect.
+static int s_clientResizeWidth; // pending client width from WM_SIZE / WM_EXITSIZEMOVE (0 = none)
+static int s_clientResizeHeight;
+static bool s_clientSizedReset; // the current R_ResetDevice keeps the window's client rect (maximize / drag)
+static bool s_inResizeWindow;   // R_ResizeWindow runs on the render thread; ignore the WM_SIZE it causes
+
+bool __cdecl R_WindowCanClientResize(HWND hwnd)
+{
+    // Normal windowed mode only: the renderer owns this HWND and it is neither borderless nor fullscreen.
+    // vidConfig is still 0 while R_CreateWindow runs, so the creation-time WM_SIZE is ignored as well.
+    return hwnd
+        && dx.windowCount > 0
+        && dx.windows[0].hwnd == hwnd
+        && !s_borderlessWindow
+        && !vidConfig.isFullscreen
+        && vidConfig.displayWidth > 0
+        && vidConfig.displayHeight > 0
+        && !s_inResizeWindow;
+}
+
+// Task 27: one line per normal-windowed create/resize/reset with the real style, client and window rect.
+// A log-only (headless) run can prove the frame and the client size from it, and it names the HWND.
+void __cdecl R_WindowLogFrame(const char *when, HWND hwnd)
+{
+    tagRECT client;
+    tagRECT window;
+
+    if (!hwnd)
+        return;
+    memset(&client, 0, sizeof(client));
+    memset(&window, 0, sizeof(window));
+    GetClientRect(hwnd, &client);
+    GetWindowRect(hwnd, &window);
+    Com_Printf(
+        0,
+        "bo1_windowframe: %s: hwnd 0x%08x style 0x%08x exstyle 0x%08x client %ix%i window (%i,%i) %ix%i zoomed %i\n",
+        when,
+        (unsigned int)(DWORD_PTR)hwnd,
+        (unsigned int)GetWindowLongA(hwnd, GWL_STYLE),
+        (unsigned int)GetWindowLongA(hwnd, GWL_EXSTYLE),
+        client.right - client.left,
+        client.bottom - client.top,
+        window.left,
+        window.top,
+        window.right - window.left,
+        window.bottom - window.top,
+        IsZoomed(hwnd) ? 1 : 0);
+}
+
+bool __cdecl R_WindowClientResizePending()
+{
+    return s_clientResizeWidth > 0 && s_clientResizeHeight > 0;
+}
+
+// Returns true when a vid_restart is needed to make the renderer follow this client rect.
+static bool R_WindowRequestClientResize(HWND hwnd)
+{
+    tagRECT client;
+    int width;
+    int height;
+
+    if ( !R_WindowCanClientResize(hwnd) || !GetClientRect(hwnd, &client) )
+        return false;
+    width = client.right - client.left;
+    height = client.bottom - client.top;
+    // -1x-1 (WS_MINIMIZE) and 0x0 are never applied.
+    if ( width < 16 || height < 16 )
+        return false;
+    // Task 27: 640x480 is the smallest retail mode and the height the depth-of-field math is normalised
+    // against (rb_postfx.cpp RB_GetDepthOfFieldBlurFraction). MEASURED: at a 320x240 client the front end
+    // hits the DOF assert "0.0f < smallFrac && smallFrac < mediumFrac && mediumFrac < 1.0f" with
+    // "0.68313, 1.09545, 6, 240" and the game dies, so a programmatic SetWindowPos below the drag minimum
+    // is clamped instead of applied (the mouse path cannot go there: WM_GETMINMAXINFO).
+    if ( width < 640 || height < 480 )
+    {
+        Com_Printf(0, "bo1_windowresize: clamping %ix%i client to 640x480 (smallest retail mode)\n", width, height);
+        if ( width < 640 )
+            width = 640;
+        if ( height < 480 )
+            height = 480;
+    }
+    if ( width == vidConfig.displayWidth && height == vidConfig.displayHeight )
+        return false; // the renderer already matches the client, no restart (also stops a WM_SIZE loop)
+    s_clientResizeWidth = width;
+    s_clientResizeHeight = height;
+    Com_Printf(
+        0,
+        "bo1_windowresize: requested %ix%i client (renderer %ix%i, zoomed %i)\n",
+        width,
+        height,
+        vidConfig.displayWidth,
+        vidConfig.displayHeight,
+        IsZoomed(hwnd) ? 1 : 0);
+    return true;
+}
+
+bool __cdecl R_WindowOnSize(HWND hwnd, int sizeType)
+{
+    if ( !R_WindowCanClientResize(hwnd) )
+        return false;
+    if ( sizeType == 1 ) // SIZE_MINIMIZED: the client rect is 0x0, nothing to apply
+        return false;
+    // SIZE_MAXIMIZED (2) and SIZE_RESTORED (0) both end with the real client rect; IsZoomed() in
+    // R_ResizeWindow then decides whether the maximized size must be kept on later vid_restarts.
+    return R_WindowRequestClientResize(hwnd);
+}
+
+bool __cdecl R_WindowOnSizeEnd(HWND hwnd)
+{
+    // WM_EXITSIZEMOVE: the drag is over, apply the client rect it ended on once.
+    return R_WindowRequestClientResize(hwnd);
+}
+
 void __cdecl R_CheckResizeWindow()
 {
-    if ( Dvar_HasLatchedValue(r_aspectRatio)
+    // Task 27: a maximize/restore or a finished frame drag waits for the same render-thread path as a
+    // latched r_mode/r_fullscreen change.
+    if ( R_WindowClientResizePending()
+        || Dvar_HasLatchedValue(r_aspectRatio)
         || Dvar_HasLatchedValue(r_mode)
         || Dvar_HasLatchedValue(r_fullscreen)
         || Dvar_HasLatchedValue(r_aaSamples)
@@ -772,7 +890,6 @@ void __cdecl R_ResizeWindow()
     Dvar_MakeLatchedValueCurrent((dvar_s*)r_displayRefresh);
     Dvar_MakeLatchedValueCurrent((dvar_s*)r_borderless); // borderless
     R_SetWndParms(&wndParms);
-    R_StoreWindowSettings(&wndParms);
     hwnd = dx.windows[0].hwnd;
     if (!dx.windows[0].hwnd
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_init.cpp", 2739, 0, "%s", "hwnd"))
@@ -780,6 +897,44 @@ void __cdecl R_ResizeWindow()
         __debugbreak();
     }
     R_SetWndParms(&wndParms);
+    // Task 27: a maximize/restore or a finished frame drag resized the client, so the pending client rect
+    // wins over r_mode for this restart. A maximized normal window keeps its client rect on any vid_restart
+    // (the r_mode SetWindowPos below would un-maximize it); s_clientSizedReset makes R_ResetDevice leave
+    // the window rect alone as well. Borderless and fullscreen keep the dvar path untouched.
+    s_clientSizedReset = 0;
+    s_inResizeWindow = true;
+    if (!wndParms.borderless && !wndParms.fullscreen)
+    {
+        const char *reason = 0;
+        tagRECT client;
+        if (R_WindowClientResizePending())
+        {
+            wndParms.displayWidth = s_clientResizeWidth;
+            wndParms.displayHeight = s_clientResizeHeight;
+            s_clientResizeWidth = 0;
+            s_clientResizeHeight = 0;
+            reason = "user resize";
+        }
+        else if (hwnd && IsZoomed(hwnd) && GetClientRect(hwnd, &client))
+        {
+            wndParms.displayWidth = client.right - client.left;
+            wndParms.displayHeight = client.bottom - client.top;
+            reason = "maximized";
+        }
+        if (reason)
+        {
+            wndParms.sceneWidth = wndParms.displayWidth;
+            wndParms.sceneHeight = wndParms.displayHeight;
+            s_clientSizedReset = 1;
+            Com_Printf(
+                0,
+                "bo1_windowresize: applying %ix%i client rect (%s)\n",
+                wndParms.displayWidth,
+                wndParms.displayHeight,
+                reason);
+        }
+    }
+    R_StoreWindowSettings(&wndParms);
     dx.windows[0].width = wndParms.displayWidth;
     dx.windows[0].height = wndParms.displayHeight;
     if (wndParms.borderless)
@@ -796,24 +951,48 @@ void __cdecl R_ResizeWindow()
     else
     {
         exStyle = 0;
-        // Task 14c follow-up: keep the minimize button after vid_restart / a video-setting change, the
-        // same normal-window style R_CreateWindow uses (0x00C80000 -> 0x00CA0000).
-        style = 13107200 | WS_MINIMIZEBOX;
+        // Task 27: the normal windowed frame is minimizable (Task 14c), maximizable and mouse-resizable
+        // (0x00CA0000 -> 0x00CF0000); the borderless and fullscreen branches above are unchanged.
+        style = 13107200 | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME;
+        // Task 27: keep the two state bits Windows owns. Writing WS_MAXIMIZE away would un-maximize the
+        // window the user just maximized (IsZoomed false while the window keeps the maximized rect), and
+        // WS_VISIBLE keeps the SWP_SHOWWINDOW below from being the only thing that re-shows the window.
+        style |= (unsigned int)GetWindowLongA(hwnd, GWL_STYLE) & (WS_VISIBLE | WS_MAXIMIZE);
     }
     rc.left = 0;
     rc.right = wndParms.displayWidth;
     rc.top = 0;
     rc.bottom = wndParms.displayHeight;
     AdjustWindowRectEx(&rc, style, 0, exStyle);
-    SetWindowLongA(hwnd, -16, style);
-    SetWindowPos(
-        hwnd,
-        (HWND)(wndParms.fullscreen - 2),
-        wndParms.x,
-        wndParms.y,
-        rc.right - rc.left,
-        rc.bottom - rc.top,
-        0x60u);
+    if ((unsigned int)GetWindowLongA(hwnd, GWL_STYLE) != style)
+        SetWindowLongA(hwnd, -16, style);
+    if (s_clientSizedReset)
+    {
+        // Task 27: the window already has the client size the user produced (and a maximized window must
+        // not be un-maximized by SetWindowPos); only recalculate the frame for the (unchanged) style.
+        // SWP_SHOWWINDOW keeps what the old SetWindowPos(..., 0x60) did: the windowed style has no
+        // WS_VISIBLE (0x00CF0000), so SetWindowLongA above clears it and this call restores it.
+        SetWindowPos(
+            hwnd,
+            HWND_NOTOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+    else
+    {
+        SetWindowPos(
+            hwnd,
+            (HWND)(wndParms.fullscreen - 2),
+            wndParms.x,
+            wndParms.y,
+            rc.right - rc.left,
+            rc.bottom - rc.top,
+            0x60u);
+    }
+    s_inResizeWindow = false;
     s_borderlessWindow = wndParms.borderless; // borderless
     if (wndParms.borderless)
     {
@@ -842,6 +1021,8 @@ void __cdecl R_ResizeWindow()
             wndParms.displayHeight,
             wndParms.x,
             wndParms.y);
+    if (!wndParms.borderless && !wndParms.fullscreen)
+        R_WindowLogFrame("resized", hwnd);
 }
 
 void __cdecl R_StoreWindowSettings(const GfxWindowParms *wndParms)
@@ -1794,9 +1975,12 @@ char __cdecl R_CreateWindow(GfxWindowParms *wndParms)
             wndParms->x,
             wndParms->y);
         exStyle = 0;
-        // Task 14c: WS_MINIMIZEBOX adds the minimize button to the windowed title bar
-        // (0x10C80000 -> 0x10CA0000); the borderless and fullscreen branches above are unchanged.
-        style = WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        // Task 14c: WS_MINIMIZEBOX adds the minimize button to the windowed title bar.
+        // Task 27: WS_MAXIMIZEBOX enables the maximize button and WM_SYSCOMMAND SC_MAXIMIZE,
+        // WS_THICKFRAME (WS_SIZEBOX) makes the frame mouse-resizable
+        // (0x10C80000 -> 0x10CA0000 -> 0x10CF0000); the client stays 800x600 because
+        // AdjustWindowRectEx below uses this style. Borderless and fullscreen are unchanged.
+        style = WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME;
     }
     rc.left = 0;
     rc.right = wndParms->displayWidth;
@@ -1825,6 +2009,8 @@ char __cdecl R_CreateWindow(GfxWindowParms *wndParms)
         }
         s_borderlessWindow = wndParms->borderless; // borderless
         Com_Printf(8, "Game window successfully created.\n");
+        if (!wndParms->borderless && !wndParms->fullscreen)
+            R_WindowLogFrame("created", wndParms->hwnd);
         return 1;
     }
     else
@@ -2171,6 +2357,10 @@ char __cdecl R_ResetDevice()
     _D3DPRESENT_PARAMETERS_ d3dpp; // [esp+0h] [ebp-74h] BYREF
     GfxWindowParms wndParms; // [esp+3Ch] [ebp-38h] BYREF
     tagRECT rc; // [esp+64h] [ebp-10h] BYREF
+    // Task 27: set by R_ResizeWindow when the window rect already is the client rect we just applied
+    const bool clientSizedReset = s_clientSizedReset;
+
+    s_clientSizedReset = 0;
 
     wndParms.hwnd = dx.windows[0].hwnd;
     wndParms.x = 0;
@@ -2201,12 +2391,19 @@ char __cdecl R_ResetDevice()
     }
     else
     {
-        rc.left = 0;
-        rc.right = wndParms.displayWidth;
-        rc.top = 0;
-        rc.bottom = wndParms.displayHeight;
-        AdjustWindowRectEx(&rc, 0xC80000u, 0, 0);
-        SetWindowPos(wndParms.hwnd, (HWND)0xFFFFFFFE, wndParms.x, wndParms.y, rc.right - rc.left, rc.bottom - rc.top, 0x62u);
+        // Task 27: a maximize/restore or drag reset keeps the client rect the user produced - moving or
+        // resizing the window here would undo a maximize or the drag. The style is read from the window
+        // instead of the old hardcoded 0xC80000 so the frame extents also fit WS_THICKFRAME.
+        if (!clientSizedReset)
+        {
+            rc.left = 0;
+            rc.right = wndParms.displayWidth;
+            rc.top = 0;
+            rc.bottom = wndParms.displayHeight;
+            AdjustWindowRectEx(&rc, GetWindowLongA(wndParms.hwnd, GWL_STYLE), 0, 0);
+            SetWindowPos(wndParms.hwnd, (HWND)0xFFFFFFFE, wndParms.x, wndParms.y, rc.right - rc.left, rc.bottom - rc.top, 0x62u);
+        }
+        R_WindowLogFrame("reset", wndParms.hwnd);
     }
     if (!R_CreateForInitOrReset())
         R_FatalInitError("Couldn't reinitialize after a lost Direct3D device");
