@@ -1,8 +1,42 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state; Task 28 DONE, next is Task 29). State before it, 2026-11-27: Task 27; before that, 2026-11-26:
+Updated: 2026-11-27 (the section below is this session's state; Task 29 DONE, next is Task 30). State before it, 2026-11-27: Task 28; before that, Task 27; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 28) - the waiting panel hid later on a client (DONE)
+## LAST SESSION (2026-11-27, Task 29) - the waiting-panel header overlapped the top border (DONE)
+
+Task 29 is **DONE**; the next queued task is **Task 30** (Tab board: the server IP is missing on the
+host/server — `CG_DrawBackdropServerInfo` in `src/cgame/cg_sp_hud.cpp`, `CL_GetServerIPAddress` in
+`src/client_mp/cl_main_mp.cpp`).
+
+- **Cause:** `SCR_DrawWaitNames` (`src/client_mp/cl_scrn_mp.cpp`) drew the header at `top + 15` with
+  `UI_DrawText`, which anchors the **bottom** of a text cell at `y` (glyphs are drawn upwards from
+  it). The 0.40-scale cell is 19.2 virtual units; its ink landed at `[top - 0.8, top + 13.6]` — 2.3
+  units inside the 1.5-unit top border (frame measurement: border row 259, yellow ink 258-276 at
+  800x600). The row formula had the same sign error: `top + 34 + 16i + 8` is a cell bottom, so the
+  header-to-row gap was 15.2 vu and the first row's ink started at `top + 28.8`.
+- **Fix (1 file, 1 function, 0 new dvars):** the panel reserves a header band,
+  `panelH = 5 + UI_TextHeight(header 0.40)=19 + 5 + 16*names + 6` = `35 + 16n`; header `y = top + 24`;
+  rows start at `rowsTop = top + 29` and each row's text cell is centred in its 16-unit row
+  (`y = rowsTop + 16i + (16 + 15)/2`). `panelW = 320`, `innerW = 292` and the shrink-to-fit width are
+  unchanged; the name list content, the Task 28 show/hide condition and the `bo1_waitnames:` list
+  diagnostics are untouched.
+- **Diagnostics (permanent):** one new line per show / list change:
+  `bo1_waitnames: layout panel=320.0x51.0 top=-25.5 headerY=-1.5 headerH=19.0 rowsTop=3.5
+  rowStep=16.0 rows=1` (virtual units, `headerY` = bottom of the header cell).
+- **Measured (headless first, then headed 800x600 + 1024x768):** header ink clear space under the
+  border, before -> after: 1 name -2.3 -> +6.5 vu; 2 names -2.3 -> +6.5 vu (800x600) and -2.13 ->
+  +7.25 vu (1024x768); 10 names -2.3 -> +6.5 (800x600) and -2.13 -> +6.63 (1024x768). Panels
+  51/67/195 vu tall, every row inside the box, last row 9.4-10 vu above the bottom border. Same
+  numbers headed (host and client) as headless.
+- Exe `build\Release\BO1Zombies.exe` 11,584,512 B (`BO1 6b18cd6-dirty ... Release Win32`). Write-up
+  `docs/task29-wait-panel-layout.md`; JPGs `docs/shots/task29-{before,after}-*`; harnesses
+  `%TEMP%\opencode\task29-headless.ps1`, `task29-10p.ps1`, `task29-headed.ps1`,
+  `task29-measure.ps1` (temp-only).
+- **Limitation:** the row text is centred by the nominal text cell, so a name without descenders
+  keeps ~3.5 vu below its ink; 10 concurrent clients can time out individual clients after the
+  capture (10 renderers on one GPU, as in Task 28) — the layout frames are before that.
+
+## PREVIOUS SESSION (2026-11-27, Task 28) - the waiting panel hid later on a client (DONE)
 
 Task 28 is **DONE**; the next queued task is **Task 29** (the "waiting for players to load" text
 overlaps the box corner — same function, `src/client_mp/cl_scrn_mp.cpp`, panel geometry only).
@@ -212,7 +246,7 @@ criteria.
 | 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | **DONE 2026-11-27**: 1 file `crash-report.zip` after a verified zip; fallbacks keep the folder |
 | 5 | Task 27 | Windowed resize + enable maximize | **DONE 2026-11-27**: maximize 1920x996, 1024x768/1280x720 exact, 640x480 minimum |
 | 6 | Task 28 | "waiting for players to load" hides later on client than server | **DONE 2026-11-27**: client hides 1 frame after its own reveal, same 500+750 ms fade as the host |
-| 7 | Task 29 | "waiting for players to load" text overlaps the box corner | QUEUED |
+| 7 | Task 29 | "waiting for players to load" text overlaps the box corner | **DONE 2026-11-27**: header band +6.5/+7.3 vu clear of the border, rows inside, 1/2/10 names at 800x600+1024x768 |
 | 8 | Task 30 | Tab board: show the server IP on the host/server too | QUEUED |
 | 9 | Task 31 | Options > Game: player name edit box under "Enable Console" | QUEUED |
 

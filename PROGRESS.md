@@ -3,6 +3,36 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 29: "waiting for players to load" header overlapped the panel corner (DONE)
+
+**Reported:** the header text sits too close to the top border of the panel and overlaps the
+corner.
+
+**Cause.** `SCR_DrawWaitNames` (`src/client_mp/cl_scrn_mp.cpp`) drew the header at
+`top + 15` with `UI_DrawText`, but that API anchors the **bottom** of a text cell at `y` (the
+glyphs are drawn upwards from it, `DrawText2D` starts at `y - 0.5*scale` and adds
+`glyph->y0*scale`). The 0.40-scale cell is 19.2 virtual units tall and its ink fills ~15 of
+them, so the ink landed at `[top - 0.8, top + 13.6]` — 2.3 units inside the 1.5-unit top
+border. Measured on the frames: panel border row 259, yellow header ink rows 258-276 at
+800x600. The same wrong sign in the row formula left a 15.2-unit gap between the header and
+the first row and only 8 units above the last row.
+
+**Fix (1 file, 1 function).** The panel reserves a header band: `panelH = padTop(5) +
+headerCell(UI_TextHeight = 19) + headerGap(5) + 16*names + padBottom(6)` = `35 + 16n`,
+header `y = top + 24`, rows start at `rowsTop = top + 29` and each row's text cell is centred
+in its 16-unit row (`y = rowsTop + 16i + 15.5`). `innerW = panelW - 28` and the shrink-to-fit
+width are unchanged; the name list content, the Task 28 show/hide condition and the
+`bo1_waitnames:` list diagnostics are untouched. One new line per show/list change:
+`bo1_waitnames: layout panel=320.0x51.0 top=-25.5 headerY=-1.5 headerH=19.0 rowsTop=3.5
+rowStep=16.0 rows=1`.
+
+**Measured (headless first, then headed 800x600 + 1024x768).** Header ink clear space under
+the border, before -> after: 1 name -2.3 -> +6.5 vu (800x600); 2 names -2.3 -> +6.5
+(800x600) and -2.13 -> +7.25 (1024x768); 10 names -2.3 -> +6.5 (800x600) and -2.13 -> +6.63
+(1024x768). Panels 51/67/195 vu tall, every row inside the box, last row 9.4-10 vu above the
+bottom border. Same numbers headed (host and client) as headless. Full write-up
+`docs/task29-wait-panel-layout.md`, JPGs `docs/shots/task29-*`.
+
 ## 2026-11-27 - Task 28: waiting panel hid later on a client than on the server (DONE)
 
 **Reported:** on the server the "waiting for players to load:" panel disappears at the

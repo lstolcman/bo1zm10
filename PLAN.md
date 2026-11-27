@@ -3101,6 +3101,25 @@ port, record it and continue with the next.
     **Acceptance:** 1-, 2- and 10-player lists at 800x600 and 1024x768; the
     header has clear space from the top and side borders; rows stay inside the
     box; headed JPGs before/after.
+
+    **Status: DONE 2026-11-27 (VERIFIED headless first, then headed 800x600 and
+    1024x768).** Root cause: `UI_DrawText` anchors the *bottom* of a text cell at
+    `y` (glyphs are drawn upwards from it), so the header's `y = top + 15` put its
+    ink at `[top - 0.8, top + 13.6]` — 2.3 vu inside the 1.5-unit top border
+    (measured: border row 259, header ink 258-276 at 800x600). Fix: the panel now
+    reserves a header band — `panelH = padTop(5) + headerCell(`UI_TextHeight` 19) +
+    headerGap(5) + 16n + padBottom(6)` = `35 + 16n`, header `y = top + 24`, rows
+    centred in their 16-unit rows from `rowsTop = top + 29`; `innerW = panelW - 28`
+    and the shrink-to-fit width are kept, the name list and Task 28's show/hide
+    logic are untouched. One new `bo1_waitnames: layout panel=.. top=.. headerY=..`
+    line per show. Measured header ink clear space under the border: before
+    -2.3 vu at every list size/resolution (headed and headless); after +6.5 vu
+    (800x600) / +7.3 vu (1024x768) for 1, 2 and 10 names, last row 9.4-10 vu above
+    the bottom border, every row inside the panel. Write-up
+    `docs/task29-wait-panel-layout.md`; JPGs `docs/shots/task29-*`. Limitation:
+    the vertical centring uses the nominal text cell, so a name without descenders
+    keeps ~3.5 vu below its ink; the 10p runs can time out individual clients after
+    the capture (10 renderers on one GPU, as in Task 28).
 31. **Task 30 - the Tab board shows the server IP on a client but not on the
     server/host** (**QUEUED, user instruction 2026-11-27**).
 
