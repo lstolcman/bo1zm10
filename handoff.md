@@ -2,10 +2,41 @@
 
 Updated: 2026-11-27 (the section below is this session's state). State before it, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 24) - window title is the BO1 build identity (DONE)
+## LAST SESSION (2026-11-27, Task 25) - zombie melee damage unchanged, no revert (DONE)
 
-Task 24 is **DONE**; the next queued task is **Task 25** (zombie damage check/revert),
-in its own fresh subagent. The window and taskbar title is now exactly
+Task 25 is **DONE (VERIFIED-UNCHANGED)**; the next queued task is **Task 26**
+(crash report: only the zip). One zombie swipe removes **60 health** on round 1,
+`MOD_MELEE` (7), on host and pure client, in the current build (`f0c6730`) and in
+the package build (`ff61107-dirty`, package `2026-11-26-16-43-48-0b329ed`):
+
+- Current host t=76200 (default mods only): `bo1_damagescale input 101 scaled 40
+  mod 7`; `bo1_playerdamage damage 60 mod 7 health 40`; `task8_hurt h 100 -> 40`.
+- Current client t=88550: input 102 -> scaled 40, damage 60, health 100 -> 40;
+  second t=90150 input 100 -> scaled 40 -> last stand.
+- Package host t=98850: input 104 -> scaled 41, damage 60, health 100 -> 40.
+- The engine uses `player_meleeDamageMultiplier 0.4` in both builds and the
+  retail `player_damage_override` returns 60; `player_damageMultiplier` (general
+  scale) differs between runs but is not used for MOD_MELEE.
+- `src/game_mp/g_combat_mp.cpp` and `src/game_sp/g_sp_levelstart.cpp` are
+  byte-identical to `0b329ed`; the damage-adjacent commits since are front-end /
+  quit only. `mods/kbcoop`/`task8shots`/`_stack` match the package; `task8_invuln`
+  was off. No revert was made.
+- Verified headless first (default set, host + headless client) then headed: a
+  headed pure client (800x600) took the swipe; host log
+  `task25_health t=96650 before=100 after=40 delta=60`, WM_CLOSE exit 0, no
+  Com_ERROR. The package client asserts in the pre-Task-23 animation path
+  (`xanim.cpp(4395)`) and could not be measured; the package host was.
+- Write-up `docs/task25-zombie-damage.md`; JPGs
+  `docs/shots/task25-headed-client-hit.jpg` (800x600 HUD) and
+  `docs/shots/task25-headed-client-window.jpg` (window + build title).
+  Temp harnesses `%TEMP%\opencode\task25-headed.ps1`,
+  `task25-headed-client.ps1`; probe `build\Release\mods\task25probe` (test-only,
+  inert unless `task25_probe 1`).
+
+## PREVIOUS SESSION (2026-11-27, Task 24) - window title is the BO1 build identity (DONE)
+
+Task 24 is **DONE** (Task 25, the next task in the sequence, is in the section
+above). The window and taskbar title is now exactly
 `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`:
 
 - Clean build at commit `8087fd2`: `BO1Zombies Build 2026-11-27 05:15:18 (8087fd2)`;
@@ -69,7 +100,7 @@ criteria.
 |---|---|---|---|
 | 1 | Task 23 | Fix the 36 host-only zombie anims missing on a pure client (824 vs 860 nodes) | **DONE 2026-11-27**: client 860, resolved 37/37, same leaf names as host |
 | 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | **DONE 2026-11-27**: title is the port build identity, verified headless+headed |
-| 3 | Task 25 | Zombie damage was changed - check and revert it | QUEUED |
+| 3 | Task 25 | Zombie damage was changed - check and revert it | **DONE 2026-11-27**: verified unchanged, 60/swipe current = package = retail |
 | 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | QUEUED |
 | 5 | Task 27 | Windowed resize + enable maximize | QUEUED (promoted from `todos/feature/task14c-window-maximize-resize.md`) |
 | 6 | Task 28 | "waiting for players to load" hides later on client than server | QUEUED |

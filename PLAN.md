@@ -2886,8 +2886,8 @@ port, record it and continue with the next.
     `SetWindowText` was needed. `Com_GetBuildOfficialNameR()` is untouched; the
     dedicated console and crash text are unaffected. Write-up
     `docs/task24-window-title.md`; JPGs `docs/shots/task24-*`.
-26. **Task 25 - zombie damage was changed; check and revert it** (**QUEUED,
-    user instruction 2026-11-27**).
+26. **Task 25 - zombie damage was changed; check and revert it** (**DONE
+    2026-11-27 - VERIFIED-UNCHANGED; user instruction 2026-11-27**).
 
     Reported: "the damage from zombies were changed, check it and this is the
     case, revert it". The check is part of the task: confirm the current
@@ -2916,6 +2916,25 @@ port, record it and continue with the next.
     **Acceptance:** the measured zombie damage equals the pre-change/retail
     value on host and client; no animation or round-flow regression; logs and a
     short before/after table in the write-up.
+
+    **Status: DONE 2026-11-27 (VERIFIED-UNCHANGED, no code change).** One zombie
+    swipe removes **60 health** on round 1, `MOD_MELEE` (7), on host and pure
+    client, in the current build (`f0c6730`) and in the package build
+    (`ff61107-dirty`, package `2026-11-26-16-43-48-0b329ed`): current host
+    `input 101 -> scaled 40 (x0.4)`, `damage 60`, health `100 -> 40`; current
+    client `input 102 -> scaled 40`, `damage 60`; package host `input 104 ->
+    scaled 41`, `damage 60`. Retail is 2 hits down at 100 HP / 4 survive + 5th
+    down at 250 Jugg, i.e. 50 < d <= 62.5, so 60 fits. `g_combat_mp.cpp` and
+    `g_sp_levelstart.cpp` are byte-identical to the package commit; the only
+    damage-adjacent commits since are front-end/quit fixes. `task8_invuln` was
+    off (no `task8_final`). Verified headless first (default mod set, host +
+    headless client) then headed (a headed 800x600 pure client took the swipe;
+    host log `task25_health before=100 after=40 delta=60`; WM_CLOSE exit 0, no
+    Com_ERROR). The package client asserts in the pre-Task-23 animation path
+    (`xanim.cpp(4395)`) and could not be measured; the package host was. No
+    revert was made. Write-up `docs/task25-zombie-damage.md`; JPGs
+    `docs/shots/task25-headed-client-hit.jpg`,
+    `docs/shots/task25-headed-client-window.jpg`.
 27. **Task 26 - crash report: keep only the zip, no extra files** (**QUEUED,
     user instruction 2026-11-27:** "same only zipped, no extra files in crash").
 

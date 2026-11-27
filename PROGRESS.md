@@ -3,6 +3,53 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 25: zombie melee damage is unchanged, no revert (DONE, VERIFIED-UNCHANGED)
+
+**Reported:** "the damage from zombies were changed, check it and this is the case,
+revert it". The check was done against the pre-change package build and retail.
+
+**Measured:** one zombie swipe removes **60 health** on round 1, `MOD_MELEE` (7),
+on the host and on a pure client, in the current build (`f0c6730`) **and** in the
+package build (`ff61107-dirty`, package `2026-11-26-16-43-48-0b329ed`):
+
+| build | role | health | delta | engine input -> scaled | final |
+|---|---|---|---|---|---|
+| current `f0c6730` | host | 100 -> 40 | 60 | 101 -> 40 (x0.4) | 60 |
+| current `f0c6730` | client | 100 -> 40 | 60 | 102 -> 40 | 60 |
+| package `ff61107-dirty` | host | 100 -> 40 | 60 | 104 -> 41 (x0.4) | 60 |
+| retail | player | 2 hits down (100 HP), 4 survive + 5th (250 Jugg) | 50 < d <= 62.5 | - | 60 fits |
+
+The retail `player_damage_override` applies 60 in every run; the engine's
+`player_meleeDamageMultiplier` is 0.4 in both builds. `player_damageMultiplier`
+(the general incoming scale) varied between runs (0.322581 / 0.358423) but
+`MOD_MELEE` does not use it, and the final damage stayed 60.
+
+**Source check:** `src/game_mp/g_combat_mp.cpp` and
+`src/game_sp/g_sp_levelstart.cpp` are byte-identical to the package commit
+(`git diff --stat` empty); the only damage-adjacent commits since `0b329ed` are
+the front-end/quit fixes (`64c9d4b`, `7630ce8`). `mods/kbcoop`, `task8shots` and
+`_stack` match the package; only `task10lobby` differs (lobby script, not
+damage). `task8_invuln` was off (default; no `task8_final`), so it did not mask
+the hit. **No revert was made.**
+
+**Verification:** headless first (`tools\headless.ps1 -Client`, hidden private
+desktop): host solo with the default mod set (no probe) at t=76200
+`input 101 scaled 40`, `damage 60`, health 100->40; host+headless client at
+t=88550/90150 (client 60, then down); package host at t=98850 `input 104 scaled
+41`, `damage 60`. Then headed: a headed pure client (visible 800x600) joined a
+headless listen host and took the swipe; the host log shows
+`task25_health t=96650 before=100 after=40 delta=60`, WM_CLOSE exit 0, no
+Com_ERROR. The package build's client could not be measured because it asserts in
+the pre-Task-23 animation path (`xanim.cpp(4395)`), unrelated to damage.
+
+Write-up `docs/task25-zombie-damage.md`; JPGs
+`docs/shots/task25-headed-client-hit.jpg` (800x600 HUD after the hit) and
+`docs/shots/task25-headed-client-window.jpg` (window incl. the build title).
+Harnesses `%TEMP%\opencode\task25-headed.ps1` and
+`task25-headed-client.ps1`; probe mod `build\Release\mods\task25probe` (test-only,
+inert unless `task25_probe 1`).
+
+
 ## 2026-11-27 - Task 24: window title is the BO1 build identity (DONE)
 
 The window/taskbar title is now `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`
