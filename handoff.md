@@ -1,10 +1,54 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state; Task 30 DONE, next is Task 31). State before it, 2026-11-27: Task 29; before that, Task 28; before that, Task 27; before that, 2026-11-26:
+Updated: 2026-11-27 (the section below is this session's state; **Task 31 DONE, the last task of the
+2026-11-27 set**). State before it, 2026-11-27: Task 30; before that, Task 29; before that, Task 28;
+before that, Task 27; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 30) - the host's Tab board had no server address (DONE)
+## LAST SESSION (2026-11-27, Task 31) - Options > Game player name edit box (DONE, LAST TASK)
 
-Task 30 is **DONE**; the next queued task is **Task 31** (Options > Game: player name edit box).
+Task 31 is **DONE**; no task is queued after it. `Esc > Settings > Game` has `Player Name:` under
+`ENABLE CONSOLE`; it is an edit field on the `name` dvar.
+
+- **Why runtime, not a menu patch:** `options_game` is a compiled menu asset in `code_post_gfx.ff`
+  and the T5 OpenAssetTools build cannot unlink menu assets, so there is no `.menu` source to patch.
+  `UI_BO1PlayerName_PatchMenus` (`src/ui/ui_main.cpp`, called at the end of `UI_LoadIngameMenus`)
+  builds one `ITEM_TYPE_EDITFIELD` (type 5) on the loaded menu. No stock item/order change, no
+  fastfile rebuild, no new mod.
+- **Anchor/row:** "Enable Console" is the `monkeytoy` item (gated by `ui_allowConsole`); in-game it
+  is at `y=-96` (front-end copy `-77`). The new item 83 is at `y=-77`, `rect -75.4664 -77 290 17`,
+  `text "Player Name:"`, `dvar "name"`, `maxChars 31`, with the `monkeytoy` row's `visibleExp`, the
+  label's geometry/colors, `dynamicFlags[0]=0x10004`, and an empty `onFocus` event (the keyboard/pad
+  next-cursor path only accepts rows with one). `bo1_playername_menu 0` disables it;
+  `bo1_playername_dump 1|2` dumps the rows. Permanent line:
+  `bo1_playername: menu 'options_game' row ... item 83 ... maxChars 31 text 'Player Name:'`.
+- **Name path:** edit end (Return/Esc/click/pad Start) -> `CL_BO1ApplyPlayerName` ->
+  `CL_BO1SanitizePlayerName` -> `Dvar_SetStringByName("name")`. The dvar is `ARCHIVE|USERINFO`, so
+  `CL_CheckUserinfo` sends the userinfo like the console `name` command; the server updates
+  `cl->name` / `bgs.clientinfo[].name` (Tab, overhead, lobby feeder). Sanitize = `SV_SanitizeName`:
+  alnum + spaces, first alnum, 31 chars, >=4 alnum, trailing spaces trimmed, `^` colour codes stripped
+  (the field also refuses `^`), invalid/empty -> `Player`. `src/qcommon/common.cpp:3711` now keeps the
+  userinfo bit pending while `cl_paused`, because `CL_CheckUserinfo` sends nothing while the Esc
+  menu pauses the game and the old unconditional clear dropped the change.
+- **Measured (headless first, then headed 800x600):** headless row/focus/typing/sanitize
+  (`abc`->`Player`, 40 chars->31, `A!B@C#D`->`ABCD`, empty->`Player`, spaces kept), pad Start through
+  `UI_KeyEvent(K_BUTTON_START 0x0E)` (editing 1, committed), console `set name ConsoleName` still in
+  `bo1_waitnames`/`task8_headshots`. Headed: the Game tab row under Enable Console, the field with
+  the cursor and `task31 name`, Tab row `task31 name`, `Player1 renamed to task31 name`; a fresh
+  start **without** `+set name` reads `players\config.cfg` (`seta name "task31 name"`, line 321) and
+  shows it; 2p: client `ClientPlayer` -> `client two`, host Tab shows `HostPlayer` + `client two`.
+  No `Com_ERROR`/`Unknown cmd`/focus assert, WM_CLOSE exit 0.
+- **Evidence:** `docs/task31-player-name.md`; JPGs
+  `docs/shots/task31-{game-menu,edited,tab,persisted,host-tab-client,client-renamed}.jpg`; copies
+  `%TEMP%\opencode\task31-*.jpg`; harnesses `%TEMP%\opencode\t31-{headed,2p,headless,sanitize,pad,
+  console}.ps1` (temp-only). Exe `build\Release\BO1Zombies.exe` **11,596,288 B**, banner
+  `BO1 899fba0-dirty 2026-11-27T12:09:15Z Release Win32`.
+- **Limitations:** no physical gamepad (pad Start tested at the UI boundary); the overhead name and
+  the front-end lobby screen were not captured (both read the same server name); the row is
+  text-only like the stock rows of this menu.
+
+## PREVIOUS SESSION (2026-11-27, Task 30) - the host's Tab board had no server address (DONE)
+
+Task 30 is **DONE**; Task 31 was the next queued task and is now done in the section above.
 
 - **Cause:** `CL_GetServerIPAddress` (`src/client_mp/cl_main_mp.cpp`) formatted
   `clc->serverAddress`. A listen host's local client is the loopback channel (`cls.servername
@@ -265,14 +309,13 @@ Diagnostics: `bo1_animtree_check 1|2` (actor tree size/names + parts), `bo1_atr`
 `developer 1`. Remaining open (not Task 23): the client's window lean and the small shift
 back/clipping; the FNV hash `553455173` skip that exists on both 860 trees.
 
-## QUEUED TASK SET (2026-11-27) - nine user tasks saved, NOT STARTED
+## QUEUED TASK SET (2026-11-27) - nine user tasks, ALL NINE DONE
 
 The user gave nine tasks and asked to **save them to `PLAN.md` and `handoff.md`
-only**: "do not execute these tasks. just save them to a plan". No code, config,
-mod, build or runner default was changed; nothing was built or run. The only
-edits are this section and the PLAN task list (new entries 24-32 = **Task
-23..Task 31**). Read those PLAN entries for the full scope, files and acceptance
-criteria.
+only** ("do not execute these tasks. just save them to a plan"). Each was then
+run in its own fresh subagent, in the order below; all nine are DONE. Read the
+PLAN entries (24-32 = **Task 23..Task 31**) for the full scope, files and
+acceptance criteria. Task 31 is the last one; nothing is queued after it.
 
 | user # | Task | Short description | Status |
 |---|---|---|---|
@@ -284,7 +327,7 @@ criteria.
 | 6 | Task 28 | "waiting for players to load" hides later on client than server | **DONE 2026-11-27**: client hides 1 frame after its own reveal, same 500+750 ms fade as the host |
 | 7 | Task 29 | "waiting for players to load" text overlaps the box corner | **DONE 2026-11-27**: header band +6.5/+7.3 vu clear of the border, rows inside, 1/2/10 names at 800x600+1024x768 |
 | 8 | Task 30 | Tab board: show the server IP on the host/server too | **DONE 2026-11-27**: host `192.168.1.21:3094` (default-route), client unchanged; port byte order fixed |
-| 9 | Task 31 | Options > Game: player name edit box under "Enable Console" | QUEUED |
+| 9 | Task 31 | Options > Game: player name edit box under "Enable Console" | **DONE 2026-11-27**: runtime edit field on the `name` dvar, sanitized, userinfo, archived; keyboard+pad, 1p/2p, host+client Tab |
 
 **Order:** Task 23 -> 24 -> 25 -> 26 -> 27 -> 28 -> 29 -> 30 -> 31, strictly
 sequential, each in its own fresh subagent.

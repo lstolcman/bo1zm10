@@ -3,6 +3,69 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 31: Options > Game player name edit box (DONE, LAST TASK)
+
+**Requested:** Esc > Settings > Game, under "Enable Console", add `Player Name:` and an edit box
+that sets the player name.
+
+**Why a runtime row, not a menu patch.** `options_game` is a compiled `menu` asset in the UI
+fastfile (`code_post_gfx.ff` via `ui/ingame_options.txt`), and the T5 OpenAssetTools build has no
+menu asset dumper, so the stock menu cannot be turned into a `.menu` source and rebuilt. The row is
+built on the loaded `menuDef` in `UI_BO1PlayerName_PatchMenus` (`src/ui/ui_main.cpp`), called after
+every in-game menu list is added. No stock item or order changes, no fastfile rebuild, no new mod.
+
+**Row.** The "Enable Console" row is the `monkeytoy` dvar item whose show condition is gated on
+`ui_allowConsole`; in-game it is the copy at `y=-96` (the front-end copy is at `-77`). The new item
+is `ITEM_TYPE_EDITFIELD` (`type 5`), `dvar "name"`, `text "Player Name:"`, `maxChars 31`,
+`rect -75.4664 -77 290 17`, inserted at item 83 directly after the `monkeytoy` item. It copies the
+row's `visibleExp`, the label's geometry/colors, `dynamicFlags[0]=0x10004`, and gets an empty
+`onFocus` event so `Menu_SetNextCursorItem(usedKeyboard=1)` accepts it (Down/Up skipped the row
+without it). One permanent line:
+`bo1_playername: menu 'options_game' row 'bo1_player_name' after 'Enable Console' (item 82 dvar
+'monkeytoy' y -96); new item 83 'bo1_player_name' dvar 'name' rect -75.4664 -77 290 17 maxChars 31
+text 'Player Name:'`.
+`bo1_playername_menu 0` disables it; `bo1_playername_dump 1|2` dumps the rows.
+
+**Name path.** The field writes the `name` dvar on every key (`Item_TextField_HandleKey`, retail).
+When the edit ends (Return/Esc/click/pad Start) `Menu_HandleKey` calls `CL_BO1ApplyPlayerName`:
+sanitize, then `Dvar_SetStringByName("name", ...)`. The name dvar is `ARCHIVE|USERINFO`; the change
+sets `dvar_modifiedFlags |= 2` and `CL_CheckUserinfo` sends `userinfo "..."`, exactly like the
+console `name` command. The server then updates `cl->name` and `level_bgs.clientinfo[].name`, which
+the Tab board and overhead names read. Sanitize mirrors `SV_SanitizeName`: alnum + spaces, first
+char alnum, 31 chars, >=4 alnum, trailing spaces trimmed, `^` colour codes stripped (the field also
+refuses a literal `^`), invalid/empty -> `Player` (never blank). Measured: `abc` -> `Player`, a
+40-char name -> 31 chars, `A!B@C#D` -> `ABCD`, empty -> `Player`, `Spaced Out Name` unchanged.
+
+**Pause fix.** `CL_CheckUserinfo` sends nothing while `cl_paused` (the Esc menu pauses the SP game)
+and `Com_Frame` cleared the userinfo bit every frame, so a pause-menu change was dropped.
+`src/qcommon/common.cpp:3711` now keeps bit 2 while paused; the first unpaused frame sends it. This
+is why the Tab board shows the new name after backing out of the menu, not while it is open.
+
+**Headless first.** `bo1_playername_focus` reached the row through the menu's next-cursor path
+(`itemVisible 1 windowVisible 1 dyn 0x10006`); `bo1_playername_test TestPilot` typed and committed;
+the sanitize table above; `bo1_playername_pad PadTester` (pad Start = `K_BUTTON_START` 0x0E through
+`UI_KeyEvent`) began and committed the edit; `set name ConsoleName` still updated the server list
+(`bo1_waitnames`, `task8_headshots ... ConsoleName`). No `Unknown cmd`/focus assert/`Com_ERROR`.
+
+**Headed 800x600 (real SendInput, PrintWindow).** Esc > Down > Enter > Down x4 > Enter > Down x8 >
+Enter, End + 7 Backspaces, type `task31 name`, Enter, Esc x3, Tab: the Game tab shows the new row,
+the field shows the cursor and the typed text, the Tab board row 1 is `task31 name`, and the game
+prints `Player1 renamed to task31 name`. A second start of the same folder **without** `+set name`
+reads `players\config.cfg` (`seta name "task31 name"`, line 321) and shows it in the menu and the Tab
+board. Two headed players: the client changed `ClientPlayer` to `client two`; the host's Tab shows
+`HostPlayer` and `client two`, the client prints `ClientPlayer renamed to client two`.
+
+**Evidence:** `docs/task31-player-name.md`; JPGs `docs/shots/task31-{game-menu,edited,tab,persisted,
+host-tab-client,client-renamed}.jpg`; copies in `%TEMP%\opencode\task31-*.jpg`. Exe
+`build\Release\BO1Zombies.exe` 11,596,288 B, banner `BO1 899fba0-dirty 2026-11-27T12:09:15Z Release
+Win32`. Harnesses `%TEMP%\opencode\t31-headed.ps1`, `t31-2p.ps1`, `t31-headless.ps1`,
+`t31-sanitize.ps1`, `t31-pad.ps1`, `t31-console.ps1` (temp-only).
+
+**Limitations:** no physical gamepad (the pad Start key path is tested at the UI boundary); the
+overhead name was not captured (it draws only with the crosshair over the player; it reads the same
+`bgs.clientinfo[].name` as the Tab board); the front-end lobby list reads the same server name but
+was not captured.
+
 ## 2026-11-27 - Task 30: the Tab board shows the server address on the host too (DONE)
 
 **Reported:** the Tab scoreboard has the server IP bottom-right on a client but not on the

@@ -3185,6 +3185,34 @@ port, record it and continue with the next.
     show it; reconnect keeps it; host and client; keyboard and gamepad; long and
     empty names handled; no `Unknown cmd`/menu focus assert; JPG evidence.
 
+    **Status: DONE 2026-11-27 (verified headless first, then headed 800x600).** The
+    T5 menu asset cannot be unlinked/rebuilt (no menu dumper in the T5 tools), so the
+    row is built on the loaded `menuDef`: `UI_BO1PlayerName_PatchMenus`
+    (`src/ui/ui_main.cpp`) inserts one `ITEM_TYPE_EDITFIELD` (type 5) after the
+    `monkeytoy` "Enable Console" item (gated by `ui_allowConsole`), item 83 at
+    `rect -75.4664 -77 290 17`, `dvar "name"`, `text "Player Name:"`, `maxChars 31`,
+    with that row's `visibleExp`, the label's geometry/colors,
+    `dynamicFlags[0]=0x10004` and an empty `onFocus` event (the keyboard/pad
+    next-cursor path only accepts rows with one). Edit end ->
+    `CL_BO1ApplyPlayerName` -> `CL_BO1SanitizePlayerName` (`SV_SanitizeName` rule:
+    alnum + spaces, first alnum, 31 chars, >=4 alnum, `^` colour codes stripped,
+    empty -> `Player`) -> `Dvar_SetStringByName("name")`; the dvar is
+    `ARCHIVE|USERINFO`, so the userinfo is resent like the console `name` command.
+    `src/qcommon/common.cpp:3711` keeps the userinfo bit pending while `cl_paused`
+    (the Esc menu pauses the SP game; the old unconditional clear dropped the
+    change). Headless: row/next-cursor diagnostic, `TestPilot`, `abc`->`Player`,
+    40 chars->31, `A!B@C#D`->`ABCD`, empty->`Player`, spaces kept, pad Start
+    (`K_BUTTON_START 0x0E`) began/committed, console `set name ConsoleName` still
+    reached `bo1_waitnames`/`task8_headshots`. Headed: Esc > Settings > Game edited
+    `task31 name`, Tab row `task31 name`, `Player1 renamed to task31 name`; a fresh
+    start without `+set name` read `seta name "task31 name"` from
+    `players\config.cfg`; 2p client `ClientPlayer` -> `client two` and the host's Tab
+    showed `client two`; no `Unknown cmd`/focus assert/`Com_ERROR`, WM_CLOSE exit 0.
+    Write-up `docs/task31-player-name.md`; JPGs `docs/shots/task31-*`. Limitations:
+    no physical gamepad (pad Start tested at the UI boundary), overhead/lobby
+    screens not captured (same `bgs.clientinfo[].name` / server name as Tab), the
+    row is text-only like the stock rows.
+
 ## Dedicated server (earlier plan — superseded by Task 11)
 
 Server box runs the exe in `bo1_headless` **dedicated** mode (no player on the server
