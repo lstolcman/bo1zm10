@@ -204,8 +204,9 @@ On a normal-launch unhandled exception the crash writer shows a bounded dialog:
 `MessageBox` (`Yes` opens the folder, `No` closes). A helper thread shows it and
 the crash thread waits at most 60 s, so an unattended headed crash still exits.
 Dedicated and headless runs never create the dialog. Task 26: when the zip was
-written the text names the **zip path** and says the folder holds no other report
-files; Copy path copies the zip; a missing zip names the folder and asks for
+written the text names the **zip path** and says the report files are inside it
+(and, for an over-cap dump, that `crash.dmp` stays in the folder); Copy path
+copies the zip; a missing zip names the folder and asks for
 `crash.txt`/`report.md`.
 
 Fatal `Com_Error`/`Sys_Error` keep the engine's own error UI (the bundle is
@@ -306,7 +307,8 @@ zip manifest, redacted the same way.
 Task 26 evidence: `docs/shots/task26-crash-zip-only.jpg` (header + one-file
 folder + zip manifest), `task26-explorer-folder-only-zip.jpg` (real Explorer,
 folder with only the zip), `task26-zip-contents.jpg` (real Explorer, zip
-entries) and `task26-crash-dialog.jpg` (real dialog naming the zip).
+entries), `task26-crash-dialog.jpg` (real dialog naming the zip) and
+`task26-crash-dialog-overcap.jpg` (the dialog for a dump kept beside the zip).
 
 ## 11. Limitations
 

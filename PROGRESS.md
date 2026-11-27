@@ -34,8 +34,9 @@ crash.txt); verification failure -> zip deleted, folder kept; dump over
 `bo1_crash_zip_max_mb` -> zip + `crash.dmp` beside it (text staging removed), not
 split and the cap not raised.
 
-**Measured (build `a8613da-dirty`, `BO1Zombies.exe` 11,581,440 B, 07:06:28; all
-under `%TEMP%\opencode\task26`):**
+**Measured (build `a8613da-dirty`, `BO1Zombies.exe` 11,581,440 B, 07:06:28; final
+dialog wording re-check on the `0064861-dirty` working tree at 07:18:27, code
+commit `ba91fd2`; all under `%TEMP%\opencode\task26`):**
 
 | run | folder |
 |---|---|
@@ -47,9 +48,11 @@ under `%TEMP%\opencode\task26`):**
 | headless `bo1_crash_test_zip_fail 1` | 12 files, no zip, `zip_status: failed`, `zip_entries: 0` |
 | headless `bo1_crash_zip_max_mb 0` | zip (10 entries) + `crash.dmp` beside it; layout logged |
 | headed 800x600 client, dialog 0 | 1 file, zip 1,552,084 B, 11 entries (dump 93,519 B MDMP) |
-| headed 800x600 client, dialog on | dialog 427x231 at 16,002 ms naming the zip; WM_CLOSE; folder 1 file; exit 3 after 76 s |
+| headed 800x600 client, dialog on | dialog 427x231 at 16,002 ms naming the zip; IDNO; folder 1 file; exit 3 after 17 s |
+| headed, `bo1_crash_zip_max_mb 0`, dialog on | dialog says the dump was too large for the zip and stays in the folder; folder = zip + `crash.dmp`; exit 3 after 17 s |
 | headed `+bo1_crashreport_zip +bo1_crashreport_open` | "is zip-only ... nothing to rebuild"; Explorer opened with the single zip selected; exit 0 |
 | final re-check after the `dumpAddedToZip` fix (`+bo1_crash_test`) | 1 file, zip 967,223 B, 11 entries (dump 60,622 B inside); cap-0 run keeps `crash.dmp` 56,566 B beside a 10-entry zip |
+| final dialog build `0064861-dirty`, `+bo1_crash_test` | 1 file, zip 966,698 B, 11 entries; `report layout: zip-only (1 file)` |
 
 The zip extracts (Explorer, `Expand-Archive`, `[IO.Compression.ZipFile]`); the
 extracted `crash.dmp` starts with `MDMP`, `crash.txt` with `report_format: 1`.
@@ -57,8 +60,9 @@ No WerFault/Application Error. Nothing under `Documents` was created or deleted.
 
 **Docs/JPG:** `docs/task26-crash-zip-only.md`; `docs/shots/task26-crash-zip-only.jpg`,
 `task26-explorer-folder-only-zip.jpg`, `task26-zip-contents.jpg`,
-`task26-crash-dialog.jpg`. Temp harnesses `%TEMP%\opencode\task26-open.ps1`,
-`task26-zipview.ps1`, `task26-dialog.ps1`, `task26-report-jpg.ps1`.
+`task26-crash-dialog.jpg`, `task26-crash-dialog-overcap.jpg`. Temp harnesses
+`%TEMP%\opencode\task26-open.ps1`, `task26-zipview.ps1`, `task26-dialog.ps1`,
+`task26-dialog-overcap.ps1`, `task26-report-jpg.ps1`.
 
 
 ## 2026-11-27 - Task 25: zombie melee damage is unchanged, no revert (DONE, VERIFIED-UNCHANGED)

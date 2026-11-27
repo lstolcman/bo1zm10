@@ -1,7 +1,8 @@
 # Task 26 - crash report folder holds only `crash-report.zip`
 
 Status: **DONE (2026-11-27)**. Extends Task 16b (`docs/task16b-crash-report.md`).
-User instruction: "same only zipped, no extra files in crash".
+User instruction: "same only zipped, no extra files in crash". Code commits
+`4ee753a` and `ba91fd2` (the second only names the over-cap dump in the dialog).
 
 After a successful crash the report folder now contains **exactly one file**,
 `crash-report.zip`. The staging files are removed only after the zip has been
@@ -22,12 +23,12 @@ no dvar default, no build-system file and no other subsystem changed.
 | `CrashRemoveStaging` | `:2433` | after a verified zip: removes `crash.txt`, `report.md`, `system.txt`, `dvars.txt`, `mods.txt`, `log-tail.txt`, `README.txt`, `console_mp.log`, `games_mp.log`, `bo1_emergency.log`, `bo1_threads.log`, the dump **only when it is inside the zip**, and the `.bo1-crash-report` marker. |
 | `CrashNoteFolderLayout` | `:2462` | re-scans the folder after the removals and records what is actually left (`zip-only`, `zip + crash.dmp`, `zip + leftovers`, `folder, no zip`); the log prints it. |
 | `CrashPruneReports` | `:2315` | a report folder is now recognised by `.bo1-crash-report` **or** `crash-report.zip`, so a zip-only folder (no marker) still counts for the count/size retention and is pruned oldest first. |
-| `CrashFindLatestReport` | `:3216` | the same marker-or-zip rule, so `bo1_crashreport_open` finds zip-only folders. |
-| `Sys_CrashDump_ZipLatest_f` | `:3313` | a zip-only folder has no staging files to rebuild; the command logs `is zip-only (crash-report.zip present, no staging files); nothing to rebuild` instead of failing. |
+| `CrashFindLatestReport` | `:3224` | the same marker-or-zip rule, so `bo1_crashreport_open` finds zip-only folders. |
+| `Sys_CrashDump_ZipLatest_f` | `:3321` | a zip-only folder has no staging files to rebuild; the command logs `is zip-only (crash-report.zip present, no staging files); nothing to rebuild` instead of failing. |
 | `CrashBuildHeader` / `CrashBuildBody` | `:1398` / `:1516` | header gains `dump_in_zip` and `zip_layout`; the body and `report.md` say that the dump inside the zip must be extracted before `cdb`. |
 | `CrashBuildReadme` | `:1606` | "inside crash-report.zip" list plus the three fallbacks; "START HERE" is unchanged. |
-| `CrashDialogThread` / `CrashShowDialogBounded` | `:2700` / `:2772` | when the zip exists the dialog names the **zip path** and "the folder holds no other report files"; Copy path copies the zip. Without a zip it names the folder and asks for `crash.txt` + `report.md`. |
-| cvar help | `:3158` | `bo1_crash_zip` and `bo1_crash_zip_max_mb` describe the removal/fallback behaviour. |
+| `CrashDialogThread` / `CrashShowDialogBounded` | `:2701` / `:2779` | when the zip exists the dialog names the **zip path** and says the report files are inside it; with `dumpKeptBeside` it says the dump was too large for the zip and stays in the folder; Copy path copies the zip. Without a zip it names the folder and asks for `crash.txt` + `report.md`. |
+| cvar help | `:3166` | `bo1_crash_zip` and `bo1_crash_zip_max_mb` describe the removal/fallback behaviour. |
 
 The one-report guard (`InterlockedCompareExchange`), the no-git-at-crash-time
 rule, the dump writer, the stack symbolizer and the retention algorithm are
@@ -97,7 +98,7 @@ extracted `crash.dmp` starts with `MDMP` and `crash.txt` starts with
 | `bo1_crash_zip 0` | the full staging folder, no zip (12 files, marker kept) | README: send `crash.txt` and `report.md`; nothing is removed. |
 | zip failed (real error or `bo1_crash_test_zip_fail 1`) | the full staging folder, no zip; `crash.txt` has `zip_status: failed`, `zip_entries: 0`, `zip_error: ...` | same as above. |
 | zip written but verification failed | the zip is deleted, the full staging folder stays, `zip_status: failed` and the verify message are recorded | same as above. |
-| dump **over** the cap (`bo1_crash_zip_max_mb`, or cap `0`) | `crash-report.zip` **+** `crash.dmp` beside it; all text staging files removed | `crash.txt`/`report.md`/README say `dump_in_zip: no (over bo1_crash_zip_max_mb; the dump stays beside the zip)`; the dump is never silently dropped. |
+| dump **over** the cap (`bo1_crash_zip_max_mb`, or cap `0`) | `crash-report.zip` **+** `crash.dmp` beside it; all text staging files removed | `crash.txt`/`report.md`/README say `dump_in_zip: no (over bo1_crash_zip_max_mb; the dump stays beside the zip)`; the dialog says the dump was too large for the zip and is in the folder too; the dump is never silently dropped. |
 | a staging file cannot be deleted | `crash-report.zip` + the leftover file(s); the log lists the exact path and error | the log line `report layout: zip + N staged files (a removal failed; see the log)`; retention still sees the folder. |
 
 Decision on an oversized dump: it is **left beside the zip**, not split and the
@@ -130,10 +131,14 @@ pruned by the size pass and the current folder stayed zip-only (1,291,696 B).
 ## 6. Dialog and `bo1_crashreport_open`
 
 - The crash dialog selects `crash-report.zip` when it exists (unchanged
-  `CrashOpenFolder`), and the text now names the zip path and says the folder
-  holds no other report files. Headless/dedicated still never show a dialog.
+  `CrashOpenFolder`), and the text now names the zip path and says the report
+  files are inside it; when the dump is over the cap the text says the dump was
+  too large for the zip and stays in the folder (attach only if asked). Headless
+  and dedicated still never show a dialog.
   Screenshot: `docs/shots/task26-crash-dialog.jpg` (427x231, real headed crash,
-  WM_CLOSE by the test harness, process exit 3 after the 60 s helper bound).
+  IDNO by the test harness, process exit 3 after 17 s) and
+  `docs/shots/task26-crash-dialog-overcap.jpg` (same dialog with
+  `bo1_crash_zip_max_mb 0`, zip + `crash.dmp` folder, exit 3 after 17 s).
 - `bo1_crashreport_open` finds a zip-only folder (marker-or-zip) and selects the
   zip in Explorer. Measured: the Explorer window titled with the report folder
   opened and showed the single `crash-report.zip`; the test closed it with
@@ -158,10 +163,13 @@ the report folder is ever passed to `DeleteFileA`/`RemoveDirectoryA`.
 
 Build: incremental Win32 Release from `VsDevCmd -arch=x86`,
 `cmake --build build --config Release -- /p:UseEnv=true`, exit 0;
-`BO1Zombies.exe` **11,581,440 B** (2026-11-27 07:15:27 local), build info
-`a8613da-dirty` (`a8613daea34cbf06874e4d2521224181d57528d5`, branch `main`,
-dirty 1), Release/Win32. Logs `%TEMP%\opencode\task26-build2.log` /
-`task26-build3.log`.
+`BO1Zombies.exe` **11,581,440 B** (2026-11-27 07:18:27 local), build info
+`0064861-dirty` (branch `main`), Release/Win32. That binary was built from the
+working tree that became code commit `ba91fd2` (a rebuild there embeds
+`ba91fd2`); the runs before 07:18 used the same source at `a8613da-dirty` (the
+only later change is the dialog's over-cap wording), so their `build_short` says
+`a8613da-dirty`. Logs `%TEMP%\opencode\task26-build2.log` ..
+`task26-build4.log`.
 
 Every automated crash wrote to `%TEMP%\opencode\task26\...`; nothing under
 `Documents` was created or removed by these tests.
@@ -176,10 +184,12 @@ Every automated crash wrote to `%TEMP%\opencode\task26\...`; nothing under
 | **Zip failure** (`bo1_crash_test_zip_fail 1`) | `zipfail\20261127-070539-a8613da-dirty-server`: 12 files, no zip; `zip_status: failed`, `zip_entries: 0`, `zip_error: simulated failure ...`. |
 | **Over-cap dump** (`bo1_crash_zip_max_mb 0`) | `overcap\20261127-070554-a8613da-dirty-server`: `crash-report.zip` 1,231,539 B (10 entries, no dump) **+** `crash.dmp` 56,566 B; log `report layout: zip + crash.dmp beside it (dump over bo1_crash_zip_max_mb)`; the zip's `crash.txt` says `dump_in_zip: no (over ...)`. |
 | **Headed client** 800x600, `bo1_crash_dialog 0`, `bo1_crash_test_after_ms 15000` | `headed\20261127-070707-a8613da-dirty-client`: **1 file**, zip 1,552,084 B, 11 entries (dump 93,519 B `MDMP`); Explorer screenshots as above. |
-| **Headed dialog** (default dialog on, same crash) | dialog `BO1Zombies crash` 427x231 appeared at 16,002 ms naming `...\crash-report.zip`; harness screenshot + WM_CLOSE; folder `headed2\20261127-071001-a8613da-dirty-client` has **1 file**; exit code 3 after 76 s (60 s helper bound), no WerFault/Application Error. |
+| **Headed dialog** (default dialog on, same crash) | dialog `BO1Zombies crash` 427x231 appeared at 16,002 ms naming `...\crash-report.zip` and "the report files are inside this crash-report.zip" (rebuild `0064861-dirty` at 07:19:31); harness screenshot + IDNO; folder `headed2\20261127-071931-0064861-dirty-client` has **1 file**; exit code 3 after 17 s, no WerFault/Application Error. |
+| **Over-cap dialog** (`bo1_crash_zip_max_mb 0`, headed) | dialog names the zip and says "The dump was too large for the zip and is in this folder too (crash.dmp); attach it only if the developer asks for it."; `headed3\20261127-071901-0064861-dirty-client` has the zip + `crash.dmp`; screenshot `task26-crash-dialog-overcap.jpg`; exit 3 after 17 s. |
 | **`bo1_crashreport_zip` / `_open`** on the zip-only folder (headed, `bo1_autoquit 9000`) | `... is zip-only (crash-report.zip present, no staging files); nothing to rebuild`; `bo1_crashreport_open: <folder>`; an Explorer `CabinetWClass` window titled with the folder showed the single zip; WM_CLOSE, game exit 0. |
 | **Zip opens** (`Expand-Archive` + `[IO.Compression.ZipFile]`, headed zip) | 11 entries listed; extracted `crash.dmp` first bytes `MDMP`, `crash.txt` starts `report_format: 1`. |
 | **Final build re-check** (`bo1_crash_test`, after the last `dumpAddedToZip` fix) | `final\20261127-071534-a8613da-dirty-server`: 1 file, zip 967,223 B, 11 entries, dump 60,622 B inside. `finalcap\20261127-071546-...`: zip 1,233,972 B (10 entries) + `crash.dmp` 56,566 B beside it, log `dump in zip: no (kept beside the zip)`. |
+| **Final dialog build re-check** (`0064861-dirty`, `+bo1_crash_test`) | `final2\20261127-071942-0064861-dirty-server`: 1 file, zip 966,698 B, 11 entries; log `report layout: zip-only (1 file)`. |
 
 No `Application Error 1000`, WerFault or crash loop was seen. The
 `bo1_crash_test*` runs exit non-zero by design (the process is crashing).

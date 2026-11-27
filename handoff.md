@@ -21,16 +21,21 @@ maximize). Code `src/win32/win_crashdump.cpp` only.
   zip and keeps the folder; a dump over `bo1_crash_zip_max_mb` stays beside the
   zip (text staging removed) and `dump_in_zip: no` says so. No split, cap not
   raised.
-- Measured on `a8613da-dirty` (exe 11,581,440 B, 2026-11-27 07:06:28): headless
+- Measured on `a8613da-dirty` (exe 11,581,440 B, 2026-11-27 07:06:28; dialog
+  re-check on the `0064861-dirty` tree that became code commit `ba91fd2`):
+  headless
   `+bo1_crash_test` and `bo1_crash_test_after_ms 6000` -> 1 file (zip 963,968 B /
   1,288,146 B); headed 800x600 -> 1 file (zip 1,552,084 B, dump 93,519 B); dialog
-  427x231 names the zip (exit 3 after the 60 s bound); retention keep_reports 1
+  427x231 names the zip (exit 3 after 17 s with IDNO); with `bo1_crash_zip_max_mb
+  0` the dialog also says the dump stays in the folder and the folder is zip +
+  `crash.dmp`; retention keep_reports 1
   and keep_mb 1 pruned the older zip-only folders; over-cap run -> zip +
   crash.dmp; zip-disabled/zip-fail runs keep 12 files. Nothing under `Documents`
   was created or removed.
 - Write-up `docs/task26-crash-zip-only.md`; JPGs `docs/shots/task26-crash-zip-only.jpg`,
   `task26-explorer-folder-only-zip.jpg`, `task26-zip-contents.jpg`,
-  `task26-crash-dialog.jpg`. Temp harnesses `%TEMP%\opencode\task26-*.ps1`.
+  `task26-crash-dialog.jpg`, `task26-crash-dialog-overcap.jpg`. Temp harnesses
+  `%TEMP%\opencode\task26-*.ps1`.
 
 ## PREVIOUS SESSION (2026-11-27, Task 25) - zombie melee damage unchanged, no revert (DONE)
 
