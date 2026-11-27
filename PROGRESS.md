@@ -3,6 +3,37 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 36 DONE (rawfile pool 1024 -> 2048)
+
+`POOLSIZE_RAWFILE` is 2048 (`src/database/db_registry.cpp:99`). The 1024-entry pool was
+exhausted on the SP front end + MP code zones + mods before the `mp_array` map rawfiles
+(`reason: sys_error`, `Exceeded limit of 1024 'rawfile' assets`, reports
+`20261127-165700`, `20261127-165916`, `20261127-181631`). `g_RawFilePool` was already
+`XAssetPool<RawFile, POOLSIZE_RAWFILE_MOD>` (2048), so no memory was added.
+
+- **Build:** `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release Win32`, exe 11,609,600 B,
+  SHA-256 `2C06E5751680848E0D37EEA52339F4A9D9DDCBB48C51E6E15DB482AF57722574`; no new
+  warning (`%TEMP%\opencode\t36-build-1.log`).
+- **Headless `listassetpool 36`:** front end 659; Kino 778; Five 771; Kino -> `mp_array`
+  1031; private host+guest 778/778; dedicated 778; dedicated chain
+  Kino -> Five -> Kino -> `mp_array` 778/771/778/1031. No `Exceeded limit` line for any
+  asset type in any log.
+- **Headed 800x600 normal host, `cg_drawBudgets 2` + `cg_drawFPS 1`:** Kino 674/2048
+  (`fx 387/500` heaviest other), Five 672/2048 (`fx 368/500`), private host + guest
+  674/2048 (host/guest 778/778, no assert), `Host 10 Players` shape 674/2048 (778),
+  `mp_array` 872/2048 (`image 4268/4096` red by the count, `stringtable 536/576` yellow;
+  no pool error). Max rawfile **1031/2048 (50.3%)**, below 1400: comfortable, the pool
+  was not raised further. JPGs `docs/shots/task36-*.jpg`.
+- **Found while testing (pre-existing, not caused by the change):** the
+  `cscr_stringlist.cpp(142)` teardown assert (reports `193152` ... `203647`, same assert
+  on `6d978c5` before Task 35/36), and the `r_image.cpp(225)` image-list assert (new
+  signature `195647`): an independent decompilation counter bug where
+  `data->xmodelPieces++` advances by 12, so the 7168 cap trips after ~598 images. It is
+  reachable only through `cg_drawFPS 2` (A/B reproduced on the base `1ed1e7f` binary,
+  `200127`); use `cg_drawFPS 1` + `cg_drawBudgets 2` for the pool overlay.
+- Write-up `docs/task36-rawfile-pool-2048.md`; the debug-overlay command is also in
+  `README.md` (left uncommitted because that file carries the owner's WIP).
+
 ## 2026-11-27 - Task 35 DONE (onlinegame = network session)
 
 `onlinegame` now means "this process is in a network session". The private-match

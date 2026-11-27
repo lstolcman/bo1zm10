@@ -1,17 +1,44 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (Task 35: `onlinegame` = "this process is in a network session",
-DONE; the private-match guest assert is fixed, see
-`docs/task35-onlinegame-session.md`). **Task 36** (rawfile pool 1024 -> 2048 +
-two-map stress) is queued **TO BE STARTED**; its spec is in
-`dev/tasks/task36-rawfile-pool-2048/`, with a short pointer in `PLAN.md` /
-`PROGRESS.md`. The section below is Task 35; Task 34 remains DONE. State before
-it, 2026-11-27: Task 34 user-verified; before that, Task 32+33 joint check PASS
-on `921d4eb`; before that, Task 33; before that, Task 32; before that, the
-Tasks 23-31 joint verification; before that, Task 31; before that, Task 30;
-before that, 2026-11-26:
+Updated: 2026-11-27 (**Task 36: rawfile pool 1024 -> 2048, DONE**; max rawfile
+**1031/2048 (50.3%)**, no `Exceeded limit`, no pool raise, see
+`docs/task36-rawfile-pool-2048.md`). Task 35 remains DONE; **no task is queued next**.
+State before Task 36: Task 35; before that Task 34; before that the Tasks 32+33 joint
+check PASS on `921d4eb`; before that Task 33; before that Task 32; before that the
+Tasks 23-31 joint verification; before that Task 31; Task 30; 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 35) - onlinegame = network session (DONE)
+## LAST SESSION (2026-11-27, Task 36) - rawfile pool 2048 (DONE)
+
+- **Symptom fixed:** the listen-server client's `Exceeded limit of 1024 'rawfile'
+  assets` on the move into `mp_array` (reports `20261127-165700`, `165916`, `181631`);
+  the resident SP front end + MP code zones + mods filled 1024 before the map rawfiles.
+- **Code:** `POOLSIZE_RAWFILE` 1024 -> 2048 (`src/database/db_registry.cpp:99`, comment
+  only). `g_RawFilePool` was already `POOLSIZE_RAWFILE_MOD` (2048), so no memory was
+  added; nothing was raised above 2048. No other source file changed.
+- **Build:** `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release Win32`, exe 11,609,600 B,
+  SHA-256 `2C06E5751680848E0D37EEA52339F4A9D9DDCBB48C51E6E15DB482AF57722574`; no new
+  warning (`%TEMP%\opencode\t36-build-1.log`).
+- **Measured:** `listassetpool 36`: front end 659, Kino 778, Five 771,
+  Kino -> `mp_array` 1031, private host+guest 778/778, dedicated 778, dedicated chain
+  778/771/778/1031. Headed 800x600 `cg_drawBudgets 2` + `cg_drawFPS 1`: Kino
+  674/2048, Five 672/2048, host+guest 674/2048, Host-10 shape 674/2048, `mp_array`
+  872/2048. **Max 1031/2048**, comfortable; no `Exceeded limit` for any type.
+- **Other pools:** heaviest `fx 387/500` on Kino (`fx 368/500` on Five). At the
+  `mp_array` team screen the overlay shows `image 4268/4096` red and `stringtable
+  536/576` yellow; `DB_GetAssetTypeUsageInfo` counts hash/override entries, so the
+  image row can read >100% without an allocation error (no `Exceeded limit` logged).
+- **Pre-existing, not from this change:** the `cscr_stringlist.cpp(142)` teardown assert
+  (reports `193152`-`203647`, same on `6d978c5`); a new `r_image.cpp(225)` image-list
+  assert seen through `cg_drawFPS 2` (report `195647`) is an independent decompilation
+  bug: `data->xmodelPieces++` advances by 12, so the 7168 cap trips after ~598 images.
+  A/B reproduced on the base `1ed1e7f` binary (`200127`). Use `cg_drawFPS 1` +
+  `cg_drawBudgets 2` for the overlay; the command is in `README.md` (left uncommitted,
+  owner WIP) and `docs/task36-rawfile-pool-2048.md`.
+- **Not covered:** the spec's headless 10-client stress (per-process rawfile count, no
+  growth with clients; 10-player joins are Task 9); `mp_array` stops at team select; the
+  `r_image.cpp(225)` and teardown asserts were not fixed.
+
+## PREVIOUS SESSION (2026-11-27, Task 35) - onlinegame = network session (DONE)
 
 - **Symptom:** private-match guest assert `com_gamemodes.cpp(52): onlinegame &&
   onlinegame->current.enabled` (`ValidateGameModes <- SCR_UpdateFrame`, map

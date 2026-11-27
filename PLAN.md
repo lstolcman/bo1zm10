@@ -3636,14 +3636,29 @@ port, record it and continue with the next.
     `map_rotate` path is unmarked); the 1024 rawfile limit still hits a long host
     run (Task 36).
 
-36. **Task 36 - rawfile pool 1024 -> 2048 + two-map stress** (**TO BE STARTED**).
-    Spec: `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md`.
+36. **Task 36 - rawfile pool 1024 -> 2048 + two-map stress** (**DONE**, 2026-11-27).
+    Spec: `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md`; write-up
+    `docs/task36-rawfile-pool-2048.md`.
 
-    Raise `POOLSIZE_RAWFILE` to 2048 (the pool array is already 2048 entries, so no
-    memory), then stress Kino/Five and the `mp_array` transition with
-    `cg_drawBudgets 2`. If usage reaches >= 1800/2048 (yellow), stop and ask the
-    user before raising further. Full method and reporting protocol are in the task
-    file; the result goes at its bottom after the `---`.
+    Raised `POOLSIZE_RAWFILE` to 2048 (`src/database/db_registry.cpp:99`; the pool array
+    was already `POOLSIZE_RAWFILE_MOD`, 2048, so no memory) and stressed Kino/Five and
+    the `mp_array` transition with `cg_drawBudgets 2`. Build
+    `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release Win32`, exe 11,609,600 B, SHA-256
+    `2C06E5751680848E0D37EEA52339F4A9D9DDCBB48C51E6E15DB482AF57722574`, no new warning.
+
+    **Result:** max rawfile **1031/2048 (50.3%)** from `listassetpool 36` at the
+    `mp_array` transition; overlay values Kino 674/2048, Five 672/2048, host + guest
+    674/2048, `mp_array` 872/2048. Front end 659, Kino 778, Five 771, dedicated 778,
+    host/guest 778/778. No `Exceeded limit` for any asset type; comfortable (< 1400), the
+    pool was not raised further. Heaviest other pool `fx 387/500` on Kino (`fx 368/500`
+    on Five); the `mp_array` overlay reads `image 4268/4096` red (hash/override count, no
+    pool error) and `stringtable 536/576` yellow. The `cscr_stringlist.cpp(142)`
+    teardown assert (reports 193152-203647; same on `6d978c5`) and the independent
+    `r_image.cpp(225)` image-list assert (new signature 195647, A/B reproduced on base
+    `1ed1e7f` 200127; `data->xmodelPieces++` advances by 12 so the 7168 cap trips after
+    ~598 images, only via `cg_drawFPS 2`) are pre-existing, not from this change; the
+    overlay uses `cg_drawFPS 1`. JPGs `docs/shots/task36-*.jpg`; the debug-overlay
+    command is in `README.md` (uncommitted, owner WIP) and the doc.
 
 ## Dedicated server (earlier plan — superseded by Task 11)
 
