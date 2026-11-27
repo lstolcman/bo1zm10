@@ -3692,6 +3692,24 @@ port, record it and continue with the next.
 
     Do not touch `POOLSIZE_RAWFILE`; the rawfile max stays 1031/2048.
 
+40. **Task 40 - headed private-match rename to "CREATE MATCH"** (**TO BE
+    STARTED**, 2026-11-28). Spec:
+    `dev/tasks/task40-create-match-rename/task40-create-match-rename.md`.
+    (Tasks 38 and 39 are documented in `docs/task38-console-connect-local-server.md`
+    and `docs/task39-client-actor-anims-after-join.md`; they are not numbered
+    in this list.)
+
+    Run the owner's headed command (`fs_b`/`fs_h` of the agent's choice,
+    `fs_cdpath` = the install, `fs_mods "kbcoop task8shots task10lobby"`), press
+    any key, then drive Zombies -> Online -> Private Match with real SendInput
+    key events (pattern: `%TEMP%\opencode\bo1-private-input.ps1`). Rename the
+    private-match entry to `CREATE MATCH` and verify it on screen and in the
+    log. The stock private lobby has no name field, so the working reading is
+    a runtime UI label override (`MENU_PRIVATE_MATCH` -> `CREATE MATCH`) beside
+    the other patches in `src/ui/ui_shared.cpp`; confirm the target before
+    editing code. Evidence: 800x600 shots of the Online menu and the lobby plus
+    the `onlinegame 1` / `xblive_privatematch 1` log lines.
+
 41. **Task 41 - warning-free Release build + `/god` late-join 3-minute soak**
     (**TO BE STARTED**, 2026-11-28). One branch
     `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`); do not stage
