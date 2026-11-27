@@ -363,6 +363,11 @@ void __cdecl UI_OpenToastPopup(
                 int toastPopupDuration);
 void __cdecl UI_DrawMapLevelshot(int localClientNum);
 void __cdecl UI_LoadIngameMenus(int contextIndex);
+// Task 34: the Options > Game name field is being edited. CL_CheckUserinfo holds the userinfo back until the
+// commit (Esc/Enter/click) applies the sanitized name, so the front end does not send a rename per keystroke.
+bool UI_BO1PlayerName_IsEditing();
+// Task 34: swap the stock menu asset back into dc->Menus before the UI hunk (holding the patched copy) is freed.
+void UI_BO1PlayerName_ForgetCopies();
 unsigned __int8 __cdecl UI_ToUpper_CodePage_1250(unsigned __int8 character);
 unsigned __int8 __cdecl UI_ToUpper_CodePage_1251(unsigned __int8 character);
 unsigned __int8 __cdecl UI_ToUpper_CodePage_1252(unsigned __int8 character);

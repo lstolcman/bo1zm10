@@ -1,13 +1,37 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (Task 32+33 joint check **PASS** on `921d4eb`, no code changed; see
-`docs/task32-33-verification.md`) — the section below is Task 33; **Task 33 is DONE** and
-Tasks 23-32 still
-pass together on their builds). State before it, 2026-11-27: Task 32; before that, the
-Tasks 23-31 joint verification; before that, Task 31; before that, Task 30; before that,
-2026-11-26:
+Updated: 2026-11-27 (Task 34: player-name cursor/main-menu commit/quit and map-load crash,
+DONE and user-verified; see `docs/task34-player-name-cursor-and-quit.md`). The section below is
+Task 34; Task 33 remains DONE. State before it, 2026-11-27: Task 32+33 joint check PASS on
+`921d4eb`; before that, Task 33; before that, Task 32; before that, the Tasks 23-31 joint
+verification; before that, Task 31; before that, Task 30; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 33) - sound device names folded to ASCII (DONE)
+## LAST SESSION (2026-11-27, Task 34) - player-name cursor, rename messages, map-load/quit crash (DONE)
+
+- **Cursor:** `CL_ScaledMilliseconds` (`src/client_mp/cl_main_mp.cpp`) now returns
+  `cls.realtime + cl_pausedRealtime`; SP freezes `cls.realtime` while paused, which froze the
+  stock `_` blink in `RB_DrawCursor`. The `|` change was tried and reverted at the user's
+  request; every edit field keeps `_`.
+- **Main-menu rename spam:** `CL_CheckUserinfo` and the `dvar_modifiedFlags & 2` clear in
+  `Com_Frame` hold the USERINFO bit while `UI_BO1PlayerName_IsEditing()`; the commit
+  (`CL_BO1ApplyPlayerName`) sends one sanitized name. The log shows only commit lines.
+- **Map-load and Quit crashes:** the row used to replace the fastfile `options_game` asset's
+  `items`/`itemCount` with a UI-hunk array. `Mark_menuDef_t` and `DB_DynamicCloneMenu` read the
+  asset after the hunk was freed; `Menus_Close`/`UI_CloseAll` could too. `UI_BO1PlayerName_PatchMenu`
+  now builds a `menuDef` copy in the hunk and installs it in `dc->Menus`; the asset stays stock.
+  `UI_BO1PlayerName_ForgetCopies` puts the stock asset pointer back into `dc->Menus` before the UI
+  zone is freed (`Com_UnloadFrontEnd` and the 0x4000000 branch of `DB_LoadXAssets`).
+- **Front-end row:** the front end and the in-game Game tab load different `options_game`
+  instances; `UI_LoadIngameMenus` now patches every freshly loaded menu list (`ui/ingame.txt`,
+  `ui/menus.txt`, `ui/patch_menus.txt`, `ui/ingame_options.txt`).
+- **Evidence:** user, 800x600 window: solo map loads, `_` blinks, name edits, main-menu row is
+  back, Quit reaches the main menu. Harness `build\run\t34-quit5`: `Server: frontend`, no
+  `BO1_HEADLESS CRASH`. Crash reports before: `20261127-161829-01257f7-dirty-client`,
+  `20261127-162233-6d978c5-dirty-client`; no new report after the fix.
+- **Not changed:** the user's "1 s between menus" is not submenu open (no openFade/openSlide)
+  or the highlight (moves immediately); still to identify, likely a front-end 3D transition.
+
+## PREVIOUS SESSION (2026-11-27, Task 33) - sound device names folded to ASCII (DONE)
 
 Task 33 is **DONE**; no task is queued next in the 2026-11-27 set. Tasks 23-32 are
 unchanged.

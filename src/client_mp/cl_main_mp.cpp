@@ -3411,6 +3411,7 @@ void __cdecl CL_CheckUserinfo(int localClientNum)
 
     if ( CL_GetLocalClientConnectionState(localClientNum) >= 5
         && !cl_paused->current.integer
+        && !UI_BO1PlayerName_IsEditing() // Task 34: send one sanitized name on commit, not a rename per key
         && (dvar_modifiedFlags & 2) != 0 )
     {
         v1 = Dvar_InfoString(localClientNum, 2);
@@ -3713,7 +3714,10 @@ int __cdecl CL_UIRealtime()
 
 int __cdecl CL_ScaledMilliseconds()
 {
-    return cls.realtime;
+    // The edit cursor's blink in RB_DrawCursor uses this clock. SP freezes cls.realtime while paused
+    // (CL_RunOncePerClientFrame moves the paused span to cl_pausedRealtime), so the in-game pause menu
+    // left the cursor in whichever half of the blink it was in: often hidden for the whole edit.
+    return cls.realtime + cl_pausedRealtime;
 }
 
 void __cdecl CL_InitRef()

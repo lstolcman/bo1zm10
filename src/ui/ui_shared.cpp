@@ -9403,6 +9403,8 @@ void __cdecl Item_TextField_Paint(int localClientNum, UiContext *dc, itemDef_s *
         font = Item_GetFont(dc->contextIndex, item);
         if (item == g_editItem && g_editingField)
         {
+            // Task 34: keep the stock overstrike '_' for every edit field. The blink is time based in
+            // RB_DrawCursor and now advances while paused (CL_ScaledMilliseconds).
             cursor = Key_GetOverstrikeMode(dc->contextIndex) != 0 ? 95 : 124;
             rect = Window_GetRect(&item->window);
             UI_DrawTextWithCursor(

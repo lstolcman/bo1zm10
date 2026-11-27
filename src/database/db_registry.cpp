@@ -1,4 +1,5 @@
 #include "db_registry.h"
+#include <ui/ui_main.h> // Task 34: drop the hunk options_game copy before the UI zone is freed
 #include <universal/profile.h>
 #include <clientscript/cscr_parsetree.h>
 #include <gfx_d3d/rb_resource.h>
@@ -3591,6 +3592,8 @@ void __cdecl DB_LoadXAssets(XZoneInfo *zoneInfo, unsigned int zoneCount, int syn
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x200000);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x1000000);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x800000);
+            if ( (zoneInfo[j].freeFlags & 0x4000000) != 0 )
+                UI_BO1PlayerName_ForgetCopies(); // Task 34: restore the asset pointer before the hunk dies
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x4000000);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x2000000);
             DB_UnloadXAssetsMemoryForZone(zoneInfo[j].freeFlags, 0x10000000);

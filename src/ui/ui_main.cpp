@@ -4011,6 +4011,36 @@ static void UI_ModLockMainMenu_PatchMenus(UiContext *dc)
 static const dvar_t *bo1PlayernameMenu;
 static const dvar_t *bo1PlayernameDump;
 
+// Task 34: the options_game menuDef belongs to the UI fastfile. Writing the runtime row into that asset made the
+// database see a menu whose item array lived in the UI hunk: Mark_menuDef_t and DB_DynamicCloneMenu followed the
+// freed pointer on a fastfile unload/reload (solo map load and quit to the front end both crashed). The patch
+// therefore builds a menuDef copy in the UI hunk and puts the copy in dc->Menus; the asset stays stock and every
+// DB walk/clone keeps using the stock item array.
+bool UI_BO1PlayerName_IsEditing()
+{
+    return g_editingField && g_editItem && g_editItem->dvar && !I_stricmp(g_editItem->dvar, "name");
+}
+
+// Task 34: the copy installed in dc->Menus lives in the UI hunk. Before that hunk is freed, swap the stock
+// asset back into dc->Menus; a stale hunk pointer in the menu list crashed Menus_Close/UI_CloseAll at shutdown.
+struct BO1PlayerNameMenuCopy
+{
+    menuDef_t *copy;
+    menuDef_t *source;
+};
+static BO1PlayerNameMenuCopy s_bo1PlayerNameCopies[4];
+static int s_bo1PlayerNameCopyCount;
+
+void UI_BO1PlayerName_ForgetCopies()
+{
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    for ( int i = 0; i < s_bo1PlayerNameCopyCount; ++i )
+        for ( int m = 0; m < dc->menuCount; ++m )
+            if ( dc->Menus[m] == s_bo1PlayerNameCopies[i].copy )
+                dc->Menus[m] = s_bo1PlayerNameCopies[i].source;
+    s_bo1PlayerNameCopyCount = 0;
+}
+
 static const char *UI_BO1ItemText(const itemDef_s *item)
 {
     if ( !item || !item->typeData.textDef )
@@ -4090,7 +4120,7 @@ static float UI_BO1TextRightEdge(int contextIndex, itemDef_s *item, const char *
     return left + width;
 }
 
-static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
+static void UI_BO1PlayerName_PatchMenu(UiContext *dc, menuDef_t *menu)
 {
     if ( !bo1PlayernameMenu )
     {
@@ -4102,13 +4132,23 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
     if ( !bo1PlayernameMenu->current.enabled )
         return;
 
-    for ( int m = 0; m < dc->menuCount; ++m )
+    if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "options_game") )
+        return;
+    if ( Menu_FindItemByName(menu, "bo1_player_name") )
+        return; // already patched (the menu asset survives UI_Init; do not insert twice)
+
+    // Build the row on a UI-hunk copy of the menuDef. The fastfile asset itself must keep its stock items/count:
+    // the DB walker and DB_DynamicCloneMenu read the asset again on a fastfile unload/reload, after the UI hunk
+    // (and this row) is gone.
+    menuDef_t *sourceMenu = menu;
+    menu = (menuDef_t *)UI_Alloc(sizeof(menuDef_t), 4);
+    memcpy(menu, sourceMenu, sizeof(menuDef_t));
+    if ( s_bo1PlayerNameCopyCount < (int)ARRAY_COUNT(s_bo1PlayerNameCopies) )
     {
-        menuDef_t *menu = dc->Menus[m];
-        if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "options_game") )
-            continue;
-        if ( Menu_FindItemByName(menu, "bo1_player_name") )
-            continue; // already patched (the menu asset survives UI_Init; do not insert twice)
+        BO1PlayerNameMenuCopy &entry = s_bo1PlayerNameCopies[s_bo1PlayerNameCopyCount++];
+        entry.copy = menu;
+        entry.source = sourceMenu;
+    }
 
         // "Enable Console" row: the monkeytoy dvar item. Two copies exist (in-game and front end); the in-game one
         // is the one higher on the screen (smaller y), and its visibleExp is what the new row copies.
@@ -4125,7 +4165,7 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
         {
             if ( bo1PlayernameDump->current.integer || Dvar_GetBool("bo1_headless_client") )
                 Com_Printf(16, "bo1_playername: menu 'options_game' has no monkeytoy (Enable Console) row; not patched\n");
-            continue;
+            return;
         }
 
         // A stock Game tab row is three separate painted items at the same y: a type 0 style 3 'white' bar
@@ -4339,6 +4379,16 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
             menu->cursorItem[0] += newItemCount;
         menu->itemCount += newItemCount;
 
+        // The UI must use the copy from now on (Menus_FindByName, focus, paint, the pause menu's options_game).
+        for ( int i = 0; i < dc->menuCount; ++i )
+        {
+            if ( dc->Menus[i] == sourceMenu )
+            {
+                dc->Menus[i] = menu;
+                break;
+            }
+        }
+
         Com_Printf(16,
             "bo1_playername: menu '%s' after 'Enable Console' (item %d dvar '%s' y %g): inserted %d items at %d, "
             "row y %g (3 items: bar, label, value)\n",
@@ -4413,7 +4463,16 @@ static void UI_BO1PlayerName_PatchMenus(UiContext *dc)
                         UI_BO1ItemTextValue(item));
             }
         }
-    }
+}
+
+static void UI_BO1PlayerName_PatchMenuList(UiContext *dc, MenuList *menuList)
+{
+    if ( !menuList || !menuList->menus )
+        return;
+    // Patch only menus from the list that was just loaded; its menuDefs are current assets. Iterating dc->Menus
+    // could touch a menuDef left over from the previous UI zone (its item array is freed).
+    for ( int i = 0; i < menuList->menuCount; ++i )
+        UI_BO1PlayerName_PatchMenu(dc, menuList->menus[i]);
 }
 
 void __cdecl UI_LoadIngameMenus(int contextIndex)
@@ -4425,11 +4484,16 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
     if ( !g_ingameMenusLoaded[contextIndex] )
     {
         g_ingameMenusLoaded[contextIndex] = 1;
+        // Task 34: a new UI load starts with no edit in progress; the previous menuDef copy (if any) belonged to
+        // the old UI hunk and is no longer used.
+        g_editingField = 0;
+        g_editItem = nullptr;
         // zombies: UI_LoadIngameMenus loads both SP lists (SP 0x00523090).
         v1 = va("%singame.txt", zombiemode && zombiemode->current.enabled ? "ui/" : "ui_mp/");
         menuList = UI_LoadMenus(v1, 3);
         uiInfo = UI_UIContext_GetInfo(contextIndex);
         UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
+        UI_BO1PlayerName_PatchMenuList(&uiInfo->uiDC, menuList); // Task 31/34: any options_game in this list
         // zombies: the SP front end's menus. SP UI_Load (SP 0x00837c10, from CL_InitUI 0x005a2340 -> UI_Init
         // 0x0052dd00) adds ui/code.txt (fast files), ui/menus.txt and ui/patch_menus.txt; frontend.ff holds
         // ui/menus.txt (main.menu, main_online.menu, levels.menu, ...). KB's UI_Load runs before the level's
@@ -4451,7 +4515,10 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
                     continue;
                 menuList = UI_LoadMenus(spMenuFile, 3);
                 if ( menuList )
+                {
                     UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
+                    UI_BO1PlayerName_PatchMenuList(&uiInfo->uiDC, menuList); // Task 31/34: front-end options_game
+                }
             }
             Menus_CloseAll(contextIndex, &uiInfo->uiDC);
         }
@@ -4459,6 +4526,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
         {
             menuList = UI_LoadMenus("ui/ingame_options.txt", 3);
             UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
+            UI_BO1PlayerName_PatchMenuList(&uiInfo->uiDC, menuList); // Task 31/34: freshly loaded options_game
         }
         // BO1FIX: the SP front end's menus run it too (backing out of a menu printed "Unknown command"), so it is
         // registered on every UI load, not only in a zombies level.
@@ -4472,7 +4540,6 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
         }
         UI_ModFov_PatchMenus(&uiInfo->uiDC); // mod: bo1_mod_fov
         UI_ModLockMainMenu_PatchMenus(&uiInfo->uiDC);
-        UI_BO1PlayerName_PatchMenus(&uiInfo->uiDC); // Task 31: Options > Game player name field
     }
 }
 

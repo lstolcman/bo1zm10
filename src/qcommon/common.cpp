@@ -44,6 +44,7 @@
 #include "com_profilemapload.h"
 #include "files.h"
 #include <ui/ui_shared.h>
+#include <ui/ui_main.h>
 #include <ui_mp/ui_main_mp.h>
 #include "com_bsp_load_obj.h"
 #include <client/cl_debugdata.h>
@@ -3441,6 +3442,7 @@ void __cdecl Com_UnloadFrontEnd()
     int localClientNum; // [esp+4h] [ebp-10h]
     XZoneInfo zoneInfo[1]; // [esp+8h] [ebp-Ch] BYREF
 
+    UI_BO1PlayerName_ForgetCopies(); // Task 34: no hunk menuDef left in dc->Menus when the UI zone is freed
     UI_ViewerShutdown();
     for ( localClientNum = 0; localClientNum < 1; ++localClientNum )
         UI_CloseAll(localClientNum);
@@ -3711,7 +3713,9 @@ unsigned int Com_Frame_Try_Block_Function()
         // Task 31: CL_CheckUserinfo deliberately sends nothing while cl_paused (the Esc menu pauses the SP
         // game), so clearing the userinfo bit here would drop a Player Name change made in the pause menu.
         // Keep it pending and let the first unpaused frame send it (and the flag clears then).
-        if (!cl_paused || !cl_paused->current.integer)
+        // Task 34: the same holds while the player-name field is being edited in the front end, where the game
+        // is not paused; the commit (CL_BO1ApplyPlayerName) is what should reach the server.
+        if ((!cl_paused || !cl_paused->current.integer) && !UI_BO1PlayerName_IsEditing())
             dvar_modifiedFlags &= ~2u;
         Com_UpdateMenu();
         CG_UpdateClouds(mseca);

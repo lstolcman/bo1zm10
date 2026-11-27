@@ -759,6 +759,8 @@ static void Sys_HeadlessMenuDump()
         if (!wanted)
             continue;
         Com_Printf(16, "bo1_menudump: menu '%s' items %d\n", menu->window.name, menu->itemCount);
+        Com_Printf(16, "bo1_menudump: %s timing: openFadingTime %d openSlideSpeed %d openSlideDirection %d closeFadingTime %d\n",
+            menu->window.name, menu->openFadingTime, menu->openSlideSpeed, menu->openSlideDirection, menu->closeFadingTime);
         if (menu->visibleExp.filename)
             Com_Printf(16, "bo1_menudump: %s visible: %s\n", menu->window.name, Sys_HeadlessExpToString(&menu->visibleExp));
         Sys_HeadlessMenuDumpEvents(menu->window.name, menu->onEvent);
