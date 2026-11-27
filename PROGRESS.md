@@ -3,6 +3,38 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Bug: the board tear lost its hand animation on both sides (DONE)
+
+**Reported:** after the client-animation fix, "when zombie is breaching wall, removing planks,
+there's no anim of taking out planks by hand" - first on the client, then also on the host.
+
+**Bisect:** `build\Release22\BO1Zombies22.exe` (the build before `95e7c48`) was correct on the
+host. Reverting only `95e7c48` in the current tree reproduced that (`BO1ZombiesOld.exe`); a
+temporary instrumented build showed the real command stream.
+
+**Cause:** `animscripted` clears `%body` before it starts the scripted anim:
+`G_ScriptedAnim_Begin_SP` -> `FUN_007d4ff0` -> `G_StoreAnimCommand(..., 2, root=%body, ...)`.
+`%body` is a non-leaf node and `XAnimGetAnimName` returns `""` for non-leaf nodes, so the
+name-hash wire carried `AnimCommandNameHash("")`. No tree contains that name, the client (and the
+host's cgame, which replays the same commands) skipped the clear, and the board-tear animation
+blended with the still-weighted walk/idle pose. The old index wire applied `%body` directly.
+
+**Fix:** `src/qcommon/msg_anim_commands.cpp` writes 1 bit + the 32-bit name hash for a leaf, or
+1 bit 0 + the sender's 11-bit tree index for a non-leaf node. The internal-node layout is the
+same in the server (860) and client (824) trees (`%body` = 3), and the receiver only accepts an
+index when its own node at that index is non-leaf. `g_anim_commands_sp.cpp` stores 0 for an
+empty name and re-derives it the same way for restored save records.
+
+**Validation:** `bo1_measure 1` host log and a joined client log both print
+`bo1_animcmd_index: ... type=2 anim=3` while a zombie tears; both processes stay responsive;
+planks animate on the host and on the client (user confirmed). The client still logs the four
+known missing anim names (`traverse_v1/v2`, `idle_base`, `idle_v1`) from the 36 host-only set.
+
+**Open:** the client's window *lean* (`window_melee` / `ai_zombie_window_attack_arm_*_out`) is
+still wrong on the client; the small "shift back"/clipping during the lean is on both builds
+(including the package build). Both were left for later by the user.
+
+
 ## 2026-11-27 — Bug: a headed client joins a host (999 ping / "Lost connection to host") (DONE)
 
 **Reported:** two batch windows on one PC: "Host 10 Players" plays fine; "Join Game"

@@ -63,6 +63,33 @@ Host `+devmap zombie_cod5_prototype` on UDP 3094 and a headed pure client with
   `bo1_animcmd: anim name hash <n> not in this tree (size 824), command skipped` for the
   anims listed below.
 
+## Follow-up: the board-tear pose was lost again (fixed 2026-11-27)
+
+After the name-hash wire above, the planks still had no hand animation, on the host as well as on
+the client. A Release22-style build (the tree immediately before this commit) animated the tear
+correctly, so this was a regression from the name-hash change.
+
+Root cause: `animscripted` on an actor clears `%body` before it starts the scripted animation
+(`G_ScriptedAnim_Begin_SP` -> `FUN_007d4ff0` -> `G_StoreAnimCommand` type 2). `%body` is a
+non-leaf node, and `XAnimGetAnimName` returns `""` for every non-leaf node, so the wire carried
+`AnimCommandNameHash("")`; no tree contains that name, the client skipped the clear, and the
+board-tear anim blended with the walk/idle pose that was never cleared.
+
+Fix: the anim field is 1 bit plus either the 32-bit name hash (leaf) or the 11-bit tree index
+(non-leaf). The internal-node indices are the same in both trees (`%body` is index 3), and the
+receiver only accepts an index when its own node is also non-leaf. `G_StoreAnimCommand` stores 0
+for an empty name; `SV_SP_WriteAnimCommands` re-derives the same for restored saves.
+
+Validation: with `bo1_measure 1` the host and a joined client (tree 824) both log
+`bo1_animcmd_index: ... type=2 anim=3` during a tear and stay responsive; the planks animate on
+both. The old index-only host build (Release22) and the name-hash host both carry the same
+command.
+
+Open: the client's window *lean* (the `window_melee` /
+`ai_zombie_window_attack_arm_*_out` reach-through, not the tear) still looks wrong on the client
+while the host is right. The small "shift back"/clipping during the lean exists on both builds
+(including the package build), so it predates this fix and was left for later.
+
 ## Limitations / open issues
 
 - **The client tree is missing 36 anims that exist on the host**: `ai_zombie_spets_roll_*`,
@@ -74,12 +101,10 @@ Host `+devmap zombie_cod5_prototype` on UDP 3094 and a headed pure client with
   difference is in how the tree is built from it (measured host 860 nodes vs client 824), not
   a different file. Calling `DB_SyncXAssets()` before `CG_Init` (the server's order) did not
   change the size and was reverted.
-- **Plank/board removal animation has no hand animation, on host and client** (reported
-  2026-11-27, still open): while a zombie tears boards off a window the anim probes show the
-  `ai_zombie_boardtear_l_1..6` sync chain at time 0 alongside `ai_zombie_attack_v2`
-  advancing, on both sides. The stored commands (`ai_zombie_boardtear_l_4`, weight 1,
-  `ai_zombie_taunts_4`) arrive and resolve, so this is an anim-script/sync-chain or
-  command-application issue, not the client index mapping. Separate investigation.
+- **The client's window lean is still wrong** (reported 2026-11-27, open): the
+  `window_melee` / `ai_zombie_window_attack_arm_*_out` reach-through is right on the host but not
+  on a joined client. The tear/plank animation itself is now correct on both (see the follow-up
+  above).
 - The wire format changed, so demo files recorded before this build no longer parse, and both
   ends must run the same build.
 - Only loopback LAN was tested.

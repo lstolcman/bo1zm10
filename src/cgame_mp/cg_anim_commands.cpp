@@ -225,8 +225,25 @@ namespace
                     continue;
                 }
             }
+            else if (!anim || XAnimGetNumChildren(tree->anims, anim) == 0)
+            {
+                // An index-encoded command names a non-leaf node (e.g. the animscripted %body clear).
+                // If this tree has a leaf at that index, the internal layouts differ: do not clear a
+                // leaf's subtree from a server index.
+                batch->done[i] = true;
+                continue;
+            }
             if (anim >= tree->anims->size)
                 continue;
+            if (!batch->hashes[i])
+            {
+                // L15 (TEST, bo1_measure): an index-encoded (non-leaf) command, e.g. the animscripted
+                // %body clear that makes the board-tear animation replace the walk pose.
+                const dvar_s *measure = Dvar_FindVar("bo1_measure");
+                if (measure && measure->current.enabled)
+                    Com_Printf(14, "bo1_animcmd_index: t=%d ent=%d type=%d anim=%u\n",
+                        cg->time, command.entnum, command.type, anim);
+            }
             AnimCommand resolved = command;
             resolved.anim = anim;
             CG_ApplyAnimCommand(localClientNum, obj, tree, resolved);

@@ -58,6 +58,35 @@ static void MSG_WriteAnimRoot(msg_t *msg, unsigned int root)
     MSG_WriteBits(msg, root, 11);
 }
 
+// zombies: a command's anim is either a leaf (identified by its name hash) or a non-leaf node.
+// Non-leaf nodes have no XAnimGetAnimName() (it returns ""), and they are exactly the roots of the
+// clear commands: animscripted clears %body (type 2) before it starts the scripted animation. Such
+// a command carries the sender's 11-bit index instead of a name hash. The internal-node indices are
+// the same in the server and client trees (only leaf anims differ; %body is index 3 in both), so the
+// receiver can apply the index directly.
+// 1 bit: a 32-bit name hash follows; 0: an 11-bit tree index follows.
+static void MSG_WriteAnimCommandAnim(msg_t *msg, const AnimCommand *command, unsigned int animNameHash)
+{
+    if (animNameHash)
+    {
+        MSG_WriteBit1(msg);
+        MSG_WriteLong(msg, (int)animNameHash);
+    }
+    else
+    {
+        MSG_WriteBit0(msg);
+        MSG_WriteBits(msg, command->anim, 11);
+    }
+}
+
+static unsigned int MSG_ReadAnimCommandAnim(msg_t *msg, AnimCommand *command)
+{
+    if (MSG_ReadBit(msg))
+        return (unsigned int)MSG_ReadLong(msg);
+    command->anim = MSG_ReadBits(msg, 11);
+    return 0;
+}
+
 // zombies: serialized command writer (SP 0x00656F90).
 void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *state, const AnimCommand *command,
     unsigned int animNameHash)
@@ -81,19 +110,19 @@ void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *sta
     {
     case 1:
         MSG_WriteBits(msg, command->flags, 2);
-        MSG_WriteLong(msg, (int)animNameHash);
+        MSG_WriteAnimCommandAnim(msg, command, animNameHash);
         MSG_WriteAnimBlendTime(msg, command->time);
         break;
     case 2:
     case 8:
-        MSG_WriteLong(msg, (int)animNameHash);
+        MSG_WriteAnimCommandAnim(msg, command, animNameHash);
         MSG_WriteAnimBlendTime(msg, command->time);
         break;
     case 3:
     case 4:
     case 5:
         MSG_WriteBits(msg, command->flags, 2);
-        MSG_WriteLong(msg, (int)animNameHash);
+        MSG_WriteAnimCommandAnim(msg, command, animNameHash);
         if (command->type == 5)
             MSG_WriteAnimRoot(msg, command->root);
         MSG_WriteAnimWeight(msg, command->weight);
@@ -101,14 +130,14 @@ void MSG_WriteAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *sta
         MSG_WriteAnimRate(msg, command->rate);
         break;
     case 6:
-        MSG_WriteLong(msg, (int)animNameHash);
+        MSG_WriteAnimCommandAnim(msg, command, animNameHash);
         // zombies: normalized animation time (SP 0x004E5E80).
         MSG_WriteBits(msg, (int)(command->time * 1000.0f + 0.5f), 11);
         break;
     case 7:
         MSG_WriteAnimWeight(msg, command->weight);
         MSG_WriteAnimRate(msg, command->rate);
-        MSG_WriteLong(msg, (int)animNameHash);
+        MSG_WriteAnimCommandAnim(msg, command, animNameHash);
         MSG_WriteAnimBlendTime(msg, command->time);
         break;
     }
@@ -166,19 +195,19 @@ bool MSG_ReadAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *stat
         {
         case 1:
             command->flags = MSG_ReadBits(msg, 2);
-            *animNameHash = (unsigned int)MSG_ReadLong(msg);
+            *animNameHash = MSG_ReadAnimCommandAnim(msg, command);
             command->time = MSG_ReadAnimBlendTime(msg);
             break;
         case 2:
         case 8:
-            *animNameHash = (unsigned int)MSG_ReadLong(msg);
+            *animNameHash = MSG_ReadAnimCommandAnim(msg, command);
             command->time = MSG_ReadAnimBlendTime(msg);
             break;
         case 3:
         case 4:
         case 5:
             command->flags = MSG_ReadBits(msg, 2);
-            *animNameHash = (unsigned int)MSG_ReadLong(msg);
+            *animNameHash = MSG_ReadAnimCommandAnim(msg, command);
             if (command->type == 5)
                 command->root = MSG_ReadBit(msg) ? MSG_ReadBits(msg, 11) : (MSG_ReadBit(msg) ? 3 : 0);
             command->weight = MSG_ReadAnimWeight(msg);
@@ -186,13 +215,13 @@ bool MSG_ReadAnimCommand(msg_t *msg, int snapshotTime, AnimCommandMsgState *stat
             command->rate = MSG_ReadAnimRate(msg);
             break;
         case 6:
-            *animNameHash = (unsigned int)MSG_ReadLong(msg);
+            *animNameHash = MSG_ReadAnimCommandAnim(msg, command);
             command->time = MSG_ReadBits(msg, 11) * 0.001f;
             break;
         case 7:
             command->weight = MSG_ReadAnimWeight(msg);
             command->rate = MSG_ReadAnimRate(msg);
-            *animNameHash = (unsigned int)MSG_ReadLong(msg);
+            *animNameHash = MSG_ReadAnimCommandAnim(msg, command);
             command->time = MSG_ReadAnimBlendTime(msg);
             break;
         }

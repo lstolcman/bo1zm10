@@ -23,11 +23,16 @@ different layout (824 vs 860 entries). The client now loads its actor tree from
 `Scr_FindAnimTree(CLIENT,"generic_human")` (SP 0x004BD6F0) and the wire carries
 `AnimCommandNameHash(name)`; the client resolves it against its own tree. Verified: client
 and host probes print the same anim names/weights/times. Write-up
-`docs/bug-client-zombie-anims.md`. Remaining open issues from it:
+`docs/bug-client-zombie-anims.md`. Follow-up fixed 2026-11-27: the board-tear pose had been
+lost because `animscripted`'s type 2 `%body` clear is a non-leaf node and has no
+`XAnimGetAnimName`; the wire now sends 1 bit + either the 32-bit name hash (leaf) or the 11-bit
+index (non-leaf, same layout in both trees; `%body` = 3). Host and client logs
+`bo1_animcmd_index type=2 anim=3`; planks animate on both. Remaining open issues:
 - the client tree still lacks 36 host-only anims (`ai_zombie_spets_*`, `traverse_v1..v7`,
   crawl/shot-leg, `bog_melee_*`); those special animations are skipped on a remote client;
-- the plank/board removal at a window has no hand animation on host *and* client (boardtear
-  sync chain at time 0 while `attack` advances) - separate anim-script issue.
+- the client's window *lean* (`window_melee` / `ai_zombie_window_attack_arm_*_out`) is wrong on
+  the client while the host is right; the small "shift back"/clipping during the lean is on both
+  builds (including the package) and predates the animation fixes.
 
 **Round restart stalls with a late joiner** (seen once): host log
 `task8_round arm t=414700` + `kbcoop_points init t=414700`, no following `start_of_round`,
