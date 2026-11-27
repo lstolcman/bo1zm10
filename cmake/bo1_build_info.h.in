@@ -15,6 +15,8 @@
 #define BO1_BUILD_GIT_BRANCH "@BO1_BI_BRANCH@"
 #define BO1_BUILD_DATE_UTC "@BO1_BI_DATE_UTC@"
 #define BO1_BUILD_DATE_LOCAL "@BO1_BI_DATE_LOCAL@"
+// Task 24: local build time as "YYYY-MM-DD HH:MM:SS" for the window title.
+#define BO1_BUILD_DATE_TITLE "@BO1_BI_DATE_TITLE@"
 #ifndef BO1_BUILD_CONFIG
 #define BO1_BUILD_CONFIG "@BO1_BI_CONFIG_FALLBACK@"
 #endif

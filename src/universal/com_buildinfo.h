@@ -19,4 +19,6 @@ int __cdecl Com_GetChangelist();
 // string above; the retail value is still returned by Com_GetBuildVersion().
 const char *__cdecl Com_GetBO1BuildInfo();  // "BO1 <short>[-dirty] <UTC> <config> <arch>"
 const char *__cdecl Com_GetBO1BuildLabel(); // "<short>[-dirty] <YYYY-MM-DD>" for the menu
+// Task 24: "BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])" - the game window title
+const char *__cdecl Com_GetBO1WindowTitle();
 void __cdecl Com_BO1BuildInfo_f();          // the bo1_buildinfo console command

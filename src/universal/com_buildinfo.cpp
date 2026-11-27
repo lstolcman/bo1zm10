@@ -60,6 +60,7 @@ int __cdecl Com_GetChangelist()
 // retail 7.0.61 / Nov 2010 string (compatibility); this is the actual build.
 static char bo1BuildInfo[192];
 static char bo1BuildLabel[64];
+static char bo1WindowTitle[128];
 
 const char *__cdecl Com_GetBO1BuildInfo()
 {
@@ -76,6 +77,20 @@ const char *__cdecl Com_GetBO1BuildLabel()
         BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "", BO1_BUILD_DATE_UTC);
     bo1BuildLabel[sizeof(bo1BuildLabel) - 1] = 0;
     return bo1BuildLabel;
+}
+
+// Task 24: the game window / taskbar title, exactly
+//   "BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])"
+// where the time is the local build time (BO1_BUILD_DATE_TITLE, 24-hour clock)
+// and -dirty appears only when tracked files were modified at build time.
+// Com_GetBuildOfficialNameR() ("Call of Duty") stays untouched: it is the retail
+// identity and is still available to any code that wants it.
+const char *__cdecl Com_GetBO1WindowTitle()
+{
+    _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s)",
+        BO1_BUILD_DATE_TITLE, BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "");
+    bo1WindowTitle[sizeof(bo1WindowTitle) - 1] = 0;
+    return bo1WindowTitle;
 }
 
 void __cdecl Com_BO1BuildInfo_f()

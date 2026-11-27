@@ -25,6 +25,9 @@ function(bo1_build_info_collect source_dir git_exe)
     set(BO1_BI_STATUS "git unavailable")
     string(TIMESTAMP BO1_BI_DATE_UTC "%Y-%m-%dT%H:%M:%SZ" UTC)
     string(TIMESTAMP BO1_BI_DATE_LOCAL "%Y-%m-%dT%H:%M:%S%z")
+    # Task 24: the window-title form of the local build time. 24-hour clock, one
+    # space between date and time, no timezone suffix (the title is exact).
+    string(TIMESTAMP BO1_BI_DATE_TITLE "%Y-%m-%d %H:%M:%S")
 
     if(git_exe AND EXISTS "${git_exe}")
         execute_process(
@@ -109,6 +112,7 @@ function(bo1_build_info_collect source_dir git_exe)
     set(BO1_BI_STATUS "${BO1_BI_STATUS}" PARENT_SCOPE)
     set(BO1_BI_DATE_UTC "${BO1_BI_DATE_UTC}" PARENT_SCOPE)
     set(BO1_BI_DATE_LOCAL "${BO1_BI_DATE_LOCAL}" PARENT_SCOPE)
+    set(BO1_BI_DATE_TITLE "${BO1_BI_DATE_TITLE}" PARENT_SCOPE)
 endfunction()
 
 # Expand @BO1_BI_*@ and write only when the content changed. Keeping the file
