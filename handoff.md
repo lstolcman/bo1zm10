@@ -2,6 +2,36 @@
 
 Updated: 2026-11-27 (the section below is this session's state). State before it, 2026-11-26:
 
+## LAST SESSION (2026-11-27, Task 24) - window title is the BO1 build identity (DONE)
+
+Task 24 is **DONE**; the next queued task is **Task 25** (zombie damage check/revert),
+in its own fresh subagent. The window and taskbar title is now exactly
+`BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`:
+
+- Clean build at commit `8087fd2`: `BO1Zombies Build 2026-11-27 05:15:18 (8087fd2)`;
+  dirty build on the same commit: `BO1Zombies Build 2026-11-27 05:25:20 (8087fd2-dirty)`.
+  The time is `BO1_BUILD_DATE_TITLE` (local, `%Y-%m-%d %H:%M:%S`) and matches
+  `bo1_buildinfo`'s `built local` (`2026-11-27T05:15:18+0100` -> `2026-11-27 05:15:18`).
+- `Com_GetBO1WindowTitle()` (static buffer, `src/universal/com_buildinfo.cpp`) is
+  passed to `CreateWindowExA` (`src/gfx_d3d/r_init.cpp`, `R_CreateWindow`) and logged
+  once per created window as `bo1_windowtitle: "<title>"`. The retail
+  `Com_GetBuildOfficialNameR()` still returns `"Call of Duty"` and is no longer used
+  for the window; the dedicated console (`win_syscon.cpp`) and crash text are
+  untouched.
+- `vid_restart` / `r_borderless` / `r_fullscreen`: the engine re-styles and resizes
+  the **same** HWND (`R_ResizeWindow`), it does not re-create it, so one
+  `bo1_windowtitle:` line per run and the title is identical after every switch
+  (0x14CA0000 windowed -> 0x94000000 borderless -> 0x14000000 fullscreen ->
+  0x94CA0000 windowed). No `SetWindowText` was added.
+- Verified headless first (hidden client on the private desktop: HWND title read back
+  exactly, exit 0) then headed (visible 800x600, `+devmap zombie_cod5_prototype`,
+  title-bar JPG, WM_CLOSE exit 0, no Com_ERROR). Write-up
+  `docs/task24-window-title.md`, JPGs `docs/shots/task24-*`, temp harness
+  `%TEMP%\opencode\task24-title.ps1` (posts WM_KEYDOWN/WM_CHAR, no focus needed).
+- The short in the title is HEAD at build time: a rebuild after a commit embeds that
+  commit's short. `build\Release\BO1Zombies.exe` in this tree was last rebuilt clean.
+
+
 ## LAST SESSION (2026-11-27, Task 23) - the pure client now builds the full 860-node actor tree (DONE)
 
 Task 23 is **DONE**; the next queued task is **Task 24** (window title), in its own fresh
@@ -36,7 +66,7 @@ criteria.
 | user # | Task | Short description | Status |
 |---|---|---|---|
 | 1 | Task 23 | Fix the 36 host-only zombie anims missing on a pure client (824 vs 860 nodes) | **DONE 2026-11-27**: client 860, resolved 37/37, same leaf names as host |
-| 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | QUEUED (exact text supplied) |
+| 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | **DONE 2026-11-27**: title is the port build identity, verified headless+headed |
 | 3 | Task 25 | Zombie damage was changed - check and revert it | QUEUED |
 | 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | QUEUED |
 | 5 | Task 27 | Windowed resize + enable maximize | QUEUED (promoted from `todos/feature/task14c-window-maximize-resize.md`) |
@@ -63,13 +93,11 @@ sequential, each in its own fresh subagent.
 - Complete parse rejected: 7378 nodes, `Exceeded limit of 6000 'xanim' assets`.
 - Diagnostics: `bo1_animtree_check 1|2`, `bo1_atr` at `developer 1`.
 
-**Task 24 note:** the title is exactly
-`BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`, for example
-`BO1Zombies Build 2026-11-27 03:15:48 (2ba4838)` or `(2ba4838-dirty)` only on a
-modified build. Use the Task 16c `BO1_BUILD_DATE_LOCAL` first 19 chars with the
-`T` replaced by a space (or a new `%Y-%m-%d %H:%M:%S` generated macro),
-`BO1_BUILD_GIT_SHORT`, and `BO1_BUILD_GIT_DIRTY`; pass it to
-`CreateWindowExA` at `r_init.cpp:1812`.
+**Task 24 note (DONE):** the title is exactly
+`BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`, implemented through
+`BO1_BUILD_DATE_TITLE` (`%Y-%m-%d %H:%M:%S`), `BO1_BUILD_GIT_SHORT` and
+`BO1_BUILD_GIT_DIRTY` in `Com_GetBO1WindowTitle()`, passed to
+`CreateWindowExA` in `R_CreateWindow`. See `docs/task24-window-title.md`.
 
 **Task 25 note:** the animation commits (`95e7c48`, `ff61107`, `2ba4838`) do
 not touch damage code; the likely sources are the retail/GSC actor damage

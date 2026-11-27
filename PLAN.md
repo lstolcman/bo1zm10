@@ -2874,6 +2874,18 @@ port, record it and continue with the next.
     time, one space between date and time; the title survives `vid_restart` and a
     windowed/borderless/fullscreen switch; no localization/regression; headed JPG
     of the title bar; the generated time matches `bo1_buildinfo`'s "built local".
+
+    **Status: DONE 2026-11-27** (code commit `8087fd2`). Clean build title
+    `BO1Zombies Build 2026-11-27 05:15:18 (8087fd2)`; dirty build
+    `BO1Zombies Build 2026-11-27 05:25:20 (8087fd2-dirty)`, both equal to
+    `bo1_buildinfo` `built local` with `T` replaced by a space. Verified headless
+    first (hidden client on the private desktop: HWND title read back exactly,
+    exit 0) then headed (visible 800x600, title-bar JPG, WM_CLOSE exit 0). The
+    engine re-styles/resizes the same HWND on `vid_restart` / `r_borderless` /
+    `r_fullscreen`, so the title is identical after all 8 states and no
+    `SetWindowText` was needed. `Com_GetBuildOfficialNameR()` is untouched; the
+    dedicated console and crash text are unaffected. Write-up
+    `docs/task24-window-title.md`; JPGs `docs/shots/task24-*`.
 26. **Task 25 - zombie damage was changed; check and revert it** (**QUEUED,
     user instruction 2026-11-27**).
 

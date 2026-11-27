@@ -3,6 +3,34 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 24: window title is the BO1 build identity (DONE)
+
+The window/taskbar title is now `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])`
+instead of the retail `Call of Duty`.
+
+- Clean build (commit `8087fd2`): `BO1Zombies Build 2026-11-27 05:15:18 (8087fd2)`;
+  dirty build: `BO1Zombies Build 2026-11-27 05:25:20 (8087fd2-dirty)`. Time = local,
+  24-hour, one space, from a new `BO1_BUILD_DATE_TITLE` macro
+  (`string(TIMESTAMP ... "%Y-%m-%d %H:%M:%S")`); it equals `bo1_buildinfo`'s
+  `built local` first 19 chars with `T` -> space.
+- `Com_GetBO1WindowTitle()` (static buffer, `com_buildinfo.cpp`) is passed to
+  `CreateWindowExA` in `r_init.cpp:1812`; it logs `bo1_windowtitle: "<title>"` per
+  created window. `Com_GetBuildOfficialNameR()` is untouched (nothing else calls it).
+- Measured: `vid_restart` and `r_borderless`/`r_fullscreen` switches re-style/resize
+  the **same** HWND (`R_ResizeWindow`), they do not re-create it - one
+  `bo1_windowtitle:` line per run, title identical after all 8 states
+  (windowed 0x14CA0000 -> borderless 0x94000000 -> fullscreen 0x14000000 -> windowed
+  0x94CA0000). No `SetWindowText` needed.
+- Headless (private desktop hidden client, `tools\headless.ps1 -Client`): HWND title
+  read back exactly, exit 0. Headed 800x600 (`+devmap zombie_cod5_prototype`): title
+  bar JPG + all eight title reads exact, WM_CLOSE exit 0, no Com_ERROR.
+- Write-up `docs/task24-window-title.md`; JPGs
+  `docs/shots/task24-window-clean.jpg`, `docs/shots/task24-titlebar-clean.jpg`,
+  `docs/shots/task24-window-dirty.jpg`, `docs/shots/task24-titlebar-dirty.jpg`.
+  Temp harness `%TEMP%\opencode\task24-title.ps1` (posts WM_KEYDOWN/WM_CHAR for
+  `\vid_restart`, unattended).
+
+
 ## 2026-11-27 - Task 23: the 36 host-only zombie anims on a pure client (DONE)
 
 **Reported:** a joined client skipped `ai_zombie_idle_v1/base`, the crawl/traverse/spets/melee
