@@ -20,8 +20,8 @@ Convention:
 
 | Task | Status | Spec |
 |---|---|---|
-| Task 35 - `onlinegame` = network session | TO BE STARTED | `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md` |
-| Task 36 - rawfile pool 1024 -> 2048 + two-map stress | TO BE STARTED | `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` |
+| Task 35 - `onlinegame` = network session | DONE | `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md` |
+| Task 36 - rawfile pool 1024 -> 2048 + two-map stress | DONE | `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` |
 
 Suggested order: Task 35 first, then Task 36. Task 36's private host + guest
 sub-test assumes the Task 35 fix; without it, run the host-only stress.
