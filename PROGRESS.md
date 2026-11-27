@@ -3,6 +3,64 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 26: crash report folder holds only crash-report.zip (DONE)
+
+**Requested:** "same only zipped, no extra files in crash". Task 16b left 13 files
+(marker, 11 sendable files, `crash-report.zip`) in
+`Documents\BO1Zombies\crashdumps\<stamp>-<sha>-<role>\`.
+
+**Change (all in `src/win32/win_crashdump.cpp`):**
+
+- `CrashZipVerify` (new) reopens the closed zip and checks the EOCD signature,
+  entry count, central-directory bounds against the file size and one local
+  file header per central-directory record; `CrashZipReportFolder` verifies
+  before returning success and deletes its own zip if verification fails.
+- `CrashRemoveStaging`/`CrashRemoveStagedFile` remove the fixed staging names
+  (7 text files, 4 log copies, the dump only when it is inside the zip, and the
+  marker) **only after** a verified zip and only inside `r->folder`; separators,
+  `..`, the zip itself and reparse points are refused; every removal/refusal is
+  logged. `CrashNoteFolderLayout` re-scans the folder and logs the real layout.
+- Retention and `bo1_crashreport_open` recognise a report folder by
+  `.bo1-crash-report` **or** `crash-report.zip`, so a zip-only folder still
+  prunes (oldest first) and opens. `bo1_crashreport_zip` says "nothing to
+  rebuild" on a zip-only folder.
+- Header gains `dump_in_zip` and `zip_layout`; README/report.md say the files are
+  inside the zip and that an over-cap dump sits beside it; the dialog names the
+  zip path and copies it.
+
+**Fallbacks (documented in `docs/task26-crash-zip-only.md`):** zip disabled or
+failed -> whole folder kept (12 files, no zip, `zip_status: failed` in
+crash.txt); verification failure -> zip deleted, folder kept; dump over
+`bo1_crash_zip_max_mb` -> zip + `crash.dmp` beside it (text staging removed), not
+split and the cap not raised.
+
+**Measured (build `a8613da-dirty`, `BO1Zombies.exe` 11,581,440 B, 07:06:28; all
+under `%TEMP%\opencode\task26`):**
+
+| run | folder |
+|---|---|
+| headless dedicated, `bo1_crash_test_after_ms 6000` | 1 file, zip 1,288,146 B, 11 entries, dump 56,566 B MDMP |
+| headless `+bo1_crash_test` | 1 file, zip 963,968 B, 11 entries, dump 60,622 B |
+| headless, `bo1_crash_keep_reports 1` (second crash) | older zip-only folder pruned by retention, new folder zip-only |
+| headless, `bo1_crash_keep_mb 1` (third crash) | both older zip-only folders pruned by the size pass |
+| headless `bo1_crash_zip 0` | 12 files, no zip, marker kept, report intact |
+| headless `bo1_crash_test_zip_fail 1` | 12 files, no zip, `zip_status: failed`, `zip_entries: 0` |
+| headless `bo1_crash_zip_max_mb 0` | zip (10 entries) + `crash.dmp` beside it; layout logged |
+| headed 800x600 client, dialog 0 | 1 file, zip 1,552,084 B, 11 entries (dump 93,519 B MDMP) |
+| headed 800x600 client, dialog on | dialog 427x231 at 16,002 ms naming the zip; WM_CLOSE; folder 1 file; exit 3 after 76 s |
+| headed `+bo1_crashreport_zip +bo1_crashreport_open` | "is zip-only ... nothing to rebuild"; Explorer opened with the single zip selected; exit 0 |
+| final re-check after the `dumpAddedToZip` fix (`+bo1_crash_test`) | 1 file, zip 967,223 B, 11 entries (dump 60,622 B inside); cap-0 run keeps `crash.dmp` 56,566 B beside a 10-entry zip |
+
+The zip extracts (Explorer, `Expand-Archive`, `[IO.Compression.ZipFile]`); the
+extracted `crash.dmp` starts with `MDMP`, `crash.txt` with `report_format: 1`.
+No WerFault/Application Error. Nothing under `Documents` was created or deleted.
+
+**Docs/JPG:** `docs/task26-crash-zip-only.md`; `docs/shots/task26-crash-zip-only.jpg`,
+`task26-explorer-folder-only-zip.jpg`, `task26-zip-contents.jpg`,
+`task26-crash-dialog.jpg`. Temp harnesses `%TEMP%\opencode\task26-open.ps1`,
+`task26-zipview.ps1`, `task26-dialog.ps1`, `task26-report-jpg.ps1`.
+
+
 ## 2026-11-27 - Task 25: zombie melee damage is unchanged, no revert (DONE, VERIFIED-UNCHANGED)
 
 **Reported:** "the damage from zombies were changed, check it and this is the case,

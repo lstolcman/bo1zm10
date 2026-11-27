@@ -1,8 +1,38 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state). State before it, 2026-11-26:
+Updated: 2026-11-27 (the section below is this session's state; Task 26 DONE, next is Task 27). State before it, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 25) - zombie melee damage unchanged, no revert (DONE)
+## LAST SESSION (2026-11-27, Task 26) - crash folder holds only crash-report.zip (DONE)
+
+Task 26 is **DONE**; the next queued task is **Task 27** (windowed resize +
+maximize). Code `src/win32/win_crashdump.cpp` only.
+
+- After a verified zip the report folder contains **one file**, `crash-report.zip`
+  (11 entries, `crash.dmp` MDMP inside). `CrashZipVerify` checks the EOCD,
+  entry count, central-directory bounds and every local header before
+  `CrashRemoveStaging` removes the fixed staging names inside `r->folder` (and
+  the marker). `CrashNoteFolderLayout` re-scans and logs what is left.
+- Retention and `bo1_crashreport_open` accept `.bo1-crash-report` **or**
+  `crash-report.zip` as the folder marker, so marker-less zip-only folders still
+  prune (oldest first, count and MB) and open. `bo1_crashreport_zip` on a
+  zip-only folder logs "nothing to rebuild".
+- Fallbacks: `bo1_crash_zip 0` or a failed zip keeps the whole 12-file folder
+  (`zip_status: failed` in crash.txt); a verification failure deletes its own
+  zip and keeps the folder; a dump over `bo1_crash_zip_max_mb` stays beside the
+  zip (text staging removed) and `dump_in_zip: no` says so. No split, cap not
+  raised.
+- Measured on `a8613da-dirty` (exe 11,581,440 B, 2026-11-27 07:06:28): headless
+  `+bo1_crash_test` and `bo1_crash_test_after_ms 6000` -> 1 file (zip 963,968 B /
+  1,288,146 B); headed 800x600 -> 1 file (zip 1,552,084 B, dump 93,519 B); dialog
+  427x231 names the zip (exit 3 after the 60 s bound); retention keep_reports 1
+  and keep_mb 1 pruned the older zip-only folders; over-cap run -> zip +
+  crash.dmp; zip-disabled/zip-fail runs keep 12 files. Nothing under `Documents`
+  was created or removed.
+- Write-up `docs/task26-crash-zip-only.md`; JPGs `docs/shots/task26-crash-zip-only.jpg`,
+  `task26-explorer-folder-only-zip.jpg`, `task26-zip-contents.jpg`,
+  `task26-crash-dialog.jpg`. Temp harnesses `%TEMP%\opencode\task26-*.ps1`.
+
+## PREVIOUS SESSION (2026-11-27, Task 25) - zombie melee damage unchanged, no revert (DONE)
 
 Task 25 is **DONE (VERIFIED-UNCHANGED)**; the next queued task is **Task 26**
 (crash report: only the zip). One zombie swipe removes **60 health** on round 1,
@@ -101,7 +131,7 @@ criteria.
 | 1 | Task 23 | Fix the 36 host-only zombie anims missing on a pure client (824 vs 860 nodes) | **DONE 2026-11-27**: client 860, resolved 37/37, same leaf names as host |
 | 2 | Task 24 | Window title: `BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])` | **DONE 2026-11-27**: title is the port build identity, verified headless+headed |
 | 3 | Task 25 | Zombie damage was changed - check and revert it | **DONE 2026-11-27**: verified unchanged, 60/swipe current = package = retail |
-| 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | QUEUED |
+| 4 | Task 26 | Crash report: only the zip, no extra files in the crash folder | **DONE 2026-11-27**: 1 file `crash-report.zip` after a verified zip; fallbacks keep the folder |
 | 5 | Task 27 | Windowed resize + enable maximize | QUEUED (promoted from `todos/feature/task14c-window-maximize-resize.md`) |
 | 6 | Task 28 | "waiting for players to load" hides later on client than server | QUEUED |
 | 7 | Task 29 | "waiting for players to load" text overlaps the box corner | QUEUED |

@@ -11,6 +11,13 @@ real report header/folder/zip rendered from the clean client report). The
 sanitized text evidence is `docs/task16b-crash-report-sample.txt` (real header,
 folder and zip manifest, user name redacted).
 
+**Task 26 (2026-11-27) changed the default layout:** after a verified
+`crash-report.zip` the report folder now contains **only** the zip (the staging
+files and the marker are removed; retention accepts the zip as the marker). The
+bundle contents, the zip payload and the zip-disabled/failed fallback folder are
+unchanged. Details: `docs/task26-crash-zip-only.md`. The 13-file listing in this
+document is the pre-Task 26 layout and still describes the fallback folder.
+
 ## 1. What was wrong
 
 The old path could not produce anything a player or the next agent could use:
@@ -109,11 +116,12 @@ used.
 | `log-tail.txt` | last ~200 lines of `main\console_mp.log`. |
 | `console_mp.log`, `games_mp.log`, `bo1_emergency.log`, `bo1_threads.log` | shared-read copies when present (the engine may still hold them open). |
 | `README.txt` | plain-language start-here, what to send and privacy warning. |
-| `crash-report.zip` | store-only in-process ZIP: crash.txt, report.md, system.txt, dvars.txt, mods.txt, log-tail.txt, README.txt, the log copies and `crash.dmp` when it is at most `bo1_crash_zip_max_mb` (default 200). If the dump is larger it stays beside the text-only zip. |
-| `.bo1-crash-report` | marker file; retention only removes folders inside the crashdumps root that carry it. |
+| `crash-report.zip` | store-only in-process ZIP: crash.txt, report.md, system.txt, dvars.txt, mods.txt, log-tail.txt, README.txt, the log copies and `crash.dmp` when it is at most `bo1_crash_zip_max_mb` (default 200). If the dump is larger it stays beside the text-only zip. Task 26: after the zip verifies, the staging files are removed and the folder is the zip alone (plus an over-cap dump); a disabled/failed zip keeps the whole folder. |
+| `.bo1-crash-report` | marker file; retention only removes folders inside the crashdumps root that carry it. Task 26: a zip-only folder has no marker; `crash-report.zip` is accepted as the marker. |
 
-The clean client report had 13 files (marker, 11 sendable files + the zip) and
-the zip had 11 entries; the clean dedicated report had the same layout.
+The pre-Task 26 clean client report had 13 files (marker, 11 sendable files + the
+zip) and the zip had 11 entries; the clean dedicated report had the same layout.
+Task 26 leaves **1 file** (`crash-report.zip`, 11 entries) after a verified zip.
 
 ### `crash.txt` header (first block)
 
@@ -195,7 +203,10 @@ On a normal-launch unhandled exception the crash writer shows a bounded dialog:
 **Close** when `TaskDialogIndirect` (comctl32 v6) is available, otherwise a
 `MessageBox` (`Yes` opens the folder, `No` closes). A helper thread shows it and
 the crash thread waits at most 60 s, so an unattended headed crash still exits.
-Dedicated and headless runs never create the dialog.
+Dedicated and headless runs never create the dialog. Task 26: when the zip was
+written the text names the **zip path** and says the folder holds no other report
+files; Copy path copies the zip; a missing zip names the folder and asks for
+`crash.txt`/`report.md`.
 
 Fatal `Com_Error`/`Sys_Error` keep the engine's own error UI (the bundle is
 written before it), so the crash module does not add a second box there.
@@ -208,8 +219,8 @@ Commands (registered in `Com_Init`, all log a line):
 | `bo1_crash_test_error` | deliberate `Com_Error(ERR_FATAL, ...)`. |
 | `bo1_crash_test_assert` | deliberate `Assert_MyHandler` -> assert/breakpoint report. |
 | `bo1_crash_test_terminate` | deliberate `std::terminate`. |
-| `bo1_crashreport_open` | open the latest report folder and select `crash-report.zip` in Explorer; logs `no crash report found` when there is none. |
-| `bo1_crashreport_zip` | rebuild the latest `crash-report.zip` in-process; logs the rebuilt path or `no crash report found`. |
+| `bo1_crashreport_open` | open the latest report folder and select `crash-report.zip` in Explorer; logs `no crash report found` when there is none. Task 26: a zip-only folder is found through its zip. |
+| `bo1_crashreport_zip` | rebuild the latest `crash-report.zip` in-process; logs the rebuilt path or `no crash report found`. Task 26: on a zip-only folder it logs `nothing to rebuild` (the staging sources are gone by design). |
 
 ## 7. Cvars
 
@@ -218,8 +229,8 @@ Commands (registered in `Com_Init`, all log a line):
 | `bo1_crash_dump` | `1` | write the binary `crash.dmp`; `0` leaves the full text/zip report. |
 | `bo1_crash_dump_dir` | `""` | report root; empty = Documents. Absolute or relative to `fs_homepath`. |
 | `bo1_crash_dump_full` | `0` | full-memory minidump instead of `MiniDumpNormal`. |
-| `bo1_crash_zip` | `1` | build `crash-report.zip`; `0` keeps the folder and README. |
-| `bo1_crash_zip_max_mb` | `200` | put the dump in the zip only at or below this size. |
+| `bo1_crash_zip` | `1` | build `crash-report.zip`; `0` keeps the folder and README. Task 26: on success the staged files are removed after the zip verifies; failure keeps them. |
+| `bo1_crash_zip_max_mb` | `200` | put the dump in the zip only at or below this size; an over-cap dump stays beside the zip. |
 | `bo1_crash_keep_reports` | `20` | keep at most this many marked report folders. |
 | `bo1_crash_keep_mb` | `2048` | keep at most this many MB in marked report folders. |
 | `bo1_crash_dialog` | `1` | show the bounded dialog on a normal launch; never headless/dedicated. |
@@ -235,8 +246,9 @@ removes the folder or README.
 - Keep the last 20 reports or ~2 GB, whichever is reached first
   (`bo1_crash_keep_reports`/`bo1_crash_keep_mb`), oldest first.
 - Prune only inside the crashdumps root, only directories carrying
-  `.bo1-crash-report`, never a reparse point/junction, never the report being
-  written; a second pass after the zip accounts for the zip's real size.
+  `.bo1-crash-report` or (Task 26) `crash-report.zip`, never a reparse
+  point/junction, never the report being written; a second pass after the zip
+  accounts for the zip's real size.
 - Every prune is logged to `main\bo1_crashdump.log` and inside the crashed
   process's report (retention section) where possible.
 - No raw HWID, `MachineGuid`, volume serial, Steam ID or full hardware hash is
@@ -290,6 +302,11 @@ manifest, `exit code 3`, the dialog note and privacy facts. The user name in
 the header/path is redacted to `<user>`; the rest is the real file content.
 `docs/task16b-crash-report-sample.txt` is the same report's header and folder/
 zip manifest, redacted the same way.
+
+Task 26 evidence: `docs/shots/task26-crash-zip-only.jpg` (header + one-file
+folder + zip manifest), `task26-explorer-folder-only-zip.jpg` (real Explorer,
+folder with only the zip), `task26-zip-contents.jpg` (real Explorer, zip
+entries) and `task26-crash-dialog.jpg` (real dialog naming the zip).
 
 ## 11. Limitations
 

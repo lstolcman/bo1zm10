@@ -2964,6 +2964,24 @@ port, record it and continue with the next.
     text report; a second crash still retains/prunes correctly; zip-disabled and
     zip-failure runs are documented and do not lose the report silently; no
     deletion outside the report folder.
+
+    **Status: DONE 2026-11-27.** The zip is now verified (EOCD, entry count,
+    central-directory bounds, local header per entry) before anything is removed;
+    `CrashRemoveStaging` then deletes only the exact staging names inside the
+    report folder and re-scans the folder to record the real layout. Measured on
+    `a8613da-dirty` (exe 11,581,440 B): headless `+bo1_crash_test` and headless
+    `bo1_crash_test_after_ms` each leave **1 file** `crash-report.zip` (11
+    entries, `crash.dmp` MDMP inside); headed 800x600 leaves the same 1 file
+    (zip 1,552,084 B, dump 93,519 B) and the dialog names the zip
+    (`task26-crash-dialog.jpg`). Retention now recognises a marker-less zip-only
+    folder by `crash-report.zip`; keep_reports 1 and keep_mb 1 pruned the older
+    zip-only folders. Fallbacks: `bo1_crash_zip 0` and
+    `bo1_crash_test_zip_fail 1` keep the whole 12-file folder with
+    `zip_status: failed`; a dump over `bo1_crash_zip_max_mb` stays beside the
+    zip (text staging removed, stated in the header/README) - not split and the
+    cap is not raised. `bo1_crashreport_open`/`_zip` work on the zip-only folder
+    (open selects the zip; zip logs "nothing to rebuild"). Write-up
+    `docs/task26-crash-zip-only.md`; JPGs `docs/shots/task26-*`.
 28. **Task 27 - windowed resize + maximize** (**QUEUED, user instruction
     2026-11-27;** promoted from the reference-only note
     `todos/feature/task14c-window-maximize-resize.md`, which stays the detailed
