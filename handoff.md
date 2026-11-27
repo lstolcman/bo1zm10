@@ -1,8 +1,44 @@
 # handoff.md — state for the next session
 
-Updated: 2026-11-27 (the section below is this session's state; Task 29 DONE, next is Task 30). State before it, 2026-11-27: Task 28; before that, Task 27; before that, 2026-11-26:
+Updated: 2026-11-27 (the section below is this session's state; Task 30 DONE, next is Task 31). State before it, 2026-11-27: Task 29; before that, Task 28; before that, Task 27; before that, 2026-11-26:
 
-## LAST SESSION (2026-11-27, Task 29) - the waiting-panel header overlapped the top border (DONE)
+## LAST SESSION (2026-11-27, Task 30) - the host's Tab board had no server address (DONE)
+
+Task 30 is **DONE**; the next queued task is **Task 31** (Options > Game: player name edit box).
+
+- **Cause:** `CL_GetServerIPAddress` (`src/client_mp/cl_main_mp.cpp`) formatted
+  `clc->serverAddress`. A listen host's local client is the loopback channel (`cls.servername
+  "localhost"` -> `NA_LOOPBACK`, zero IP/port), so it produced `"0.0.0.0:0"`, which
+  `CG_DrawBackdropServerInfo` blanks — there is no self-connect to a real address.
+- **Fix (4 files, 0 new dvars):** `NET_GetHostBindAddressString` (`src/win32/win_net.cpp`)
+  returns the host footer string: `net_ip` when concrete, else the default-route adapter's IPv4
+  (UDP `connect()` to 8.8.8.8:53 is a route lookup only), else the first non-loopback
+  `gethostbyname` IPv4 (169.254 last), else `0.0.0.0`; port = bound `net_port`.
+  `CL_GetServerIPAddress` uses it when `com_sv_running` is on, keeps `clc->serverAddress` for a
+  remote client and now prints its port with `BigShort()` (it showed 5644 for a 3094 server; the
+  Task 19 JPG's `127.0.0.1:524` is a 3074 server). Diagnostics: one permanent
+  `bo1_serverinfo: role=host|client address='..' source=net_ip|default-route|host-list|server-address`
+  line per change, and one `bo1_serverinfo: footer ... worst='255.255.255.255:65535'` layout line
+  from the cgame.
+- **Measured (headless first, then headed 800x600):** headless host
+  `role=host address='127.0.0.1:3094' source=net_ip` (headless pins net_ip) and client
+  `role=client address='127.0.0.1:3094' source=server-address`, both Tab JPGs, exit 0; 10-row
+  board footer ink `y=500..507 px` vs the last Ping ink `y=462..481 px` (19 px clear; 13 vu by the
+  `rowLimitY=395` clamp); worst-case address 138 vu of 486, `worstFits=1`. Headed wildcard host
+  `address='192.168.1.21:3094' source=default-route` (Ethernet beat ZeroTier/WSL), a headed client
+  `+connect 192.168.1.21:3094` connected and showed the same string, `start_of_round n=3`,
+  WM_CLOSE exit 0; explicit `+set net_ip 192.168.1.21` logs `source=net_ip`; dedicated server has
+  no line and exits 0.
+- Exe `build\Release\BO1Zombies.exe` 11,587,584 B, title
+  `BO1Zombies Build 2026-11-27 11:43:14 (c8a7d66-dirty)`. Write-up
+  `docs/task30-server-address.md`; JPGs `docs/shots/task30-{host-tab,client-tab,host-tab-10p,host-waiting}.jpg`;
+  harnesses `%TEMP%\opencode\task30-{headless,headed}.ps1` (temp-only).
+- **Limitation:** the footer shows the machine address, not a router's port forward (NAT still
+  needs one); a multi-homed box picks the default-route adapter deterministically and logs it;
+  headless runs always print 127.0.0.1 (the exe pins `net_ip`), so the LAN branch needs a headed
+  run. MP's footer uses the same function, so an MP listen host gains the address too (untested).
+
+## PREVIOUS SESSION (2026-11-27, Task 29) - the waiting-panel header overlapped the top border (DONE)
 
 Task 29 is **DONE**; the next queued task is **Task 30** (Tab board: the server IP is missing on the
 host/server — `CG_DrawBackdropServerInfo` in `src/cgame/cg_sp_hud.cpp`, `CL_GetServerIPAddress` in
@@ -247,7 +283,7 @@ criteria.
 | 5 | Task 27 | Windowed resize + enable maximize | **DONE 2026-11-27**: maximize 1920x996, 1024x768/1280x720 exact, 640x480 minimum |
 | 6 | Task 28 | "waiting for players to load" hides later on client than server | **DONE 2026-11-27**: client hides 1 frame after its own reveal, same 500+750 ms fade as the host |
 | 7 | Task 29 | "waiting for players to load" text overlaps the box corner | **DONE 2026-11-27**: header band +6.5/+7.3 vu clear of the border, rows inside, 1/2/10 names at 800x600+1024x768 |
-| 8 | Task 30 | Tab board: show the server IP on the host/server too | QUEUED |
+| 8 | Task 30 | Tab board: show the server IP on the host/server too | **DONE 2026-11-27**: host `192.168.1.21:3094` (default-route), client unchanged; port byte order fixed |
 | 9 | Task 31 | Options > Game: player name edit box under "Enable Console" | QUEUED |
 
 **Order:** Task 23 -> 24 -> 25 -> 26 -> 27 -> 28 -> 29 -> 30 -> 31, strictly

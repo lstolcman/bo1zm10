@@ -3139,6 +3139,31 @@ port, record it and continue with the next.
     **Acceptance:** host Tab shows the address bottom-right; a client shows it
     as before; the footer does not overlap the Task 19 ping column; 800x600 JPG
     and log evidence.
+
+    **Status: DONE 2026-11-27 (VERIFIED headless first, then headed 800x600).**
+    Root cause: a listen host's local client is the loopback channel
+    (`cls.servername "localhost"` -> `NA_LOOPBACK`, zero IP/port), so
+    `CL_GetServerIPAddress` formatted `"0.0.0.0:0"` and the cgame blanks it.
+    Fix: `NET_GetHostBindAddressString` (`src/win32/win_net.cpp`) builds the host
+    string — `net_ip` when concrete, else the default-route adapter's IPv4 (UDP
+    `connect()` probe, route lookup only), else the first non-loopback
+    `gethostbyname` IPv4 (169.254 last), else `0.0.0.0`; port = bound `net_port`
+    — and `CL_GetServerIPAddress` uses it whenever `com_sv_running` is on, keeping
+    `clc->serverAddress` for a remote client (its port now passes through
+    `BigShort()`; it printed 5644 for a 3094 server, 524 for 3074 in the Task 19
+    JPG). Permanent `bo1_serverinfo: role=.. address='..' source=..` line per
+    change plus a cgame `bo1_serverinfo: footer ...` layout/worst-case line.
+    Strings: host wildcard `192.168.1.21:3094` (`default-route`), host
+    `net_ip 192.168.1.21` `source=net_ip`, client `127.0.0.1:3094` /
+    `192.168.1.21:3094` (`server-address`). Overlap: footer cell `y=408` vs the
+    `rowLimitY=395` row clamp (13 vu), measured 10-row 800x600 footer ink
+    `y=500..507` vs the last Ping ink `y=462..481` (19 px clear); worst string
+    138 vu of 486, `worstFits=1`. Headless: host+client 2p and a 10p board, Tab
+    JPGs, exit 0; headed: wildcard host + a client `+connect 192.168.1.21:3094`
+    that connected, `start_of_round n=3`, WM_CLOSE exit 0, dedicated server
+    unchanged (no line, exit 0). Write-up `docs/task30-server-address.md`; JPGs
+    `docs/shots/task30-*`. Limitation: machine address only (NAT port forward
+    still needed), headless always prints 127.0.0.1 (the exe pins `net_ip`).
 32. **Task 31 - Options > Game: player name edit box under "Enable Console"**
     (**QUEUED, user instruction 2026-11-27**).
 

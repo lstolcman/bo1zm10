@@ -3,6 +3,41 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-27 - Task 30: the Tab board shows the server address on the host too (DONE)
+
+**Reported:** the Tab scoreboard has the server IP bottom-right on a client but not on the
+server/host.
+
+**Cause.** `CL_GetServerIPAddress` (`src/client_mp/cl_main_mp.cpp`) formatted
+`clc->serverAddress` for every local client at `CA_CONNECTED` or later. A listen host's local
+client is the engine loopback channel: `CL_MapLoading` sets `cls.servername = "localhost"`,
+`NET_StringToAdr` yields `NA_LOOPBACK` with a zero IP/port, and the loopback challenge keeps
+that type, so the string was `"0.0.0.0:0"` — the value `CG_SP_DrawBackdropServerInfo`
+deliberately blanks. There is no self-connect to a real address. While validating the client
+string, a pre-existing byte-order bug surfaced: the port is stored network-order and was
+printed raw (`3094` showed as `5644`; the Task 19 JPG's `127.0.0.1:524` is a 3074 server).
+
+**Fix (4 files, 0 new dvars).** `NET_GetHostBindAddressString` (`src/win32/win_net.cpp`) builds
+the host footer: the IP is `net_ip` when it is a concrete IPv4, else the local address of the
+adapter that owns the default route (`connect()` on a UDP socket to 8.8.8.8:53 — route lookup
+only, nothing sent), else the first non-loopback `gethostbyname` IPv4 (link-local last), else
+`0.0.0.0`; the port is the bound `net_port`. `CL_GetServerIPAddress` returns it whenever
+`com_sv_running` is on (the listen host), keeps the `clc->serverAddress` path for a remote
+client and now wraps its port in `BigShort()`. One permanent `bo1_serverinfo: role=.. address=..
+source=..` line per role/address change, plus one `bo1_serverinfo: footer ...` layout line from
+the cgame that re-measures the longest possible address.
+
+**Measured (headless first, then headed 800x600).** Headless listen host + client: host
+`role=host address='127.0.0.1:3094' source=net_ip`, client `role=client address='127.0.0.1:3094'
+source=server-address` (5644 before the port fix), both Tab JPGs, exit 0. 10-player headless
+board: footer `y=500..507 px`, last row's Ping ink `y=462..481 px` — 19 px clear (13 vu by the
+`rowLimitY=395` clamp). Worst-case string `255.255.255.255:65535` measures 138 vu of 486
+available, no shrink. Headed wildcard host: `address='192.168.1.21:3094' source=default-route`
+(the Ethernet adapter beat ZeroTier and WSL); a headed client `+connect 192.168.1.21:3094`
+connected and showed the same string; `start_of_round n=3`, WM_CLOSE exit 0. Explicit
+`+set net_ip 192.168.1.21` logs `source=net_ip`. Dedicated server: no line, exit 0. Write-up
+`docs/task30-server-address.md`, JPGs `docs/shots/task30-*.jpg`.
+
 ## 2026-11-27 - Task 29: "waiting for players to load" header overlapped the panel corner (DONE)
 
 **Reported:** the header text sits too close to the top border of the panel and overlaps the
