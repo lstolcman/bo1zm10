@@ -2695,16 +2695,23 @@ struct CrashDialogArgs
 {
     char folder[CRASH_PATH];
     char zip[CRASH_PATH];
+    bool dumpBeside;
 };
 
 static DWORD WINAPI CrashDialogThread(LPVOID param)
 {
     CrashDialogArgs *a = (CrashDialogArgs *)param;
     char text[2048];
-    if (a->zip[0])
+    if (a->zip[0] && a->dumpBeside)
         _snprintf(text, sizeof(text) - 1,
                   "Crash report saved to:\n%s\n\nSend ONLY this crash-report.zip and say what you were doing.\n"
-                  "The folder holds no other report files.\n\nThe dump may contain memory, user names and paths.",
+                  "The dump was too large for the zip and is in this folder too (crash.dmp); attach it only\n"
+                  "if the developer asks for it.\n\nThe dump may contain memory, user names and paths.",
+                  a->zip);
+    else if (a->zip[0])
+        _snprintf(text, sizeof(text) - 1,
+                  "Crash report saved to:\n%s\n\nSend ONLY this crash-report.zip and say what you were doing.\n"
+                  "The report files are inside this crash-report.zip.\n\nThe dump may contain memory, user names and paths.",
                   a->zip);
     else
         _snprintf(text, sizeof(text) - 1,
@@ -2779,6 +2786,7 @@ static void CrashShowDialogBounded(CrashReport *r)
     memset(&args, 0, sizeof(args));
     _snprintf(args.folder, sizeof(args.folder) - 1, "%s", r->folder);
     _snprintf(args.zip, sizeof(args.zip) - 1, "%s", r->zipWritten ? r->zipPath : "");
+    args.dumpBeside = r->dumpKeptBeside;
     args.folder[sizeof(args.folder) - 1] = 0;
     args.zip[sizeof(args.zip) - 1] = 0;
     HANDLE h = CreateThread(NULL, 0, CrashDialogThread, &args, 0, NULL);
