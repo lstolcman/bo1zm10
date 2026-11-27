@@ -5032,8 +5032,23 @@ char szServerIPAddress[128];
 char *__cdecl CL_GetServerIPAddress()
 {
     clientConnection_t *clc; // [esp+0h] [ebp-4h]
+    const char *role;
+    const char *source;
+    static char s_lastServerInfo[192];
 
-    if ( CL_GetLocalClientConnectionState(0) >= 6 )
+    // Task 30: a listen host's Tab footer showed nothing. Its local client is connected over the loopback
+    // (serverAddress is NA_LOOPBACK / 0.0.0.0:0 - there is no self-connect to a real address), so the
+    // client formatting below produced "0.0.0.0:0", which the cgame blanks. A process that runs a server
+    // and has a local client is the listen host: draw the address the server is actually reachable on
+    // (net_ip, else the default-route/LAN address, plus the bound net_port). A dedicated server has no
+    // local client and never draws the Tab board. A remote client keeps the clc->serverAddress path.
+    if ( com_sv_running && com_sv_running->current.enabled )
+    {
+        role = "host";
+        source = "none";
+        NET_GetHostBindAddressString(szServerIPAddress, sizeof(szServerIPAddress), &source);
+    }
+    else if ( CL_GetLocalClientConnectionState(0) >= 6 )
     {
         clc = CL_GetLocalClientConnection(0);
         Com_sprintf(
@@ -5044,11 +5059,29 @@ char *__cdecl CL_GetServerIPAddress()
             clc->serverAddress.ip[1],
             clc->serverAddress.ip[2],
             clc->serverAddress.ip[3],
-            clc->serverAddress.port);
+            // Task 30: NET_StringToAdr / SockadrToNetadr keep the port in network order; printing it raw
+            // showed 5644 for a 3094 server (and 524 for 3074, visible in the Task 19 JPG). A friend needs
+            // the server's real port, so report it in host order like the host path does.
+            BigShort(clc->serverAddress.port));
+        role = "client";
+        source = "server-address";
     }
     else
     {
         memset((unsigned __int8 *)szServerIPAddress, 0, sizeof(szServerIPAddress));
+        role = "none";
+        source = "none";
+    }
+    // Task 30 evidence: one permanent line when the reported role/address changes (not per frame). The host
+    // case is testable headlessly: the line names the chosen address and where it came from.
+    {
+        char line[192];
+        Com_sprintf(line, sizeof(line), "%s|%s|%s", role, szServerIPAddress, source);
+        if ( I_stricmp(line, s_lastServerInfo) )
+        {
+            I_strncpyz(s_lastServerInfo, line, sizeof(s_lastServerInfo));
+            Com_Printf(16, "bo1_serverinfo: role=%s address='%s' source=%s\n", role, szServerIPAddress, source);
+        }
     }
     return szServerIPAddress;
 }

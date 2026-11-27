@@ -761,6 +761,42 @@ static void CG_SP_DrawBackdropServerInfo(int localClientNum, float alpha)
     x = CG_SP_BackdropLeft(localClientNum) + CG_SP_BackdropWidth() - 3.0f - 2.0f - 4.0f;
     x = x - (float)(UI_TextWidth(serverIP, 0, font, fontScale) + 4);
     UI_DrawText(scrPlace, (char *)serverIP, 0x7FFFFFFF, font, x, y, 1, 0, fontScale, color, 3);
+    // Task 30 evidence: one line per footer string change (not per frame). It re-measures the longest
+    // possible address (255.255.255.255:65535) through the same shrink loop and reports the footer's box
+    // against the Task 19 ping column's right edge and the row clamp, so the layout is testable headlessly
+    // as well as from a JPG. Nothing here changes what is drawn.
+    {
+        static char s_lastFooter[192];
+        char key[192];
+        Com_sprintf(key, sizeof(key), "%s|%s|%.3f", hostName, serverIP, fontScale);
+        if ( I_stricmp(key, s_lastFooter) )
+        {
+            static const char s_worstCase[] = "255.255.255.255:65535";
+            const float ipWidth = (float)UI_TextWidth(serverIP, 0, font, fontScale);
+            const float footerRight = CG_SP_BackdropLeft(localClientNum) + CG_SP_BackdropWidth() - 9.0f;
+            const float pingRight = CG_SP_BackdropLeft(localClientNum) + 9.0f
+                + (CG_SP_BackdropWidth() - 18.0f) - 24.0f;
+            const float rowLimitY = CG_SP_BackdropTop() + cg_scoreboardHeight->current.value - 3.0f - 2.0f - 14.0f - 1.0f;
+            float worstScale = 0.2f;
+            int worstWidth;
+            do
+            {
+                Font_s *worstFont = UI_GetFontHandle(scrPlace, cg_scoreboardFont->current.integer, worstScale);
+                worstWidth = UI_TextWidth(s_worstCase, 0, worstFont, worstScale)
+                    + UI_TextWidth(hostName, 0, worstFont, worstScale) + 4;
+                if ( CG_SP_BackdropWidth() - 14.0f >= (float)worstWidth )
+                    break;
+                worstScale = worstScale - 0.01f;
+            } while ( worstScale > 0.075f );
+            I_strncpyz(s_lastFooter, key, sizeof(s_lastFooter));
+            Com_Printf(16,
+                "bo1_serverinfo: footer host='%s' ip='%s' scale=%.3f ipWidth=%.0f footerLeft=%.1f footerRight=%.1f "
+                "y=%.1f rowLimitY=%.1f pingRight=%.1f worst='%s' worstScale=%.3f worstWidth=%i worstFits=%i\n",
+                hostName, serverIP, fontScale, ipWidth, footerRight - ipWidth - 4.0f, footerRight, y, rowLimitY,
+                pingRight, s_worstCase, worstScale, worstWidth,
+                CG_SP_BackdropWidth() - 14.0f >= (float)worstWidth ? 1 : 0);
+        }
+    }
 }
 
 // CG_DrawScoreboard_ListColumnHeaders (SP 0x00891130; localClientNum in EAX). Returns y + h + 2 (MP: + 4).

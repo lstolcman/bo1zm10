@@ -28,6 +28,9 @@ char __cdecl Sys_SendPacket(unsigned int length, unsigned __int8 *data, netadr_t
 bool __cdecl Sys_IsLANAddress_IgnoreSubnet(netadr_t adr);
 int __cdecl Sys_IsLANAddress(netadr_t adr);
 void __cdecl Sys_ShowIP();
+// Task 30: "<ip>:<port>" of the local machine as a listen host's friends reach it, and where the IP came
+// from ("net_ip", "default-route", "host-list" or "wildcard"). Returns 1 when the IP is usable.
+int __cdecl NET_GetHostBindAddressString(char *out, int outSize, const char **sourceName);
 void __cdecl NET_OpenIP();
 int __cdecl dwPlatformInit(bdNetStartParams *params);
 void __cdecl NET_SocketPool_Init();

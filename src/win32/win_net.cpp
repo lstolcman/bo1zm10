@@ -579,6 +579,116 @@ void __cdecl Sys_ShowIP()
         Com_Printf(16, "IP: %i.%i.%i.%i\n", localIP[i][0], localIP[i][1], localIP[i][2], localIP[i][3]);
 }
 
+// Task 30: the address a listen host's Tab footer shows. The server socket binds net_ip, whose default
+// "localhost" is the wildcard 0.0.0.0 - an address no other machine can dial - so the choice is:
+//   1. net_ip itself, when it is a concrete IPv4 (the server was bound to that interface);
+//   2. else the local address of the adapter that owns the default route. A connected UDP socket only
+//      performs the route lookup, nothing is sent, so this works unattended/offline-with-a-LAN;
+//   3. else the first non-loopback IPv4 NET_GetLocalAddress's gethostbyname list reported (a
+//      169.254.x.x link-local one only when nothing else exists);
+//   4. else 0.0.0.0 (the caller still formats it with the port).
+// The port is net_port; NET_OpenIP has already moved it to the port it actually bound.
+static int NET_GetHostRouteIP(unsigned __int8 out[4])
+{
+    SOCKET probe;
+    sockaddr_in target;
+    sockaddr_in self;
+    int selfLen = sizeof(self);
+    int ok = 0;
+
+    probe = socket(2, 2, 17); // AF_INET, SOCK_DGRAM, IPPROTO_UDP
+    if ( probe == INVALID_SOCKET )
+        return 0;
+    memset(&target, 0, sizeof(target));
+    target.sin_family = 2;
+    target.sin_port = htons(53);
+    target.sin_addr.s_addr = htonl(0x08080808u); // 8.8.8.8: connect() is the default-route probe
+    if ( connect(probe, (const sockaddr *)&target, sizeof(target)) == 0
+        && getsockname(probe, (sockaddr *)&self, &selfLen) == 0 )
+    {
+        const unsigned __int8 *bytes = (const unsigned __int8 *)&self.sin_addr.s_addr;
+        if ( bytes[0] && bytes[0] != 127 )
+        {
+            memcpy(out, bytes, 4);
+            ok = 1;
+        }
+    }
+    closesocket(probe);
+    return ok;
+}
+
+static int NET_GetHostListIP(unsigned __int8 out[4])
+{
+    for ( int pass = 0; pass < 2; ++pass )
+    {
+        for ( int i = 0; i < numIP; ++i )
+        {
+            if ( !localIP[i][0] || localIP[i][0] == 127 )
+                continue;
+            if ( pass == 0 && localIP[i][0] == 169 && localIP[i][1] == 254 )
+                continue; // link-local: only the fallback of the fallback
+            memcpy(out, localIP[i], 4);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int __cdecl NET_GetHostBindAddressString(char *out, int outSize, const char **sourceName)
+{
+    static unsigned __int8 s_lanIP[4];
+    static const char *s_lanSource;
+    static int s_lanUsable;
+    static int s_lanProbed;
+    unsigned __int8 addr[4] = { 0, 0, 0, 0 };
+    const char *netIP = ip ? ip->current.string : NULL;
+    const char *source = "wildcard";
+    int usable = 0;
+
+    if ( netIP && *netIP && I_stricmp(netIP, "localhost") && I_stricmp(netIP, "0.0.0.0") )
+    {
+        netadr_t adr;
+        memset(&adr, 0, sizeof(adr));
+        if ( NET_StringToAdr(netIP, &adr) && adr.type == NA_IP )
+        {
+            memcpy(addr, adr.ip, 4);
+            usable = 1;
+            source = "net_ip";
+        }
+    }
+    if ( !usable )
+    {
+        if ( !s_lanProbed )
+        {
+            s_lanProbed = 1;
+            if ( NET_GetHostRouteIP(s_lanIP) )
+            {
+                s_lanUsable = 1;
+                s_lanSource = "default-route";
+            }
+            else if ( NET_GetHostListIP(s_lanIP) )
+            {
+                s_lanUsable = 1;
+                s_lanSource = "host-list";
+            }
+            else
+            {
+                memset(s_lanIP, 0, 4);
+                s_lanUsable = 0;
+                s_lanSource = "wildcard";
+            }
+        }
+        memcpy(addr, s_lanIP, 4);
+        usable = s_lanUsable;
+        source = s_lanSource;
+    }
+    if ( sourceName )
+        *sourceName = source;
+    Com_sprintf(out, outSize, "%i.%i.%i.%i:%i", addr[0], addr[1], addr[2], addr[3],
+        port ? port->current.integer : 3074);
+    return usable;
+}
+
 /*
 =====================
 NET_GetLocalAddress
