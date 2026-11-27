@@ -25,7 +25,9 @@ in its own fresh subagent. The window and taskbar title is now exactly
   0x94CA0000 windowed). No `SetWindowText` was added.
 - Verified headless first (hidden client on the private desktop: HWND title read back
   exactly, exit 0) then headed (visible 800x600, `+devmap zombie_cod5_prototype`,
-  title-bar JPG, WM_CLOSE exit 0, no Com_ERROR). Write-up
+  title-bar JPG, WM_CLOSE exit 0, no Com_ERROR). Also launched directly with
+  `+set r_borderless 1` and `+set r_fullscreen 1`: 1152x864, title exact, WM_CLOSE
+  exit 0. Write-up
   `docs/task24-window-title.md`, JPGs `docs/shots/task24-*`, temp harness
   `%TEMP%\opencode\task24-title.ps1` (posts WM_KEYDOWN/WM_CHAR, no focus needed).
 - The short in the title is HEAD at build time: a rebuild after a commit embeds that

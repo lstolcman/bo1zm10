@@ -23,7 +23,9 @@ instead of the retail `Call of Duty`.
   0x94CA0000). No `SetWindowText` needed.
 - Headless (private desktop hidden client, `tools\headless.ps1 -Client`): HWND title
   read back exactly, exit 0. Headed 800x600 (`+devmap zombie_cod5_prototype`): title
-  bar JPG + all eight title reads exact, WM_CLOSE exit 0, no Com_ERROR.
+  bar JPG + all eight title reads exact, WM_CLOSE exit 0, no Com_ERROR. Direct
+  `+set r_borderless 1` and `+set r_fullscreen 1` launches: 1152x864, title exact,
+  WM_CLOSE exit 0.
 - Write-up `docs/task24-window-title.md`; JPGs
   `docs/shots/task24-window-clean.jpg`, `docs/shots/task24-titlebar-clean.jpg`,
   `docs/shots/task24-window-dirty.jpg`, `docs/shots/task24-titlebar-dirty.jpg`.

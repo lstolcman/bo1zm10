@@ -18,6 +18,7 @@ with the **local** build time (24-hour clock, one space between date and time),
 |---|---|---|
 | clean | commit `8087fd2`, nothing modified | `BO1Zombies Build 2026-11-27 05:15:18 (8087fd2)` |
 | dirty | commit `8087fd2`, tracked files modified | `BO1Zombies Build 2026-11-27 05:25:20 (8087fd2-dirty)` |
+| clean rebuild (launch tests) | commit `ed4e86b`, nothing modified | `BO1Zombies Build 2026-11-27 05:28:37 (ed4e86b)` |
 
 Generated header for the clean build (`build/generated/bo1_build_info.h`), which
 the `bo1_buildinfo` console command prints:
@@ -129,6 +130,19 @@ Title read from the real HWND after every state change (`A == W`, `lenA = 46`):
 `exit code 0 (quit normally)`; the engine log has no `Com_ERROR`, `0xC0000005`
 or device-lost line. The `bo1_windowtitle:` line appears once (the HWND is not
 re-created) and the title is identical there.
+
+### Launches directly in borderless / fullscreen
+
+Same build, launched with the mode already set (the initial `R_CreateWindow`
+branch, not a switch):
+
+| launch | client | title read from the real HWND | close |
+|---|---|---|---|
+| `+set r_borderless 1` | 1152x864, WS_POPUP | `BO1Zombies Build 2026-11-27 05:28:37 (ed4e86b)` | WM_CLOSE -> exit 0 |
+| `+set r_fullscreen 1` | 1152x864 | `BO1Zombies Build 2026-11-27 05:28:37 (ed4e86b)` | WM_CLOSE -> exit 0 |
+
+No `Com_ERROR`/`0xC0000005`/device-lost in either engine log; one
+`bo1_windowtitle:` line each, equal to the string read from the HWND.
 
 ### Dirty build
 
