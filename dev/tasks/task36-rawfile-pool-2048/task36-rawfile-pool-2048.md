@@ -224,7 +224,7 @@ Validation:
 - Headed 800x600 normal host, `cg_drawBudgets 2` + `cg_drawFPS 1`: Kino 674/2048
   (fx 387/500 heaviest other), Five 672/2048 (fx 368/500), private host+guest Kino
   674/2048 and 778/778 log, `Host 10 Players` shape 674/2048 and 778, `mp_array`
-  transition 872/2048 (image 4268/4096 red by count, stringtable 536/576 yellow, no
+  transition 872/2048 (image 4268/4608 yellow 92.6% by count, stringtable 536/576 yellow, no
   `Exceeded limit`). All JPGs `docs/shots/task36-*.jpg`.
 - Decision: max 1031/2048 = 50.3%, below 1400 -> comfortable, no raise.
 - Pre-existing, not introduced: `cscr_stringlist.cpp(142)` teardown assert (reports

@@ -2,38 +2,87 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, doc-only task registry migration. No code, config, mod or
-  runner default changed.
-- Repo: `C:\dev\projects\github\bo1zm10`. HEAD at migration time:
-  `958801b4bebf3a651e6fded245bca73fc12c15c0` ("docs: queue Task 51 INTZ fix and
-  headed FPS A/B plan"). Working tree was clean; check `git status --short` for
-  later owner WIP before editing.
+- Updated: 2026-11-28, **Task 37 DONE** (other-pool budgets + `r_image` list fix).
+- Repo: `C:\dev\projects\github\bo1zm10`. Working tree had only Task 37's edits when
+  this block was written; check `git status --short` for later owner WIP before
+  editing.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only
-  queue: Tasks 37, 40-49 and 51, in that order. Sections B (DONE) and C (parked)
-  are not work items.
-- Last recorded build: Task 36, `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release
-  Win32`, `build\Release\BO1Zombies.exe` 11,609,600 B, SHA-256
-  `2C06E5751680848E0D37EEA52339F4A9D9DDCBB48C51E6E15DB482AF57722574`.
-- Open issues carried forward: the `r_image.cpp(225)` image-list assert and pool
-  budgets (Task 37); 1360 Release warnings and the `/god` soak (Task 41); the
-  front-end seated-camera regression (Task 42); dead mouse/keyboard in
+  queue: Tasks 40-49 and 51, in that order. Sections B (DONE) and C (parked) are not
+  work items. Task 37 moved to section B.
+- Last recorded build: Task 37, `BO1 fd14841-dirty 2026-11-28T02:12:39Z Release
+  Win32`, `build\Release\BO1Zombies.exe` 11,609,088 B, SHA-256
+  `0AA6F15226090FCD380A4A460B240191A3BDB22894C6AB582A6897A9C8B034EB`.
+- Open issues carried forward: 1360 Release warnings and the `/god` soak (Task 41);
+  the front-end seated-camera regression (Task 42); dead mouse/keyboard in
   Settings > Game (Task 44); rare frozen zombie anim (Task 47); the game-over
-  `mp_array` transition (Task 48); the `MENU_INTEL` loading header and black
-  background (Task 49); `dx.supportsIntZ == 0` (Task 51). The
-  `cscr_stringlist.cpp(142)` shutdown assert is pre-existing and unassigned.
+  `mp_array` transition (Task 48; Task 37 added the `gametype[0]` assert evidence);
+  the `MENU_INTEL` loading header and black background (Task 49);
+  `dx.supportsIntZ == 0` (Task 51). The `cscr_stringlist.cpp(142)` shutdown assert is
+  pre-existing and unassigned.
+- Pending owner decision (no code change): raise image `POOLSIZE_IMAGE` 4608 -> 8192
+  and stringtable 576 -> 768? Both are memory-free (inside the `*_MOD` arrays) and
+  would remove the two yellow `mp_array` rows. See
+  `docs/task37-pool-budget-followups.md` section 8.
 - `handoff.md` below this block and `PROGRESS.md` are chronological logs, not the
   queue. Read a specific dated section only when the task needs that history.
 
-Updated: 2026-11-27 (**Task 36: rawfile pool 1024 -> 2048, DONE**; max rawfile
-**1031/2048 (50.3%)**, no `Exceeded limit`, no pool raise, see
-`docs/task36-rawfile-pool-2048.md`). Task 35 remains DONE. **Task 37 is queued:
-TO BE STARTED** - other-pool budgets + `r_image` list fix, spec
-`dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md`.
-State before Task 36: Task 35; before that Task 34; before that the Tasks 32+33 joint
-check PASS on `921d4eb`; before that Task 33; before that Task 32; before that the
-Tasks 23-31 joint verification; before that Task 31; Task 30; 2026-11-26:
+## LAST SESSION (2026-11-28, Task 37) - other-pool budgets + `r_image` list fix (DONE)
 
-## LAST SESSION (2026-11-27, Task 36) - rawfile pool 2048 (DONE)
+- **Fixed:** `gfx_d3d\r_image.cpp(225)` on `cg_drawFPS 2` (reports `195647`,
+  `200010`, `200750`, base A/B `200127`). `R_AddImageToList`
+  (`src/gfx_d3d/r_image.cpp:89`) read `ImageList::count` through an `XModelPieces *`
+  and post-incremented by 12 per image, so the cap tripped after ~598 images. It now
+  writes `imageList->image[imageList->count++] = header.image`, keeps the assert and
+  returns instead of writing when it is non-fatal. `ImageList::image` is 8192
+  (`src/gfx_d3d/r_image.h`), equal to `POOLSIZE_IMAGE_MOD`; the stale `7168` comment
+  is gone.
+- **Build:** `BO1 fd14841-dirty 2026-11-28T02:12:39Z`, exe 11,609,088 B, SHA-256
+  `0AA6F152...B034EB`; no new warning on the changed lines
+  (`%TEMP%\opencode\t37-build-3.log`). The first rebuild after the A/B silently kept
+  the old `r_image.obj` (Copy-Item restored an older file time) - touch the file
+  before rebuilding after an A/B.
+- **Validation:** headed 800x600, 3 mods, `cg_drawFPS 2` held 70 s: Kino `t37k3`,
+  Five `t37f`, `mp_array` `t37t` and `bo1_mod_zones` `t37z6` (image pool 8192) never
+  asserted; Kino/Five/host+guest/8192 exit 0; the `mp_array` run ends in the known
+  `cscr_stringlist.cpp(142)` teardown assert (`20261128-032432`). Live "before": the
+  exe with the stale object asserted at 225 (`t37v`, `20261128-031105`).
+  `cg_drawFPS 1` + `cg_drawBudgets 2` still draws. `imagelist` is a null stub, so the
+  list is validated through `R_SumOfUsedImages`' memory-total assert (never fired).
+- **Budgets (overlay / `listassetpool 8|36|37`):** Kino image 3368/4608 (3563; 3595
+  in use), stringtable 382/576 (392), fx 387/500, rawfile 674/2048 (778); Five image
+  3718/4608 (3917; 3949), stringtable 382/576 (392), fx 368/500, rawfile 672/2048
+  (771); `mp_array` image 4268/4608 yellow 92.6%, stringtable 536/576 yellow 93.1%,
+  fx 415/500, rawfile 872/2048; host+guest image 3563, stringtable 392/391, rawfile
+  778/778; `bo1_mod_zones` image 5884 entries / 5916 in use of 8192, stringtable
+  382/768, rawfile 958/2048 (1062). **No `Exceeded limit of` in any log**; rawfile
+  numbers identical to Task 36.
+- **Record corrected:** `4268 / 4096` red -> `4268 / 4608` yellow (92.6%) with the
+  entry-count caveat, in `docs/task36-rawfile-pool-2048.md`, the Task 36 stub,
+  `PROGRESS.md` and the block above. The overlay excludes override entries
+  (`DB_GetAllXAssetOfType_FastFile`), `listassetpool` and `R_GetImageList` include
+  them; that is the 3368 vs 3563 gap.
+- **New signature, not from this task:** `com_constantconfigstrings.cpp(99):
+  gametype[0]` on the idle solo game over -> `map_rotate mp_array`
+  (`20261128-023630/024146/030619`). Reproduced on an exe built from `fd14841`
+  **without** the `r_image` edits (`20261128-025248`), symbolized to
+  `CCS_LoadConstantConfigStrings <- CL_ParseGamestate`; it is Task 48 evidence, not a
+  Task 37 regression. Keeping the player alive with the F5 `god` bind avoids it.
+- **Recommendation to the owner (no pool changed):** image 4608 -> 8192 and
+  stringtable 576 -> 768 are memory-free (inside `g_GfxImagePool` 8192 /
+  `g_StringTablePool` 768) and would remove both yellow `mp_array` rows; no
+  `Exceeded limit` or red pool *occupancy* justifies it on evidence alone.
+  `menu 1024/1024` and `menufile 311/164` are entry-count artifacts (identical in the
+  Task 36 capture) and need no change.
+- **Not covered:** `listassetpool` is lost on the `mp_array` team screen (same as
+  Task 36); the nightmare mod cannot load its cross-map scripts here, so the 8192
+  test used `bo1_mod_zones` + the normal 3 mods (5916/8192) and the L62 7066-image
+  case was not re-measured.
+
+State before this session: Task 36 (below); before that Task 35; Task 34; the
+Tasks 32+33 joint PASS on `921d4eb`; Task 33; Task 32; the Tasks 23-31 joint
+verification; Task 31; Task 30; 2026-11-26.
+
+## PREVIOUS SESSION (2026-11-27, Task 36) - rawfile pool 2048 (DONE)
 
 - **Symptom fixed:** the listen-server client's `Exceeded limit of 1024 'rawfile'
   assets` on the move into `mp_array` (reports `20261127-165700`, `165916`, `181631`);
@@ -50,9 +99,9 @@ Tasks 23-31 joint verification; before that Task 31; Task 30; 2026-11-26:
   674/2048, Five 672/2048, host+guest 674/2048, Host-10 shape 674/2048, `mp_array`
   872/2048. **Max 1031/2048**, comfortable; no `Exceeded limit` for any type.
 - **Other pools:** heaviest `fx 387/500` on Kino (`fx 368/500` on Five). At the
-  `mp_array` team screen the overlay shows `image 4268/4608` yellow (92.6%; the
-  write-up's `4268/4096` red is a transcription error - 4096 is the material
-  pool) and `stringtable 536/576` yellow (93.1%). `DB_GetAssetTypeUsageInfo`
+  `mp_array` team screen the overlay shows `image 4268/4608` yellow (92.6%; 4096 is
+  the material pool, not the image pool) and `stringtable 536/576` yellow (93.1%).
+  `DB_GetAssetTypeUsageInfo`
   counts hash/override entries, so the rows are upper bounds and can read >100%
   without an allocation error; at this capture image is 92.6%, not over 100%, and
   no `Exceeded limit` was logged. Task 37 measures these and fixes the

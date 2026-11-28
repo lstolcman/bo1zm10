@@ -1,6 +1,6 @@
 # Task 37 - other-pool budgets and the `r_image` list fix
 
-Status: **TO BE STARTED** (queued 2026-11-27).
+Status: **DONE** (2026-11-28).
 Repo: `C:\dev\projects\github\bo1zm10`
 Base build: Task 36, `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release Win32`,
 `build\Release\BO1Zombies.exe` 11,609,600 B, SHA-256
@@ -322,4 +322,40 @@ before changing an image/stringtable capacity.
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED** (queued 2026-11-27).
+Status: **DONE** (2026-11-28). Full write-up: `docs/task37-pool-budget-followups.md`.
+Build `BO1 fd14841-dirty 2026-11-28T02:12:39Z Release Win32`, exe 11,609,088 B,
+SHA-256 `0AA6F15226090FCD380A4A460B240191A3BDB22894C6AB582A6897A9C8B034EB`; no new
+warning on the changed lines.
+
+- **Code:** `R_AddImageToList` (`src/gfx_d3d/r_image.cpp:89`) now counts by one and
+  stores `header.image` (`imageList->image[imageList->count++]`), keeps the
+  `Assert_MyHandler`/`__debugbreak` message and returns instead of writing when the
+  assert is non-fatal. `ImageList::image` is `IMAGELIST_MAX_IMAGES 8192` =
+  `POOLSIZE_IMAGE_MOD` (stale `7168` comment removed); the stack object grows to
+  `0x8004` and was exercised on the render thread.
+- **Docs:** `4268 / 4096` red -> `4268 / 4608` yellow (92.6%) in
+  `docs/task36-rawfile-pool-2048.md`, the Task 36 stub, `PROGRESS.md` and
+  `handoff.md`; the entry-count caveat is kept and refined (the overlay excludes
+  override entries, `listassetpool`/`R_GetImageList` include them).
+- **Measured (3 mods):** Kino image 3368/4608, stringtable 382/576, fx 387/500,
+  rawfile 674/2048 overlay / 778 list; Five image 3718/4608, stringtable 382/576,
+  fx 368/500, rawfile 672/2048 / 771; Kino -> `mp_array` image 4268/4608 (92.6%),
+  stringtable 536/576 (93.1%), rawfile 872/2048; private host + guest image 3563
+  entries / 3595 in use, stringtable 392/391, rawfile 778/778; `bo1_mod_zones`
+  (image pool 8192) image 5884 entries / 5916 in use, stringtable 382/768,
+  rawfile 958/2048. No `Exceeded limit of` in any log; rawfile values unchanged.
+- **Validation:** `cg_drawFPS 2` held 70 s on Kino, Five, the `mp_array` transition
+  and the 8192-pool run - no `r_image.cpp(225)` assert; the live "before" binary
+  (rebuild that skipped `r_image.cpp`) asserted at 225. `cg_drawFPS 1` +
+  `cg_drawBudgets 2` still draws. `imagelist` is a null stub, so the list content is
+  proven by the per-frame `R_SumOfUsedImages` memory-total assert (never fired).
+- **New signatures:** `com_constantconfigstrings.cpp(99): gametype[0]` on the idle
+  game-over -> `mp_array` rotation; reproduced on an exe built from `fd14841` without
+  the `r_image` edits, so independent of this task and evidence for Task 48.
+  `cscr_stringlist.cpp(142)` remains the known teardown assert.
+- **Capacity:** no pool changed; `POOLSIZE_RAWFILE` stays 2048. Recommendation only:
+  image 4608 -> 8192 and stringtable 576 -> 768 are memory-free (inside the `*_MOD`
+  arrays) and would remove the two yellow `mp_array` rows; the owner decides.
+- **Limitation:** the nightmare mod cannot load its cross-map scripts here, so the
+  8192 test used `bo1_mod_zones` + the normal 3 mods (5916/8192); `listassetpool` is
+  lost on the `mp_array` team screen (same as Task 36).

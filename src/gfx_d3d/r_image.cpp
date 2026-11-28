@@ -88,17 +88,28 @@ void __cdecl R_GetImageList(ImageList *imageList)
 
 void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data)
 {
-    if ( (unsigned int)data->xmodelPieces >= sizeof(((ImageList *)0)->image) / sizeof(GfxImage *)
-        && !Assert_MyHandler(
+    // task37: `data` is the ImageList passed to DB_EnumXAssets, so its first 4 bytes are
+    // ImageList::count, not an XModelPieces index. The decompiled form
+    // `data[(int)data->xmodelPieces++ + 1] = header` read the count through an
+    // XModelPieces pointer and post-incremented it by sizeof(XModelPieces) = 12, so the
+    // list cap tripped after ~598 images. Count by 1 and store the image pointer.
+    ImageList *imageList = (ImageList *)data;
+    if ( imageList->count >= ARRAY_COUNT(imageList->image) )
+    {
+        if ( !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
                     225,
                     0,
                     "%s",
                     "imageList->count < ARRAY_COUNT( imageList->image )") )
-    {
-        __debugbreak();
+        {
+            __debugbreak();
+        }
+        // count is a DB_EnumXAssets upper bound (hash/override entries); never index past
+        // the array even when the assert is non-fatal.
+        return;
     }
-    data[(int)data->xmodelPieces++ + 1] = header;
+    imageList->image[imageList->count++] = header.image;
 }
 
 void __cdecl R_SumOfUsedImages(Image_MemUsage *usage)

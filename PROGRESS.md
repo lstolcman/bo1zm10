@@ -3,6 +3,60 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 37 DONE (other-pool budgets + `r_image` list fix)
+
+Build `BO1 fd14841-dirty 2026-11-28T02:12:39Z Release Win32`, exe 11,609,088 B,
+SHA-256 `0AA6F15226090FCD380A4A460B240191A3BDB22894C6AB582A6897A9C8B034EB`.
+Write-up `docs/task37-pool-budget-followups.md`. No pool capacity changed;
+`POOLSIZE_RAWFILE` stays 2048.
+
+- **`r_image.cpp(225)` fixed.** `R_AddImageToList` (`src/gfx_d3d/r_image.cpp:89`)
+  treated `ImageList::count` as an `XModelPieces *`, so the post-increment added
+  `sizeof(XModelPieces)` = 12 per image and the 7168 cap tripped after ~598 images.
+  It now uses an `ImageList *` and `imageList->image[imageList->count++] =
+  header.image`, keeps the assert and returns instead of writing in the non-fatal
+  path. `ImageList::image` is now `IMAGELIST_MAX_IMAGES 8192` =
+  `POOLSIZE_IMAGE_MOD` (`src/gfx_d3d/r_image.h`); the stale `7168` comment is gone.
+  The stack object is `0x8004` (32 KB), exercised on the render thread with 5916
+  images.
+- **Live before/after.** The first rebuild after the A/B did not recompile
+  `r_image.cpp` (Copy-Item kept an older timestamp), so that exe still had the bug:
+  `t37v` asserted at 225 with 3563 image entries (report `20261128-031105`). After a
+  forced recompile (`0AA6F15...`), `cg_drawFPS 2` held 70 s on Kino (`t37k3`), Five
+  (`t37f`), the `mp_array` transition (`t37t`) and the 8192-pool run (`t37z6`) never
+  asserted; Kino/Five/host+guest/8192 exited 0, the transition ended in the known
+  `cscr_stringlist.cpp(142)` teardown assert (`20261128-032432`).
+- **Budgets (3 mods, overlay / `listassetpool`):** Kino image 3368/4608 (3563, 3595
+  in use), stringtable 382/576 (392), fx 387/500, rawfile 674/2048 (778); Five image
+  3718/4608 (3917, 3949 in use), stringtable 382/576 (392), fx 368/500, rawfile
+  672/2048 (771); `mp_array` image 4268/4608 = 92.6% yellow, stringtable 536/576 =
+  93.1% yellow, fx 415/500, rawfile 872/2048; host+guest image 3563 (3595), stringtable
+  392/391, rawfile 778/778; `bo1_mod_zones` (image pool 8192) image 5884 entries /
+  5916 in use, stringtable 382/768, fx 846/1600, rawfile 958/2048 (1062). No
+  `Exceeded limit of` in any log; rawfile numbers identical to Task 36.
+- **Overlay vs list.** `DB_GetAllXAssetOfType_FastFile` (overlay) stops at each hash
+  entry and excludes the override chain; `DB_EnumXAssets_FastFile` (the image list)
+  and `listassetpool` include overrides, hence image overlay 3368 vs list 3563 on
+  the same Kino frame. The list content is proven by `R_SumOfUsedImages`'
+  memory-total assert (`r_image.cpp:281`), which runs every `cg_drawFPS 2` frame and
+  never fired. `imagelist` is `BLOPS_NULLSUB` in this port, so no direct list print.
+- **New signature (not from this task):** `com_constantconfigstrings.cpp(99):
+  gametype[0]` when the idle solo game over rotates to `mp_array`
+  (`20261128-023630/024146/030619/025248`; stack
+  `CCS_LoadConstantConfigStrings <- CL_ParseGamestate`). Reproduced on an exe built
+  from `fd14841` without the `r_image` edits (`t37xb`, `20261128-025248`), so it is
+  independent and is evidence for Task 48. Keeping the player alive (`god` via a
+  key bind) avoids it; the accept runs use the F7 `map mp_array` bind instead.
+- **Recommendation only (owner decides):** image `POOLSIZE_IMAGE` 4608 -> 8192 and
+  stringtable 576 -> 768 stay inside the already-allocated `*_MOD` arrays and are
+  memory-free; they would remove the two yellow `mp_array` rows (68% / 70%). No
+  `Exceeded limit` and no red pool *occupancy* justifies a raise on evidence alone.
+  `menu 1024/1024` and `menufile 311/164` are entry-count artifacts, identical in the
+  Task 36 capture.
+- **Limitation:** the nightmare mod cannot load its cross-map scripts here
+  (`maps/_zombiemode_ai_director`), so the 8192 test used `bo1_mod_zones` + the
+  normal 3 mods; the L62 7066-image case was not re-measured.
+
 ## 2026-11-27 - Task 37 queued (TO BE STARTED)
 
 **No code changed.** Task 36 changed only `POOLSIZE_RAWFILE` 1024 -> 2048; it did
@@ -12,7 +66,7 @@ overlay are recorded as a follow-up task:
 - Spec: `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md`.
 - `image`: the `mp_array` screenshot reads **4268 / 4608 (92.6%, yellow)**, not
   `4268 / 4096` red. `POOLSIZE_IMAGE` is 4608 and `POOLSIZE_MATERIAL` is 4096; the
-  write-up/plan/handoff figure is a transcription error to correct in Task 37.
+  write-up/plan/handoff figure was a transcription error, corrected in Task 37.
   340 entries free, no `Exceeded limit`; the real pool dump on Five is
   3949 / 4608 (85.7%), while the overlay counts entries (including overrides).
 - `stringtable`: 536 / 576 (93.1%, yellow, 40 free) at `mp_array`, 382 / 576 on
@@ -44,7 +98,7 @@ exhausted on the SP front end + MP code zones + mods before the `mp_array` map r
 - **Headed 800x600 normal host, `cg_drawBudgets 2` + `cg_drawFPS 1`:** Kino 674/2048
   (`fx 387/500` heaviest other), Five 672/2048 (`fx 368/500`), private host + guest
   674/2048 (host/guest 778/778, no assert), `Host 10 Players` shape 674/2048 (778),
-  `mp_array` 872/2048 (`image 4268/4096` red by the count, `stringtable 536/576` yellow;
+  `mp_array` 872/2048 (`image 4268/4608` yellow (92.6%) by the count, `stringtable 536/576` yellow;
   no pool error). Max rawfile **1031/2048 (50.3%)**, below 1400: comfortable, the pool
   was not raised further. JPGs `docs/shots/task36-*.jpg`.
 - **Found while testing (pre-existing, not caused by the change):** the

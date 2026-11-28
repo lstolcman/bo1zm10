@@ -15,13 +15,17 @@ enum MapType : __int32
     MAPTYPE_COUNT = 0x6,
 };
 
-struct ImageList // sizeof=0x4004
+// task37: the list stores every entry DB_EnumXAssets returns with includeOverride=1, so it
+// must cover the largest image pool: POOLSIZE_IMAGE_MOD (8192, src/database/db_registry.cpp:62,
+// bo1_mod_zones). Without bo1_mod_zones the pool is POOLSIZE_IMAGE (4608). Keep this equal to
+// POOLSIZE_IMAGE_MOD; the retail exe held 0x1080 (4224) and the decompiled 4096 overflowed.
+#define IMAGELIST_MAX_IMAGES 8192
+struct ImageList // sizeof=0x8004
 {                                       // XREF: ?R_SumOfUsedImages@@YAXPAUImage_MemUsage@@@Z/r
                                         // ?R_ImageList_Output@@YAXXZ/r ...
     unsigned int count;                 // XREF: R_SumOfUsedImages(Image_MemUsage *)+B1/r
                                         // R_ImageList_Output(void)+73/r ...
-    GfxImage *image[7168];              // the exe holds 0x1080 (4224, the retail image pool; the decompiled 4096 overflowed).
-                                        // mod: 7168 = POOLSIZE_IMAGE_MOD (bo1_mod_zones)              // XREF: R_SumOfUsedImages(Image_MemUsage *)+C3/r
+    GfxImage *image[IMAGELIST_MAX_IMAGES]; // XREF: R_SumOfUsedImages(Image_MemUsage *)+C3/r
                                         // R_ImageList_Output(void)+A8/w ...
 };
 

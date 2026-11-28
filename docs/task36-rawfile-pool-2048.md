@@ -134,7 +134,7 @@ end. No `bo1_clientCommands` / `bo1_testclient_*` on these runs: the overlay and
 | t36k | Five solo (devmap) | **672 / 2048** | 771 | `fx 368 / 500` (74%) | 0 |
 | t36n | Private host + one guest, Kino | **674 / 2048** | host 778 / guest 778 | `fx 387 / 500` | host 0, guest 0 |
 | t36o | `Host 10 Players` + `Join Game` equivalent, port 3074, Kino | **674 / 2048** | 778 | `fx 387 / 500` | host 0, guest 0 |
-| t36p | Kino -> `map mp_array` | **872 / 2048** | not captured (F10 lost) | `image 4268 / 4096` (red; see 7) | 3 (known teardown assert) |
+| t36p | Kino -> `map mp_array` | **872 / 2048** | not captured (F10 lost) | `image 4268 / 4608` (yellow, 92.6%; see 7) | 3 (known teardown assert) |
 | t36q | Kino pause menu, then the idle solo game over -> `mp_array` | 674 / 2048 before pause | 778 | `fx 387 / 500` | 3 (known teardown assert) |
 
 - t36n: `xblive_privatematch 1`, guest `online (connect command)`, host and guest both
@@ -169,10 +169,10 @@ No run printed any `Exceeded limit` line for any asset type. The pool was not ra
 `cg_drawBudgets 2` draws every pool with capacity >= 64. The heaviest non-rawfile pool on
 Kino is `fx 387 / 500` (white), and on Five `fx 368 / 500`; `stringtable 382 / 576` (66%)
 and `xmodel 534-710 / 1000` are next. At the `mp_array` team-select screen the overlay
-shows `image 4268 / 4096` (red) and `stringtable 536 / 576` (yellow):
+shows `image 4268 / 4608` (yellow, 92.6%) and `stringtable 536 / 576` (yellow):
 `DB_GetAssetTypeUsageInfo` counts hash/default/override entries, not just entries allocated
 from the pool, so the image row can read above 100% while the allocation path logs no
-`Exceeded limit of 4096 'image' assets`. It is recorded as the heaviest other pool at that
+`Exceeded limit of 4608 'image' assets`. It is recorded as the heaviest other pool at that
 point, not as a pool failure; no image pool was raised. `xanim 3427 / 6000`,
 `material 3040 / 4096`, `fx 415 / 500` and `xmodel 815 / 1000` follow.
 
@@ -237,7 +237,8 @@ headless):
 The 2048 change only alters `g_poolSize[ASSET_TYPE_RAWFILE]`, an unrelated pool, and the
 base binary shows the identical failure, so the change is **not implicated**. It was not
 fixed here because Task 36 is a one-line rawfile task; the acceptance overlay uses
-`cg_drawFPS 1`, which avoids the path.
+`cg_drawFPS 1`, which avoids the path. The code fix landed in Task 37
+(`docs/task37-pool-budget-followups.md`).
 
 ## 9. Crashdumps ledger (Task 36 runs)
 
@@ -287,7 +288,7 @@ reports are the original rawfile evidence this task fixes).
   host+guest is the scenario that used to crash and it passed.
 - The `mp_array` transition ends on the MP team-select screen; the match beyond team
   selection was not played, so rawfiles added after that point are not measured.
-- The image row at `mp_array` reads 4268 / 4096 (red) because the overlay counts hash and
+- The image row at `mp_array` reads 4268 / 4608 (yellow, 92.6%) because the overlay counts hash and
   override entries; no `Exceeded limit` was logged, but the color is recorded honestly.
   `stringtable` is yellow at 536 / 576.
 - `r_image.cpp(225)` (section 8.2) is an independent, pre-existing decompilation bug. It

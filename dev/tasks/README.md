@@ -26,18 +26,17 @@ Convention:
 
 | # | Task | Status | Spec | Notes |
 |---|---|---|---|---|
-| 1 | Task 37 - other-pool budgets + `r_image` list fix | TO BE STARTED | `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` | Residual Task 36 observations; do not touch `POOLSIZE_RAWFILE`. |
-| 2 | Task 40 - headed private-match rename to "CREATE MATCH" | TO BE STARTED | `dev/tasks/task40-create-match-rename/task40-create-match-rename.md` | Confirms the target before editing code. |
-| 3 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
-| 4 | Task 42 - restore the front-end seated-player camera | TO BE STARTED | `dev/tasks/task42-front-end-camera/task42-front-end-camera.md` | A/B against archived exes; probe before changing code. |
-| 5 | Task 43 - skip the boot "Press Any Key" splash | TO BE STARTED | `dev/tasks/task43-skip-press-any-key/task43-skip-press-any-key.md` | New `bo1_skip_press_any_key` dvar, default 1. |
-| 6 | Task 44 - restore Settings > Game mouse/keyboard input | TO BE STARTED | `dev/tasks/task44-settings-game-input/task44-settings-game-input.md` | Both the pause menu and the front-end TV menu. |
-| 7 | Task 45 - shorten/reposition the front-end version text | TO BE STARTED | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | Keep full build identity in logs/crash reports. |
-| 8 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
-| 9 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
-| 10 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. |
-| 11 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
-| 12 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
+| 1 | Task 40 - headed private-match rename to "CREATE MATCH" | TO BE STARTED | `dev/tasks/task40-create-match-rename/task40-create-match-rename.md` | Confirms the target before editing code. |
+| 2 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
+| 3 | Task 42 - restore the front-end seated-player camera | TO BE STARTED | `dev/tasks/task42-front-end-camera/task42-front-end-camera.md` | A/B against archived exes; probe before changing code. |
+| 4 | Task 43 - skip the boot "Press Any Key" splash | TO BE STARTED | `dev/tasks/task43-skip-press-any-key/task43-skip-press-any-key.md` | New `bo1_skip_press_any_key` dvar, default 1. |
+| 5 | Task 44 - restore Settings > Game mouse/keyboard input | TO BE STARTED | `dev/tasks/task44-settings-game-input/task44-settings-game-input.md` | Both the pause menu and the front-end TV menu. |
+| 6 | Task 45 - shorten/reposition the front-end version text | TO BE STARTED | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | Keep full build identity in logs/crash reports. |
+| 7 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
+| 8 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
+| 9 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. Task 37 added the `gametype[0]` assert evidence on the `mp_array` rotation. |
+| 10 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
+| 11 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
 
 Task 38 and Task 39 are done and documented in `docs/`; they were never given
 numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
@@ -87,6 +86,7 @@ numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51
 | Task 36 - rawfile pool 2048 | DONE 2026-11-27 | `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` | `docs/task36-rawfile-pool-2048.md`; Task 37 corrects the image count |
 | Task 38 - console `connect` from front end | DONE 2026-11-27 | `dev/tasks/task38-console-connect-local-server/task38-console-connect-local-server.md` | `docs/task38-console-connect-local-server.md` |
 | Task 39 - client crash after join | DONE 2026-11-27 | `dev/tasks/task39-client-actor-anims-after-join/task39-client-actor-anims-after-join.md` | `docs/task39-client-actor-anims-after-join.md` |
+| Task 37 - other-pool budgets + `r_image` list fix | DONE 2026-11-28 | `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` | `docs/task37-pool-budget-followups.md`; no pool changed, image 4608 -> 8192 recommended to the owner |
 
 ## C. Parked / stopped / moved - do not start
 
