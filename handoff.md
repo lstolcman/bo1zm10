@@ -2,7 +2,12 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 49 DONE** (`MENU_INTEL` header pinned, loading background/gap fixed).
+- Updated: 2026-11-28, **Task 48 DONE** (game-over scoreboard, delayed `Press R to restart`
+  hint, R server-authoritative, same-map `fast_restart`, no `mp_array`; dedicated late joiner
+  covered). One commit on `main`, **not pushed**. Full write-up
+  `docs/task48-gameover-r-restart.md`; JPGs `docs/shots/task48-*.jpg`, logs
+  `build\run\task48-*`. `todos/findings.md` is still an untracked owner file (not staged).
+- Previous: 2026-11-28, **Task 49 DONE** (`MENU_INTEL` header pinned, loading background/gap fixed).
   Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item is
   still open on the known Task 48 `mp_array` path). Task 47 remains DONE for its two proven
   command-loss defects, PARTIAL for the owner's exact "zombie anim is STILL" freeze.
@@ -77,7 +82,21 @@
   26.5 s, right after a joining client's gamestate was dropped and resent. It is a
   clientinfo/vehicle field for the second player, unrelated to the anim-command path by
   inspection, and did not happen in the pentagon 2-player runs.
-- Last recorded build: Task 49, `BO1 5383fe4-dirty 2026-11-28T11:00:21Z Release Win32`,
+- Last build: Task 48, `BO1 47e5c41-dirty 2026-11-28T11:59:39Z Release Win32`, exe
+  `11,623,936 B`, SHA-256
+  `CAA7BB4073DE25CC0D964B94EF2D17A9CCE5178D8431B7FF95354056AE5F38DF`, no new warnings on
+  added lines (`%TEMP%\opencode\t48-build-h.log`). Rebuild first, then record: any
+  `cmake --build` rewrites `build/generated/bo1_build_info.h`.
+- Task 48 details: `bo1_gameover_force` / `bo1_gameover_force_at` / `bo1_gameover_restart_at`
+  are off-by-default test switches. The server latch broadcasts reliable `M 1`/`M 0` and is
+  re-sent to joiners in `ClientBegin`; `ClientCommand` handles `bo1_quickrestart` before the
+  pm_type 5 gate. `bo1_empty_reset` is suppressed while game over is latched. The hint latch
+  is per local client; R via `+reload` queues a reliable server command. Headless solo,
+  2p host+pure client, dedicated+joiner and headed 800x600 real-R runs all exit 0 with the
+  log chain `latch -> intermission -> hint ~3003 ms -> restarting <map> -> fast_restart ->
+  flag 0` and no `map_rotate`/`map mp_array` execution. QUIT -> main menu is still the known
+  separate issue on the `mp_array` path (not fixed here). No new crash folders.
+- Earlier build: Task 49, `BO1 5383fe4-dirty 2026-11-28T11:00:21Z Release Win32`,
   `build\Release\BO1Zombies.exe` 11,620,864 B, SHA-256
   `FE7BBF1BD214754955FE94D9543C740D23D842AA8330E5571C5306B93E18F236` (only the pre-existing
   header C4359 / C4369 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression).
@@ -93,8 +112,8 @@
   GPU-driver crash on `zombie_cod5_factory`: `nvd3dum.dll 0xC0000005`, report
   `20261128-115600-5383fe4-dirty-client` (not one of the four ledger signatures; the headed
   playable host did not crash).
-- Open issues carried forward: the game-over `mp_array` transition, now also the QUIT path
-  (Task 48; Task 37 added the `gametype[0]` assert evidence); `dx.supportsIntZ == 0` (Task 51); a second headed
+- Open issues carried forward: the QUIT -> main-menu `mp_array` path (game-over `mp_array`
+  itself is fixed by Task 48; Task 37 added the `gametype[0]` assert evidence); `dx.supportsIntZ == 0` (Task 51); a second headed
   client cannot join a headed listen host (`EXE_CONFIGSTRINGMISMATCH`, MP
   `configStrings_pc_mp_array_tdm` vs the zombie table — Task 46 hit it; assign with the
   Task 48 config-string work). The `cscr_stringlist.cpp(142)` shutdown assert is

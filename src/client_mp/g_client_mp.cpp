@@ -1,6 +1,7 @@
 #include "g_client_mp.h"
 #include <game_sp/g_sp_client.h>
 #include <game_sp/g_sp_levelstart.h>
+#include <game_sp/g_sp_level_exit.h>
 #include <game_sp/g_sp_ext.h>
 #include <game_sp/g_sp_player_state.h>
 #include <bgame/bg_misc.h>
@@ -514,6 +515,15 @@ void __cdecl ClientBegin(unsigned int clientNum)
     client = &level.clients[clientNum];
     client->sess.connected = CON_CONNECTED;
     client->ps.pm_type = 4;
+    // Task 48: a joiner arriving while the zombie game is over gets the reliable flag now; the
+    // latch was set before this client existed, so the broadcast at game-over time missed it.
+    // The flag alone drives the intermission scoreboard + hint (kbcoop may spawn a spectator
+    // instead of pm_type 5), and SP_QuickRestart on the server restarts for everyone.
+    if ( G_SP_IsGameOver() )
+    {
+        G_SP_SendGameOverToClient(clientNum);
+        Com_Printf(15, "bo1_gameover: sent flag to joining client %d\n", clientNum);
+    }
     CalculateRanks();
     G_SP_HeadlessClientBegin(clientNum);
     Scr_Notify(&g_entities[clientNum], scr_const.begin, 0);

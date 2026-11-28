@@ -7,6 +7,7 @@
 #include <game_sp/g_sp_measure.h>
 #include <game_sp/g_sp_player_state.h>
 #include <game_sp/g_sp_levelstart.h>
+#include <game_sp/g_sp_level_exit.h>
 #include "sv_main_mp.h"
 #include "server/server.h"
 #include <qcommon/common.h>
@@ -1537,6 +1538,11 @@ static void SV_EmptyResetCheck()
             "dedicated: how long the server must stay empty before bo1_empty_reset restarts the map");
     }
     if ( !IsDedicatedServer() || !emptyReset->current.enabled )
+        return;
+    // Task 48: a zombie game over with zero players must stay on this map so a joiner can see
+    // the scoreboard + hint and press R. The old empty-server reset would reload the map and
+    // erase the game-over latch before anyone joined.
+    if ( G_SP_IsGameOver() )
         return;
     if ( !com_sv_running->current.enabled || sv.state == SS_LOADING || sv.restarting )
         return;

@@ -2,6 +2,7 @@
 #include <qcommon/files.h>
 #include <server/server.h>
 #include <game_sp/g_sp_loadgame.h>
+#include <game_sp/g_sp_level_exit.h>
 #include "sv_main_mp.h"
 #include <client_mp/g_client_mp.h>
 #include <client_mp/sv_client_mp.h>
@@ -179,6 +180,8 @@ cmd_function_s SV_PartyGo_f_VAR_SERVER;
 static void __cdecl SV_LobbyStart_f();
 cmd_function_s SV_FastRestart_f_VAR;
 cmd_function_s SV_FastRestart_f_VAR_SERVER;
+cmd_function_s SV_Bo1QuickRestart_f_VAR;
+cmd_function_s SV_Bo1QuickRestart_f_VAR_SERVER;
 cmd_function_s SV_Map_f_VAR_0;
 cmd_function_s SV_Map_f_VAR_SERVER_0;
 cmd_function_s SV_MapRotate_f_VAR;
@@ -244,6 +247,10 @@ void __cdecl SV_AddOperatorCommands()
         Cmd_AddServerCommandInternal("xpartygo", SV_PartyGo_f, &SV_PartyGo_f_VAR_SERVER);
         Cmd_AddCommandInternal("fast_restart", Cbuf_AddServerText_f, &SV_FastRestart_f_VAR);
         Cmd_AddServerCommandInternal("fast_restart", SV_FastRestart_f, &SV_FastRestart_f_VAR_SERVER);
+        // Task 48: R on a listen host or a pure client must be executed on the server, never as a
+        // client-local loadgame_continue (Dvar_ResetDvars / cl_paused side effects). Same as fast_restart.
+        Cmd_AddCommandInternal("bo1_quickrestart", Cbuf_AddServerText_f, &SV_Bo1QuickRestart_f_VAR);
+        Cmd_AddServerCommandInternal("bo1_quickrestart", SP_QuickRestart_f, &SV_Bo1QuickRestart_f_VAR_SERVER);
         Cmd_AddCommandInternal("map", Cbuf_AddServerText_f, &SV_Map_f_VAR_0);
         Cmd_AddServerCommandInternal("map", SV_Map_f, &SV_Map_f_VAR_SERVER_0);
         Cmd_SetAutoComplete("map", "maps/mp", "d3dbsp");
@@ -527,6 +534,13 @@ void __cdecl SV_MapRotate_f()
     parseInfo_t *tokenb; // [esp+0h] [ebp-4h]
     parseInfo_t *tokenc; // [esp+0h] [ebp-4h]
 
+    // Task 48 backstop: even if some other path queues map_rotate while a zombie game is over,
+    // stop before playlist logic. The MP playlist would otherwise run "map mp_array".
+    if ( G_SP_IsGameOver() )
+    {
+        Com_Printf(0, "bo1_gameover: map_rotate suppressed (waiting for R, no mp_array)\n");
+        return;
+    }
     Com_Printf(0, "\n\nmap_rotate...\n\n");
     LicenseType = SV_GetLicenseType();
     if ( SV_IsServerRanked(LicenseType) )

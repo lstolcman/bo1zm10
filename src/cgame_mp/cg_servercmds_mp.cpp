@@ -15,11 +15,13 @@
 #include "cg_scr_main_mp.h"
 #include <bgame/bg_slidemove.h>
 #include "cg_main_mp.h"
+#include "cg_local_mp.h"
 #include "cg_draw_mp.h"
 #include "cg_snapshot_mp.h"
 #include <cgame/cg_localents.h>
 #include <qcommon/dobj_management.h>
 #include <cgame/cg_sp_client_ext.h>
+#include <cgame/cg_sp_hud.h>
 #include <EffectsCore/fx_system.h>
 #include <DynEntity/DynEntity_client.h>
 #include <glass/glass_client.h>
@@ -540,6 +542,7 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
+    CG_BO1SetGameOver(localClientNum, false); // Task 48: a restart leaves the game-over screen
     CG_ClearGenericFilter(cgameGlob);
     destroy_client_gjkcc_info(localClientNum);
     if ( cg_showmiss->current.integer )
@@ -792,6 +795,29 @@ void __cdecl CG_MenuShowNotify(int localClientNum, int menuToShow)
     }
 }
 
+// Task 48: the server replicates its game-over latch as reliable "M 1"/"M 0". It is needed for
+// dedicated-server joiners: kbcoop spawns them as spectators instead of pm_type 5, so the flag,
+// not the player state, decides whether the intermission scoreboard is drawn.
+static bool s_bo1GameOver[MAX_LOCAL_CLIENTS];
+
+void CG_BO1SetGameOver(int localClientNum, bool on)
+{
+    s_bo1GameOver[localClientNum] = on;
+    if ( on )
+    {
+        // From frame 0 of a flagged intermission the scoreboard must fade in like SP's own.
+        cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+        cgameGlob->scoreFadeTime = cgameGlob->physicsTime;
+    }
+    else
+        CG_SP_ResetGameOverHint(localClientNum);
+}
+
+bool CG_BO1IsGameOver(int localClientNum)
+{
+    return s_bo1GameOver[localClientNum];
+}
+
 void __cdecl CG_ServerCommand(int localClientNum)
 {
     CG_DeployServerCommand(localClientNum);
@@ -1008,6 +1034,10 @@ void __cdecl CG_DeployServerCommand(int localClientNum)
             break;
         case 0x4C:
             UI_CloseInGameMenu(localClientNum);
+            break;
+        case 0x4D: // 'M': Task 48 game-over flag (free in both the SP and KB command switches)
+            CG_BO1SetGameOver(localClientNum, atoi(Cmd_Argv(1)) != 0);
+            Com_Printf(16, "bo1_gameover: client %d got server flag %s\n", localClientNum, Cmd_Argv(1));
             break;
         case 0x4E:
             v52 = Cmd_Argv(1);

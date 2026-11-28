@@ -27,3 +27,15 @@ void G_SP_ChangeLevel();
 
 extern const struct dvar_s *g_reloading;
 extern const struct dvar_s *g_changelevel_time;
+
+// Task 48: zombie game-over latch. The latch is set by end_game (ExitLevel) and by the
+// bo1_gameover_force diagnostic; missionfailed's g_reloading counts as game over too, so a
+// death before end_game never auto-restarts either. Reset on every level init.
+bool G_SP_IsGameOver();
+// Sets the latch and replicates it to every connected client as reliable command "M <0|1>".
+void G_SP_SetGameOver(bool on);
+// Also sends "M 1" to one client (a joiner that arrives while the latch is set).
+void G_SP_SendGameOverToClient(int clientNum);
+// Diagnostic console command: put the current zombie level straight into game over.
+void G_SP_ForceGameOver();
+void G_SP_RegisterGameOverCommands();

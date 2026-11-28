@@ -457,8 +457,12 @@ void __cdecl CG_Draw2DInternal(int localClientNum)
             {
                 if ( ui_showEndOfGame->current.enabled )
                     Dvar_SetBool((dvar_s *)ui_showEndOfGame, 0);
-                if ( ps->pm_type == 5 ) // zombies: SP draws its intermission, then the HUD as usual (SP 0x00655a50)
+                // Task 48: pm_type 5 for players already in intermission; the reliable server flag
+                // also covers a dedicated-server joiner that kbcoop put in spectator mode.
+                if ( ps->pm_type == 5 || CG_BO1IsGameOver(localClientNum) )
                     CG_SP_DrawIntermission(localClientNum);
+                else
+                    CG_SP_ResetGameOverHint(localClientNum);
                 CG_CompassUpdateActors(localClientNum);
                 chatOverScoreboard = CG_IsScoreboardDisplayed(localClientNum);
                 if ( ps->pm_type == 4 )

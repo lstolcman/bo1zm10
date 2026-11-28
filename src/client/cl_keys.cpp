@@ -1830,6 +1830,8 @@ cmd_function_s Key_Unbind2_f_VAR;
 cmd_function_s Key_Unbindall_f_VAR;
 cmd_function_s Key_Unbindall2_f_VAR;
 cmd_function_s Key_Bindlist_f_VAR;
+cmd_function_s CL_ModQuickRestartForward_f_VAR;
+void CL_ModQuickRestartForward_f();
 
 void __cdecl CL_InitKeyCommands()
 {
@@ -1840,10 +1842,25 @@ void __cdecl CL_InitKeyCommands()
     Cmd_AddCommandInternal("unbindall", Key_Unbindall_f, &Key_Unbindall_f_VAR);
     Cmd_AddCommandInternal("unbindall2", Key_Unbindall2_f, &Key_Unbindall2_f_VAR);
     Cmd_AddCommandInternal("bindlist", Key_Bindlist_f, &Key_Bindlist_f_VAR);
+    Cmd_AddCommandInternal("bo1_quickrestart_key", CL_ModQuickRestartForward_f, &CL_ModQuickRestartForward_f_VAR);
 }
 
-// mod: bo1_mod_quickrestart. A key bound to +reload pressed after game over goes to SP_QuickRestart (the same
-// function as the console command bo1_quickrestart); true = restarted, the key's binding is not run.
+// Task 48: client-only forwarder. The server command "bo1_quickrestart" is also registered
+// locally (SV_AddOperatorCommands runs in this exe even for a pure client), so executing it
+// through the client's command buffer would call SP_QuickRestart_f locally with sv_running 0
+// instead of sending it to the remote server. This command has no server counterpart and queues
+// the server command as a reliable client command. (CL_ForwardCommandToServer reuses Cmd_Argv(0),
+// which here is "bo1_quickrestart_key", so it cannot be used directly.)
+void CL_ModQuickRestartForward_f()
+{
+    CL_AddReliableCommand(0, "bo1_quickrestart");
+    Com_Printf(15, "bo1_quickrestart: queued reliable server command\n");
+}
+
+// mod Task 48: a +reload key after game over forwards bo1_quickrestart to the SERVER (the same
+// client/server command pair as fast_restart). Running SP_QuickRestart client-side would reach
+// SP_LoadGameContinue_f with its Dvar_ResetDvars / cl_paused side effects and would do nothing on
+// a pure client. The server handler restarts the same map for everyone. true = consume the key.
 static bool CL_ModQuickRestartKey(int localClientNum, int key)
 {
     const char *binding = playerKeys[localClientNum].keys[key].binding;
@@ -1853,7 +1870,9 @@ static bool CL_ModQuickRestartKey(int localClientNum, int key)
         return false;
     if ( !(binding && !I_stricmp(binding, "+reload")) && !(binding2 && !I_stricmp(binding2, "+reload")) )
         return false;
-    return SP_QuickRestart(false);
+    Com_Printf(15, "bo1_quickrestart: forwarding R to server (local client %d)\n", localClientNum);
+    CL_AddReliableCommand(localClientNum, "bo1_quickrestart");
+    return true;
 }
 
 // zombies mouse-1: SP CL_KeyEvent's routing for a focused 3D menu (UI_IsFocusedMenu3D, SP 0x0069AA20: the front end's TV

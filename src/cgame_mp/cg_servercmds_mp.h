@@ -52,6 +52,9 @@ void __cdecl CG_ElectrifiedServerCommand(int localClientNum);
 void __cdecl CG_WaterDropsServerCommand(int localClientNum);
 void __cdecl CG_ScrCamera(int localClientNum, int cmd);
 void __cdecl CG_ExecuteNewServerCommands(int localClientNum, int latestSequence);
+// Task 48: reliable "M 1"/"M 0" game-over flag from the server (for joiners whose pm_type is not 5).
+void CG_BO1SetGameOver(int localClientNum, bool on);
+bool CG_BO1IsGameOver(int localClientNum);
 
 struct GfxFog;
 extern GfxFog cg_serverVolFog;

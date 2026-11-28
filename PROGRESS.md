@@ -3,6 +3,32 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 — Task 48 DONE — game over: scoreboard, Press R, same map, no next map
+
+Build `BO1 47e5c41-dirty 2026-11-28T11:59:39Z Release Win32`, exe 11,623,936 B,
+SHA-256 `CAA7BB4073DE25CC0D964B94EF2D17A9CCE5178D8431B7FF95354056AE5F38DF`.
+Write-up `docs/task48-gameover-r-restart.md`. Branch `main`, one commit, **not pushed**.
+
+- **Symptom:** after zombie game over the scoreboard showed, then ~5 s later the SP
+  `loadGameTime` continuation and/or `ExitLevel`'s `map_rotate` ran the MP playlist into
+  `map mp_array` (team select). R was client-local (Dvar_ResetDvars / cl_paused side
+  effects) and did nothing on a pure client; the hint dvar defaulted off and had no delay.
+- **Fix:** server-side game-over latch suppresses both continuations and `map_rotate`
+  (with a backstop in `SV_MapRotate_f`), skips the empty-dedicated-server reset,
+  defaults `bo1_mod_quickrestart` on, adds `bo1_gameover_hint_delay_ms` 3000 with the
+  exact `Press R to restart` text drawn after the delay from frame 0, and forwards R as a
+  reliable server command handled before the pm_type 5 gate. Dedicated joiners get the
+  latch as `M 1` and draw intermission from the flag when kbcoop makes them spectators.
+  Task 49's loading overlay was left untouched.
+- **Validation:** headless solo (`task48-headless-final`), 2p host + pure client
+  (`task48-2p-final-*`), dedicated + joiner (`task48-ded4-*`) and headed 800x600 with
+  automated SendInput R (`task48-headed5`) all exit 0, hint ~3003 ms, same-map
+  `fast_restart`, no executed `map mp_array`. JPGs `docs/shots/task48-*.jpg`. No new
+  crash folders; no new warnings on the added lines.
+- **Limitations:** normal QUIT -> main menu remains a separate known `mp_array` issue;
+  `start_of_round rn=1` is not printed by this port (round 1 evidenced by the JPG and
+  fresh game init). `todos/findings.md` remains untracked and unstaged.
+
 ## 2026-11-28 - Task 47 DONE (partial on the exact freeze) - zombie anim "STILL"
 
 Build `BO1 6a7701b-dirty 2026-11-28T09:55:32Z Release Win32`, exe 11,618,304 B,

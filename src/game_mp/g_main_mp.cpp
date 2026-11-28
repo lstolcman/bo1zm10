@@ -2730,6 +2730,16 @@ void __cdecl ExitLevel()
 {
     int i; // [esp+0h] [ebp-4h]
 
+    // Task 48: a zombie game over (GSC end_game -> exitlevel) must stay on this map with the
+    // scoreboard up until a player presses R. Never queue map_rotate here: the MP playlist
+    // would run "map mp_array" (team select) and the hint would never be seen. The R key is
+    // handled server-side by SP_QuickRestart -> fast_restart. Non-zombie exits keep retail.
+    if ( zombiemode && zombiemode->current.enabled && G_SP_IsSPLevel() )
+    {
+        G_SP_SetGameOver(true);
+        G_LogPrintf("ExitLevel: waiting for R (no map_rotate)\n");
+        return;
+    }
     Cbuf_AddText(0, "map_rotate\n");
     for ( i = 0; i < level.maxclients; ++i )
     {

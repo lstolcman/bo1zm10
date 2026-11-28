@@ -1203,12 +1203,40 @@ int CG_SP_DrawScoreboard(int localClientNum)
     return 1;
 }
 
+// Task 48: the hint appears bo1_gameover_hint_delay_ms after the FIRST intermission frame; the
+// scoreboard itself is drawn from frame 0. One latch per local client, reset on restart / leave.
+static int s_gameOverFirstFrameMs[MAX_LOCAL_CLIENTS];
+static bool s_gameOverHintLogged[MAX_LOCAL_CLIENTS];
+
+static const dvar_s *CG_SP_GameOverHintDelayDvar()
+{
+    static const dvar_s *hintDelay;
+    if ( !hintDelay )
+        hintDelay = _Dvar_RegisterInt("bo1_gameover_hint_delay_ms", 3000, 0, 0x7FFFFFFF, 0,
+            "mod: delay in ms from the game-over scoreboard to the 'Press R to restart' hint");
+    return hintDelay;
+}
+
+void CG_SP_ResetGameOverHint(int localClientNum)
+{
+    s_gameOverFirstFrameMs[localClientNum] = 0;
+    s_gameOverHintLogged[localClientNum] = false;
+}
+
 // DrawIntermission (SP 0x00772a30). SP's CG_Draw2DInternal (0x00655a50) calls it when pm_type is 5 and then
 // goes on drawing the HUD elements and menus, which is where the scripts' end screen ("GAME OVER",
 // "You survived N rounds") is drawn.
 void CG_SP_DrawIntermission(int localClientNum)
 {
     cg_s *cgameGlob;
+    const int nowMs = (int)Sys_Milliseconds();
+
+    if ( !s_gameOverFirstFrameMs[localClientNum] )
+    {
+        s_gameOverFirstFrameMs[localClientNum] = nowMs;
+        s_gameOverHintLogged[localClientNum] = false;
+        Com_Printf(16, "bo1_gameover: intermission frame local client %d at %d ms\n", localClientNum, nowMs);
+    }
 
     if ( cl_paused->current.integer )
         return;
@@ -1224,16 +1252,27 @@ void CG_SP_DrawIntermission(int localClientNum)
     if ( !cgameGlob->showScores ) // SP 0x00415580 reads cg+0xa9b38
         Dvar_SetInt((dvar_s *)cl_paused, 0);
     CG_SP_DrawScoreboard(localClientNum);
-    // mod: bo1_mod_quickrestart - the hint for the reload key (SP_QuickRestart), bottom centre of the game over screen
+    // mod Task 48: the hint for the reload key, bottom centre of the game over screen. Scoreboard is
+    // already drawn above; only this line waits bo1_gameover_hint_delay_ms (default 3000).
     if ( SP_QuickRestartDvar()->current.enabled )
     {
-        const ScreenPlacement *scrPlace = &scrPlaceView[localClientNum];
-        const char *hint = "Press R to restart";
-        const float scale = 1.8f * 0.25f * (float)ScrPlace_HiResGetScale();
-        Font_s *font = UI_GetFontHandle(scrPlace, 0, scale * scrPlace->scaleVirtualToReal[1]);
-        const float color[4] = { 1.0f, 1.0f, 1.0f, 0.9f };
-        UI_DrawText(scrPlace, (char *)hint, 0x7FFFFFFF, font, -0.5f * (float)UI_TextWidth(hint, 0, font, scale), -40.0f,
-            2, 3, scale, color, 3);
+        const int delay = CG_SP_GameOverHintDelayDvar()->current.integer;
+        if ( nowMs - s_gameOverFirstFrameMs[localClientNum] >= delay )
+        {
+            const ScreenPlacement *scrPlace = &scrPlaceView[localClientNum];
+            const char *hint = "Press R to restart";
+            const float scale = 1.8f * 0.25f * (float)ScrPlace_HiResGetScale();
+            Font_s *font = UI_GetFontHandle(scrPlace, 0, scale * scrPlace->scaleVirtualToReal[1]);
+            const float color[4] = { 1.0f, 1.0f, 1.0f, 0.9f };
+            UI_DrawText(scrPlace, (char *)hint, 0x7FFFFFFF, font, -0.5f * (float)UI_TextWidth(hint, 0, font, scale), -40.0f,
+                2, 3, scale, color, 3);
+            if ( !s_gameOverHintLogged[localClientNum] )
+            {
+                s_gameOverHintLogged[localClientNum] = true;
+                Com_Printf(16, "bo1_gameover: hint shown local client %d after %d ms (delay %d)\n",
+                    localClientNum, nowMs - s_gameOverFirstFrameMs[localClientNum], delay);
+            }
+        }
     }
 }
 

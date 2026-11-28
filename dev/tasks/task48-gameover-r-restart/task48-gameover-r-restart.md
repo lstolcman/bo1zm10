@@ -1,6 +1,7 @@
 # Task 48 - zombie game over: scoreboard, Press R to restart, same-map restart
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-28). Full result below and in
+`docs/task48-gameover-r-restart.md`.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 48 during the doc-only task
@@ -107,6 +108,42 @@ push to origin.
 
 ---
 
-## Result / detailed summary (fill after implementation)
+## Result / detailed summary
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-28). One commit on `main`, **not pushed**.
+
+What happened: zombie game over ran the SP `loadgame_continue` deadline (~5 s) and
+`ExitLevel` queued `map_rotate`, which the MP playlist turned into `map mp_array`
+(team select). R was client-local (`SP_QuickRestart` -> `SP_LoadGameContinue_f`, with
+`Dvar_ResetDvars` / `cl_paused` side effects) and did nothing on a pure client. The
+hint dvar defaulted off and drew immediately, with no delay.
+
+Fix: server-side game-over latch (`src/game_sp/g_sp_level_exit.*`) suppresses both
+continuations and logs `waiting for R`; `ExitLevel` skips `map_rotate`; `SV_MapRotate_f`
+is a backstop that never reaches the playlist while latched. `bo1_mod_quickrestart`
+defaults on; `bo1_gameover_hint_delay_ms` defaults 3000 and the exact
+`Press R to restart` text is drawn after that delay from the first intermission frame
+(scoreboard from frame 0). R now queues a reliable server command
+(`bo1_quickrestart`, registered like `fast_restart`) and is handled in
+`ClientCommand` before the pm_type 5 gate, so it works on a pure client and restarts
+the same map with `fast_restart` and no dvar reset. Dedicated server stays loaded in
+intermission (empty-server reset skipped), the latch is replicated as reliable `M 1`
+and re-sent to joiners, and `CG_Draw2DInternal` draws intermission for
+`pm_type == 5 || gameOverFlag`. Task 49's loading overlay was preserved.
+
+Conditions / validation: incremental Release build
+`BO1 47e5c41-dirty 2026-11-28T11:59:39Z Release Win32`, exe 11,623,936 B, SHA-256
+`CAA7BB4073DE25CC0D964B94EF2D17A9CCE5178D8431B7FF95354056AE5F38DF`, no new warnings
+(`%TEMP%\opencode\t48-build-h.log`). Headless solo (`build\run\task48-headless-final`),
+2p host + pure client (`task48-2p-final-*`), dedicated + one joiner
+(`task48-ded4-*`) and headed 800x600 with real SendInput R (`task48-headed5`) all
+exit 0; logs show the latch, joiner flag, hint after ~3003 ms, no `map_rotate` /
+`map mp_array`, `bo1_quickrestart: restarting zombie_cod5_prototype` -> `fast_restart`,
+and the flag cleared. JPGs `docs/shots/task48-{headed,headless}-{scoreboard,hint,round1}.jpg`.
+Exact commands, log lines, build hash and crash-ledger check are in
+`docs/task48-gameover-r-restart.md`.
+
+Limitations: normal QUIT -> main menu remains a separate known issue on the `mp_array`
+path (not fixed, not claimed). `start_of_round rn=1` is not printed by this port;
+round 1 is evidenced by the headed JPG and fresh game init after `fast_restart`.
+`main` not pushed; `todos/findings.md` left untracked.

@@ -21,6 +21,7 @@
 #include <clientscript/cscr_vm.h>
 #include <game/actor_fields.h>
 #include <game_sp/g_sp_levelstart.h>
+#include <game_sp/g_sp_loadgame.h>
 #include <game_sp/g_sp_ext.h>
 
 int __cdecl CheatsOk(gentity_s *ent)
@@ -1244,6 +1245,14 @@ void __cdecl ClientCommand(int clientNum)
     if ( ent->client )
     {
         SV_Cmd_ArgvBuffer(0, cmd, 1024);
+        // Task 48: R after game over must work even though this client is in intermission
+        // (pm_type 5). The retail ClientCommand below rejects every command in that state, so
+        // handle the server-authoritative restart here, before that gate.
+        if ( !I_stricmp(cmd, "bo1_quickrestart") )
+        {
+            SP_QuickRestart_f();
+            return;
+        }
         // zombies: SP ClientCommand's "mlvl" (SP 0x004AF8C0 -> 0x0054BBB0): a menu response for the level script
         // (the SP front end's startlevel). SP levels only; MP has no such command.
         if ( Com_IsSPLevel() && !I_stricmp(cmd, "mlvl") )

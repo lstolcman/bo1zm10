@@ -31,6 +31,8 @@ void SP_LoadGameContinue_f();
 // mod: bo1_mod_quickrestart; the reload key after game over and the command bo1_quickrestart.
 const struct dvar_s *SP_QuickRestartDvar();
 bool SP_QuickRestart(bool verbose);
+// Server console-command handler (registered as a server command next to fast_restart).
+void SP_QuickRestart_f();
 // SP 0x00512700: forget any staged or pending load.
 void SP_ClearLoadGame();
 // TEMPORARY (not SP): true once after SP_TemporaryReloadMap queued its fast_restart.

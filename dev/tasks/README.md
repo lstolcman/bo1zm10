@@ -27,7 +27,7 @@ Convention:
 | # | Task | Status | Spec | Notes |
 |---|---|---|---|---|
 | 1 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
-| 2 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. Task 37 added the `gametype[0]` assert evidence on the `mp_array` rotation; Task 43 added the QUIT evidence (`build\run\task43-headed-quit`). |
+
 | 4 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
 
 Task 38, Task 39 and Task 47 are done and documented in `docs/`; they were never given
@@ -87,6 +87,7 @@ numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51
 | Task 46 - "left the game" shows the current player name | DONE 2026-11-28 | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | `docs/task46-disconnect-name.md`; `CL_Disconnect` flushes a pending `userinfo` (`dvar_modifiedFlags & 2`) before `disconnect`, so a rename made while paused reaches the server before the drop; A/B/C headless + headed frame, no `SV_DropClient` change needed, `main` not pushed; a second headed client could not join (pre-existing `EXE_CONFIGSTRINGMISMATCH`) |
 | Task 47 - rare "zombie anim is STILL" | DONE 2026-11-28 (see limitation) | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | `docs/task47-zombie-anim-still.md`; pool exhaustion rejected by measurement (peak 47/1024); the replay watermark is now per entity (a global one dropped a whole transition set a client had never applied) and pentagon's `ai_zombie_quad_jump_down_vent` is seeded (client tree 928 = server, `resolved=38/38`); `bo1_animcmd_debug` is the permanent headroom/drop/stall diagnostic; the exact freeze did not reproduce, `main` not pushed |
 | Task 49 - `MENU_INTEL` header, loading background | DONE 2026-11-28 | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | `docs/task49-loading-header-background.md`; header stays exactly `MENU_INTEL` via `bo1_loading_header`, `loadscreen_<map>` now retries per loading frame, and the post-progress intro fade cross-fades the loading art/header instead of going black; headless 1p/2p/10p + headed 800x600, `main` not pushed |
+| Task 48 - game-over scoreboard / Press R / same map | DONE 2026-11-28 | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | `docs/task48-gameover-r-restart.md`; both auto-transitions suppressed, `bo1_gameover_hint_delay_ms` 3000, R forwarded to the server, dedicated late joiner covered; headless solo/2p/ded + headed 800x600, `main` not pushed |
 
 ## C. Parked / stopped / moved - do not start
 

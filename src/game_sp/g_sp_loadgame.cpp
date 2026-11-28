@@ -98,7 +98,10 @@ bool SP_TakeTemporaryFastRestart()
     return pending;
 }
 
-static bool SP_TemporaryReloadMap()
+// Task 48: gameOverRestart skips the loadgame_continue-only Dvar_ResetDvars/cl_paused writes:
+// an R restart must keep the current level's settings and cannot unpause a client from the game
+// module. The same-map fast_restart and time-scale reset are shared with that older path.
+static bool SP_TemporaryReloadMap(bool gameOverRestart = false)
 {
     // TEMPORARY (not SP): while the memory payload is incomplete, Restart starts a fresh
     // game on the current map. Replace with the SP 0x0087D030 restore when it is complete.
@@ -122,15 +125,18 @@ static bool SP_TemporaryReloadMap()
         // (SP 0x0054C663..0x0054C66A). A fast restart runs no CG_Init, so Restart Level from the pause menu
         // (popup_restart_warning: fast_restart, then close pausedmenu while the client is not CA_ACTIVE) left
         // cl_paused / sv_paused 1 and the restarted level frozen (x6 c31: level.time stuck at 13850).
-        Dvar_SetIntByName("cl_paused", 0);
-        // G_InitGame(restart 1) skips SP's not-a-restart Dvar_ResetDvars(0x1000) (SP 0x0051E98A), which is
-        // what clears missionfailed's hud_missionFailed; without it the zombie HUD menus stay hidden.
-        // Same order as there: keep g_gameskill across the reset (SP 0x0051E977 / 0x0051E9B7).
-        const dvar_s *gameskill = Dvar_FindVar("g_gameskill");
-        const int savedGameskill = gameskill ? gameskill->current.integer : 0;
-        Dvar_ResetDvars(0x1000u, DVAR_SOURCE_INTERNAL);
-        if (gameskill)
-            Dvar_SetInt(const_cast<dvar_s *>(gameskill), savedGameskill);
+        if ( !gameOverRestart )
+        {
+            Dvar_SetIntByName("cl_paused", 0);
+            // G_InitGame(restart 1) skips SP's not-a-restart Dvar_ResetDvars(0x1000) (SP 0x0051E98A), which is
+            // what clears missionfailed's hud_missionFailed; without it the zombie HUD menus stay hidden.
+            // Same order as there: keep g_gameskill across the reset (SP 0x0051E977 / 0x0051E9B7).
+            const dvar_s *gameskill = Dvar_FindVar("g_gameskill");
+            const int savedGameskill = gameskill ? gameskill->current.integer : 0;
+            Dvar_ResetDvars(0x1000u, DVAR_SOURCE_INTERNAL);
+            if (gameskill)
+                Dvar_SetInt(const_cast<dvar_s *>(gameskill), savedGameskill);
+        }
         s_spTemporaryFastRestart = true;
         Cbuf_AddText(0, "fast_restart\n");
         return true;
@@ -355,7 +361,8 @@ static cmd_function_s SP_SelectSaveDevice_f_VAR_SERVER;
 static cmd_function_s SP_ForceSelectSaveDevice_f_VAR;
 static cmd_function_s SP_ForceSelectSaveDevice_f_VAR_SERVER;
 
-// mod: bo1_mod_quickrestart 1 (the launcher's "R restarts after game over"; 0 = off = retail): once the game is
+// mod Task 48: bo1_mod_quickrestart now defaults to 1 (owner decision 2026-11-28); 0 = off = retail.
+// Once the game is
 // over (a player in intermission, pm_type 5, from end_game; or missionfailed's g_reloading), the reload key
 // (CL_KeyEvent) and the console command bo1_quickrestart both come here and restart the same map through the
 // game-over Restart path above (loadgame_continue -> SP_TemporaryReloadMap -> fast_restart: +set dvars such as
@@ -364,7 +371,7 @@ const dvar_s *SP_QuickRestartDvar()
 {
     static const dvar_s *bo1_mod_quickrestart;
     if (!bo1_mod_quickrestart)
-        bo1_mod_quickrestart = _Dvar_RegisterBool("bo1_mod_quickrestart", false, 0,
+        bo1_mod_quickrestart = _Dvar_RegisterBool("bo1_mod_quickrestart", true, 0,
             "mod: after game over the reload key (or bo1_quickrestart) restarts the map (launcher)");
     return bo1_mod_quickrestart;
 }
@@ -378,7 +385,7 @@ bool SP_QuickRestart(bool verbose)
             Com_Printf(15, "bo1_quickrestart: off (bo1_mod_quickrestart 0, or no zombies level running)\n");
         return false;
     }
-    bool over = g_reloading && g_reloading->current.integer != 0;
+    bool over = G_SP_IsGameOver();
     for (int i = 0; i < 64 && !over; ++i)
     {
         if (g_entities[i].client && g_entities[i].client->ps.pm_type == 5) // PM_INTERMISSION: end_game
@@ -397,17 +404,26 @@ bool SP_QuickRestart(bool verbose)
     Com_Printf(15, "bo1_quickrestart: restarting %s (horde_max_zombies '%s' horde_start_round '%s' noperks '%s' fs_game '%s')\n",
         Dvar_GetString("mapname"), Dvar_GetVariantString("horde_max_zombies"), Dvar_GetVariantString("horde_start_round"),
         Dvar_GetVariantString("noperks"), Dvar_GetVariantString("fs_game"));
-    SP_LoadGameContinue_f();
+    // Task 48: no loadgame_continue here. It would reset dvars and touch cl_paused from the game
+    // module; the game-over restart only needs the same-map fast_restart (or the full-map
+    // fallback) with the settings the round already had.
+    G_SP_SetGameOver(false);
+    Sys_HeadlessTimeline("bo1_quickrestart");
+    if ( !SP_TemporaryReloadMap(true) )
+    {
+        if ( verbose )
+            Com_Printf(15, "bo1_quickrestart: restart unavailable (no server or no map)\n");
+        return false;
+    }
     return true;
 }
 
-static void SP_QuickRestart_f()
+void SP_QuickRestart_f()
 {
     SP_QuickRestart(true);
 }
 
 static cmd_function_s SP_LoadGameContinue_f_VAR;
-static cmd_function_s SP_QuickRestart_f_VAR;
 
 void SP_RegisterLoadGameCommands()
 {
@@ -424,7 +440,9 @@ void SP_RegisterLoadGameCommands()
         "KB diagnostic: queue one more level-start save when level time reaches this (0 = off)");
     Cmd_AddCommandInternal("loadgame_continue", SP_LoadGameContinue_f, &SP_LoadGameContinue_f_VAR);
     SP_QuickRestartDvar(); // mod
-    Cmd_AddCommandInternal("bo1_quickrestart", SP_QuickRestart_f, &SP_QuickRestart_f_VAR); // mod
+    // mod Task 48: bo1_quickrestart is registered as a server command with fast_restart in
+    // sv_ccmds_mp.cpp (client forwarder + server handler), so R works on a pure client too.
+    G_SP_RegisterGameOverCommands();
     if (!bo1_zombies->current.enabled)
         return;
     // zombies: SP SV init dvars (SP 0x00698450..0x006984cb).

@@ -11,6 +11,8 @@ void CG_SP_RegisterObjectiveIndicatorDvars();
 void CG_SP_DrawObjectiveIndicators(int localClientNum); // ownerdraw 322
 int CG_SP_DrawScoreboard(int localClientNum);
 void CG_SP_DrawIntermission(int localClientNum);
+// Task 48: latch the hint's first intermission frame; reset on restart / leave.
+void CG_SP_ResetGameOverHint(int localClientNum);
 extern const struct dvar_s *cg_defaultFadeScreenColor; // SP 0x02FF67E8
 void CG_SP_ScreenFadeIn(int localClientNum, int delayMs, int fadeMs); // SP 0x00403030
 void CG_SP_DrawScreenFade(int localClientNum); // SP 0x00771D20

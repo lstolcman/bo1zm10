@@ -1,11 +1,15 @@
 #include "g_sp_level_exit.h"
+#include "g_sp_levelstart.h"
+#include "g_sp_loadgame.h"
 // zombies: lane x2 - SP level exit (changelevel / missionsuccess / forcelevelend and the per-frame
 // check that acts on them). Ported from the SP exe; addresses in the comments.
 #include <game_mp/g_main_mp.h>
 #include <game_mp/g_utils_mp.h>
+#include <qcommon/common.h>
 #include <clientscript/cscr_vm.h>
 #include <clientscript/scr_const.h>
 #include <server/sv_game.h>
+#include <client_mp/g_client_mp.h>
 #include <qcommon/cmd.h>
 #include <universal/dvar.h>
 #include <win32/win_shared.h>
@@ -17,8 +21,82 @@ sp_level_exit_t g_spLevelExit;
 const dvar_s *g_reloading;
 const dvar_s *g_changelevel_time;
 
+// Task 48: server-side game-over latch. The client copy is the reliable "M 1" server command;
+// this is the authority that also gates map_rotate and decides who may restart.
+static bool s_gameOver;
+static cmd_function_s G_SP_ForceGameOver_f_VAR;
+// Timed variants of the same diagnostics, for headless runs where command-line "wait" does not
+// delay the command buffer. Values are absolute level.time in ms; 0 = off.
+static int s_forceGameOverAt;
+static int s_quickRestartAt;
+static bool s_forceGameOverFired;
+static bool s_quickRestartFired;
+
+bool G_SP_IsGameOver()
+{
+    if ( !zombiemode || !zombiemode->current.enabled )
+        return false;
+    // missionfailed sets g_reloading before the GSC end_game reaches ExitLevel; cover that window.
+    return s_gameOver || (g_reloading && g_reloading->current.integer != 0);
+}
+
+void G_SP_SendGameOverToClient(int clientNum)
+{
+    SV_GameSendServerCommand(clientNum, SV_CMD_RELIABLE, "M 1");
+}
+
+void G_SP_SetGameOver(bool on)
+{
+    if ( !zombiemode || !zombiemode->current.enabled )
+        return;
+    if ( s_gameOver == on )
+        return;
+    s_gameOver = on;
+    SV_GameSendServerCommand(-1, SV_CMD_RELIABLE, on ? "M 1" : "M 0");
+    Com_Printf(15, "bo1_gameover: server latch %s (waiting for R, no map_rotate)\n", on ? "set" : "cleared");
+}
+
+// TEST SWITCH (off by default): force the zombie game-over state without having to die, for
+// headless and headed verification of the scoreboard / hint / restart flow.
+void G_SP_ForceGameOver()
+{
+    if ( !G_SP_IsSPLevel() || !Dvar_GetBool("sv_running") || !Dvar_GetBool("zombiemode") )
+    {
+        Com_Printf(15, "bo1_gameover_force: no zombies level running\n");
+        return;
+    }
+    Dvar_SetInt((dvar_s *)g_reloading, 1);
+    G_SP_SetGameOver(true);
+    for ( int i = 0; i < level.maxclients; ++i )
+    {
+        if ( level.clients[i].sess.connected == CON_CONNECTED )
+        {
+            level.clients[i].sess.sessionState = SESS_STATE_INTERMISSION;
+            G_SP_SendGameOverToClient(i);
+        }
+    }
+    Com_Printf(15, "bo1_gameover_force: game over on %s, maxclients %d\n", Dvar_GetString("mapname"), level.maxclients);
+}
+
+static void G_SP_ForceGameOver_f()
+{
+    G_SP_ForceGameOver();
+}
+
+void G_SP_RegisterGameOverCommands()
+{
+    Cmd_AddCommandInternal("bo1_gameover_force", G_SP_ForceGameOver_f, &G_SP_ForceGameOver_f_VAR);
+    _Dvar_RegisterInt("bo1_gameover_force_at", 0, 0, 0x7FFFFFFF, 0,
+        "TEST SWITCH: force zombie game over at this level.time (ms, 0 = off)");
+    _Dvar_RegisterInt("bo1_gameover_restart_at", 0, 0, 0x7FFFFFFF, 0,
+        "TEST SWITCH: run bo1_quickrestart at this level.time (ms, 0 = off)");
+}
+
 void G_SP_ResetLevelExit()
 {
+    // The timed test switches are absolute level.time values: a fast_restart keeps level.time
+    // running, so they must NOT re-arm or they would force game over again right after R.
+    s_gameOver = false;
     memset(&g_spLevelExit, 0, sizeof(g_spLevelExit));
     // zombies: SP G_RegisterDvars registrations (0x007E0C8B g_reloading int 0, 0..4, flags 0x40;
     // 0x007E167F g_changelevel_time float 0, 0..FLT_MAX, flags 0x2000; both without a description).
@@ -81,6 +159,28 @@ void G_SP_CheckLevelExit()
 {
     if (g_gametype && !I_stricmp(g_gametype->current.string, "vs"))
         return;
+    // Task 48: in zombie game over no deadline may auto-restart the map. Both the
+    // missionfailed continuation and the level-exit continuation are suppressed; R is the
+    // only way out, and it goes through SP_QuickRestart -> fast_restart on the server.
+    // TEST SWITCHES (off by default): level.time-scheduled force / R, for headless runs.
+    // bo1_gameover_force_at is a level.time deadline (a joiner's devmap begins at level.time 0,
+    // so it cannot force game over there); bo1_gameover_restart_at is an elapsed-ms deadline in
+    // Sys_Milliseconds time, so a pure client can restart after its own intermission appears.
+    if ( !s_forceGameOverFired && Dvar_GetInt("bo1_gameover_force_at") > 0
+         && level.time >= Dvar_GetInt("bo1_gameover_force_at") )
+    {
+        s_forceGameOverFired = true;
+        Com_Printf(15, "bo1_gameover_force: scheduled at level time %d\n", level.time);
+        G_SP_ForceGameOver();
+    }
+    if ( !s_quickRestartFired && Dvar_GetInt("bo1_gameover_restart_at") > 0
+         && (int)(Dvar_GetInt("bo1_gameover_restart_at") - Sys_Milliseconds()) < 0 )
+    {
+        s_quickRestartFired = true;
+        Com_Printf(15, "bo1_quickrestart: scheduled at system time %d\n", Sys_Milliseconds());
+        SP_QuickRestart(true);
+    }
+    const bool zombieOver = G_SP_IsGameOver();
     if (g_spLevelExit.changeLevel)
     {
         g_spLevelExit.changeLevel = 0;
@@ -107,7 +207,10 @@ void G_SP_CheckLevelExit()
         else if (g_spLevelExit.loadGameContinue)
         {
             g_spLevelExit.loadGameContinue = 0;
-            Cbuf_AddText(0, "loadgame_continue\n");
+            if ( zombieOver )
+                Com_Printf(15, "bo1_gameover: suppressed loadgame_continue from exitTime (waiting for R)\n");
+            else
+                Cbuf_AddText(0, "loadgame_continue\n");
         }
         else
         {
@@ -117,7 +220,13 @@ void G_SP_CheckLevelExit()
     if (g_spLevelExit.loadGameTime && (int)(g_spLevelExit.loadGameTime - Sys_Milliseconds()) < 0)
     {
         g_spLevelExit.loadGameTime = 0;
-        Cbuf_AddText(0, "loadgame_continue\n");
+        if ( zombieOver )
+        {
+            g_spLevelExit.loadGameContinue = 0;
+            Com_Printf(15, "bo1_gameover: suppressed loadgame_continue from loadGameTime (waiting for R)\n");
+        }
+        else
+            Cbuf_AddText(0, "loadgame_continue\n");
     }
 }
 
