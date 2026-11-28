@@ -2,7 +2,17 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 48e DONE (headed)** - host QUIT -> YES now leaves the zombie
+- Updated: 2026-11-28, **Task 48f DONE (headed)** - the online private-match QUIT no longer
+  crashes while the main menu loads. `xblive_privatematch 1` survived `CL_Disconnect` and
+  `Com_LoadFrontEnd_SP` set `onlinegame 0`; the front-end client then asserted
+  `ValidateGameModes` (`com_gamemodes.cpp:52`) while parsing the front-end server's config
+  strings. The SP front-end path now calls `Com_GameMode_ResetGameModes()` before
+  `map frontend`, so the flag is 0 before the front-end server starts. Headless repro
+  `t48f-repro` exit 3 with the assert; `t48f-fix-1` exit 0 with
+  `reset stale game mode flags` + `dvar set xblive_privatematch 0`; headed 800x600
+  `t48f-headed-quit` reaches the main menu (`docs/shots/task48f-main-menu.png`). Write-up
+  `docs/task48f-private-match-quit-frontend-assert.md`.
+- Previous: 2026-11-28, **Task 48e DONE (headed)** - host QUIT -> YES now leaves the zombie
   match for the main menu. The host QUIT popup (`popup_coop_host_quit`) YES ran only
   `scriptMenuResponse "endround"`, so Task 48's scoreboard latch kept the host on
   `Host ended game`; `Script_ScriptMenuResponse` now queues `wait 45; disconnect` for
@@ -51,7 +61,7 @@
   `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
   `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
   `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 48e committed on top of `2c8a51b`; now 16 commits ahead of
+- **Branch:** `main` (Task 48f committed on top of `9bafa1b`; now 17 commits ahead of
   `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak`
   (`a8261ca`, pushed); `main` does not contain it. Do not merge or rebase task41 from here.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:

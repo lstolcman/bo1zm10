@@ -4257,3 +4257,28 @@ at 100%, no `Server:` line.
   game` without the hint, client QUIT -> YES -> main menu.
 - Files: `src/ui/ui_shared.cpp`, `docs/task48e-quit-host-leave-game.md`,
   `docs/shots/task48e-{scoreboard-press-r,host-quit-frontend}.png`.
+
+## 2026-11-28 - Task 48f: private-match QUIT crash while the main menu loads
+
+- Symptom: `ZOMBIES -> ONLINE -> CREATE MATCH`, in game `ESC -> QUIT ->` the host
+  confirmation; the main-menu loader appeared, then the game asserted
+  `com_gamemodes.cpp(52): onlinegame && onlinegame->current.enabled`
+  (crash report `20261128-165657-9bafa1b-client`, map `frontend`, `xblive_privatematch 1`).
+- Root cause: the private-match flag survives `CL_Disconnect`, while `Com_LoadFrontEnd_SP`
+  sets `onlinegame 0` for the menu level. The front-end listen server's config strings
+  reach `CL_ParseServerMessage -> CCS_LoadConstantConfigStrings -> ValidateGameModes`, which
+  asserts on the stock "private flag needs onlinegame" invariant before the menu is shown.
+- Fix: `Com_LoadFrontEnd_SP` now logs and calls `Com_GameMode_ResetGameModes()` before
+  `Com_GameMode_SetOnlineSession(false, "SP front end")`, so `xblive_privatematch` and the
+  other xblive session flags are 0 before `map frontend` starts. The reset is after the
+  early return, so a running front-end private lobby keeps its flag.
+- Validation: pre-fix headless `t48f-repro` (`+set xblive_privatematch 1 +map`, timed
+  `disconnect`) exit 3 with the assert; post-fix `t48f-fix-1` exit 0 with
+  `bo1_onlinegame: reset stale game mode flags for the SP front end (private 1 ...)`,
+  `dvar set xblive_privatematch 0`, `offline (SP front end)`, `Server: frontend`, no
+  assert. Headed 800x600 `t48f-headed-quit`: host popup, front-end loading, main menu
+  visible (`docs/shots/task48f-main-menu.png`); no crash.
+- Files: `src/qcommon/common.cpp`, `docs/task48f-private-match-quit-frontend-assert.md`,
+  `docs/shots/task48f-{host-quit-confirm,frontend-loading,main-menu}.png`,
+  `docs/task48e-quit-host-leave-game.md`, `dev/tasks/README.md`,
+  `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md`, `handoff.md`.

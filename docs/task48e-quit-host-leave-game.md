@@ -80,3 +80,14 @@ Evidence:
   `docs/bug-quit-main-menu.md`, not this change.
 - `wait 45` is frame-based: about 1.5 s at 30 fps and about 0.75 s at 60 fps. The server
   command is queued before the wait, so it survives the delay.
+
+## Follow-up 2026-11-28 (Task 48f)
+
+The owner's real path is `ZOMBIES -> ONLINE -> CREATE MATCH`, where
+`xblive_privatematch 1` is set and the pause menu opens the host popup (the one that
+warns "you will end the game for all players"). That popup is the one whose item runs
+`scriptMenuResponse "endround"`; Task 48e queues the deferred `disconnect` for it. The
+48e headed runs without the private flag showed the client "Leave Game" popup instead,
+so 48f adds the direct host-popup run and fixes the follow-on crash: the private flag
+survived the disconnect and `ValidateGameModes` asserted while the front end loaded.
+See `docs/task48f-private-match-quit-frontend-assert.md`.

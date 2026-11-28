@@ -152,3 +152,9 @@ Follow-up 2026-11-28 (Task 48e): the host QUIT path now queues `disconnect` afte
 host popup's `scriptMenuResponse "endround"`, so the host lands on the SP front end; the
 client path was already correct, and normal death keeps `Press R to restart`. See
 `docs/task48e-quit-host-leave-game.md`.
+
+Follow-up 2026-11-28 (Task 48f): leaving an online private match (`xblive_privatematch 1`)
+left the flag set while `Com_LoadFrontEnd_SP` set `onlinegame 0`; the front-end client
+then asserted `ValidateGameModes` on the stock private-match invariant. The SP front-end
+path now calls `Com_GameMode_ResetGameModes()` before queueing `map frontend`. See
+`docs/task48f-private-match-quit-frontend-assert.md`.

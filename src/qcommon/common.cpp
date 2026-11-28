@@ -3381,6 +3381,22 @@ static void Com_LoadFrontEnd_SP()
         Dvar_Reset((dvar_s *)menuLvlNotify, DVAR_SOURCE_INTERNAL);
     Dvar_SetInt((dvar_s *)com_desiredMenu, UI_GetMenuScreen());
     Dvar_SetBoolByName("systemlink", 0);
+    // Task 48f: a private match sets xblive_privatematch, and CL_Disconnect leaves the xblive_* flags
+    // alone. This function then sets onlinegame 0 for the menu level while the private flag is still 1;
+    // when the front-end server's config strings arrive, CCS_LoadConstantConfigStrings ->
+    // ValidateGameModes asserts "onlinegame && onlinegame->current.enabled" (com_gamemodes.cpp:52), so
+    // the host crashed while the main menu was loading after QUIT. Retail's SP front end resets the game
+    // mode dvars on the way back to the menu; do the same before the menu level starts. The early return
+    // above keeps a running front-end server (the private lobby) untouched.
+    if ( Dvar_GetBool("xblive_privatematch") || Dvar_GetBool("xblive_basictraining")
+        || Dvar_GetBool("xblive_theater") || Dvar_GetBool("xblive_wagermatch")
+        || Dvar_GetBool("xblive_clanmatch") )
+    {
+        Com_Printf(16, "bo1_onlinegame: reset stale game mode flags for the SP front end (private %d basic %d theater %d wager %d)\n",
+            Dvar_GetBool("xblive_privatematch"), Dvar_GetBool("xblive_basictraining"),
+            Dvar_GetBool("xblive_theater"), Dvar_GetBool("xblive_wagermatch"));
+    }
+    Com_GameMode_ResetGameModes();
     // Task 35: the front end is not a network session. Com_GameMode_SetOnlineSession is idempotent, so
     // this logs only when returning to the menu from a session (the boot starts at 0).
     Com_GameMode_SetOnlineSession(false, "SP front end");
