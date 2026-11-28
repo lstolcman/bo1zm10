@@ -4234,3 +4234,26 @@ at 100%, no `Server:` line.
   `Press R to restart` are back. Exit 0, no WerFault.
 - Files: `src/cgame/cg_sp_hud.cpp`, `docs/task48d-esc-menu-on-gameover.md`,
   `docs/shots/task48d-esc-menu.jpg`.
+
+## 2026-11-28 - Task 48e: host QUIT leaves the zombie match for the main menu
+
+- Symptom: on a listen host, `ESC -> QUIT -> YES` at the zombie game-over scoreboard (and
+  during normal play) ended the match but left the host on `Host ended game`, without the
+  main menu. A connected client already reached the main menu with its own QUIT -> YES.
+- Root cause: the host QUIT item opens `popup_coop_host_quit` (the non-host popups open
+  `popup_leavegame_coop` / `popup_coop_client_quit`). Its YES action ends with
+  `scriptMenuResponse "endround"` and has no `exec "disconnect"`; the server ends the round,
+  but Task 48's game-over latch keeps the host on the intermission screen.
+- Fix: in `Script_ScriptMenuResponse`, after `cmd mr ... endround`, queue
+  `wait 45\ndisconnect\n` when the response is `endround` and the parent menu is
+  `popup_coop_host_quit` or `popup_coop_host_quit_clone`. The server gets the endround
+  command first; after 45 frames (~1.5 s at 30 fps) the host disconnects and
+  `Com_LoadFrontEnd` queues `maps/frontend.d3dbsp`.
+- Validation: headed `build\run\t48e-final-quit` (normal play) and
+  `build\run\t48e-final-gameover` (forced at level.time 20000) both show the front-end
+  loading screen after QUIT -> YES; logs have `Com_LoadFrontEnd`, `CA_DISCONNECTED`,
+  `Server: frontend`. The game-over frame `1-scoreboard.png` still has the scoreboard and
+  `Press R to restart`; normal zombie death is unchanged. Owner client test: `Host ended
+  game` without the hint, client QUIT -> YES -> main menu.
+- Files: `src/ui/ui_shared.cpp`, `docs/task48e-quit-host-leave-game.md`,
+  `docs/shots/task48e-{scoreboard-press-r,host-quit-frontend}.png`.

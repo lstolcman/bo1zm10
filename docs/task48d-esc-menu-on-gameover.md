@@ -1,6 +1,6 @@
 # Bug - ESC does nothing on the zombie game-over scoreboard (fixed 2026-11-28)
 
-Status: **DONE** (headless verified; headed confirmation pending).
+Status: **DONE** (headless verified; owner confirmed the ESC/QUIT path, Task 48e).
 
 ## What happened
 

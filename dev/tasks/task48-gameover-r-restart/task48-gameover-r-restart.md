@@ -147,3 +147,8 @@ Limitations: normal QUIT -> main menu remains a separate known issue on the `mp_
 path (not fixed, not claimed). `start_of_round rn=1` is not printed by this port;
 round 1 is evidenced by the headed JPG and fresh game init after `fast_restart`.
 `main` not pushed; `todos/findings.md` left untracked.
+
+Follow-up 2026-11-28 (Task 48e): the host QUIT path now queues `disconnect` after the
+host popup's `scriptMenuResponse "endround"`, so the host lands on the SP front end; the
+client path was already correct, and normal death keeps `Press R to restart`. See
+`docs/task48e-quit-host-leave-game.md`.

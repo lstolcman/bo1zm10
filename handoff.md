@@ -2,7 +2,17 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 48d DONE (headless)** - the ESC menu now stays usable on the
+- Updated: 2026-11-28, **Task 48e DONE (headed)** - host QUIT -> YES now leaves the zombie
+  match for the main menu. The host QUIT popup (`popup_coop_host_quit`) YES ran only
+  `scriptMenuResponse "endround"`, so Task 48's scoreboard latch kept the host on
+  `Host ended game`; `Script_ScriptMenuResponse` now queues `wait 45; disconnect` for
+  `endround` from `popup_coop_host_quit` / `_clone`. Normal play and the game-over
+  scoreboard both load `maps/frontend.d3dbsp` (`build\run\t48e-final-quit`,
+  `t48e-final-gameover`). Normal zombie death still shows `Press R to restart`; a client
+  whose host ends the game sees `Host ended game` without the hint and reaches the main
+  menu with its own QUIT -> YES (owner-confirmed). Write-up
+  `docs/task48e-quit-host-leave-game.md`.
+- Previous: 2026-11-28, **Task 48d DONE (headless)** - the ESC menu now stays usable on the
   zombie game-over scoreboard. `CG_SP_DrawIntermission` called `UI_CloseAll` every frame and
   closed the `UIMENU_INGAME` menu opened by `togglemenu`; it now early-returns while that menu
   is active, and the scoreboard/hint return when it closes. Headless forced game over
@@ -41,7 +51,7 @@
   `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
   `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
   `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 49 committed on top of `5383fe4`; now 9 commits ahead of
+- **Branch:** `main` (Task 48e committed on top of `2c8a51b`; now 16 commits ahead of
   `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak`
   (`a8261ca`, pushed); `main` does not contain it. Do not merge or rebase task41 from here.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:

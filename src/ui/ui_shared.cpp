@@ -2822,6 +2822,15 @@ void __cdecl Script_ScriptMenuResponse(int localClientNum, UiContext *dc, itemDe
             iIndex = -1;
         v4 = va("cmd mr %i %i %s\n", cls.serverId, iIndex, val);
         Cbuf_AddText(localClientNum, v4);
+        // Task 48e: the host QUIT popup's YES runs scriptMenuResponse "endround", which ends the
+        // match but leaves the host on the game-over scoreboard. Queue a deferred disconnect so
+        // the host also leaves to the main menu after the server has ended the round for clients.
+        if ( !I_stricmp(val, "endround")
+            && ( !I_stricmp(windowName, "popup_coop_host_quit")
+                || !I_stricmp(windowName, "popup_coop_host_quit_clone") ) )
+        {
+            Cbuf_AddText(localClientNum, "wait 45\ndisconnect\n");
+        }
     }
 }
 
