@@ -4396,6 +4396,61 @@ static void BO1_OfflinePrivateLobby_RepointList(menuDef_t *menu)
 #endif
 }
 
+// Task 40: the stock menu_xboxlive (ZOMBIES -> ONLINE) labels its private-match entry with the
+// MPUI_CUSTOM_MATCH_CAPS localize key, which reads "PRIVATE MATCH"; the owner asked for
+// "CREATE MATCH". Only this button's label is repointed, to the shipped MPUI_CREATE_MATCH_CAPS
+// ("CREATE MATCH").
+// The lobby's own title is a different menu and stays stock, and the stock asset is used as-is
+// (Task 31: a menu asset cannot be unlinked, so this is a runtime patch, not a fastfile rebuild).
+// The label's key lives in a text expression, so the expression is evaluated and matched; setting
+// textDef->text then wins over it in Item_Text_Paint. The new pointer is a string literal in the
+// exe (safe for a menuDef mark/clone), and '@' keeps Item_Text_Paint's localization step.
+static const char *BO1_CreateMatchItemText(int localClientNum, itemDef_s *item)
+{
+    // typeData is a union keyed by dataType, not by type: the row is a type 3 button whose textDef
+    // holds a focusItemDef, and the stock menu also has type 0/2/18 rows whose typeData is not a
+    // textDef. Item_IsTextDefType is the engine's own test for "typeData.textDef is valid"; reading
+    // it on the other rows dereferenced garbage in the first attempt (crash 20261128-041641).
+    if ( !item || !Item_IsTextDefType(item) || !item->typeData.textDef )
+        return nullptr;
+    const textDef_s *textDef = item->typeData.textDef;
+    if ( textDef->text )
+        return textDef->text;
+    if ( textDef->textExpData && textDef->textExpData->textExp.filename )
+        return GetExpressionResultString(localClientNum, item, &textDef->textExpData->textExp);
+    return nullptr;
+}
+
+static void BO1_CreateMatchRename(int localClientNum, menuDef_t *menu)
+{
+    if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "menu_xboxlive") )
+        return;
+    int renamed = 0;
+    for ( int i = 0; i < menu->itemCount; ++i )
+    {
+        itemDef_s *item = menu->items[i];
+        const char *text = BO1_CreateMatchItemText(localClientNum, item);
+        if ( !text || *text != '@' || I_stricmp(text + 1, "MPUI_CUSTOM_MATCH_CAPS") )
+            continue;
+        item->typeData.textDef->text = "@MPUI_CREATE_MATCH_CAPS";
+        Com_Printf(13, "bo1_create_match: %s item %d '%s' PRIVATE MATCH -> CREATE MATCH\n",
+            menu->window.name, i, item->window.name ? item->window.name : "-");
+        ++renamed;
+    }
+    if ( !renamed )
+    {
+        Com_PrintWarning(13, "bo1_create_match: menu %s has no MPUI_CUSTOM_MATCH_CAPS label; not patched\n",
+            menu->window.name);
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            const char *text = BO1_CreateMatchItemText(localClientNum, menu->items[i]);
+            if ( text )
+                Com_Printf(13, "bo1_create_match: %s/%d '%s' text '%s'\n", menu->window.name, i,
+                    menu->items[i]->window.name ? menu->items[i]->window.name : "", text);
+        }
+    }
+}
+
 void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
 {
     int openSlideSpeed; // [esp+0h] [ebp-1Ch]
@@ -4418,6 +4473,7 @@ void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
         Window_RemoveDynamicFlags(dc->contextIndex, &dc->Menus[ia]->window, 2);
     }
     BO1_OfflinePrivateLobby_RepointList(menu);
+    BO1_CreateMatchRename(localClientNum, menu); // Task 40: PRIVATE MATCH -> CREATE MATCH on menu_xboxlive
     Menus_AddToStack(localClientNum, dc, menu);
     if ( dc->enableSlideAndFadeEffectForMenu )
     {

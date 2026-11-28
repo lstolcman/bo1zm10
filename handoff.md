@@ -2,16 +2,18 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 37 DONE** (other-pool budgets + `r_image` list fix).
-- Repo: `C:\dev\projects\github\bo1zm10`. Working tree had only Task 37's edits when
+- Updated: 2026-11-28, **Task 40 DONE** (Zombies -> Online `PRIVATE MATCH` renamed
+  to `CREATE MATCH`).
+- Repo: `C:\dev\projects\github\bo1zm10`. Working tree had only Task 40's edits when
   this block was written; check `git status --short` for later owner WIP before
   editing.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only
-  queue: Tasks 40-49 and 51, in that order. Sections B (DONE) and C (parked) are not
-  work items. Task 37 moved to section B.
-- Last recorded build: Task 37, `BO1 fd14841-dirty 2026-11-28T02:12:39Z Release
-  Win32`, `build\Release\BO1Zombies.exe` 11,609,088 B, SHA-256
-  `0AA6F15226090FCD380A4A460B240191A3BDB22894C6AB582A6897A9C8B034EB`.
+  queue: Tasks 41-49 and 51, in that order. Sections B (DONE) and C (parked) are not
+  work items. Task 40 moved to section B.
+- Last recorded build: Task 40, `BO1 bb8052d-dirty 2026-11-28T03:23:50Z Release
+  Win32`, `build\Release\BO1Zombies.exe` 11,610,112 B, SHA-256
+  `0EC4A384FAE9430391348C00A31EE264E26824C1741A144A0B92E613C3C7C9E3`.
+  Previous: Task 37 `0AA6F152...B034EB`, 11,609,088 B.
 - Open issues carried forward: 1360 Release warnings and the `/god` soak (Task 41);
   the front-end seated-camera regression (Task 42); dead mouse/keyboard in
   Settings > Game (Task 44); rare frozen zombie anim (Task 47); the game-over
@@ -26,7 +28,41 @@
 - `handoff.md` below this block and `PROGRESS.md` are chronological logs, not the
   queue. Read a specific dated section only when the task needs that history.
 
-## LAST SESSION (2026-11-28, Task 37) - other-pool budgets + `r_image` list fix (DONE)
+## LAST SESSION (2026-11-28, Task 40) - Online "PRIVATE MATCH" -> "CREATE MATCH" (DONE)
+
+- **Renamed:** the Zombies -> Online private-match entry now reads `CREATE MATCH`.
+  Full write-up `docs/task40-create-match-rename.md`. This is the menu path that
+  Tasks 38/39 recorded as human-only; real SendInput drives it here.
+- **Build:** `BO1 bb8052d-dirty 2026-11-28T03:23:50Z`, exe 11,610,112 B, SHA-256
+  `0EC4A384FAE9430391348C00A31EE264E26824C1741A144A0B92E613C3C7C9E3`; no warning on
+  the added lines (`%TEMP%\opencode\t40-build-5.log`).
+- **Asset facts:** `menu_xboxlive` (52 items) gives the row a type 0 highlight bar, a
+  type 3 button (the `action` that runs `xblive_privatematch 1 ... open
+  menu_xboxlive_privatelobby`) and a type 1 label. The visible key is
+  `@MPUI_CUSTOM_MATCH_CAPS` (renders "PRIVATE MATCH"), held in a **text expression**,
+  on items 24/25 and 36/37 (two `loc_language` variants). `@MENU_PRIVATE_MATCH` is
+  not used by this row.
+- **Fix:** `src/ui/ui_shared.cpp` - `BO1_CreateMatchItemText()` (text or evaluated
+  text expression, guarded by `Item_IsTextDefType`) and `BO1_CreateMatchRename()`,
+  called from `Menus_Open()` next to `BO1_OfflinePrivateLobby_RepointList()`. Sets
+  `textDef->text = "@MPUI_CREATE_MATCH_CAPS"`; the pointer is an exe literal
+  (`menuDef` mark/clone safe) and the menuDef is not copied. The lobby menu and its
+  title stay stock on purpose.
+- **Validation:** headed 800x600 from `build\run\create-match\`, owner's launch line +
+  `logfile 2`, keys `Enter`; `Down, Down, Enter`; `Enter`; `Down, Enter`, six runs,
+  all exit 0. Log: `dvar set onlinegame 1`, four `bo1_create_match` lines,
+  `dvar set xblive_privatematch 1`, `Menus_Open: offline private lobby lists
+  feeder 7`; no `Com_ERROR`, no assert, no new crash report in the last three runs.
+  Shots `docs/shots/task40-*.jpg`.
+- **Trap for the next worker:** `itemDef_s::typeData` is a union keyed by `dataType`.
+  A diagnostic dump that read `typeData.textDef->text` on a type 18 row crashed
+  (`20261128-041641-bb8052d-dirty-client`, `0xC0000005` in `ucrtbase`); use
+  `Item_IsTextDefType(item)` before touching `textDef`.
+- **Environment:** the copied exe has no firewall rule, so launching from
+  `build\run\<task>\` shows the Windows Defender Firewall prompt over the game. The
+  driver clicks Cancel (`Anuluj`) before taking shots - no rule added.
+
+## 2026-11-28 - Task 37 - other-pool budgets + `r_image` list fix (DONE)
 
 - **Fixed:** `gfx_d3d\r_image.cpp(225)` on `cg_drawFPS 2` (reports `195647`,
   `200010`, `200750`, base A/B `200127`). `R_AddImageToList`

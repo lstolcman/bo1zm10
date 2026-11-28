@@ -3,6 +3,49 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 40 DONE (Zombies -> Online "PRIVATE MATCH" -> "CREATE MATCH")
+
+Build `BO1 bb8052d-dirty 2026-11-28T03:23:50Z Release Win32`, exe 11,610,112 B,
+SHA-256 `0EC4A384FAE9430391348C00A31EE264E26824C1741A144A0B92E613C3C7C9E3`.
+Write-up `docs/task40-create-match-rename.md`. Branch `main`, not pushed.
+
+- **Target confirmed before code:** the visible button label on the Online menu,
+  not a match-name field. The stock `menu_xboxlive_privatelobby` has no name field
+  (55 items), and the lobby is a separate menu; its title stays stock.
+- **The label's key is `@MPUI_CUSTOM_MATCH_CAPS`**, not `@MENU_PRIVATE_MATCH` (the
+  spec's guess from the redundant-asset list). It renders "PRIVATE MATCH" and lives
+  in a **text expression** (`exp text`), so `textDef->text` is null on the row. The
+  drawn label is the **type 3 button** item, not only the type 1 label; the two
+  `loc_language` variants are items 24/25 and 36/37 of the 52-item menu.
+- **Fix (`src/ui/ui_shared.cpp`):** `BO1_CreateMatchItemText()` (text or evaluated
+  text expression, only for `Item_IsTextDefType` items) and
+  `BO1_CreateMatchRename()`, called from `Menus_Open()` next to
+  `BO1_OfflinePrivateLobby_RepointList()`. It sets
+  `textDef->text = "@MPUI_CREATE_MATCH_CAPS"` on `menu_xboxlive` items whose key is
+  `@MPUI_CUSTOM_MATCH_CAPS`; the pointer is an exe literal (safe for menu
+  mark/clone) and `@` keeps the localization step. The menuDef is not copied.
+- **`typeData` is a union keyed by `dataType`, not `type`.** A first diagnostic dump
+  that read `typeData.textDef->text` on a type 18 row dereferenced garbage and
+  crashed (`20261128-041641-bb8052d-dirty-client`, `0xC0000005` in `ucrtbase`
+  inside `Com_Printf`). It was self-inflicted and fixed in the same task by using
+  `Item_IsTextDefType`; it is not a ledger signature.
+- **Headed drive works.** Run folder `build\run\create-match\` (exe + engine DLLs +
+  3 mods), owner's launch line + `logfile 2`, `r_fullscreen 0`, `r_customMode
+  800x600`, real SendInput with `AttachThreadInput` focus re-checked before every
+  key: `Enter`; `Down, Down, Enter`; `Enter`; `Down, Enter`. Six runs, all exit 0.
+  This is the menu private-match path Task 38/39 called human-only.
+- **Evidence:** `docs/shots/task40-online-before.jpg` (stock, SHA `0AA6F152`),
+  `task40-online-create-match.jpg`, `task40-private-lobby.jpg`,
+  `task40-main-menu.jpg`; log `dvar set onlinegame 1` (20643), four
+  `bo1_create_match: ... item 24/25/36/37 ...` lines (20661-20664), `dvar set
+  xblive_privatematch 1` (20685), `Menus_Open: offline private lobby lists
+  feeder 7` (20688); no `Com_ERROR`, no assert, no new crash report in the final
+  three runs. `open menu_xboxlive_privatelobby` is not printed by this build.
+- **Environment note:** the copied exe has no firewall rule, so Windows shows the
+  "Windows Defender Firewall has blocked some features" prompt over the game on
+  each launch from that path. The driver cancels it with `BM_CLICK` on "Anuluj"
+  (`Cancel`) before taking shots - no rule is added and no setting is changed.
+
 ## 2026-11-28 - Task 37 DONE (other-pool budgets + `r_image` list fix)
 
 Build `BO1 fd14841-dirty 2026-11-28T02:12:39Z Release Win32`, exe 11,609,088 B,
