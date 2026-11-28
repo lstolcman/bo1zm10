@@ -108,14 +108,19 @@ cmake -S . -B build -DBO1_GIT_EXECUTABLE=C:/dev/software/git/cmd/git.exe
 - Dvars:
   - `bo1_version` = the generated line alone, e.g.
     `BO1 14c389a 2026-11-26T13:42:58Z Release Win32`.
-  - `version` keeps its old retail prefix and gets `| port build <line>` appended,
-    e.g. `... CEG Thu Sep 01 16:06:17 2011 win-x86 | port build BO1 14c389a ...`.
-    Nothing parses this dvar for protocol/version checks (only registered/printed).
+  - `version` is display-only and was shortened by Task 45; it no longer carries
+    the retail prefix. It is
+    `COD_T5_S SP build 7.0.152 CL(966072) | port build <generated line>`, e.g.
+    `COD_T5_S SP build 7.0.152 CL(966072) | port build BO1 14c389a ...`.
+    The full identity stays in `Com_GetBuildVersion()`, `bo1_version`,
+    `bo1_buildinfo`, the window title and the crash report. Nothing parses this
+    dvar for protocol/version checks (only registered/printed).
 - Main menu: `UI_DrawBuildNumber` (`src/ui/ui_main.cpp`) appends
   `Com_GetBO1BuildLabel()` (`<short>[-dirty] <YYYY-MM-DD>`), so the label becomes
   `COD_T5_R MP.61 [CL:794515] 14c389a 2026-11-26` (still under the 64-char
-  `UI_TextWidth` limit). The `Press Any Key` screen already shows the full
-  `version` line, which is the committed JPG.
+  `UI_TextWidth` limit). The `Press Any Key` screen showed the full `version`
+  line; since Task 45 that line is the shortened one above, drawn centred at the
+  bottom of the screen (Task 45 JPGs are the current reference).
 - `Com_GetBuildVersion()` / `Com_GetBuildName()` / `COD_T5_R MP` and the 128-byte
   `buf` are unchanged.
 

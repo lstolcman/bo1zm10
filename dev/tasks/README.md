@@ -27,12 +27,11 @@ Convention:
 | # | Task | Status | Spec | Notes |
 |---|---|---|---|---|
 | 1 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
-| 2 | Task 45 - shorten/reposition the front-end version text | TO BE STARTED | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | Keep full build identity in logs/crash reports. |
-| 3 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
-| 4 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
-| 5 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. Task 37 added the `gametype[0]` assert evidence on the `mp_array` rotation; Task 43 added the QUIT evidence (`build\run\task43-headed-quit`). |
-| 6 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
-| 7 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
+| 2 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
+| 3 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
+| 4 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. Task 37 added the `gametype[0]` assert evidence on the `mp_array` rotation; Task 43 added the QUIT evidence (`build\run\task43-headed-quit`). |
+| 5 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
+| 6 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
 
 Task 38 and Task 39 are done and documented in `docs/`; they were never given
 numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
@@ -87,6 +86,7 @@ numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51
 | Task 42 - front-end seated-player camera | DONE 2026-11-28 (camera) | `dev/tasks/task42-front-end-camera/task42-front-end-camera.md` | `docs/task42-front-end-camera.md`; script camera entity was set and ignored (zombiemode gate + no `CAM_EXTRACAM_ENTITY` in the main view); QUIT still lands on `mp_array` (Task 48, not this task), `main` not pushed |
 | Task 43 - skip the boot "Press Any Key" splash by default | DONE 2026-11-28 | `dev/tasks/task43-skip-press-any-key/task43-skip-press-any-key.md` | `docs/task43-skip-press-any-key.md`; new `bo1_skip_press_any_key` (default 1, no archive flag) sets `ui_skipMainLockout` in `Com_Init`, permanent `bo1_frontend:` log line; cfg opt-out lasts one boot unless passed as `+set`; QUIT -> `mp_array` unchanged (Task 48), `main` not pushed |
 | Task 44 - Settings > Game mouse/keyboard input | DONE 2026-11-28 | `dev/tasks/task44-settings-game-input/task44-settings-game-input.md` | `docs/task44-settings-game-input.md`; the Task 34 `options_game` copy now owns cloned items (`owned->parent = menu`), so `Item_SetFocus` no longer rejects every stock row through the unopened asset menu; fixed in both flows, `main` not pushed |
+| Task 45 - shorten/reposition the front-end version text | DONE 2026-11-28 | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | `docs/task45-version-text-ui.md`; the line is `CG_DrawVersion`, not a menu item, so the fix is in `cg_draw_debug.cpp` (centred, 12 virtual units lower) plus the shortened zombies `version`; full identity stays in `bo1_version`/`bo1_buildinfo`, `main` not pushed |
 
 ## C. Parked / stopped / moved - do not start
 

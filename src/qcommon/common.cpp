@@ -2108,10 +2108,14 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
         // zombies: SP's version (SP 0x0082D0BD): Com_GetBuildDisplayName (SP 0x00565860), Com_GetBuildName
         // (SP 0x00583610) and Com_GetBuildVersion (SP 0x005CBC30: build 152, CL 966072, SP's machine and time).
         char spBuildVersion[128];
-        Com_sprintf(spBuildVersion, sizeof(spBuildVersion), "%s.%s.%d CL(%d) %s %s", "7", "0", 152, 966072,
-            "CODPCAB-V64 CEG", "Thu Sep 01 16:06:17 2011");
-        Dvar_SetString((dvar_s *)version, va("%s %s build %s %s | port build %s", "Call of Duty Singleplayer - Ship", "COD_T5_S SP",
-            spBuildVersion, "win-x86", Com_GetBO1BuildInfo()));
+        // Task 45: the front-end build line (CG_DrawVersion) was clipped at both edges and covered the lobby
+        // buttons. Drop the retail display name ("Call of Duty Singleplayer - Ship"), the machine/time tag
+        // ("CODPCAB-V64 CEG Thu Sep 01 16:06:17 2011") and the architecture suffix ("win-x86") from the
+        // visible dvar only. The full identity stays in Com_GetBuildVersion(), bo1_version, bo1_buildinfo,
+        // the window title and the crash report.
+        Com_sprintf(spBuildVersion, sizeof(spBuildVersion), "%s.%s.%d CL(%d)", "7", "0", 152, 966072);
+        Dvar_SetString((dvar_s *)version, va("%s build %s | port build %s", "COD_T5_S SP",
+            spBuildVersion, Com_GetBO1BuildInfo()));
     }
     else
         Dvar_SetString((dvar_s *)version, va("%s %s build %s %s | port build %s", Com_GetBuildDisplayName(), Com_GetBuildName(), Com_GetBuildVersion(), "win-x86", Com_GetBO1BuildInfo()));

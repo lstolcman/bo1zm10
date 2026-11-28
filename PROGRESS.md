@@ -3,6 +3,38 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 45 DONE - front-end build line shortened, centred, lowered
+
+Build `BO1 f4584d3-dirty 2026-11-28T07:22:52Z Release Win32`, exe 11,612,160 B,
+SHA-256 `871D80712A8CB16F7183AE623C3BF26A3FE4CA5B3BE7DC5DC8BB551A3214058F`.
+Write-up `docs/task45-version-text-ui.md`. Branch `main`, commit made, **not pushed**.
+
+- **Symptom:** the blue build line at the bottom of the front-end Online /
+  private-match screens began clipped at the left edge and ran across the retail
+  bottom button row.
+- **Discovery (no code change first):** `+set bo1_menudump "*"` dumped 223 loaded
+  menus and found **no** item with `dvar 'version'`; `ui_version_show` exists only
+  in stock `onOpen` scripts. The line is `CG_DrawVersion`
+  (`src/cgame/cg_draw_debug.cpp:1408`), called from `CL_DrawScreen`; it draws the
+  `version` dvar bottom-right in `scrPlaceFullUnsafe` with `cg_drawVersionX/Y`
+  50/18 at scale 0.25. The spec's `UI_BO1VersionText_PatchMenus` menu patch
+  therefore had no target; the fix went into `CG_DrawVersion`.
+- **Fix:** zombies `version` shortened to
+  `COD_T5_S SP build 7.0.152 CL(966072) | port build BO1 <sha> <UTC> <config> <arch>`
+  (`common.cpp:2108-2116`); `CG_DrawVersion` centres it (`horzAlign` 7,
+  `x = -w/2`) and draws it 12 virtual units lower than stock, guarded by the new
+  `bo1_version_ui` (default 1, zombies only) with `bo1_versionui_dump` for
+  headless assertions. `bo1_version`, `bo1_buildinfo`, `Com_GetBuildVersion()` and
+  the window title are unchanged.
+- **Validation:** headless `task45-verify3` exit 0, no assert; dump line
+  `w 437 h 12 x -218.5 y -17 align 7/3 stock x -487 y -30 offsetY 6`; headed
+  800x600 real input `build\run\task45-headed-{after,before}` (Zombies -> Online ->
+  Private Match, same keys) - text rows 567-575, bottom buttons 578-588 (2 px gap),
+  x 128-670 centred. Before/after `docs/shots/task45-*.jpg`. No new crash reports.
+- **Note for the next worker:** the owner's report described the item as a menu
+  entry; it is not. Any later change to the front-end build line belongs in
+  `CG_DrawVersion`, not in a menuDef.
+
 ## 2026-11-28 - Task 44 DONE - Settings > Game mouse/keyboard input restored
 
 Build `BO1 76b4ff1-dirty 2026-11-28T06:36:35Z Release Win32`, exe 11,611,136 B,

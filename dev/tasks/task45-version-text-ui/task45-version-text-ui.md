@@ -1,6 +1,6 @@
 # Task 45 - shorten and reposition the front-end version text
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-28).
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 45 during the doc-only task
@@ -90,4 +90,17 @@ Evidence: `docs/task45-version-text-ui.md`, `docs/shots/task45-*.jpg`
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-28). Full write-up: `docs/task45-version-text-ui.md`.
+
+- **Discovery changed the plan:** `bo1_menudump "*"` dumped 223 menus and found **no** item
+  with `dvar 'version'`. The line is `CG_DrawVersion` (`src/cgame/cg_draw_debug.cpp:1408`), not
+  a menuDef, so the spec's `UI_BO1VersionText_PatchMenus` menu patch had nothing to patch. The
+  equivalent fix was made in `CG_DrawVersion`; the required `bo1_version_ui` (default 1) and
+  `bo1_versionui_dump` controls were kept.
+- `version` = `COD_T5_S SP build 7.0.152 CL(966072) | port build BO1 <sha> <UTC> <config> <arch>`;
+  `bo1_version` / `bo1_buildinfo` / window title unchanged.
+- Centred with `horzAlign` 7 and drawn 12 virtual units lower than stock; at 800x600 the text
+  rows are 567-575 and the bottom buttons start at 578 (2 px gap, no clipping).
+- Verified headless (exit 0, no assert) and headed 800x600 (real SendInput, same navigation,
+  `bo1_version_ui 1` vs `0` A/B). Evidence in `docs/shots/task45-*.jpg`, logs
+  `build\run\task45-*` and `%TEMP%\opencode\t45-*`.

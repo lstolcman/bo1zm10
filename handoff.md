@@ -2,38 +2,35 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 44 DONE** (Settings > Game mouse/keyboard input restored in both
-  flows). Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item is
-  still open on the known Task 48 `mp_array` path).
-- Repo: `C:\dev\projects\github\bo1zm10`. Task 44 touched `src/ui/ui_main.cpp`,
-  `docs/task44-settings-game-input.md`, `docs/shots/task44-*.jpg`, `dev/tasks/*`, `PROGRESS.md`,
+- Updated: 2026-11-28, **Task 45 DONE** (front-end build line shortened, centred and moved
+  lower). Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item
+  is still open on the known Task 48 `mp_array` path).
+- Repo: `C:\dev\projects\github\bo1zm10`. Task 45 touched `src/qcommon/common.cpp`,
+  `src/cgame/cg_draw_debug.cpp`, `docs/task16c-build-info.md`,
+  `docs/task45-version-text-ui.md`, `docs/shots/task45-*.jpg`, `dev/tasks/*`, `PROGRESS.md`,
   this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (was `76b4ff1`; Task 44 committed on top, now 5 commits ahead of `origin/main`).
-  Task 41 exists only on `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does
-  not contain it. Do not merge or rebase task41 from here.
-- **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue: Task 41
-  (its work is on its own branch) and Tasks 45-49 and 51 on `main`. Sections B (DONE) and C
-  (parked) are not work items. Task 44 moved to section B.
-- **Task 44 result:** the Task 34 UI-hunk copy of `options_game` kept the stock items' `parent`
-  pointing at the stock, never-opened menuDef; `Item_SetFocus` (`ui_shared.cpp:4011-4027`) refuses
-  focus when that parent has no focus flag and its full-screen rect contains the point, so hover,
-  Up/Down and Enter all failed while ESC still worked. `UI_BO1PlayerName_PatchMenu`
-  (`ui_main.cpp`) now clones each item of the copy and sets `owned->parent = menu`. The
-  `bo1_playername_menu 0` fallback and the name/userinfo path are unchanged; no fastfile rebuild.
-  Details `docs/task44-settings-game-input.md`.
-- **Task 44 evidence:** before/after frames in both flows under
-  `docs/shots/task44-{ingame,front}-{broken2,fix2}-*.jpg`; logs
-  `build\run\task44-headed-{ingame,ingame-broken,front,front-broken}` and
-  `build\run\task44-hl-*`; helpers `%TEMP%\opencode\t44-headed.ps1` (+ `t44-*.ps1`).
-  Known asset facts: the Game tab is item 37 in `options_new_pc`/`options_graphics`/`options_game`
-  (`... close self ; open options_game ;`), front-end SETTINGS is `main_text` item 10
-  (`next_menu_name options_new_pc ; open blackout_3d_tv`), the TV main menu is mouse-driven here,
-  and the GAME tab is keyboard-hidden for `loc_language 3` (stock asset data, not a bug).
-- **Task 44 crash reports (new, pre-fix build only):** `20261128-070251`, `20261128-071000`,
-  `20261128-072705` (`ab3c332-dirty-client`) are `ui_shared.cpp(817) ret == NULL` in
-  `UI_Shutdown` from the diagnostic headless runs that left `options_game` open at autoquit. It is
-  the two-focused-items state the fix removes; a fixed-build run that leaves the page open exits 0
-  with no report (`build\run\task44-hl-leftopen`).
+- **Branch:** `main` (Task 45 committed on top of `f4584d3`; now 6 commits ahead of
+  `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak` (`a8261ca`,
+  pushed); `main` does not contain it. Do not merge or rebase task41 from here.
+- **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:
+  Task 41 (its work is on its own branch) and Tasks 46-49 and 51 on `main`. Sections B (DONE)
+  and C (parked) are not work items. Task 45 moved to section B.
+- **Task 45 result:** the "blue build line" is **not a menu item** - `bo1_menudump "*"` found
+  no `dvar 'version'` among 223 loaded menus. It is `CG_DrawVersion`
+  (`src/cgame/cg_draw_debug.cpp:1408`, from `CL_DrawScreen`,
+  `src/client_mp/cl_scrn_mp.cpp:123-124`), which paints `version` bottom-right in
+  `scrPlaceFullUnsafe` with `cg_drawVersionX/Y` 50/18 at scale 0.25. The spec's
+  `UI_BO1VersionText_PatchMenus` had nothing to patch; the fix is in `CG_DrawVersion`:
+  `bo1_version_ui` (default 1, zombies only) centres it (`horzAlign` 7, `x = -w/2`) and draws
+  it 12 virtual units lower, `bo1_versionui_dump` logs the layout once. The zombies `version`
+  dvar is now `COD_T5_S SP build 7.0.152 CL(966072) | port build BO1 <sha> <UTC> <config> <arch>`;
+  `bo1_version`, `bo1_buildinfo`, `Com_GetBuildVersion()` and the window title are unchanged.
+  Details `docs/task45-version-text-ui.md`.
+- **Task 45 evidence:** headless `build\run\task45-verify3` (exit 0, dump
+  `w 437 h 12 x -218.5 y -17 align 7/3 stock x -487 y -30 offsetY 6`); headed 800x600 real
+  input `build\run\task45-headed-{after,before}` (text rows 567-575, buttons 578-588, x 128-670
+  centred); before/after `docs/shots/task45-*.jpg`; helpers `%TEMP%\opencode\t45-*.ps1`
+  (`t45-headed.ps1` needs the `T45Win` client-rect helper). No new crash reports.
 - **Task 43 result:** new `bo1_skip_press_any_key` (bool, default 1, flags 0 - no archive) is
   registered in `Com_InitDvars` after `bo1_zombies` (before `config.cfg` runs) and, in `Com_Init`
   after `ui_skipMainLockout` registers, sets that dvar from it when `bo1_zombies` is on and this is
@@ -52,11 +49,11 @@
   `20261128-055228-e3a96be-dirty-client`). Task 43 reproduced the `mp_array` path unchanged
   (`build\run\task43-headed-quit`, `docs/shots/task43-quit-e-after-quit.jpg`). That is why `main`
   was not pushed; decide whether to push with that item open.
-- Last recorded build: Task 44, `BO1 76b4ff1-dirty 2026-11-28T06:36:35Z Release Win32`,
-  `build\Release\BO1Zombies.exe` 11,611,136 B, SHA-256
-  `37399EFC9DA39C2A17DC593B42D5BA23A5751571E44744A8DCC5E5069FEE185F` (only the pre-existing header
-  C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression). Build log
-  `%TEMP%\opencode\t44-build.log`.
+- Last recorded build: Task 45, `BO1 f4584d3-dirty 2026-11-28T07:22:52Z Release Win32`,
+  `build\Release\BO1Zombies.exe` 11,612,160 B, SHA-256
+  `871D80712A8CB16F7183AE623C3BF26A3FE4CA5B3BE7DC5DC8BB551A3214058F` (only the pre-existing
+  header C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression). Build log
+  `%TEMP%\opencode\t45-build.log`.
 - **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
   on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`
   recompile + relink. Do not "just rebuild" after recording an exe hash/banner; rebuild first, then

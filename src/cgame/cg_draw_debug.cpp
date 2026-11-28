@@ -1,6 +1,7 @@
 #include "cg_draw_debug.h"
 #include <client/screen_placement.h>
 #include <cgame_mp/cg_main_mp.h>
+#include <universal/dvar.h> // Task 45: bo1_version_ui / bo1_versionui_dump
 #include <gfx_d3d/r_font.h>
 #include "cg_drawtools.h"
 #include <qcommon/mem_track.h>
@@ -1413,6 +1414,12 @@ void __cdecl CG_DrawVersion()
     float fontScale; // [esp+40h] [ebp-Ch]
     float h; // [esp+44h] [ebp-8h]
     float w; // [esp+48h] [ebp-4h]
+    float x;
+    float y;
+    int horzAlign;
+    static const dvar_t *bo1VersionUi;
+    static const dvar_t *bo1VersionUiDump;
+    static bool dumpedLayout;
 
     fontScale = 0.25f;
     color[0] = 0.4f;
@@ -1422,35 +1429,76 @@ void __cdecl CG_DrawVersion()
     memset(shadowColor, 0, 12);
     shadowColor[3] = 0.7f;
     font = UI_GetFontHandle(&scrPlaceFullUnsafe, 0, 0.5);
-    if ( font )
+    if ( !font )
+        return;
+
+    // Task 45: the blue build line at the bottom of the front-end Online/private-match screens is this
+    // function, not a menu item: it paints the `version` dvar bottom-right in scrPlaceFullUnsafe with
+    // cg_drawVersionX/Y (50/18). The dvar is far wider than the viewable area, so it was clipped at the
+    // left and ran across the retail bottom buttons. Shortened in Com_Init; here it is centred on the
+    // full viewable width and drawn a few virtual units lower (closer to the bottom edge). Both are
+    // zombies-only, so the MP half and a zombies level with cg_drawVersion forced on keep the retail
+    // bottom-right placement.
+    if ( !bo1VersionUi )
     {
-        w = (float)UI_TextWidth(version->current.string, 0, font, fontScale);
-        h = (float)UI_TextHeight(font, fontScale);
-        UI_DrawText(
-            &scrPlaceFullUnsafe,
-            (char *)version->current.integer,
-            0x7FFFFFFF,
-            font,
-            (float)(-(w) - cg_drawVersionX->current.value) + 1.0,
-            (float)(-(h) - cg_drawVersionY->current.value) + 1.0,
-            3,
-            3,
-            fontScale,
-            shadowColor,
-            0);
-        UI_DrawText(
-            &scrPlaceFullUnsafe,
-            (char *)version->current.integer,
-            0x7FFFFFFF,
-            font,
+        bo1VersionUi = _Dvar_RegisterBool("bo1_version_ui", 1, 0,
+            "zombies: 1 = centre the front-end build line and draw it lower (Task 45)");
+        bo1VersionUiDump = _Dvar_RegisterInt("bo1_versionui_dump", 0, 0, 2, 0,
+            "zombies: 1 = log the front-end build line layout once (Task 45)");
+    }
+
+    w = (float)UI_TextWidth(version->current.string, 0, font, fontScale);
+    h = (float)UI_TextHeight(font, fontScale);
+    // retail: right edge cg_drawVersionX in from the viewable right edge, bottom edge cg_drawVersionY up
+    x = -(w) - cg_drawVersionX->current.value;
+    y = -(h) - cg_drawVersionY->current.value;
+    horzAlign = 3;
+    if ( bo1VersionUi->current.enabled && Dvar_GetBool("bo1_zombies") )
+    {
+        // align 7 = the midpoint of realViewableMin/Max, so -w/2 centres the string in any aspect ratio.
+        // 12 virtual units below the stock 18 keeps the 800x600 line in the 13 px gap between the map label
+        // (bottom 565) and the retail bottom buttons (top 578); 8 touched the label, 16 touched the buttons.
+        const float lowerOffset = 12.0f;
+        x = -(w) * 0.5f;
+        horzAlign = 7;
+        y = -(h) - (cg_drawVersionY->current.value - lowerOffset) + 1.0;
+    }
+    if ( bo1VersionUiDump && bo1VersionUiDump->current.integer && !dumpedLayout )
+    {
+        dumpedLayout = true;
+        Com_Printf(16,
+            "bo1_versionui: version '%s' w %g h %g x %g y %g align %d/3 stock x %g y %g offsetY %g scale %g\n",
+            version->current.string, w, h, x, y, horzAlign,
             -(w) - cg_drawVersionX->current.value,
             -(h) - cg_drawVersionY->current.value,
-            3,
-            3,
-            fontScale,
-            color,
-            0);
+            bo1VersionUi->current.enabled && Dvar_GetBool("bo1_zombies") ? cg_drawVersionY->current.value - 12.0f
+                                                                         : cg_drawVersionY->current.value,
+            fontScale);
     }
+    UI_DrawText(
+        &scrPlaceFullUnsafe,
+        (char *)version->current.integer,
+        0x7FFFFFFF,
+        font,
+        x + 1.0,
+        y + 1.0,
+        horzAlign,
+        3,
+        fontScale,
+        shadowColor,
+        0);
+    UI_DrawText(
+        &scrPlaceFullUnsafe,
+        (char *)version->current.integer,
+        0x7FFFFFFF,
+        font,
+        x,
+        y,
+        horzAlign,
+        3,
+        fontScale,
+        color,
+        0);
 }
 
 unsigned int quick_print_buffer_pos;
