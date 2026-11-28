@@ -104,4 +104,36 @@ push to origin.
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE 2026-11-28** for the two proven command-loss defects; **PARTIAL** for the
+exact owner report (the freeze itself did not reproduce). Full write-up:
+`docs/task47-zombie-anim-still.md`.
+
+- Build `BO1 6a7701b-dirty 2026-11-28T09:55:32Z Release Win32`, 11,618,304 B, SHA-256
+  `02E8872FD95913045BD7FA41F016FFA8295B54B42D425F9CB2FC2177F956520F`. One commit on
+  `main`, not pushed.
+- **Pool exhaustion (hypothesis 1): rejected by measurement.** `bo1_animcmd_pool`
+  peak 47 of 1024 records at 17 live actors (round 6, 480 s); 17-31 in shorter runs;
+  `protected` 0-2, `deferred` 0; zero `T-Pose potential` / `bo1_animcmd_fail`. The
+  1024-record arrays were NOT raised.
+- **Cause found (hypothesis 2): the client replay watermark was global.** A zombie's
+  transition set (`%body`/`%combatrun` clear + knobs + walk) shares one `startTime`;
+  `Replay` dropped any command older than the highest `startTime` applied for *any*
+  entity plus the one-tick bump, so a set the client had never applied was lost
+  permanently (guest `out_of_order=20` before, including a complete 4-command set for
+  ent 854 at `cmdtime=50550 watermark=50551`; 0 after, only re-sent duplicates remain).
+  Fixed with `entityTime[MAX_CL_ENTNUM]` per entity; no wire/save/MP change.
+- **Second defect (hypothesis 4):** pentagon's client actor tree was 927 against the
+  server's 928 (`ai_zombie_quad_jump_down_vent` was not seeded). Added; now 928 = 928
+  and `bo1_animtree_check: resolved=38/38`.
+- Permanent diagnostic `bo1_animcmd_debug` (default 0): pool headroom, failed stores,
+  late deferred sends, client drop reasons, stalled-pose and rate-0 detection.
+- Validation: 250 s headless host+client soak (no T-Pose, no stall/lost/rate0, tree
+  928/38-38), 180/397/480 s host-only fight soaks (rounds 1-6), two headed 800x600
+  `/god` + late-join 200 s soaks (exit 0 both sides, `/god` echoed, host health 100,
+  no assert/Com_ERROR/new crash folder), JPGs `docs/shots/task47-god-anim-b-{30,90,180}s.jpg`.
+- Limitations: the owner's exact freeze did not reproduce; one unexplained 11.6 s stall
+  with **no new server command** for ent 802 (post-fix, not a drop) is recorded for a
+  future actor/anim-script task; `bo1_testclient_fight` crashes when a remote player is
+  in the world (test harness only, report `20261128-095811`); the known
+  `cscr_stringlist.cpp(142)` teardown assert still happens when a headless `-Client`
+  host quits with a client attached.

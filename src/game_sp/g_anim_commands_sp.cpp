@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <climits>
 #include <universal/memfile.h>
+#include <universal/dvar.h>
 #include <game_sp/g_sp_measure.h>
 
 namespace
@@ -169,6 +170,46 @@ namespace
         }
     }
 
+    // Task 47 (permanent, off by default): anim-command pool headroom, store failures and late
+    // (deferred) sends. '+set bo1_animcmd_debug 1' turns the lines on; no game behaviour changes.
+    const dvar_s *s_animCmdDebug;
+    int s_animCmdLateLogged;
+
+    bool AnimCmdDebugOn()
+    {
+        if (!s_animCmdDebug)
+        {
+            const dvar_s *dvar = Dvar_FindVar("bo1_animcmd_debug");
+            if (dvar && dvar->type == DVAR_TYPE_BOOL)
+                s_animCmdDebug = dvar;
+        }
+        return s_animCmdDebug && s_animCmdDebug->current.enabled;
+    }
+
+    struct AnimCommandPoolUsage
+    {
+        int used;
+        int protectedSlots;
+        int deferredSlots;
+    };
+
+    AnimCommandPoolUsage QueryAnimCommandPool()
+    {
+        AnimCommandPoolUsage usage = {};
+        for (int i = 1; i < ARRAY_COUNT(commands); ++i)
+        {
+            if (references[i])
+                ++usage.used;
+            else if ((commands[i].type == 1 || commands[i].type == 2 || commands[i].type == 4
+                || commands[i].type == 5) && commands[i].startTime > latestAnimCommandSnapshotTime)
+                ++usage.protectedSlots;
+        }
+        for (int client = 0; client < ARRAY_COUNT(deferred); ++client)
+            for (int i = 1; i < ARRAY_COUNT(commands); ++i)
+                usage.deferredSlots += deferred[client][i] ? 1 : 0;
+        return usage;
+    }
+
     void ClearEntityCommands(int entnum)
     {
         for (AnimCommandRefs &refs : NodeRefsInUse())
@@ -254,8 +295,28 @@ int G_StoreAnimCommand(gentity_s *ent, XAnimTree_s *tree, int type, unsigned int
         command.weight = ClampCommandValue(weight, 1.0f);
         command.time = ClampCommandValue(time, 1.5f);
         command.rate = ClampCommandValue(rate, 3.0f);
+        // Task 47: a goal-weight rate the wire codec (1/42.33 quantum) turns into exactly 0 freezes the
+        // node on the client. Log the sender's value for comparison with bo1_animcmd_rate0.
+        if (AnimCmdDebugOn() && type >= 3 && type <= 5 && weight > 0.001f && command.rate < 0.0236f)
+        {
+            static int s_lowRateLogged;
+            if (s_lowRateLogged < 60)
+            {
+                ++s_lowRateLogged;
+                Com_Printf(15, "bo1_animcmd_lowrate: time %d ent %d eType %d type %d name %s weight %.3f rate %.4f\n",
+                    level.time, ent->s.number, (int)ent->s.eType, type,
+                    XAnimGetAnimNodeName(XAnimGetAnims(tree), anim), weight, command.rate);
+            }
+        }
         command.flags = flags;
         return index;
+    }
+    if (AnimCmdDebugOn())
+    {
+        const AnimCommandPoolUsage usage = QueryAnimCommandPool();
+        Com_Printf(15, "bo1_animcmd_fail: time %d ent %d eType %d type %d anim %u name %s"
+            " used %d protected %d deferred %d\n", level.time, ent->s.number, (int)ent->s.eType, type, anim,
+            XAnimGetAnimNodeName(XAnimGetAnims(tree), anim), usage.used, usage.protectedSlots, usage.deferredSlots);
     }
     Com_Printf(19, "G_StoreAnimCommand:  T-Pose potential. No available animation slots\n");
     return -1;
@@ -443,6 +504,19 @@ void SV_SP_CollectAnimCommands()
     // KB omits bot snapshots entirely. Collect once per send pass even with no
     // receiving client, or unreferenced clear/knob commands remain protected forever.
     latestAnimCommandSnapshotTime = level.time;
+    // Task 47: pool headroom every 5 s of level time while bo1_animcmd_debug is on.
+    static int s_nextAnimCommandPoolLog, s_lastAnimCommandPoolTime;
+    if (AnimCmdDebugOn() && (!s_nextAnimCommandPoolLog || level.time >= s_nextAnimCommandPoolLog
+        || level.time < s_lastAnimCommandPoolTime))
+    {
+        s_nextAnimCommandPoolLog = level.time + 5000;
+        s_lastAnimCommandPoolTime = level.time;
+        const AnimCommandPoolUsage usage = QueryAnimCommandPool();
+        const int records = ARRAY_COUNT(commands) - 1;
+        Com_Printf(15, "bo1_animcmd_pool: time %d records %d used %d protected %d free %d deferred %d cursor %u\n",
+            level.time, records, usage.used, usage.protectedSlots,
+            records - usage.used - usage.protectedSlots, usage.deferredSlots, nextCommand);
+    }
 }
 
 // zombies: collect/sort commands (SP 0x00604894, comparator 0x00650100), then write
@@ -477,6 +551,18 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
         // KB sends every visible entity each snapshot, without SP's distance anim throttling.
         if (sent[command.entnum])
         {
+            // Task 47: a command that was deferred while the entity was outside this client's
+            // snapshot is sent now with its original start time, i.e. older than the client's
+            // replay watermark. Logged so a frozen pose can be matched against a late delivery.
+            if (deferred[clientNum][i] && AnimCmdDebugOn() && s_animCmdLateLogged < 120)
+            {
+                ++s_animCmdLateLogged;
+                const XAnimTree_s *tree = g_entities[command.entnum].pAnimTree;
+                Com_Printf(15, "bo1_animcmd_late: client %d ent %d type %d name %s cmdtime %d now %d lag %d\n",
+                    clientNum, command.entnum, command.type,
+                    tree ? XAnimGetAnimNodeName(XAnimGetAnims(tree), command.anim) : "?",
+                    command.startTime, svsHeader.time, svsHeader.time - command.startTime);
+            }
             deferred[clientNum][i] = false;
             // Restored save records (and any record stored before the name hash existed) have no hash;
             // resolve it from the entity's tree now so the client can map the name onto its own tree.

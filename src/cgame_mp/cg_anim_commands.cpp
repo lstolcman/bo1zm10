@@ -25,6 +25,18 @@ namespace
         unsigned int first;
         int count;
     };
+    // Task 47: why a command was not applied (bo1_animcmd_debug counters and lines).
+    enum AnimCmdDropReason
+    {
+        ANIMCMD_DROP_OUT_OF_ORDER,  // command older than this entity's replay watermark
+        ANIMCMD_DROP_NO_DOBJ,       // no client DObj for the entity (yet)
+        ANIMCMD_DROP_NO_TREE,       // DObj without an anim tree
+        ANIMCMD_DROP_UNRESOLVED,    // name hash not in this tree
+        ANIMCMD_DROP_ROOT,          // type 5 KnobAll naming its own root
+        ANIMCMD_DROP_INDEX_NONLEAF, // index-encoded command landing on a leaf
+        ANIMCMD_DROP_INDEX_RANGE,   // anim index outside the tree
+        ANIMCMD_DROP_COUNT
+    };
     struct SnapshotCommands
     {
         const snapshot_s *snapshot;
@@ -41,12 +53,225 @@ namespace
         ParsedCommands parsed[32];
         SnapshotCommands snapshots[2];
         int lastTime;
+        // Task 47: the replay watermark per entity (networked entity number). The old global
+        // watermark dropped a command this client had not applied for that entity whenever another
+        // entity had already replayed a later one, leaving the pose stuck on both host and client.
+        int entityTime[MAX_CL_ENTNUM];
         int readCount;
         int replayCount;
         int lastLogTime;
+        int lastDropLogTime;
+        // Task 47: an actor command dropped as out_of_order, waiting for any later applied command.
+        struct Loss { int ent; int cmdTime; int dropTime; } losses[32];
+        // Task 47: why commands were not applied (see AnimCmdDropReason) and how many lines of each
+        // were logged. Counted always (trivial), printed with bo1_animcmd_debug.
+        int drops[ANIMCMD_DROP_COUNT];
+        int dropLogs[ANIMCMD_DROP_COUNT];
     };
     ClientCommands clients[MAX_LOCAL_CLIENTS];
     const dvar_s *cg_defensive_anim_delay;
+
+    // Task 47 (permanent, off by default): '+set bo1_animcmd_debug 1'. Every command the client does
+    // not apply is counted by reason; the first 40 of each reason are logged. A stalled-pose detector
+    // reports a living actor whose weighted leaf anim times stop advancing.
+    const dvar_s *s_animCmdDebug;
+    int s_nextAnimStallSample;
+
+    bool AnimCmdDebugOn()
+    {
+        if (!s_animCmdDebug)
+        {
+            const dvar_s *dvar = Dvar_FindVar("bo1_animcmd_debug");
+            if (dvar && dvar->type == DVAR_TYPE_BOOL)
+                s_animCmdDebug = dvar;
+        }
+        return s_animCmdDebug && s_animCmdDebug->current.enabled;
+    }
+
+    const char *const s_animCmdDropNames[ANIMCMD_DROP_COUNT] =
+    {
+        "out_of_order", "no_dobj", "no_tree", "unresolved", "root_equals_anim", "index_nonleaf", "index_range",
+    };
+
+    void ProbeAnimCommandDrop(int localClientNum, AnimCmdDropReason reason, const AnimCommand &command,
+        unsigned int anim, const char *name)
+    {
+        ClientCommands &client = clients[localClientNum];
+        ++client.drops[reason];
+        // Task 47: an actor command that was never applied and is now dropped is only a problem if
+        // nothing else repairs that entity's pose. Watch it for 2 s (ProbeAnimStalls reports it).
+        // Only an entity that has never had any command applied can lose its first pose this way; a
+        // command older than an entity that is already animating is a re-sent window duplicate.
+        if (reason == ANIMCMD_DROP_OUT_OF_ORDER && client.entityTime[command.entnum] == 0)
+        {
+            const centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
+            if (cent && cent->nextState.eType == ET_ACTOR)
+            {
+                bool known = false;
+                ClientCommands::Loss *free = nullptr;
+                for (ClientCommands::Loss &loss : client.losses)
+                {
+                    known = known || (loss.ent == command.entnum && loss.cmdTime == command.startTime);
+                    if (!loss.ent && !free)
+                        free = &loss;
+                }
+                if (!known && free)
+                {
+                    free->ent = command.entnum;
+                    free->cmdTime = command.startTime;
+                    free->dropTime = CG_GetLocalClientGlobals(localClientNum)->time;
+                }
+            }
+        }
+        if (!AnimCmdDebugOn() || client.dropLogs[reason] >= 40)
+            return;
+        ++client.dropLogs[reason];
+        const cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
+        Com_Printf(15, "bo1_animcmd_drop: t=%d ent=%d reason=%s type=%d anim=%u name=%s cmdtime=%d watermark=%d\n",
+            cg->time, command.entnum, s_animCmdDropNames[reason], command.type, anim, name ? name : "?",
+            command.startTime, client.lastTime);
+    }
+
+    // Task 47: sum of weight * time over the tree's weighted leaves; a playing animation changes it
+    // every frame, a frozen pose repeats it bit-exactly. finished = every weighted leaf is at the
+    // end of its clip (a one-shot holding its last frame, e.g. a door pound, is not a stall).
+    float AnimStallSignature(const XAnimTree_s *tree, bool *weighted, bool *finished)
+    {
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        const unsigned int count = XAnimGetAnimTreeSize(anims);
+        float sum = 0.0f;
+        *weighted = false;
+        *finished = true;
+        for (unsigned int anim = 1; anim < count; ++anim)
+        {
+            if (XAnimGetNumChildren(anims, anim))
+                continue;
+            const float weight = (float)XAnimGetWeight(tree, anim);
+            if (weight <= 0.0f)
+                continue;
+            *weighted = true;
+            const float time = (float)XAnimGetTime(tree, anim);
+            if (time < 0.999f)
+                *finished = false;
+            sum += time * weight;
+        }
+        return sum;
+    }
+
+    struct AnimStallSample
+    {
+        float signature;
+        float origin[3];
+        float freezeOrigin[3];
+        int frozenSince;
+        int lastLog;
+        int serverTime;
+    };
+    AnimStallSample s_animStall[MAX_GENTITIES];
+    int s_stallActors, s_stallWeighted;
+    int s_nextStallHeartbeat, s_lastStallHeartbeat;
+
+    // Task 47: a living actor whose client tree stops advancing for >= 1 s. Calls the "last commands"
+    // from the parse ring so a lost command can be told from a server that stopped storing them.
+    void ProbeAnimStalls(int localClientNum)
+    {
+        if (!AnimCmdDebugOn())
+            return;
+        cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
+        if (!cg->nextSnap || (cg->time < s_nextAnimStallSample && cg->time >= s_nextAnimStallSample - 1000))
+            return;
+        s_nextAnimStallSample = cg->time + 250;
+        ClientCommands &client = clients[localClientNum];
+        s_stallActors = s_stallWeighted = 0;
+        for (int num = 0; num < cg->nextSnap->numEntities; ++num)
+        {
+            const entityState_s *es = &cg->nextSnap->entities[num];
+            const int ent = es->number;
+            if (es->eType != ET_ACTOR || ent < 0 || ent >= MAX_GENTITIES)
+                continue;
+            DObj *obj = Com_GetClientDObj(ent, localClientNum);
+            const XAnimTree_s *tree = obj ? DObjGetTree(obj) : nullptr;
+            if (!tree || !tree->anims)
+                continue;
+            ++s_stallActors;
+            bool weighted, finished;
+            const float signature = AnimStallSignature(tree, &weighted, &finished);
+            if (!weighted)
+                continue;
+            ++s_stallWeighted;
+            AnimStallSample &sample = s_animStall[ent];
+            const centity_s *cent = CG_GetEntity(localClientNum, ent);
+            const float *origin = cent->pose.origin;
+            const bool same = sample.signature == signature;
+            const bool moved = sample.freezeOrigin[0] != origin[0] || sample.freezeOrigin[1] != origin[1]
+                || sample.freezeOrigin[2] != origin[2];
+            // A one-shot animation that finished and whose entity stands still holds its last
+            // frame on purpose (the door pound waits at the barrier): not a stall.
+            if (same && finished && !moved)
+            {
+                sample.frozenSince = 0;
+                continue;
+            }
+            if (!same)
+            {
+                sample.frozenSince = 0;
+                sample.freezeOrigin[0] = origin[0];
+                sample.freezeOrigin[1] = origin[1];
+                sample.freezeOrigin[2] = origin[2];
+            }
+            else if (!sample.frozenSince)
+            {
+                sample.frozenSince = cg->time;
+            }
+            sample.signature = signature;
+            sample.serverTime = cg->time;
+            if (!sample.frozenSince || cg->time - sample.frozenSince < 1000 || cg->time - sample.lastLog < 2000)
+                continue;
+            sample.lastLog = cg->time;
+            char anims[512];
+            G_SP_FormatWeightedAnims(tree, anims, sizeof(anims));
+            char ring[400];
+            int used = ring[0] = 0;
+            for (int back = 1; back < client.next && back <= 4096 && used < (int)sizeof(ring) - 32; ++back)
+            {
+                const AnimCommand &command = client.ring[(client.next - back) & 4095];
+                if (command.entnum != ent)
+                    continue;
+                used += _snprintf_s(ring + used, sizeof(ring) - used, _TRUNCATE, "%s%d:%d", used ? "," : "",
+                    command.startTime, command.type);
+            }
+            Com_Printf(15, "bo1_animcmd_stall: t=%d ent=%d eType=%d frozen=%dms moved=%d origin %.1f %.1f %.1f"
+                " anims %s lastcmds %s\n", cg->time, ent, (int)es->eType, cg->time - sample.frozenSince,
+                moved ? 1 : 0, origin[0], origin[1], origin[2], anims, used ? ring : "-");
+        }
+        // Task 47: a command dropped as out_of_order that nothing repaired within 2 s: the entity kept
+        // its old pose while the server moved it. This is the "zombie anim is STILL" condition.
+        for (ClientCommands::Loss &loss : client.losses)
+        {
+            if (!loss.ent || cg->time - loss.dropTime < 2000)
+                continue;
+            DObj *obj = Com_GetClientDObj(loss.ent, localClientNum);
+            const XAnimTree_s *tree = obj ? DObjGetTree(obj) : nullptr;
+            char anims[512] = "-";
+            if (tree && tree->anims)
+                G_SP_FormatWeightedAnims(tree, anims, sizeof(anims));
+            const centity_s *cent = CG_GetEntity(localClientNum, loss.ent);
+            Com_Printf(15, "bo1_animcmd_lost: t=%d ent=%d cmdtime=%d dropped=%dms origin %.1f %.1f %.1f anims %s\n",
+                cg->time, loss.ent, loss.cmdTime, cg->time - loss.dropTime, cent->pose.origin[0],
+                cent->pose.origin[1], cent->pose.origin[2], anims);
+            loss = {};
+        }
+        // Heartbeat: proves the detector sampled this many actor trees (it logs nothing while healthy).
+        if (!s_nextStallHeartbeat || cg->time >= s_nextStallHeartbeat
+            || cg->time < s_lastStallHeartbeat)
+        {
+            s_nextStallHeartbeat = cg->time + 30000;
+            s_lastStallHeartbeat = cg->time;
+            Com_Printf(15, "bo1_animcmd_watch: t=%d actors=%d weighted=%d drops ooo=%d unresolved=%d\n",
+                cg->time, s_stallActors, s_stallWeighted, client.drops[ANIMCMD_DROP_OUT_OF_ORDER],
+                client.drops[ANIMCMD_DROP_UNRESOLVED]);
+        }
+    }
 
     // zombies: the wire carries AnimCommandNameHash(name), not the index: a network client builds
     // its animtree from the cgame script set, which is smaller than the server's game script set,
@@ -139,6 +364,22 @@ namespace
             return;
         XAnimClientNotifyList notifies;
         DObjSetClientNotifies(&notifies);
+        // Task 47: a goal-weight command whose wire rate decoded to 0 freezes the node at its current
+        // time (DObjUpdateClientInfo advances by frametime * rate) while the snapshot keeps moving the
+        // entity: the reported "animation is STILL". Log the ones that matter.
+        if (AnimCmdDebugOn() && command.type >= 3 && command.type <= 5 && command.weight > 0.001f
+            && command.rate <= 0.0f)
+        {
+            static int s_rateZeroLogged;
+            if (s_rateZeroLogged < 60)
+            {
+                ++s_rateZeroLogged;
+                Com_Printf(15, "bo1_animcmd_rate0: t=%d ent=%d type=%d anim=%u name=%s weight=%.3f rate=%.3f"
+                    " cmdtime=%d\n", cg->time, command.entnum, command.type, command.anim,
+                    XAnimGetAnimNodeName(XAnimGetAnims(tree), command.anim), command.weight, command.rate,
+                    command.startTime);
+            }
+        }
         unsigned int notifyType = command.weight > 0.001f ? 2 : 0;
         int restart = (command.flags >> 1) & 1;
         // zombies: jump table SP 0x00525E20. Type 1: flag 1 -> XAnimClearTree 0x0041F500 (the node and its
@@ -204,23 +445,52 @@ namespace
                 continue;
             if (cg_defensive_anim_delay->current.enabled && command.startTime > cg->time)
                 continue;
-            if (entnum < 0 && command.startTime < client.lastTime)
+            // Task 47: the replay watermark is per entity (see entityTime). A single global
+            // watermark dropped a command this client had never applied for that entity merely
+            // because another entity had already replayed a later command (one tick is enough:
+            // the +1 after each pass), which left the entity's pose never started/held on both a
+            // listen host and a joined client while the server kept moving it.
+            if (entnum < 0 && command.entnum >= 0 && command.entnum < MAX_CL_ENTNUM
+                && command.startTime < client.entityTime[command.entnum])
             {
+                // A command older than this entity's own replayed state: normal for the re-sent
+                // send window, and applying it now would regress the pose.
+                if (AnimCmdDebugOn())
+                {
+                    DObj *dropObj = Com_GetClientDObj(command.entnum, localClientNum);
+                    const XAnimTree_s *dropTree = dropObj ? DObjGetTree(dropObj) : nullptr;
+                    const unsigned int dropAnim = batch->hashes[i] && dropTree && dropTree->anims
+                        ? ResolveAnimHash(dropTree->anims, batch->hashes[i]) : command.anim;
+                    ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_OUT_OF_ORDER, command, dropAnim,
+                        dropTree && dropTree->anims && dropAnim
+                            ? XAnimGetAnimNodeName(dropTree->anims, dropAnim) : nullptr);
+                }
+                else
+                {
+                    ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_OUT_OF_ORDER, command, command.anim, nullptr);
+                }
                 batch->done[i] = true;
                 continue;
             }
             DObj *obj = Com_GetClientDObj(command.entnum, localClientNum);
             if (!obj)
+            {
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_DOBJ, command, command.anim, nullptr);
                 continue;
+            }
             XAnimTree_s *tree = DObjGetTree(obj);
             if (!tree || !tree->anims)
+            {
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_TREE, command, command.anim, nullptr);
                 continue;
+            }
             unsigned int anim = command.anim;
             if (batch->hashes[i])
             {
                 anim = ResolveAnimHash(tree->anims, batch->hashes[i]);
                 if (!anim)
                 {
+                    ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_UNRESOLVED, command, command.anim, nullptr);
                     batch->done[i] = true;
                     continue;
                 }
@@ -230,22 +500,28 @@ namespace
                 // An index-encoded command names a non-leaf node (e.g. the animscripted %body clear).
                 // If this tree has a leaf at that index, the internal layouts differ: do not clear a
                 // leaf's subtree from a server index.
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_NONLEAF, command, anim,
+                    anim < tree->anims->size ? XAnimGetAnimNodeName(tree->anims, anim) : nullptr);
                 batch->done[i] = true;
                 continue;
             }
             if (anim >= tree->anims->size)
+            {
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_RANGE, command, anim, nullptr);
                 continue;
+            }
             // Task 23: a KnobAll command that names its own root cannot be applied (XAnimSetGoalCompleteGoalWeight-
             // KnobAll asserts animIndex != rootIndex and the result is meaningless). The server's tree has the same
             // node layout as this client's now, so a hash-named leaf that resolves to the raw root index is an
             // invalid command, not a layout difference; log it and drop it instead of asserting.
             if (command.type == 5 && anim == command.root)
             {
+                const char *rootName = XAnimGetAnimNodeName(tree->anims, anim);
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_ROOT, command, anim, rootName);
                 const dvar_s *measure = Dvar_FindVar("bo1_measure");
                 if (measure && measure->current.enabled)
                     Com_Printf(14, "bo1_animcmd_root: t=%d ent=%d type=%d anim=%u root=%u name=%s\n",
-                        cg->time, command.entnum, command.type, anim, command.root,
-                        XAnimGetAnimNodeName(tree->anims, anim));
+                        cg->time, command.entnum, command.type, anim, command.root, rootName);
                 batch->done[i] = true;
                 continue;
             }
@@ -284,10 +560,33 @@ namespace
             AnimCommand resolved = command;
             resolved.anim = anim;
             CG_ApplyAnimCommand(localClientNum, obj, tree, resolved);
+            for (ClientCommands::Loss &loss : client.losses)
+                if (loss.ent == command.entnum)
+                    loss = {};
             batch->done[i] = true;
             if (entnum < 0)
-                client.lastTime = command.startTime;
+            {
+                if (command.startTime > client.lastTime)
+                    client.lastTime = command.startTime;
+                if (command.entnum >= 0 && command.entnum < MAX_CL_ENTNUM
+                    && command.startTime > client.entityTime[command.entnum])
+                    client.entityTime[command.entnum] = command.startTime;
+            }
             ++applied;
+        }
+        if (entnum < 0)
+        {
+            // Task 47: hold each replayed entity one tick ahead of the commands replayed in this
+            // pass, so the send window a later snapshot repeats is not applied twice (the old
+            // global ++lastTime did this for every entity at once, which is what lost commands).
+            for (int i = 0; i < batch->count; ++i)
+            {
+                const AnimCommand &command = batch->commands[i];
+                if (!batch->done[i] || command.entnum < 0 || command.entnum >= MAX_CL_ENTNUM)
+                    continue;
+                if (client.entityTime[command.entnum] <= command.startTime)
+                    client.entityTime[command.entnum] = command.startTime + 1;
+            }
         }
         return applied;
     }
@@ -365,10 +664,10 @@ void CG_SP_ReplayAnimCommands(int localClientNum)
         return;
     cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
     ClientCommands &client = clients[localClientNum];
-    if (Replay(localClientNum, cg->snap, -1))
-        ++client.lastTime;
-    if (Replay(localClientNum, cg->nextSnap, -1))
-        ++client.lastTime;
+    // Task 47: each Replay holds its own entities ahead (client.entityTime), so the old global
+    // ++lastTime (which dropped commands another entity had not replayed yet) is gone.
+    Replay(localClientNum, cg->snap, -1);
+    Replay(localClientNum, cg->nextSnap, -1);
     // L12 (TEST, bo1_measure_animents): the client DObj of every snapshot entity whose server twin has an anim
     // tree (listen server only) and is not a player / actor: does the client animate it, and which anims.
     static int s_nextAnimEntLog;
@@ -400,6 +699,18 @@ void CG_SP_ReplayAnimCommands(int localClientNum)
             cg->time, client.readCount, client.replayCount, client.lastTime,
             ai_useServerAnims->current.enabled, ai_useServerAnimsEntity->current.integer);
     }
+    // Task 47: drops by reason every 10 s and the stalled-pose detector, with bo1_animcmd_debug.
+    if (AnimCmdDebugOn() && cg->time - client.lastDropLogTime >= 10000)
+    {
+        client.lastDropLogTime = cg->time;
+        Com_Printf(15, "bo1_animcmd_drops: time=%d read=%d replay=%d watermark=%d out_of_order=%d no_dobj=%d"
+            " no_tree=%d unresolved=%d root=%d nonleaf=%d range=%d\n", cg->time, client.readCount,
+            client.replayCount, client.lastTime, client.drops[ANIMCMD_DROP_OUT_OF_ORDER],
+            client.drops[ANIMCMD_DROP_NO_DOBJ], client.drops[ANIMCMD_DROP_NO_TREE],
+            client.drops[ANIMCMD_DROP_UNRESOLVED], client.drops[ANIMCMD_DROP_ROOT],
+            client.drops[ANIMCMD_DROP_INDEX_NONLEAF], client.drops[ANIMCMD_DROP_INDEX_RANGE]);
+    }
+    ProbeAnimStalls(localClientNum);
 }
 
 namespace

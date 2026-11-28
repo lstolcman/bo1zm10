@@ -805,6 +805,12 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     if (!g_modSentientCopyDvar)
         g_modSentientCopyDvar = _Dvar_RegisterInt("bo1_mod_sentientcopy", 0, 0, 2, 0, "mod: bulk spawn knowledge copy (1 use, 2 verify); read when a map starts");
     { extern int g_modSentientKnownMax[]; memset(g_modSentientKnownMax, 0, sizeof(int) * MAX_SENTIENTS_CAP); } // mod (L55): actor_mp.cpp
+    // Task 47: anim-command diagnostics (pool headroom, store failures, late deferred sends, and the
+    // client's command drops / stalled poses). Off by default; changes no game behaviour.
+    static const dvar_t *g_modAnimCmdDebugDvar;
+    if (!g_modAnimCmdDebugDvar)
+        g_modAnimCmdDebugDvar = _Dvar_RegisterBool("bo1_animcmd_debug", false, 0,
+            "Anim-command diagnostics: 5 s pool headroom, every failed store, each late deferred send (server) and each dropped/stalled command (client)");
     { extern int g_modSentientCopy; g_modSentientCopy = zombiemode->current.enabled && g_maxActors > MAX_ACTORS_RETAIL ? (g_modSentientCopyDvar->current.integer ? g_modSentientCopyDvar->current.integer : svFast) : 0; }
     g_entNumBits = g_maxActors > MAX_ACTORS_RETAIL && g_modNetEnts->current.integer ? 11 : 10;
     g_entNumCscEnd = g_entNumBits > 10 && g_modNetEnts->current.integer >= 2 ? 0x500 : ENTNUM_CSC_END; // mod (L55): q_shared.h

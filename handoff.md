@@ -2,75 +2,86 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 46 DONE** (`CL_Disconnect` now flushes a pending userinfo, so
-  `EXE_LEFTGAME` shows the current name). Commit made on `main`, **not pushed** (owner-away
-  policy; the QUIT -> main-menu item is still open on the known Task 48 `mp_array` path).
-- Repo: `C:\dev\projects\github\bo1zm10`. Task 46 touched `src/client_mp/cl_main_mp.cpp`,
-  `docs/task46-disconnect-name.md`, `docs/shots/task46-*.jpg`, `dev/tasks/*`, `PROGRESS.md`,
-  this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 46 committed on top of `43d2c7a`; now 7 commits ahead of
-  `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak` (`a8261ca`,
-  pushed); `main` does not contain it. Do not merge or rebase task41 from here.
+- Updated: 2026-11-28, **Task 47 DONE for the two proven command-loss defects, PARTIAL for
+  the owner's exact "zombie anim is STILL" freeze** (it did not reproduce on demand).
+  Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item is
+  still open on the known Task 48 `mp_array` path).
+- Repo: `C:\dev\projects\github\bo1zm10`. Task 47 touched
+  `src/cgame_mp/cg_anim_commands.cpp`, `src/cgame_mp/cg_main_mp.cpp`,
+  `src/game_sp/g_anim_commands_sp.cpp`, `src/game_mp/g_main_mp.cpp`,
+  `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
+  `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
+  `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
+- **Branch:** `main` (Task 47 committed on top of `6a7701b`; now 8 commits ahead of
+  `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak`
+  (`a8261ca`, pushed); `main` does not contain it. Do not merge or rebase task41 from here.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:
-  Task 41 (its work is on its own branch) and Tasks 47-49 and 51 on `main`. Sections B (DONE)
-  and C (parked) are not work items. Task 46 moved to section B.
-- **Task 46 result:** a rename can still be pending in `CL_Disconnect` (`CL_CheckUserinfo` holds
-  the USERINFO command while `cl_paused` or while the name field is edited, and `Com_Frame` keeps
-  `dvar_modifiedFlags & 2` for exactly that case), so the server built `EXE_LEFTGAME` from the
-  stale `client_t->name`. The fix queues `userinfo "<Dvar_InfoString(localClientNum, 2)>"`
-  before the reliable `disconnect` in the same reliable block and clears the bit. No GSC/fastfile
-  change and no `SV_DropClient` change: every drop produced one message line with the current
-  name, so `GScrSP_reportclientdisconnected` is not called with a stale name here. Details
-  `docs/task46-disconnect-name.md`.
-- **Task 46 evidence:** headless `build\run\task46-hl-{A,B3,C1}-{host,guest}` (cases A/B/C; host
-  drop lines `2:Task46Alpha` / `2:Task46BravoNew` / `2:Task46CharlieNew EXE_DISCONNECTED`, exit 0
-  both sides, no assert, no `EXE_CANNOTUSENAME`); rendered messages
-  `docs/shots/task46-headless-{A,B-paused,C-unpaused}.jpg`; headed 800x600
-  `build\run\task46-f1-host` with `2:Task46FrameNew EXE_DISCONNECTED` and
-  `docs/shots/task46-f1-host-15.jpg`; headed pause-menu rename `build\run\t46h-menu`
-  (`dvar set name task46headednew`) with `docs/shots/task46-t46h-menu-*.jpg`; helpers
-  `%TEMP%\opencode\t46-*.ps1`.
-- **Task 46 limitation:** a second **headed** client could not join the headed listen host —
-  the boot `+connect` is detected as a pending join but the client then fails
-  `EXE_CONFIGSTRINGMISMATCH` (it builds the MP default `configStrings_pc_mp_array_tdm` table,
-  checksum 685916579, against the zombie server's -626359222), and its front-end/console join
-  paths also hit the known `com_constantconfigstrings.cpp(99)` `gametype[0]` assert. This is the
-  pre-existing headed-join/config-string problem, not Task 46; the headed frame leg therefore
-  used a headless guest (allowed by the spec).
-- **Task 43 result:** new `bo1_skip_press_any_key` (bool, default 1, flags 0 - no archive) is
-  registered in `Com_InitDvars` after `bo1_zombies` (before `config.cfg` runs) and, in `Com_Init`
-  after `ui_skipMainLockout` registers, sets that dvar from it when `bo1_zombies` is on and this is
-  not dedicated. One permanent line says which path ran:
-  `bo1_frontend: boot splash skipped -> main_text (...)` / `... kept -> main_lockout (...)`. A bare
-  launch now opens CAMPAIGN/MULTIPLAYER/ZOMBIES/SETTINGS/QUIT with no key press; 0 keeps the retail
-  splash. Details `docs/task43-skip-press-any-key.md`.
-- **Task 43 finding:** without an archive flag the cfg opt-out lasts one boot - the exit-time
-  config rewrite keeps only archive dvars (`dvar_cmds.cpp:482`), so a hand-written
-  `set bo1_skip_press_any_key "0"` disappears from `config.cfg` after that run. The durable opt-out
-  is `+set bo1_skip_press_any_key 0` (e.g. in `Play.bat`). Flag 0 is what the spec asked for; change
-  the registration to `0x1` if the owner prefers a persistent `seta` line.
-- **Open issue from Task 42/43:** QUIT after a zombie map goes `exitlevel -> map_rotate ->
-  Server: mp_array` instead of the front end (Task 48 territory), and the forced close then hits
-  the known `cscr_stringlist.cpp(142)` teardown assert (report
-  `20261128-055228-e3a96be-dirty-client`). Task 43 reproduced the `mp_array` path unchanged
-  (`build\run\task43-headed-quit`, `docs/shots/task43-quit-e-after-quit.jpg`). That is why `main`
-  was not pushed; decide whether to push with that item open.
-- Last recorded build: Task 46, `BO1 43d2c7a-dirty 2026-11-28T07:31:36Z Release Win32`,
-  `build\Release\BO1Zombies.exe` 11,612,160 B, SHA-256
-  `C03A20A2442F13D271420C4E2090BD3E38621A3D7F80407CFC08F19A9FD4EFAF` (only the pre-existing
-  header C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression). Build log
-  `%TEMP%\opencode\t46-build.log`.
+  Task 41 (its work is on its own branch) and Tasks 48, 49 and 51 on `main`. Sections B
+  (DONE) and C (parked) are not work items. Task 47 moved to section B.
+- **Task 47 result:** the anim-command pool is **not** the cause (peak `used` 47 of 1024
+  records at 17 live actors, `protected` 0-2, `deferred` 0, zero `T-Pose potential`), so
+  the 1024-record arrays were not raised. The two real defects are client-side:
+  (1) the replay watermark in `Replay` (`cg_anim_commands.cpp`) was **global**, so a
+  zombie's whole transition set (`%body`/`%combatrun` clear + knobs) was dropped whenever
+  any command at that tick had already been applied (log: `bo1_animcmd_drop ... cmdtime=50550
+  watermark=50551`); it is now per entity (`entityTime[MAX_CL_ENTNUM]`), joined-client
+  `out_of_order` 20 -> 0 (only re-sent duplicates remain). (2) pentagon's client actor tree
+  was 927 against the server's 928 because `ai_zombie_quad_jump_down_vent` was not seeded;
+  it is now, so client 928 = server and `bo1_animtree_check: resolved=38/38`. Details
+  `docs/task47-zombie-anim-still.md`.
+- **Task 47 diagnostic (permanent, off by default): `+set bo1_animcmd_debug 1`.** Server:
+  `bo1_animcmd_pool` every 5 s (used/protected/free/deferred/cursor), `bo1_animcmd_fail`,
+  `bo1_animcmd_late`, `bo1_animcmd_lowrate`. Client: `bo1_animcmd_drop` per reason,
+  `bo1_animcmd_drops` every 10 s, `bo1_animcmd_stall` (frozen weighted leaf times >= 1 s),
+  `bo1_animcmd_lost` (candidate, not certainty), `bo1_animcmd_rate0`, `bo1_animcmd_watch`
+  (30 s heartbeat). `deferred` on the pool line sums all 32 client slots, so it can read
+  1024 after a client leaves; while a client is connected it read 0 in every run.
+- **Task 47 evidence:** headless `build\run\task47-{ctl0,ctl1,base2,fix2,final1,ver}-*`
+  (Task 23 control 912 -> 928 on pentagon; guest `out_of_order` 20 pre-fix -> 0 post-fix;
+  no T-Pose/stall/rate0; tree 928, 38/38), host-only fight soaks
+  `build\run\task47-{fight-only,fight-long,rateprobe}` (rounds 1-6, 17 live, pool peak
+  47/1024, exit 0), headed 800x600 `/god` + late-join 200 s soaks
+  `build\run\t47-headed-{a,b}-*` (`/god` echoed, `task8_probe n=2`, host health 100, exit 0
+  both sides, no new crash folder); JPGs `docs/shots/task47-god-anim-{a,b}-{30,90,180}s.jpg`
+  (real, sampled-colour checked). Helpers `%TEMP%\opencode\t47-*.ps1`.
+- **Task 47 limitation / next lead:** one post-fix stall was recorded on the host-only
+  480 s run: ent 802 slid ~250 units over 11.6 s with
+  `ai_zombie_walk_attack_v1:1.00:1.000, ai_zombie_walk_v9:1.00:0.000` and **no new server
+  command after t=229700** (`out_of_order=0`, `T-Pose=0`). That is the server no longer
+  storing commands for an actor it keeps moving - an actor/anim-script question, worth a
+  future task if the owner sees it again.
+- **New test-harness crash (not shipped-path):** `bo1_testclient_fight` on a host with a
+  joined player dies in `G_SP_HeadlessFightCommand`'s point trace ->
+  `CM_PointTraceToEntities_r -> G_DObjCalcPose -> G_PlayerController ->
+  BG_Player_DoControllersSetup` (`0xC0000005` at `0x004E0798`, report
+  `20261128-095811`). Host-only fight runs are clean. This blocks "fight + joined client"
+  soaks until someone maps the remote player's DObj in that trace.
+- **New unrelated assert seen once (candidate task):** report `20261128-111333`, the
+  listen host on `zombie_cod5_prototype`, asserted
+  `cg_snapshot_mp.cpp(1210): ci->attachedVehEntNum != 0` in `CG_SetNextSnap` at
+  26.5 s, right after a joining client's gamestate was dropped and resent. It is a
+  clientinfo/vehicle field for the second player, unrelated to the anim-command path by
+  inspection, and did not happen in the pentagon 2-player runs.
+- Last recorded build: Task 47, `BO1 6a7701b-dirty 2026-11-28T09:55:32Z Release Win32`,
+  `build\Release\BO1Zombies.exe` 11,618,304 B, SHA-256
+  `02E8872FD95913045BD7FA41F016FFA8295B54B42D425F9CB2FC2177F956520F` (only the pre-existing
+  header C4359 / C4369 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression).
+  Build log `%TEMP%\opencode\t47-build-1.log`.
 - **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
   on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`
   recompile + relink. Do not "just rebuild" after recording an exe hash/banner; rebuild first, then
   record.
-- Open issues carried forward: rare frozen zombie anim (Task 47); the game-over `mp_array`
-  transition, now also the QUIT path (Task 48; Task 37 added the `gametype[0]` assert evidence);
-  the `MENU_INTEL` loading header and black background (Task 49); `dx.supportsIntZ == 0` (Task 51);
-  a second headed client cannot join a headed listen host (`EXE_CONFIGSTRINGMISMATCH`, MP
-  `configStrings_pc_mp_array_tdm` vs the zombie table — Task 46 hit it; assign with the Task 48
-  config-string work). The `cscr_stringlist.cpp(142)` shutdown assert is pre-existing and
-  unassigned.
+- **Known crash ledger reproduced, not caused:** the `cscr_stringlist.cpp(142)` teardown
+  assert still fires when a headless `-Client` host quits with a client still attached
+  (`20261128-102201`, `20261128-102818`); the Task 37 `r_image.cpp(225)` and Task 44
+  `ui_shared.cpp(817)` fixes still hold.
+- Open issues carried forward: the game-over `mp_array` transition, now also the QUIT path
+  (Task 48; Task 37 added the `gametype[0]` assert evidence); the `MENU_INTEL` loading
+  header and black background (Task 49); `dx.supportsIntZ == 0` (Task 51); a second headed
+  client cannot join a headed listen host (`EXE_CONFIGSTRINGMISMATCH`, MP
+  `configStrings_pc_mp_array_tdm` vs the zombie table — Task 46 hit it; assign with the
+  Task 48 config-string work). The `cscr_stringlist.cpp(142)` shutdown assert is
+  pre-existing and unassigned.
 - Pending owner decision (no code change): raise image `POOLSIZE_IMAGE` 4608 -> 8192
   and stringtable 576 -> 768? Both are memory-free (inside the `*_MOD` arrays) and
   would remove the two yellow `mp_array` rows. See

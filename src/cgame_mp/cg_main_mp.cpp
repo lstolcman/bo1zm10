@@ -481,6 +481,10 @@ void __cdecl CG_RegisterDvars()
         "Seed a pure client's actor animtree with the AI-only zombie anims its cgame scripts do not name");
     bo1_animtree_check = _Dvar_RegisterInt("bo1_animtree_check", 0, 0, 2, 0,
         "Log the actor animtree: 1 = size and the server-only zombie anim names, 2 = every leaf name");
+    // Task 47: anim-command diagnostics (command drops with the reason, stalled poses, and the
+    // server's pool headroom / failed stores / late deferred sends). Off by default.
+    _Dvar_RegisterBool("bo1_animcmd_debug", false, 0,
+        "Anim-command diagnostics: pool headroom, failed stores, late deferred sends, dropped commands and stalled poses");
     // zombies: SP 0x004A65D1 registers hud_missionFailed (bool 0, flags 0x1000, no description) in the same
     // function; _callbacksetup::CodeCallback_PlayerKilled SetSavedDvar()s it and threw without it.
     _Dvar_RegisterBool("hud_missionFailed", 0, 0x1000u, "");
@@ -2465,6 +2469,8 @@ char __cdecl CGScr_LoadScriptAndLabel(
 // are exactly the leaves the server tree has and the cgame-built client tree lacks; with their two parent groups
 // they make the missing 36 nodes. Seeded before Scr_PrecacheAnimTrees so ParseNode (cscr_animtree.cpp bIgnore)
 // creates the nodes and their groups; the xanim parts are already in the map zone (they are the server's own anims).
+// Task 47: a 35th name (ai_zombie_quad_jump_down_vent) is named by zombie_pentagon's scripts, so on that map the seed
+// makes the tree 928 nodes, the server's size.
 static const char *const s_clientActorExtraAnimNames[] =
 {
     "ai_zombie_idle_v1", "ai_zombie_idle_base", "ai_zombie_idle_crawl", "ai_zombie_idle_crawl_base",
@@ -2480,6 +2486,9 @@ static const char *const s_clientActorExtraAnimNames[] =
     "bog_melee_r_attack", "bog_melee_r_defend",
     "ai_zombie_boss_idle_a", "ai_zombie_boss_idle_b",
     "ai_zombie_quad_idle", "ai_zombie_quad_idle_2",
+    // Task 47: pentagon names this one too; without it the client tree was 927 nodes against the
+    // server's 928 and the anim could never resolve on a pure client (bo1_animcmd_drop unresolved).
+    "ai_zombie_quad_jump_down_vent",
 };
 
 // zombies (Task 23): the names object of an animtree registered by Scr_UsingTreeInternal ('#using_animtree'). The

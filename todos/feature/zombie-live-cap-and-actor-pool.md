@@ -160,6 +160,33 @@ If the goal is "10p feels like 4p density", the retail-correct lever is the exis
 budget scaling. If more simultaneous zombies are genuinely wanted, 28-32 is the
 low-risk step; 48-60 should be treated as a new mode with its own measurement task.
 
+## Task 47 caveat: anim-command traffic and frozen anims (2026-11-28)
+
+Raising the live-AI cap increases the traffic on the snapshot anim-command path
+(`G_StoreAnimCommand` -> `SV_SP_WriteAnimCommands` -> `CL_SP_ParseAnimCommands` ->
+`Replay`). Measured headroom with the new diagnostic (`+set bo1_animcmd_debug 1`, line
+`bo1_animcmd_pool`) on `zombie_pentagon`, 1 player, rounds 1-6:
+
+| live actors | anim-command records in use / 1024 | protected |
+|---:|---:|---:|
+| 6 | 10 | 0-2 |
+| 9-10 | 17-21 | 0-2 |
+| 17 (r6, 480 s run) | 47 | 2 |
+
+So roughly **2-3 records per live zombie**; the 1024-record ring is not the limit at
+retail 24. It is still finite, and a raised cap (28/32/48/60) plus slower client
+acknowledgements (`AcknowledgedTime` holds clear/knob records until every client acks,
+and records for entities outside a client's snapshot are deferred) is the case to
+measure before changing the cap: run the same `bo1_animcmd_pool` probe and check
+`used + protected` against 1024 at 28/32/48/60 live, with the client joined. A full
+pool logs `G_StoreAnimCommand:  T-Pose potential. No available animation slots` and
+`bo1_animcmd_fail`, and the client then holds the previous pose while the server moves
+the entity.
+
+Also note: Task 47 found and fixed a client-side loss path (the replay watermark was
+global instead of per entity) and a missing pentagon anim name; raising the cap does
+not change either.
+
 ## Sources
 
 - `docs/task13-scaling.md` - measurements, cap drain, decision to keep 24.

@@ -3,6 +3,65 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 47 DONE (partial on the exact freeze) - zombie anim "STILL"
+
+Build `BO1 6a7701b-dirty 2026-11-28T09:55:32Z Release Win32`, exe 11,618,304 B,
+SHA-256 `02E8872FD95913045BD7FA41F016FFA8295B54B42D425F9CB2FC2177F956520F`.
+Write-up `docs/task47-zombie-anim-still.md`. Branch `main`, commit made, **not pushed**.
+
+- **Symptom:** rarely a zombie's animation freezes in place, on the listen host and the
+  joined client, while its body keeps moving. Follow-up to Tasks 23/39; four hypotheses
+  in the spec (pool exhaustion, client drops, Task 39 static cases, tree validity).
+- **Method first:** new permanent diagnostic `bo1_animcmd_debug` (bool, default 0)
+  logs the server pool (`bo1_animcmd_pool`, used/protected/free/deferred), every failed
+  store, late deferred sends, low rates; and on the client every dropped command with
+  its reason, a stalled-pose detector (`bo1_animcmd_stall`, weighted leaf times frozen
+  >= 1 s), a loss watcher and a 30 s heartbeat. No behaviour change while off.
+- **Pool exhaustion rejected by measurement:** peak `used` 47/1024 at 17 live actors
+  (round 6, 480 s host-only fight soak), 17-31 in shorter runs, `protected` 0-2,
+  `deferred` 0, zero `T-Pose potential` / `bo1_animcmd_fail`. ~2-3 records per live
+  zombie, so the 1024-record arrays were **not** raised; the headroom probe is kept
+  and the caveat added to `todos/feature/zombie-live-cap-and-actor-pool.md`.
+- **Root cause found (client drops):** the replay watermark was **global**, not per
+  entity, and `CG_SP_ReplayAnimCommands` bumped it by +1 after every pass. A zombie's
+  transition set (`%body` clear + `%combatrun` clear + `%combatrun` knob + walk knob)
+  shares one `startTime`, so a client that had replayed any command at that tick
+  dropped the whole set (log: `bo1_animcmd_drop ... type=1 name=body cmdtime=50550
+  watermark=50551`), permanently, and host/client drop independently in the same
+  spawn/PVS conditions. Joined client `out_of_order=20` pre-fix (240 s) including a
+  complete 4-command set for ent 854; 0 after, only re-sent duplicates.
+- **Fix:** `ClientCommands::entityTime[MAX_CL_ENTNUM]` (`cg_anim_commands.cpp`):
+  compare a command with its own entity's watermark, hold each replayed entity one
+  tick ahead after a pass, drop the global `++lastTime`. Per-entity ordering and the
+  send-window de-duplication are preserved; no wire/save/MP change.
+- **Second (tree) fix:** pentagon's scripts name `ai_zombie_quad_jump_down_vent`; it
+  was not in the Task 23 seed list, so the pure client tree was 927 against the
+  server's 928 and that anim could never resolve. Seeded now: client 928 = server,
+  `bo1_animtree_check: resolved=38/38`. (Task 23's Nacht control is 824 -> 860;
+  pentagon's is 912 -> 928 from the same `.atr`.)
+- **Validation:** 250 s headless host+client soaks (no T-Pose, no stall/lost/rate0,
+  tree 928, 38/38), host-only `bo1_testclient_fight` soaks 180/397/480 s reaching
+  rounds 1-6 with 17 live, and two headed 800x600 `/god` + late-join 200 s soaks:
+  `/god` echoed, client `CL_InitCGame: 15.7 s`, host `task8_probe n=2`, host health 100
+  on every probe, exit 0 both sides, no assert/`Com_ERROR`/new crash folder. JPGs
+  `docs/shots/task47-god-anim-{a,b}-{30,90,180}s.jpg`.
+- **Limitations:** the owner's exact freeze did not reproduce (~40 min headless +
+  two 3-min headed soaks), so the fix cannot be claimed as that exact bug with
+  certainty. One unexplained stall was recorded (ent 802, 11.6 s, sliding, **no new
+  server command after t=229700**, nothing dropped) - an actor/anim-script question
+  for a future task. New test-only crash `20261128-095811`: `bo1_testclient_fight`'s
+  point trace hits a second (remote) player entity and dies in
+  `BG_Player_DoControllersSetup`; host-only fight runs are clean. The known
+  `cscr_stringlist.cpp(142)` teardown assert still fires when a headless `-Client`
+  host quits with a client attached (`20261128-102201`, `-102818`, `111034`, `112655`).
+- **New unrelated assert seen once:** `20261128-111333`, the Nacht listen host asserted
+  `cg_snapshot_mp.cpp(1210): ci->attachedVehEntNum != 0` in `CG_SetNextSnap` at 26.5 s
+  right after a joining client's gamestate was dropped and resent. Second-player
+  clientinfo/vehicle field, unrelated to the anim-command path; needs its own task.
+- **For the next worker:** use `+set bo1_animcmd_debug 1` (both sides) to see pool
+  headroom and every dropped/stalled command; `bo1_animcmd_lost` is a candidate, not a
+  certainty. Do not raise the live cap without re-measuring `used + protected`.
+
 ## 2026-11-28 - Task 45 DONE - front-end build line shortened, centred, lowered
 
 Build `BO1 f4584d3-dirty 2026-11-28T07:22:52Z Release Win32`, exe 11,612,160 B,
