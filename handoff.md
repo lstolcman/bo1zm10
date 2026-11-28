@@ -1,5 +1,29 @@
 # handoff.md — state for the next session
 
+## Current state (child bootstrap — read this block only)
+
+- Updated: 2026-11-28, doc-only task registry migration. No code, config, mod or
+  runner default changed.
+- Repo: `C:\dev\projects\github\bo1zm10`. HEAD at migration time:
+  `958801b4bebf3a651e6fded245bca73fc12c15c0` ("docs: queue Task 51 INTZ fix and
+  headed FPS A/B plan"). Working tree was clean; check `git status --short` for
+  later owner WIP before editing.
+- **Task status and order live in `dev/tasks/README.md`.** Section A is the only
+  queue: Tasks 37, 40-49 and 51, in that order. Sections B (DONE) and C (parked)
+  are not work items.
+- Last recorded build: Task 36, `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release
+  Win32`, `build\Release\BO1Zombies.exe` 11,609,600 B, SHA-256
+  `2C06E5751680848E0D37EEA52339F4A9D9DDCBB48C51E6E15DB482AF57722574`.
+- Open issues carried forward: the `r_image.cpp(225)` image-list assert and pool
+  budgets (Task 37); 1360 Release warnings and the `/god` soak (Task 41); the
+  front-end seated-camera regression (Task 42); dead mouse/keyboard in
+  Settings > Game (Task 44); rare frozen zombie anim (Task 47); the game-over
+  `mp_array` transition (Task 48); the `MENU_INTEL` loading header and black
+  background (Task 49); `dx.supportsIntZ == 0` (Task 51). The
+  `cscr_stringlist.cpp(142)` shutdown assert is pre-existing and unassigned.
+- `handoff.md` below this block and `PROGRESS.md` are chronological logs, not the
+  queue. Read a specific dated section only when the task needs that history.
+
 Updated: 2026-11-27 (**Task 36: rawfile pool 1024 -> 2048, DONE**; max rawfile
 **1031/2048 (50.3%)**, no `Exceeded limit`, no pool raise, see
 `docs/task36-rawfile-pool-2048.md`). Task 35 remains DONE. **Task 37 is queued:

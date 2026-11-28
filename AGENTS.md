@@ -5,16 +5,35 @@ one. Read this before you edit files or commit.
 
 ## Read first
 
-1. `PLAN.md` — goal, project layout, rules, task list.
+1. This file and `C:\Users\Ryzen3600\.config\opencode\AGENTS.md` — global rules
+   (deletion safety, no deleting through computed variables, confirmation before
+   other destructive actions, repo boundaries). They apply here as well and are
+   not repeated below.
 2. `COMPILING.md` — configure/build steps.
-3. `handoff.md` — current state from the previous session.
-4. `C:\Users\Ryzen3600\.config\opencode\AGENTS.md` — global rules (deletion safety,
-   no deleting through computed variables, confirmation before other destructive
-   actions, repo boundaries). They apply here as well and are not repeated below.
+3. `dev/tasks/README.md` — the authoritative task registry and queue. Section A
+   is the only work queue; sections B and C are completed or parked tasks.
+4. The **one** task spec named in the prompt: `dev/tasks/taskNN-short-name/`.
+   Read that file, not the whole registry, and do only that task.
+5. The "Current state" block at the top of `handoff.md` — HEAD, build, open
+   issues and uncommitted owner files. The rest of `handoff.md` and all of
+   `PROGRESS.md` are chronological logs; read them only when the task needs
+   history.
+
+`PLAN.md` holds only the goal, scope, project layout, toolchain and rules; it no
+longer carries task status or task specs. Full write-ups live in `docs/taskNN-*.md`.
 
 A subagent starts from a compact handoff: a fresh prompt is already compact, and a
 reused session is compacted by the spawning agent before handoff (see "Subagent
-bootstrap" below). Then it reads this file and `PLAN.md` before any work.
+bootstrap" below). Then it reads this file, its one task spec and the current-state
+block of `handoff.md` before any work.
+
+## Task registry is authoritative
+
+`dev/tasks/README.md` is the single source of truth for task status and order.
+Only `TO BE STARTED` rows in section A are work to do. Section B (DONE) and
+section C (parked/stopped/moved) are not work items. Files under `todos/` are
+reference-only and must never be implemented. One numbered task = one fresh
+subagent; do not combine tasks or let a child start the next one.
 
 ## Subagent bootstrap: compact only when there is history
 
