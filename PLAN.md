@@ -4321,6 +4321,123 @@ port, record it and continue with the next.
     under `build\run\task49-*`, `handoff.md` updated; one detailed commit
     message then push to origin.
 
+50. **Task 50 - configurable zombie budget and live cap (players x 6)**
+    (**ON HOLD / TO BE STARTED**, 2026-11-28). Owner report: 1p/2p/4p show
+    more zombies as the group grows, but 8p looks like 4p; the amount must
+    scale to 10 (and later 12). Decision: this is the **simultaneous alive
+    cap** (`level.zombie_ai_limit` / `SetAILimit`, retail **24** at every
+    player count), not the round budget, which already scales (10p r6 = 88,
+    `docs/task13-scaling.md:70-106`). `todos/feature/zombie-live-cap-and-actor-pool.md`
+    is the reference note; this entry promotes it. **Parked: do not start
+    without an explicit unhold from the owner.** No code, mod, config or
+    runner default may change because of this entry.
+
+    **Hard dependency: Task 47 (rare "zombie anim is STILL") must be DONE
+    first.** Raising the live cap increases anim-command traffic; Task 47 owns
+    the 1024-slot server ring (`src/game_sp/g_anim_commands_sp.cpp:32-37,
+    202-261`) and the matching client caps (`src/cgame_mp/cg_anim_commands.cpp:
+    28-41`) plus the headroom probe. This task consumes that probe; it does
+    not raise anim arrays itself and must not change `zombie_ai_limit` or
+    `bo1_mod_maxactors` before Task 47's numbers exist.
+
+    Target rule (owner-approved): `live cap = players.size * zm10_live_per_player`,
+    default `6` -> 1p **6**, 2p **12**, 4p **24**, 6p **36**, 8p **48**,
+    10p **60**, 12p **72** (72 is the 12p value, not 10p). Keep
+    `bo1_mod_maxactors` = cap + specials reserve (32/32/32/48/64/80/96 for
+    those counts), set before map load on the host **and every client**: above
+    32 the actor wire widths change (5/6 -> 8/8 bits,
+    `src/game_mp/actor_mp.h:14-17`), so a mismatch desyncs actor messages.
+    `bo1_mod_netents` stays 0 with clients (client side not ported,
+    `src/game_mp/g_main_mp.cpp:761-765`). Keep 8+ spare slots for dogs/monkey/
+    thief (`src/game/actor_spawner.cpp:124-131,180-195`). At 1-3p the cap
+    rarely binds early, so high rounds must be checked (`horde_start_round`,
+    `mods/task13scale`).
+
+    Both knobs go behind dvars in a new stacked `fs_mods` mod (no engine
+    change). Live cap: a 0.5 s watcher sets `level.zombie_ai_limit` and calls
+    `SetAILimit`, as in `mods/horde/maps/horde/_horde.gsc:633-660` and
+    `mods/spawnrate/maps/spawnrate/_spawnrate.gsc:271-307`. Round budget:
+    `zm10_budget_base` / `zm10_budget_per_player` write
+    `level.zombie_vars["zombie_max_ai"]` / `["zombie_ai_per_player"]` before
+    the budget is computed; confirm the live hook at `_zombiemode.gsc:
+    3141-3175` (wrap `level.round_spawn_func` as horde does at `_horde.gsc:514`,
+    or `level.zombie_total_set_func`). The retail formula is reproduced at
+    `mods/task13scale/maps/task13scale/_task13scale.gsc:142-167`:
+    `max = zombie_max_ai + (n-1)*zombie_ai_per_player*multiplier`, float
+    `multiplier = max(1, rn/5)` (x `rn*0.15` at rn>=10), r1-r5 factors
+    0.25/0.3/0.5/0.7/0.9, then `int()`. Setting base 6 / per 6 gives exactly
+    `n*6` for n>=2, but the n==1 branch yields 9 -- accept or override it
+    explicitly.
+
+    Dvars (defaults reproduce today's round budget; only the live-cap mode
+    is new):
+
+    | dvar | default | effect |
+    |---|---|---|
+    | `zm10_live_cap_mode` | 1 | 0 = retail 24; 1 = `max(zm10_live_min, players.size * zm10_live_per_player)` |
+    | `zm10_live_per_player` | 6 | multiplier for the live cap |
+    | `zm10_live_min` | 0 | floor; 0 gives 6/12/24/36/48/60/72 |
+    | `zm10_reserve` | 8 | slots kept for specials; cap clamped to `bo1_mod_maxactors - reserve` |
+    | `zm10_budget_mode` | 0 | 0 = current retail formula; 1 = `players*6` max with retail round factors; 2 = `players*6` flat |
+    | `zm10_budget_base` | 24 | writes `zombie_max_ai` |
+    | `zm10_budget_per_player` | 6 | writes `zombie_ai_per_player` |
+    | `zm10_budget_flat` | 0 | 1 skips the r1-r5 round factors |
+
+    One permanent diagnostic line per round and per cap change:
+    `zm10: n=<players> mode=<..> cap=<n> engine=<maxactors> reserve=<n>
+    budget=<n> zt=<n> ec=<n>`.
+
+    Headless test recipe (owner-specified): launch 10 headless clients on
+    `zombie_cod5_prototype` with `sv_maxclients 10`, `com_maxclients 10`,
+    `bo1_expectedplayers 10`, `devmap`, mods
+    `kbcoop,task8shots,task13scale,zinfo`, `bo1_mod_svprof 1`. After joining,
+    wait for the waiting-for-players panel to hide (`bo1_waitnames: hidden`),
+    wait **1 s**, then send the literal console command **`/god`** to each of
+    the 10 clients (`bo1_clientCommands "/god"`). Every console command must
+    start with `/`: without it the console sends the text as chat
+    (`mods/horde/README.md:46`). `sv_cheats` defaults to 1 here, so the cheat
+    is allowed -- verify `GAME_GODMODE_ON` / `isgodmode` per player, do not
+    assume. Send `+back` pulses every ~20 s so `g_inactivity 120` does not
+    kick idle clients (Task 13 harness finding; god mode does not reset it).
+    Drive rounds 1/3/6/10 with `task13scale`; log `task13_round` (`budget`,
+    `zt`, `ec`, `ai_limit`, `max_ai`, `per`), `zinfo` alive/left,
+    `BO1_SVPROF` (`snap_ents`, `snap_bytes`, frame mean/max), and grep for
+    `Exceeded limit`, `Com_ERROR:`, asserts, `BO1_SNAPFULL`,
+    `code_warning_bandwidthlimited`, refused spawns and stalled rounds. Do
+    **not** set `bo1_crash_dump_dir`: leave it empty so any crash writes to
+    `C:\Users\Ryzen3600\Documents\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\crash-report.zip`
+    (`src/win32/win_crashdump.cpp:2507-2518,2561,3163`). After every run,
+    list that folder for new report directories, copy each
+    `crash-report.zip` to `%TEMP%\opencode\task50-crash\` for review, and
+    record the original paths in the write-up. Do not delete anything from
+    the crashdumps root (retention may prune older folders on its own,
+    `bo1_crash_keep_reports 20` / `bo1_crash_keep_mb 2048`). At every cap
+    step, use Task 47's probe to record server in-use/protected/free
+    anim-command counts, any `G_StoreAnimCommand: T-Pose potential. No
+    available animation slots`, deferred counts, client skipped commands and
+    `resolved=37/37`; stop if the ring fills or an anim freezes and go back
+    to Task 47. Headless first, then headed 800x600 if promoted.
+
+    Step ladder: (1) Task 47 DONE with baseline headroom at 24 live;
+    (2) `zm10_live_cap_mode 0` baseline 24 at 4/8/10p; (3) mode 1 at 4p ->
+    6p 36 -> 8p 48 -> 10p 60 with matching `bo1_mod_maxactors` on host +
+    all clients; (4) `zm10_budget_mode 1` and `2`, compare `zt+ec` to the
+    expected table; (5) Five/Ascension/Kino with specials reserve; (6) only
+    then 12p: `sv_maxclients/com_maxclients/bo1_expectedplayers 12`, lobby
+    rows 10 -> 12 (`src/win32/win_main.cpp:2099,2129`), Tab 12-row layout
+    (`src/cgame/cg_sp_hud.cpp:1045-1046`; 10 rows already fit tightly). Stop
+    and report at any `Exceeded limit`, assert, anim freeze/T-Pose log,
+    bandwidth warning, snapshot trim or dvar mismatch. No blind pool raises:
+    Task 36's rawfile 1024 -> 2048 left residual work (Task 37), which must
+    not be duplicated here.
+
+    Evidence when unheld: `docs/task50-zombie-scale-dvars.md`,
+    `docs/shots/task50-*.jpg` (800x600, plus `%TEMP%\opencode` copies), logs
+    under `build\run\task50-*`, task spec under
+    `dev/tasks/task50-zombie-scale-dvars/`, `handoff.md` and `PROGRESS.md`
+    updated; one detailed commit message then push to origin. Branch:
+    `task50-zombie-scale-dvars` off `main`.
+
 ## Dedicated server (earlier plan — superseded by Task 11)
 
 Server box runs the exe in `bo1_headless` **dedicated** mode (no player on the server
