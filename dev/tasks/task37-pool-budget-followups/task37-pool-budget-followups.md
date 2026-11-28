@@ -6,8 +6,9 @@ Base build: Task 36, `BO1 91722e2-dirty 2026-11-27T18:26:55Z Release Win32`,
 `build\Release\BO1Zombies.exe` 11,609,600 B, SHA-256
 `2C06E5751680848E0D37EEA52339F4A9D9DDCBB48C51E6E15DB482AF57722574`.
 
-Implementing agent: read this file, `PLAN.md`, `AGENTS.md` and the listed sources
-before editing. **Do not touch `POOLSIZE_RAWFILE`.** Task 36 changed only that one
+Implementing agent: read this file, `AGENTS.md`, `COMPILING.md`,
+`dev/tasks/README.md` and the "Current state" block of `handoff.md` before
+editing. **Do not touch `POOLSIZE_RAWFILE`.** Task 36 changed only that one
 line (1024 -> 2048) and closed the rawfile issue at a measured max of 1031/2048.
 Everything below is a separate observation from the Task 36 overlay, not a rawfile
 regression and not a repair that Task 36 made.
@@ -64,8 +65,9 @@ observations from the `cg_drawBudgets 2` overlay.
   is the number of hash entries (including overrides), not pool occupancy.
 - The `4096` in `docs/task36-rawfile-pool-2048.md` (table row `t36p`, section 7
   and limitations), the Task 36 entries in `PROGRESS.md` and `handoff.md`, and
-  `PLAN.md` item 36 is a transcription error; 4096 is `POOLSIZE_MATERIAL`, not
-  the image pool.
+  the Task 36 stub `dev/tasks/task36-rawfile-pool-2048/` is a transcription
+  error; 4096 is `POOLSIZE_MATERIAL`, not the image pool. `PLAN.md` no longer
+  holds task details.
 - "Red / over 100%" is therefore wrong for this capture. It is close (92.6%),
   not above the pool.
 
@@ -102,9 +104,10 @@ fx 387/500 (77.4%), rawfile 674/2048. Five: fx 368/500 (73.6%), rawfile
 Change `4268 / 4096` to `4268 / 4608` and "red" to "yellow (92.6%)" in:
 
 - `docs/task36-rawfile-pool-2048.md` (table row `t36p`, section 7, limitations);
-- `PLAN.md` item 36;
+- `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` (stub);
+- `dev/tasks/README.md` (Task 36 row, if it quotes the figure);
 - `PROGRESS.md` Task 36 entry;
-- `handoff.md` Task 36 entry.
+- `handoff.md` Task 36 entry. `PLAN.md` no longer holds task details.
 
 Keep the correct caveat: the count includes hash/override entries, so it is an
 upper bound, not pool occupancy. Do not rewrite the rest of the Task 36 history.
@@ -295,7 +298,9 @@ before changing an image/stringtable capacity.
   mismatch), the corrected image capacity, the budget table, validation and
   limitations.
 - Correct the Task 36 lines listed in 4.1.
-- Update `PLAN.md`, `PROGRESS.md`, `handoff.md` and `dev/tasks/README.md`.
+- Update this spec's Result section, `dev/tasks/README.md` (Task 37 row to
+  DONE), `PROGRESS.md` and the current-state block of `handoff.md`. `PLAN.md`
+  no longer holds task status or specs; do not add them there.
 - Commit per `AGENTS.md` (what happened, conditions, root cause, fix, validation,
   files/evidence, limitations). Do not stage unrelated `COMPILING.md`,
   `README.md` or the untracked `task8*` files.

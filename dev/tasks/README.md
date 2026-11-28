@@ -1,7 +1,9 @@
-# dev/tasks - task specs and post-run summaries
+# dev/tasks - task registry, queue and post-run summaries
 
-This directory holds one folder per task so `PLAN.md` and `PROGRESS.md` do not
-grow into full implementation documents.
+This directory is the **single source of truth** for task status and order.
+`PLAN.md` holds only the goal, scope, project layout, toolchain and rules;
+`docs/` holds the detailed write-ups; `PROGRESS.md` and `handoff.md` are logs.
+Only rows in **section A** with status `TO BE STARTED` are work to do.
 
 Convention:
 
@@ -13,20 +15,89 @@ Convention:
   section after the run with what happened, what was fixed, conditions, root
   cause, validation, files/evidence and limitations. Do not put the result at
   the top of the file.
-- `PLAN.md` / `PROGRESS.md` only keep a short pointer and status; the detailed
-  plan and the result live here.
-- Task folders are not `todos/`: `todos/` is reference-only and must not be
-  implemented. Files under `dev/tasks/` are meant to be implemented.
+- Completed tasks are short pointer stubs; their full results stay in
+  `docs/taskNN-*.md` (or `handoff.md` for the early tasks). Do not duplicate a
+  write-up into a stub.
+- Task folders are not `todos/`: `todos/` is reference-only and must never be
+  implemented. Files under `dev/tasks/` are meant to be implemented when queued.
+- One numbered task = one fresh subagent, strictly sequential. See `AGENTS.md`.
 
-| Task | Status | Spec |
-|---|---|---|
-| Task 35 - `onlinegame` = network session | DONE | `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md` |
-| Task 36 - rawfile pool 1024 -> 2048 + two-map stress | DONE | `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` |
-| Task 37 - other-pool budgets + `r_image` list fix | TO BE STARTED | `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` |
-| Task 40 - headed private-match rename to "CREATE MATCH" | TO BE STARTED | `dev/tasks/task40-create-match-rename/task40-create-match-rename.md` |
+## A. Queue - actionable only
 
-Order: Task 35 and Task 36 are DONE. **Task 37 is next** (the residual Task 36
-observations: image/stringtable/fx headroom and the `r_image.cpp(225)` assert).
-Task 36's private host + guest sub-test assumed the Task 35 fix.
-Tasks 38 and 39 are documented in `docs/` and are not numbered in `PLAN.md`'s
-task list; the headed rename plan is queued as Task 40 above.
+| # | Task | Status | Spec | Notes |
+|---|---|---|---|---|
+| 1 | Task 37 - other-pool budgets + `r_image` list fix | TO BE STARTED | `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` | Residual Task 36 observations; do not touch `POOLSIZE_RAWFILE`. |
+| 2 | Task 40 - headed private-match rename to "CREATE MATCH" | TO BE STARTED | `dev/tasks/task40-create-match-rename/task40-create-match-rename.md` | Confirms the target before editing code. |
+| 3 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
+| 4 | Task 42 - restore the front-end seated-player camera | TO BE STARTED | `dev/tasks/task42-front-end-camera/task42-front-end-camera.md` | A/B against archived exes; probe before changing code. |
+| 5 | Task 43 - skip the boot "Press Any Key" splash | TO BE STARTED | `dev/tasks/task43-skip-press-any-key/task43-skip-press-any-key.md` | New `bo1_skip_press_any_key` dvar, default 1. |
+| 6 | Task 44 - restore Settings > Game mouse/keyboard input | TO BE STARTED | `dev/tasks/task44-settings-game-input/task44-settings-game-input.md` | Both the pause menu and the front-end TV menu. |
+| 7 | Task 45 - shorten/reposition the front-end version text | TO BE STARTED | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | Keep full build identity in logs/crash reports. |
+| 8 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
+| 9 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
+| 10 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. |
+| 11 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
+| 12 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
+
+Task 38 and Task 39 are done and documented in `docs/`; they were never given
+numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
+
+## B. Completed - do not start
+
+| Task | Status | Spec | Result |
+|---|---|---|---|
+| Task 1 - compile the game | DONE 2026-11-25 | `dev/tasks/task1-compile-exe/task1-compile-exe.md` | `handoff.md` |
+| Task 2 - stock 4p zombies over LAN | DONE 2026-11-25 | `dev/tasks/task2-stock-4p-lan/task2-stock-4p-lan.md` | `handoff.md` |
+| Task 3 - 10-player zombies | DONE 2026-11-25 | `dev/tasks/task3-10-players/task3-10-players.md` | `handoff.md` |
+| Task 4 - 2 players, visible + screenshot | DONE 2026-11-25 | `dev/tasks/task4-2players-visible/task4-2players-visible.md` | `handoff.md` |
+| Task 5 - 4 players, visible + screenshot | DONE 2026-11-25 | `dev/tasks/task5-4players-visible/task5-4players-visible.md` | `handoff.md` |
+| Task 6 - 6 players, spawn conflict | DONE 2026-11-25 | `dev/tasks/task6-6players-spawn-conflict/task6-6players-spawn-conflict.md` | `handoff.md` |
+| Task 7 - 10 players, spawn conflict | DONE 2026-11-25 | `dev/tasks/task7-10players-spawn-conflict/task7-10players-spawn-conflict.md` | `handoff.md` |
+| Task 8 - 10-minute crash resistance | DONE 2026-11-26 | `dev/tasks/task8-10min-crash-resistance/task8-10min-crash-resistance.md` | `handoff.md` |
+| Task 9 - all zombie maps, 10 players | DONE 2026-11-26 | `dev/tasks/task9-all-zombie-maps/task9-all-zombie-maps.md` | `docs/task9-results.md` |
+| Task 10 - SP front-end lobby | DONE 2026-11-26 | `dev/tasks/task10-front-end-lobby/task10-front-end-lobby.md` | `docs/task10-lobby.md` |
+| Task 11 - Windows dedicated server | DONE 2026-11-26 | `dev/tasks/task11-windows-dedicated/task11-windows-dedicated.md` | `docs/task11-dedicated.md` |
+| Task 11b Part A - dedicated late join | DONE 2026-11-26 | `dev/tasks/task11b-dedicated-late-join/task11b-dedicated-late-join.md` | `docs/task11b-late-join.md` |
+| Task 12 - GSC risk audit | DONE 2026-11-26 | `dev/tasks/task12-gsc-risk-audit/task12-gsc-risk-audit.md` | `docs/task12-risks.md` |
+| Task 13 - zombie scaling | DONE 2026-11-26 | `dev/tasks/task13-zombie-scaling/task13-zombie-scaling.md` | `docs/task13-scaling.md` |
+| Task 14b - names-only waiting list | DONE 2026-11-26 | `dev/tasks/task14b-waiting-list/task14b-waiting-list.md` | `docs/task14b-waiting-list.md` |
+| Task 19 - ping on the Tab scoreboard | DONE 2026-11-26 | `dev/tasks/task19-ping-scoreboard/task19-ping-scoreboard.md` | `docs/task19-ping.md` |
+| Task 14c - window minimize button | DONE 2026-11-26 | `dev/tasks/task14c-window-minimize/task14c-window-minimize.md` | `docs/task14c-window.md` |
+| Task 15 - audio device selection | DONE 2026-11-26 | `dev/tasks/task15-audio-device/task15-audio-device.md` | `docs/task15-audio.md` |
+| Task 16 - client-load `0xC0000005` crash | DONE 2026-11-26 | `dev/tasks/task16-client-load-crash/task16-client-load-crash.md` | `docs/task16-crash.md` |
+| Task 16b - crash report bundle | DONE 2026-11-26 | `dev/tasks/task16b-crash-report/task16b-crash-report.md` | `docs/task16b-crash-report.md` |
+| Task 16c - generated build info | DONE 2026-11-26 | `dev/tasks/task16c-build-info/task16c-build-info.md` | `docs/task16c-build-info.md` |
+| Task 17 - player colours | DONE 2026-11-26 | `dev/tasks/task17-player-colors/task17-player-colors.md` | `docs/task17-player-colors.md` |
+| Task 20 - full build verification | DONE 2026-11-26 | `dev/tasks/task20-build-verification/task20-build-verification.md` | `docs/task20-build-verification.md` |
+| Task 21 - final packaging | DONE 2026-11-26 | `dev/tasks/task21-packaging/task21-packaging.md` | `docs/task21-package.md` |
+| Task 22 - sound device GUID + rescan | DONE 2026-11-26 | `dev/tasks/task22-sound-device-guid/task22-sound-device-guid.md` | `docs/task22-sound-device-guid.md` |
+| Task 23 - client zombie animations | DONE 2026-11-27 | `dev/tasks/task23-client-zombie-anims/task23-client-zombie-anims.md` | `docs/bug-client-zombie-anims.md`, `docs/task23-31-final-verification.md` |
+| Task 24 - window title | DONE 2026-11-27 | `dev/tasks/task24-window-title/task24-window-title.md` | `docs/task24-window-title.md` |
+| Task 25 - zombie damage (unchanged) | DONE 2026-11-27 | `dev/tasks/task25-zombie-damage/task25-zombie-damage.md` | `docs/task25-zombie-damage.md` |
+| Task 26 - crash folder: zip only | DONE 2026-11-27 | `dev/tasks/task26-crash-zip-only/task26-crash-zip-only.md` | `docs/task26-crash-zip-only.md` |
+| Task 27 - windowed resize + maximize | DONE 2026-11-27 | `dev/tasks/task27-window-resize/task27-window-resize.md` | `docs/task27-window-resize.md` |
+| Task 28 - waiting panel hides on client | DONE 2026-11-27 | `dev/tasks/task28-waiting-panel-hide/task28-waiting-panel-hide.md` | `docs/task28-waiting-panel-hide.md` |
+| Task 29 - waiting panel header layout | DONE 2026-11-27 | `dev/tasks/task29-wait-panel-layout/task29-wait-panel-layout.md` | `docs/task29-wait-panel-layout.md` |
+| Task 30 - host server address on Tab | DONE 2026-11-27 | `dev/tasks/task30-server-address/task30-server-address.md` | `docs/task30-server-address.md` |
+| Task 31 - player name edit box | DONE 2026-11-27 | `dev/tasks/task31-player-name-edit/task31-player-name-edit.md` | `docs/task31-player-name.md` |
+| Task 32 - player name row parity | DONE 2026-11-27 | `dev/tasks/task32-player-name-row/task32-player-name-row.md` | `docs/task32-player-name-row.md`, `docs/task32-33-verification.md` |
+| Task 33 - ASCII sound device names | DONE 2026-11-27 | `dev/tasks/task33-sound-device-ascii/task33-sound-device-ascii.md` | `docs/task33-sound-device-names.md` |
+| Task 34 - name cursor, rename, quit crash | DONE 2026-11-27 | `dev/tasks/task34-player-name-cursor-quit/task34-player-name-cursor-quit.md` | `docs/task34-player-name-cursor-and-quit.md` |
+| Task 35 - `onlinegame` = network session | DONE 2026-11-27 | `dev/tasks/task35-onlinegame-session/task35-onlinegame-session.md` | `docs/task35-onlinegame-session.md` |
+| Task 36 - rawfile pool 2048 | DONE 2026-11-27 | `dev/tasks/task36-rawfile-pool-2048/task36-rawfile-pool-2048.md` | `docs/task36-rawfile-pool-2048.md`; Task 37 corrects the image count |
+| Task 38 - console `connect` from front end | DONE 2026-11-27 | `dev/tasks/task38-console-connect-local-server/task38-console-connect-local-server.md` | `docs/task38-console-connect-local-server.md` |
+| Task 39 - client crash after join | DONE 2026-11-27 | `dev/tasks/task39-client-actor-anims-after-join/task39-client-actor-anims-after-join.md` | `docs/task39-client-actor-anims-after-join.md` |
+
+## C. Parked / stopped / moved - do not start
+
+| Task | Status | Spec | Where the work lives |
+|---|---|---|---|
+| Task 11b Part B - GUID/HWID restore, cvar per identity | STOPPED (with Task 18) | `dev/tasks/task11b-late-join-part-b/task11b-late-join-part-b.md` | not implemented; blocked on Task 18 |
+| Task 11c - Linux dedicated server | STOPPED / WIP | `dev/tasks/task11c-linux-dedicated/task11c-linux-dedicated.md` | branch `task11c-linux-dedicated` |
+| Task 11d - full Linux client | STOPPED / DEFERRED | `dev/tasks/task11d-linux-client/task11d-linux-client.md` | no work on `main` |
+| Task 14 - heavy loading screen | MOVED off `main` | `dev/tasks/task14-loading-screen/task14-loading-screen.md` | branch `task14-loading-screen` (`d5467d1`) |
+| Task 18 - points persistence | STOPPED / parked future feature | `dev/tasks/task18-points-persistence/task18-points-persistence.md` | branch `task18-points-persistence` (`e56df26`); `todos/feature/points-persistence-and-loadout.md` is reference-only |
+| Task 50 - parked plan entry | PARKED on another branch | `dev/tasks/task50-parked-plan/task50-parked-plan.md` | no spec available here |
+
+Nothing in sections B or C is a work item. Headless mode never overrides this:
+do not start a parked task without an explicit user request.

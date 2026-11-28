@@ -6,9 +6,9 @@ Repo: `C:\dev\projects\github\bo1zm10`
 Base build at planning time: `1ed1e7f-dirty`
 (`BO1 1ed1e7f-dirty 2026-11-27T15:42:32Z Release Win32`)
 
-Implementing agent: read this file, `PLAN.md`, `AGENTS.md` and the listed
-sources before editing. Do not fold the rawfile pool change into this task; that
-is Task 36.
+Implementing agent: read this file, `AGENTS.md`, `COMPILING.md`,
+`dev/tasks/README.md` and the "Current state" block of `handoff.md` before
+editing. Do not fold the rawfile pool change into this task; that is Task 36.
 
 ## 1. Goal
 

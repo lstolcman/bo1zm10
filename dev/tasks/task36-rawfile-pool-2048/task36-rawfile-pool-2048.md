@@ -8,8 +8,9 @@ Repo: `C:\dev\projects\github\bo1zm10`
 Base build at planning time: `1ed1e7f-dirty`
 (`BO1 1ed1e7f-dirty 2026-11-27T15:42:32Z Release Win32`)
 
-Implementing agent: read this file, `PLAN.md`, `AGENTS.md` and the listed
-sources before editing. This task does **not** change `onlinegame` and does not
+Implementing agent: read this file, `AGENTS.md`, `COMPILING.md`,
+`dev/tasks/README.md` and the "Current state" block of `handoff.md` before
+editing. This task does **not** change `onlinegame` and does not
 fix the client assert; Task 35 owns that. Run Task 35 first if the private
 host + guest sub-test is needed.
 
