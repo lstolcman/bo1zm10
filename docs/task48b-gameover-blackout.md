@@ -1,6 +1,6 @@
 # Task 48b - zombie game over: no script blackout, captions stay until R
 
-Status: **IN PROGRESS** (headless verified 2026-11-28; headed confirmation pending).
+Status: **DONE** (headless verified 2026-11-28; the owner confirmed the headed 800x600 run).
 Follow-up to `docs/task48-gameover-r-restart.md` (scoreboard, delay, R restart, no `map_array`).
 
 ## What happened
@@ -72,8 +72,9 @@ Headless real death, `build\run\t52-fade-fix2` (800x600, `devmap zombie_cod5_pro
 | `bo1_180000.jpg` | same, 97 s after the game over |
 
 Run exited 0 after 212 s; no WerFault, no Application Error event. Crashdumps checked during the
-run and after it exited: 0 reports. The 45 s autosave error popup (`Attempting to save while
-dead`) is the known pre-existing script warning and is not part of this fix.
+run and after it exited: 0 reports. The autosave error popup seen in the first headed run
+(`Attempting to save while dead`) was a separate bug, fixed in Task 48c
+(`docs/task48c-autosave-while-dead.md`).
 
 ## Limitations / leftovers
 
