@@ -1402,6 +1402,16 @@ void __cdecl CL_Disconnect(unsigned int localClientNum, bool deactivateClient)
         SCR_StopCinematic();
         if ( connstate >= CA_CONNECTED && clc->reliableSequence - clc->reliableAcknowledge <= 128 )
         {
+            // Task 46: a name change made in the pause menu is still pending here. CL_CheckUserinfo sends
+            // nothing while cl_paused (Task 31/34) and Com_Frame keeps the USERINFO bit for exactly that
+            // case, so without this flush the server drops the client with its connect-time name and builds
+            // EXE_LEFTGAME ("<name> left the game") from that stale value. Reliable ordering delivers this
+            // userinfo before the disconnect; the bit is cleared so CL_CheckUserinfo cannot send it twice.
+            if ( (dvar_modifiedFlags & 2) != 0 )
+            {
+                CL_AddReliableCommand(localClientNum, va("userinfo \"%s\"", Dvar_InfoString(localClientNum, 2)));
+                dvar_modifiedFlags &= ~2u;
+            }
             CL_AddReliableCommand(localClientNum, "disconnect");
             CL_WritePacket(localClientNum);
             CL_WritePacket(localClientNum);

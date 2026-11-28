@@ -4047,3 +4047,37 @@ at 100%, no `Server:` line.
 - Limitations: MP runs must pass `+set bo1_zombies 0` now; Play.bat and
   `tools\mod-launcher.hta` still pass 1 explicitly (harmless). The Task 21
   package still predates the Task 16 headless fix, the quit fix and this change.
+
+## 2026-11-28 â€” Task 46: disconnect name (DONE)
+
+- Symptom: a guest's `<name> left the game` showed the connect-time name (or
+  the sanitized default) when the client had a pending rename at disconnect
+  (for example a rename made in Esc > Settings > Game while paused).
+- Root cause: `CL_Disconnect` queued only the reliable `disconnect`;
+  `CL_CheckUserinfo` holds the USERINFO command back while `cl_paused` or the
+  name field is being edited, and `Com_Frame` keeps the bit for exactly that
+  case. The server therefore built `EXE_LEFTGAME` from `client_t->name` that
+  still held the old name.
+- Fix (`src/client_mp/cl_main_mp.cpp`, only file): in `CL_Disconnect`, inside
+  the existing reliable window and before `disconnect`, if
+  `dvar_modifiedFlags & 2` queue
+  `userinfo "<Dvar_InfoString(localClientNum, 2)>"` and clear the bit.
+  Reliable ordering delivers the userinfo before the drop. No GSC/fastfile
+  change; the conditional `SV_DropClient` change was not needed (one message
+  line per drop in every case).
+- Validation (build `BO1 43d2c7a-dirty 2026-11-28T07:31:36Z`, exe
+  `C03A20A2...D4EFAF`): headless listen host + guest, cases A/B/C. A
+  `2:Task46Alpha` (connect name, no rename); B `2:Task46BravoNew` (paused,
+  `cl_paused "1"`, renamed, quit without unpausing); C `2:Task46CharlieNew`
+  (renamed, unpaused, quit) â€” all `EXE_DISCONNECTED`, all rendered as
+  `<name> left the game` in the host back buffer, exit 0 both sides, no
+  assert, no `EXE_CANNOTUSENAME`. Headed 800x600: `Task46FrameNew left the
+  game` (`docs/shots/task46-f1-host-15.jpg`) and the real pause-menu
+  PLAYER NAME rename (`dvar set name task46headednew`,
+  `docs/shots/task46-t46h-menu-*.jpg`).
+- Limitation: a second headed client could not join the headed listen host
+  (`EXE_CONFIGSTRINGMISMATCH`, MP default `configStrings_pc_mp_array_tdm`
+  checksum vs the zombie server's; pre-existing, same
+  `com_constantconfigstrings.cpp(99)` assert path), so the headed frame used a
+  headless guest. Full write-up `docs/task46-disconnect-name.md`.
+- Commit on `main`, not pushed (owner-away policy).

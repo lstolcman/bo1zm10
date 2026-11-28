@@ -1,6 +1,8 @@
 # Task 46 - "left the game" message must show the current player name
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-28). Fix: `CL_Disconnect` flushes a pending USERINFO
+(`dvar_modifiedFlags & 2`) before `disconnect`. Full write-up:
+`docs/task46-disconnect-name.md`.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 46 during the doc-only task
@@ -72,4 +74,23 @@ plus `%TEMP%\opencode` copies), logs under `build\run\task46-*`,
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-28). See `docs/task46-disconnect-name.md`.
+
+- Fix: in `CL_Disconnect`, before the reliable `disconnect`, queue
+  `userinfo "<Dvar_InfoString(localClientNum, 2)>"` and clear `dvar_modifiedFlags & 2`
+  when the bit is set. `src/client_mp/cl_main_mp.cpp` only; no GSC/fastfile change and
+  no `SV_DropClient` change (one message line per drop in every case).
+- Validation: headless listen host + guest, cases A/B/C —
+  `2:Task46Alpha`, `2:Task46BravoNew` (renamed while `cl_paused "1"`, quit without
+  unpausing) and `2:Task46CharlieNew` (renamed, unpaused, quit) all
+  `EXE_DISCONNECTED`, all rendered as `<name> left the game`; exit 0 both sides, no
+  assert, no `EXE_CANNOTUSENAME`. Headed 800x600: `Task46FrameNew left the game`
+  frame and the real Esc > Settings > Game > PLAYER NAME rename
+  (`dvar set name task46headednew`).
+- Evidence: `docs/shots/task46-*.jpg`,
+  `build\run\task46-hl-{A,B3,C1}-{host,guest}`, `build\run\task46-f1-host`,
+  `build\run\t46h-menu`, `%TEMP%\opencode\t46-*`.
+- Limitation: a second headed client could not join the headed listen host
+  (`EXE_CONFIGSTRINGMISMATCH` on the MP default config-string table, pre-existing and
+  unrelated), so the headed frame leg used a headless guest; the pause-menu rename is
+  shown in the headed solo series.

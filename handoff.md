@@ -2,35 +2,41 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 45 DONE** (front-end build line shortened, centred and moved
-  lower). Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item
-  is still open on the known Task 48 `mp_array` path).
-- Repo: `C:\dev\projects\github\bo1zm10`. Task 45 touched `src/qcommon/common.cpp`,
-  `src/cgame/cg_draw_debug.cpp`, `docs/task16c-build-info.md`,
-  `docs/task45-version-text-ui.md`, `docs/shots/task45-*.jpg`, `dev/tasks/*`, `PROGRESS.md`,
+- Updated: 2026-11-28, **Task 46 DONE** (`CL_Disconnect` now flushes a pending userinfo, so
+  `EXE_LEFTGAME` shows the current name). Commit made on `main`, **not pushed** (owner-away
+  policy; the QUIT -> main-menu item is still open on the known Task 48 `mp_array` path).
+- Repo: `C:\dev\projects\github\bo1zm10`. Task 46 touched `src/client_mp/cl_main_mp.cpp`,
+  `docs/task46-disconnect-name.md`, `docs/shots/task46-*.jpg`, `dev/tasks/*`, `PROGRESS.md`,
   this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 45 committed on top of `f4584d3`; now 6 commits ahead of
+- **Branch:** `main` (Task 46 committed on top of `43d2c7a`; now 7 commits ahead of
   `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak` (`a8261ca`,
   pushed); `main` does not contain it. Do not merge or rebase task41 from here.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:
-  Task 41 (its work is on its own branch) and Tasks 46-49 and 51 on `main`. Sections B (DONE)
-  and C (parked) are not work items. Task 45 moved to section B.
-- **Task 45 result:** the "blue build line" is **not a menu item** - `bo1_menudump "*"` found
-  no `dvar 'version'` among 223 loaded menus. It is `CG_DrawVersion`
-  (`src/cgame/cg_draw_debug.cpp:1408`, from `CL_DrawScreen`,
-  `src/client_mp/cl_scrn_mp.cpp:123-124`), which paints `version` bottom-right in
-  `scrPlaceFullUnsafe` with `cg_drawVersionX/Y` 50/18 at scale 0.25. The spec's
-  `UI_BO1VersionText_PatchMenus` had nothing to patch; the fix is in `CG_DrawVersion`:
-  `bo1_version_ui` (default 1, zombies only) centres it (`horzAlign` 7, `x = -w/2`) and draws
-  it 12 virtual units lower, `bo1_versionui_dump` logs the layout once. The zombies `version`
-  dvar is now `COD_T5_S SP build 7.0.152 CL(966072) | port build BO1 <sha> <UTC> <config> <arch>`;
-  `bo1_version`, `bo1_buildinfo`, `Com_GetBuildVersion()` and the window title are unchanged.
-  Details `docs/task45-version-text-ui.md`.
-- **Task 45 evidence:** headless `build\run\task45-verify3` (exit 0, dump
-  `w 437 h 12 x -218.5 y -17 align 7/3 stock x -487 y -30 offsetY 6`); headed 800x600 real
-  input `build\run\task45-headed-{after,before}` (text rows 567-575, buttons 578-588, x 128-670
-  centred); before/after `docs/shots/task45-*.jpg`; helpers `%TEMP%\opencode\t45-*.ps1`
-  (`t45-headed.ps1` needs the `T45Win` client-rect helper). No new crash reports.
+  Task 41 (its work is on its own branch) and Tasks 47-49 and 51 on `main`. Sections B (DONE)
+  and C (parked) are not work items. Task 46 moved to section B.
+- **Task 46 result:** a rename can still be pending in `CL_Disconnect` (`CL_CheckUserinfo` holds
+  the USERINFO command while `cl_paused` or while the name field is edited, and `Com_Frame` keeps
+  `dvar_modifiedFlags & 2` for exactly that case), so the server built `EXE_LEFTGAME` from the
+  stale `client_t->name`. The fix queues `userinfo "<Dvar_InfoString(localClientNum, 2)>"`
+  before the reliable `disconnect` in the same reliable block and clears the bit. No GSC/fastfile
+  change and no `SV_DropClient` change: every drop produced one message line with the current
+  name, so `GScrSP_reportclientdisconnected` is not called with a stale name here. Details
+  `docs/task46-disconnect-name.md`.
+- **Task 46 evidence:** headless `build\run\task46-hl-{A,B3,C1}-{host,guest}` (cases A/B/C; host
+  drop lines `2:Task46Alpha` / `2:Task46BravoNew` / `2:Task46CharlieNew EXE_DISCONNECTED`, exit 0
+  both sides, no assert, no `EXE_CANNOTUSENAME`); rendered messages
+  `docs/shots/task46-headless-{A,B-paused,C-unpaused}.jpg`; headed 800x600
+  `build\run\task46-f1-host` with `2:Task46FrameNew EXE_DISCONNECTED` and
+  `docs/shots/task46-f1-host-15.jpg`; headed pause-menu rename `build\run\t46h-menu`
+  (`dvar set name task46headednew`) with `docs/shots/task46-t46h-menu-*.jpg`; helpers
+  `%TEMP%\opencode\t46-*.ps1`.
+- **Task 46 limitation:** a second **headed** client could not join the headed listen host —
+  the boot `+connect` is detected as a pending join but the client then fails
+  `EXE_CONFIGSTRINGMISMATCH` (it builds the MP default `configStrings_pc_mp_array_tdm` table,
+  checksum 685916579, against the zombie server's -626359222), and its front-end/console join
+  paths also hit the known `com_constantconfigstrings.cpp(99)` `gametype[0]` assert. This is the
+  pre-existing headed-join/config-string problem, not Task 46; the headed frame leg therefore
+  used a headless guest (allowed by the spec).
 - **Task 43 result:** new `bo1_skip_press_any_key` (bool, default 1, flags 0 - no archive) is
   registered in `Com_InitDvars` after `bo1_zombies` (before `config.cfg` runs) and, in `Com_Init`
   after `ui_skipMainLockout` registers, sets that dvar from it when `bo1_zombies` is on and this is
@@ -49,19 +55,22 @@
   `20261128-055228-e3a96be-dirty-client`). Task 43 reproduced the `mp_array` path unchanged
   (`build\run\task43-headed-quit`, `docs/shots/task43-quit-e-after-quit.jpg`). That is why `main`
   was not pushed; decide whether to push with that item open.
-- Last recorded build: Task 45, `BO1 f4584d3-dirty 2026-11-28T07:22:52Z Release Win32`,
+- Last recorded build: Task 46, `BO1 43d2c7a-dirty 2026-11-28T07:31:36Z Release Win32`,
   `build\Release\BO1Zombies.exe` 11,612,160 B, SHA-256
-  `871D80712A8CB16F7183AE623C3BF26A3FE4CA5B3BE7DC5DC8BB551A3214058F` (only the pre-existing
+  `C03A20A2442F13D271420C4E2090BD3E38621A3D7F80407CFC08F19A9FD4EFAF` (only the pre-existing
   header C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression). Build log
-  `%TEMP%\opencode\t45-build.log`.
+  `%TEMP%\opencode\t46-build.log`.
 - **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
   on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`
   recompile + relink. Do not "just rebuild" after recording an exe hash/banner; rebuild first, then
   record.
 - Open issues carried forward: rare frozen zombie anim (Task 47); the game-over `mp_array`
   transition, now also the QUIT path (Task 48; Task 37 added the `gametype[0]` assert evidence);
-  the `MENU_INTEL` loading header and black background (Task 49); `dx.supportsIntZ == 0` (Task 51).
-  The `cscr_stringlist.cpp(142)` shutdown assert is pre-existing and unassigned.
+  the `MENU_INTEL` loading header and black background (Task 49); `dx.supportsIntZ == 0` (Task 51);
+  a second headed client cannot join a headed listen host (`EXE_CONFIGSTRINGMISMATCH`, MP
+  `configStrings_pc_mp_array_tdm` vs the zombie table — Task 46 hit it; assign with the Task 48
+  config-string work). The `cscr_stringlist.cpp(142)` shutdown assert is pre-existing and
+  unassigned.
 - Pending owner decision (no code change): raise image `POOLSIZE_IMAGE` 4608 -> 8192
   and stringtable 576 -> 768? Both are memory-free (inside the `*_MOD` arrays) and
   would remove the two yellow `mp_array` rows. See
