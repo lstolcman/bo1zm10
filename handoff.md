@@ -2,22 +2,22 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 47 DONE for the two proven command-loss defects, PARTIAL for
-  the owner's exact "zombie anim is STILL" freeze** (it did not reproduce on demand).
+- Updated: 2026-11-28, **Task 49 DONE** (`MENU_INTEL` header pinned, loading background/gap fixed).
   Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item is
-  still open on the known Task 48 `mp_array` path).
+  still open on the known Task 48 `mp_array` path). Task 47 remains DONE for its two proven
+  command-loss defects, PARTIAL for the owner's exact "zombie anim is STILL" freeze.
 - Repo: `C:\dev\projects\github\bo1zm10`. Task 47 touched
   `src/cgame_mp/cg_anim_commands.cpp`, `src/cgame_mp/cg_main_mp.cpp`,
   `src/game_sp/g_anim_commands_sp.cpp`, `src/game_mp/g_main_mp.cpp`,
   `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
   `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
   `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 47 committed on top of `6a7701b`; now 8 commits ahead of
+- **Branch:** `main` (Task 49 committed on top of `5383fe4`; now 9 commits ahead of
   `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak`
   (`a8261ca`, pushed); `main` does not contain it. Do not merge or rebase task41 from here.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:
-  Task 41 (its work is on its own branch) and Tasks 48, 49 and 51 on `main`. Sections B
-  (DONE) and C (parked) are not work items. Task 47 moved to section B.
+  Task 41 (its work is on its own branch) and Tasks 48 and 51 on `main`. Sections B
+  (DONE) and C (parked) are not work items. Tasks 47 and 49 moved to section B.
 - **Task 47 result:** the anim-command pool is **not** the cause (peak `used` 47 of 1024
   records at 17 live actors, `protected` 0-2, `deferred` 0, zero `T-Pose potential`), so
   the 1024-record arrays were not raised. The two real defects are client-side:
@@ -50,6 +50,21 @@
   command after t=229700** (`out_of_order=0`, `T-Pose=0`). That is the server no longer
   storing commands for an actor it keeps moving - an actor/anim-script question, worth a
   future task if the owner sees it again.
+- **Task 49 result:** pre-fix headless Nacht had 699 `WARNING: Could not translate string "MENU_INTEL"`
+  lines, a raw `UNLOCALIZED @MENU_INTEL` header and a fully black 8,227 B shot at 4 s. Diagnostics
+  proved `loadscreen_<map>` was already a real material (`default=0 missing=0`) on Nacht and DLC
+  `zombie_pentagon`; the black frame is the post-progress SP intro fade (`Fade in ... 1250`) after the
+  connect menu stops painting at `CA_ACTIVE`. Fix: `bo1_loading_header` (default 1) returns the exact
+  literal `MENU_INTEL` before the DB lookup, `UI_UpdateLoadingScreenMaterial` retries
+  `loadscreen_<map>` each loading frame with the `Com_IsMissingMaterial` test, and
+  `CG_SP_DrawScreenFade` draws the art + `MENU_INTEL` + `LOADING...` over the fade quad with the same
+  alpha (cross-fade). Headless 1p/2p/10p, headed 800x600 Nacht + DLC and MP/front-end regressions all
+  exit 0 with 0 `MENU_INTEL` warnings and no black-only gap frame. Details
+  `docs/task49-loading-header-background.md`, JPGs `docs/shots/task49-*.jpg`.
+- **Task 49 diagnostic (permanent, off by default): `+set bo1_loadscreen_debug 1`** logs the material
+  state each loading frame; `bo1_loadingheader:` logs once when the literal is pinned. The two
+  unrelated `WARNING: Could not translate` lines with `loc_warnings 1`
+  (`@MENU_FILESHARE_MOSTRECENT`, `WEAPON_DEFAULTWEAPON`) are pre-existing and out of scope.
 - **New test-harness crash (not shipped-path):** `bo1_testclient_fight` on a host with a
   joined player dies in `G_SP_HeadlessFightCommand`'s point trace ->
   `CM_PointTraceToEntities_r -> G_DObjCalcPose -> G_PlayerController ->
@@ -62,11 +77,11 @@
   26.5 s, right after a joining client's gamestate was dropped and resent. It is a
   clientinfo/vehicle field for the second player, unrelated to the anim-command path by
   inspection, and did not happen in the pentagon 2-player runs.
-- Last recorded build: Task 47, `BO1 6a7701b-dirty 2026-11-28T09:55:32Z Release Win32`,
-  `build\Release\BO1Zombies.exe` 11,618,304 B, SHA-256
-  `02E8872FD95913045BD7FA41F016FFA8295B54B42D425F9CB2FC2177F956520F` (only the pre-existing
+- Last recorded build: Task 49, `BO1 5383fe4-dirty 2026-11-28T11:00:21Z Release Win32`,
+  `build\Release\BO1Zombies.exe` 11,620,864 B, SHA-256
+  `FE7BBF1BD214754955FE94D9543C740D23D842AA8330E5571C5306B93E18F236` (only the pre-existing
   header C4359 / C4369 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression).
-  Build log `%TEMP%\opencode\t47-build-1.log`.
+  Build log `%TEMP%\opencode\t49-build-b.log`.
 - **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
   on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`
   recompile + relink. Do not "just rebuild" after recording an exe hash/banner; rebuild first, then
@@ -74,10 +89,12 @@
 - **Known crash ledger reproduced, not caused:** the `cscr_stringlist.cpp(142)` teardown
   assert still fires when a headless `-Client` host quits with a client still attached
   (`20261128-102201`, `20261128-102818`); the Task 37 `r_image.cpp(225)` and Task 44
-  `ui_shared.cpp(817)` fixes still hold.
+  `ui_shared.cpp(817)` fixes still hold. Task 49 added one **new, unrelated** headless-client
+  GPU-driver crash on `zombie_cod5_factory`: `nvd3dum.dll 0xC0000005`, report
+  `20261128-115600-5383fe4-dirty-client` (not one of the four ledger signatures; the headed
+  playable host did not crash).
 - Open issues carried forward: the game-over `mp_array` transition, now also the QUIT path
-  (Task 48; Task 37 added the `gametype[0]` assert evidence); the `MENU_INTEL` loading
-  header and black background (Task 49); `dx.supportsIntZ == 0` (Task 51); a second headed
+  (Task 48; Task 37 added the `gametype[0]` assert evidence); `dx.supportsIntZ == 0` (Task 51); a second headed
   client cannot join a headed listen host (`EXE_CONFIGSTRINGMISMATCH`, MP
   `configStrings_pc_mp_array_tdm` vs the zombie table — Task 46 hit it; assign with the
   Task 48 config-string work). The `cscr_stringlist.cpp(142)` shutdown assert is

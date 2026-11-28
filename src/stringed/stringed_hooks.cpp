@@ -13,6 +13,7 @@ const dvar_t *loc_forceEnglish;
 const dvar_t *loc_translate;
 const dvar_t *loc_warnings;
 const dvar_t *loc_warningsAsErrors;
+const dvar_t *bo1_loadingHeader; // Task 49: keep the loading screen's MENU_INTEL header literal
 
 int g_currentAsian;
 
@@ -48,6 +49,8 @@ void __cdecl SEH_InitLanguage()
     loc_translate = _Dvar_RegisterBool("loc_translate", 1, 0x20u, "Enable translations");
     loc_warnings = _Dvar_RegisterBool("loc_warnings", 0, 0, "Enable localization warnings");
     loc_warningsAsErrors = _Dvar_RegisterBool("loc_warningsAsErrors", 0, 0, "Throw an error for any unlocalized string");
+    bo1_loadingHeader = _Dvar_RegisterBool("bo1_loading_header", 1, 0,
+        "Task 49: keep the loading screen header exactly MENU_INTEL (0 = allow a zone translation)");
     SEH_UpdateCurrentLanguage();
 }
 
@@ -164,6 +167,26 @@ int __cdecl SEH_StringEd_SetLanguageStrings(unsigned int iLanguage)
     return 1;
 }
 
+// Task 49: the SP/zombie zones carry no localize entry for MENU_INTEL, the connect menu's header reference.
+// SEH_SafeTranslateString then warned on every loading frame and db_registry had to stop the render thread
+// waiting for the missing asset. Return the literal BEFORE any DB lookup; the owner wants the underscore kept.
+static bool BO1_LoadingHeader(const char *reference)
+{
+    if ( !bo1_loadingHeader || !bo1_loadingHeader->current.enabled || !reference )
+        return false;
+    const char *ref = reference[0] == '@' ? reference + 1 : reference;
+    if ( strcmp(ref, "MENU_INTEL") != 0 )
+        return false;
+    static bool logged;
+    if ( !logged )
+    {
+        logged = true;
+        Com_Printf(16, "bo1_loadingheader: pinned 'MENU_INTEL' for '%s' (bo1_loading_header=1); no DB lookup\n",
+            reference);
+    }
+    return true;
+}
+
 const char *__cdecl SE_GetString(char *psPackageAndStringReference)
 {
     if ( useFastFile->current.enabled )
@@ -177,6 +200,8 @@ const char *__cdecl SE_GetString_FastFile(char *psPackageAndStringReference)
     LocalizeEntry *localize; // [esp+8h] [ebp-8h]
     const char *value; // [esp+Ch] [ebp-4h]
 
+    if ( BO1_LoadingHeader(psPackageAndStringReference) )
+        return "MENU_INTEL";
     value = GetString(psPackageAndStringReference);
     if ( value )
         return value;
@@ -189,6 +214,8 @@ const char *__cdecl SE_GetString_FastFile(char *psPackageAndStringReference)
 
 const char *__cdecl SEH_StringEd_GetString(char *pszReference)
 {
+    if ( BO1_LoadingHeader(pszReference) )
+        return "MENU_INTEL";
     if ( !loc_translate || !loc_translate->current.enabled )
         return pszReference;
     if ( *pszReference && pszReference[1] )
@@ -201,6 +228,11 @@ char *__cdecl SEH_SafeTranslateString(const char *pszReference)
 {
     const char *pszTranslation; // [esp+0h] [ebp-4h]
 
+    if ( BO1_LoadingHeader(pszReference) )
+    {
+        I_strncpyz(szErrorString, "MENU_INTEL", sizeof(szErrorString));
+        return szErrorString;
+    }
     pszTranslation = SEH_StringEd_GetString((char*)pszReference);
     if ( !pszTranslation )
     {

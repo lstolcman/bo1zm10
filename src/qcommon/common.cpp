@@ -2982,6 +2982,7 @@ void Com_LoadUiFastFile()
 // (loadscreen_<map>: code_post_gfx / patch; cinematic: code_post_gfx), so the clones cannot dangle.
 static bool s_mapLoadCinematicPlaying;
 static volatile bool s_mapLoadCinematicHandoffPending;
+static bool s_mapLoadWaitingForFirstFrame; // Task 49: load start -> first drawn world frame (video or not)
 static char s_mapLoadCinematicMap[64];
 static char s_mapLoadCinematicName[72]; // <map>_load, read by the render thread
 static bool s_levelBriefingHasLevelArt;  // a level's still art or video is in "$levelbriefing"
@@ -3007,7 +3008,7 @@ static void Com_SetLevelBriefingMaterial(const char *replacement)
 // A material that did not resolve. The asset database stubs a missing one with a copy of its own default
 // material ("default", g_defaultAssetName), which Material_IsDefault - a test against the renderer's
 // "$default" - does not catch; both draw the checkerboard.
-static bool Com_IsMissingMaterial(Material *material)
+bool __cdecl Com_IsMissingMaterial(Material *material)
 {
     if (Material_IsDefault(material))
         return true;
@@ -3078,13 +3079,26 @@ void __cdecl Com_UpdateLevelBriefingMaterial()
 // BO1FIX: called every client frame. The load is not over at the first snapshot: the first world frame
 // still sorts the materials and runs the shader warm pass (R_BeginFrame / RB_ShaderWarming, seconds behind
 // PATCH_SHADER_WARMING), so the video and its music run until that is done and the level fades in.
+bool __cdecl Com_MapLoadWaitingForFirstFrame()
+{
+    return s_mapLoadWaitingForFirstFrame;
+}
+
 void __cdecl Com_UpdateMapLoadCinematic(int localClientNum)
 {
-    if (!s_mapLoadCinematicPlaying || CL_GetLocalClientConnectionState(localClientNum) != CA_ACTIVE)
+    if (CL_GetLocalClientConnectionState(localClientNum) != CA_ACTIVE)
         return;
     if (!rgp.world || rgp.needSortMaterials)
         return;
     if (r_shaderWarming && r_shaderWarming->current.enabled && rgp.needMaterialPreload)
+        return;
+    // Task 49: the post-progress black gap ends here even on a headless client (no video was started).
+    if (s_mapLoadWaitingForFirstFrame)
+    {
+        s_mapLoadWaitingForFirstFrame = false;
+        Com_Printf(16, "loading screen: first world frame ready\n");
+    }
+    if (!s_mapLoadCinematicPlaying)
         return;
     s_mapLoadCinematicPlaying = false;
     s_mapLoadCinematicHandoffPending = false;
@@ -3111,6 +3125,7 @@ void __cdecl Com_LoadMapLoadingScreenFastFile(const char *mapName)
         // client shutdown stops it, so forget it here.
         s_mapLoadCinematicPlaying = false;
         s_mapLoadCinematicHandoffPending = false;
+        s_mapLoadWaitingForFirstFrame = true;
         Com_SetLevelBriefingStillArt(mapName);
     }
 }

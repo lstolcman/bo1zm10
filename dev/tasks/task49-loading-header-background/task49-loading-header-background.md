@@ -1,6 +1,6 @@
 # Task 49 - loading screen: keep MENU_INTEL header, fix the black background
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-28).
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 49 during the doc-only task
@@ -12,7 +12,7 @@ Implementing agent: read this file, `AGENTS.md`, `COMPILING.md` and the
 queue and dependency order are in `dev/tasks/README.md`.
 
 **Task 49 - loading screen: keep `MENU_INTEL` header, fix the black background**
-(**TO BE STARTED**, 2026-11-28). Owner report: during a zombie map load the
+(**DONE**, 2026-11-28). Owner report: during a zombie map load the
 screen shows the raw key `MENU_INTEL` as the header, often over a black
 background. The owner confirmed the header text should stay **exactly
 `MENU_INTEL`** (underscore included) — this is not a request to translate or
@@ -77,4 +77,31 @@ message then push to origin.
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-28). One commit on `main`, **not pushed** (owner-away policy).
+
+What happened: pre-fix headless Nacht (`loc_warnings 1`, `bo1_menudump connect`) showed the
+`connect/4` item text `@MENU_INTEL`, **699** `WARNING: Could not translate string "MENU_INTEL"` lines,
+and a fully black 8,227 B back-buffer shot at 4 s while the comic loading art was up at 2 s.
+Diagnostic-only per-frame logging showed `sharedUiInfo.loadingScreen` already resolved as a real
+material (`default=0 missing=0`) on Nacht and on DLC `zombie_pentagon`, so the black interval was the
+post-progress gap: the connect menu stops painting at `CA_ACTIVE` and the SP intro fade
+(`Fade in ... 1250`) holds the screen black for ~1.25 s.
+
+Fix: (1) `bo1_loading_header` (bool, default 1) and one `bo1_loadingheader:` line pin the literal
+`MENU_INTEL` in `SE_GetString_FastFile` / `SEH_StringEd_GetString` / `SEH_SafeTranslateString` before
+any DB lookup — no menu asset or fastfile change; (2) `UI_SetLoadingScreenMaterial` remembers the map
+and `UI_UpdateLoadingScreenMaterial` retries `loadscreen_<map>` each loading frame with the
+`Com_IsMissingMaterial` test, logging `bo1_loadscreen: <map> resolved ...`; (3) `CG_SP_DrawScreenFade`
+draws the loading art plus the literal `MENU_INTEL` and `LOADING...` above the intro-fade quad with
+`alpha = fade->alpha`, so there is no black-only frame before the game.
+
+Validation: headless 1p Nacht + DLC `zombie_pentagon` (exit 0, 0 `MENU_INTEL` warnings, art resolved,
+no black gap shot), 2p and 10p host + headless joiners (all exit 0, 10 names in `bo1_waitnames`),
+headed 800x600 Nacht + DLC with real SendInput F12 screenshots (exit 0, header reads exactly
+`MENU_INTEL`, first game frame captured), MP path `bo1_zombies 0` and front-end quit (exit 0).
+Full evidence: `docs/task49-loading-header-background.md`, `docs/shots/task49-*.jpg`,
+`build\run\task49-*`.
+
+Limitations: `zombie_cod5_factory` crashed the hidden headless client in `nvd3dum.dll`
+(report `20261128-115600`, not one of the known ledger signatures); two unrelated translation
+warnings remain with `loc_warnings 1`; no MP comparison run or fastfile rebuild.

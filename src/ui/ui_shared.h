@@ -1363,6 +1363,8 @@ int __cdecl UI_GetForcedMenuScreen();
 int __cdecl UI_GetMenuScreenForError();
 char __cdecl Menu_DoesMenuOrParentsHaveControlFlag(UiContext *dc, menuDef_t *menu, int controlFlag);
 void __cdecl UI_SetLoadingScreenMaterial(const char *name);
+void __cdecl UI_UpdateLoadingScreenMaterial(); // Task 49: retry loadscreen_<map> while a level is loading
+const char *__cdecl UI_GetLoadingScreenMap();   // Task 49: map remembered by UI_SetLoadingScreenMaterial
 
 
 

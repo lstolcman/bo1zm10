@@ -3426,6 +3426,7 @@ void UI_RegisterDvars()
                                              "Where to draw the build number");
     ui_buildSize = _Dvar_RegisterFloat("ui_buildSize", 0.2, 0.0, 1.0, 0, "Font size to use for the build number");
     ui_showList = _Dvar_RegisterBool("ui_showList", 0, 0, "Show onscreen list of currently visible menus");
+    _Dvar_RegisterBool("bo1_loadscreen_debug", 0, 0, "Task 49: log loading-screen material state per frame");
     ui_showMenuOnly = _Dvar_RegisterString(
                                             "ui_showMenuOnly",
                                             (char *)"",
@@ -3853,6 +3854,18 @@ void __cdecl UI_DrawMapLevelshot(int localClientNum)
                     "contextIndex != INVALID_UI_CONTEXT") )
     {
         __debugbreak();
+    }
+    // Task 49: the material may resolve after the initial lookup (zone loads continue during CA_LOADING).
+    UI_UpdateLoadingScreenMaterial();
+    if (Dvar_GetBool("bo1_loadscreen_debug"))
+    {
+        Material *m = sharedUiInfo.loadingScreen;
+        Com_Printf(16, "bo1_loadscreen: frame conn=%d map='%s' material='%s' default=%d missing=%d wait=%d\n",
+            CL_GetLocalClientConnectionState(localClientNum), UI_GetLoadingScreenMap(),
+            m ? Material_GetName(m) : "(null)",
+            m ? (Material_IsDefault(m) ? 1 : 0) : -1,
+            m ? (Com_IsMissingMaterial(m) ? 1 : 0) : -1,
+            Com_MapLoadWaitingForFirstFrame() ? 1 : 0);
     }
     uiInfo = UI_GetInfo(localClientNum);
     menu = Menus_FindByName(&uiInfo->uiDC, "pregame_loaderror_mp");

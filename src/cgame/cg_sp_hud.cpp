@@ -1260,6 +1260,10 @@ struct CgSpScreenFade
     bool hold;
 };
 CgSpScreenFade s_cgSpScreenFade[1];
+// Task 49: only the CL_FirstSnapshot fade-in keeps the loading header/art above the black quad.
+// Console/scripted fades (CG_SP_ScreenFade) must never show a stale loading screen over the game.
+bool s_task49IntroFade;
+bool s_task49OverlayLogged;
 }
 
 // SP 0x00403030
@@ -1273,6 +1277,8 @@ void CG_SP_ScreenFadeIn(int localClientNum, int delayMs, int fadeMs)
     fade->startAlpha = 1.0f;
     fade->alpha = 1.0f;
     fade->hold = false;
+    s_task49IntroFade = true; // only this setter is the loading -> game hand-off
+    s_task49OverlayLogged = false;
     Com_Printf(0, "Fade in %i %i\n", fade->startTime, fade->duration);
 }
 
@@ -1397,7 +1403,10 @@ void CG_SP_DrawScreenFade(int localClientNum)
                 + fade->startAlpha;
     }
     if ( fade->alpha <= 0.0f )
+    {
+        s_task49IntroFade = false;
         return;
+    }
     float color[4];
     color[0] = (float)cg_defaultFadeScreenColor->current.color[0] * (1.0f / 255.0f);
     color[1] = (float)cg_defaultFadeScreenColor->current.color[1] * (1.0f / 255.0f);
@@ -1407,6 +1416,35 @@ void CG_SP_DrawScreenFade(int localClientNum)
     float aspect;
     CL_GetScreenDimensions(&width, &height, &aspect);
     UI_FillRectPhysical(0.0f, 0.0f, (float)width, (float)height, color);
+
+    // Task 49: the connect menu stops being painted at CA_ACTIVE, but the SP intro fade then holds the
+    // screen black for another ~1.25 s (500 ms delay + 750 ms fade). Draw the map art and the header
+    // AFTER the fade quad, with the same alpha, so the hand-off is a cross-fade and never a black-only
+    // frame. Scripted fades do not set s_task49IntroFade and are left alone.
+    if ( s_task49IntroFade && Dvar_GetBool("zombiemode") )
+    {
+        Material *art = sharedUiInfo.loadingScreen;
+        const bool haveArt = art != NULL && !Com_IsMissingMaterial(art);
+        float overlayColor[4] = { 1.0f, 1.0f, 1.0f, fade->alpha };
+        if ( haveArt )
+            UI_DrawHandlePic(&scrPlaceView[localClientNum], 0.0f, 0.0f, 640.0f, 480.0f, 0, 0, overlayColor, art);
+        const Font_s *font = UI_GetFontHandle(&scrPlaceView[localClientNum], 1, 0.5f);
+        if ( font != NULL )
+        {
+            // The owner wants this exact literal, underscore included - never a localization lookup.
+            if ( Dvar_GetBool("bo1_loading_header") )
+                UI_DrawText(&scrPlaceView[localClientNum], (char *)"MENU_INTEL", 0x7FFFFFFF, (Font_s *)font,
+                    0.0f, -190.0f, 2, 2, 0.5f, overlayColor, 3);
+            UI_DrawText(&scrPlaceView[localClientNum], (char *)"LOADING...", 0x7FFFFFFF, (Font_s *)font,
+                0.0f, -160.0f, 2, 2, 0.4f, overlayColor, 3);
+        }
+        if ( !s_task49OverlayLogged )
+        {
+            s_task49OverlayLogged = true;
+            Com_Printf(16, "bo1_loadscreen: intro fade overlay art='%s' alpha=%.2f\n",
+                haveArt ? Material_GetName(art) : "(none)", fade->alpha);
+        }
+    }
 }
 
 // ---- SP 3D objective markers: ownerdraw 322 of menu objective_indicators (CG_DrawObjectiveIndicators, SP

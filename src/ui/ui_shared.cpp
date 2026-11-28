@@ -11393,20 +11393,59 @@ char __cdecl Menu_DoesMenuOrParentsHaveControlFlag(UiContext *dc, menuDef_t *men
     return 0;
 }
 
+// Task 49: remember which map's still art was requested. The zone that holds loadscreen_<map> can be
+// loaded after this first lookup, so the retry below runs once per loading frame until a real material
+// shows up (Com_IsMissingMaterial also catches the asset database's "default" stub).
+static char s_loadingScreenMap[64];
+static char s_loadingScreenResolved[64]; // one "resolved" line per map load, not one per frame
+static bool s_loadingScreenPendingLogged;
+
+const char *__cdecl UI_GetLoadingScreenMap()
+{
+    return s_loadingScreenMap;
+}
+
 void __cdecl UI_SetLoadingScreenMaterial(const char * name)
 {
     if (!IsDedicatedServer())
     {
-        Material *mat; // [esp+0h] [ebp-4h]
-
         iassert(name);
         iassert(name[0]);
 
-        mat = Material_RegisterHandle(va("loadscreen_%s", name), 36);
-        if (Material_IsDefault(mat))
-            sharedUiInfo.loadingScreen = 0;
-        else
-            sharedUiInfo.loadingScreen = mat;
+        I_strncpyz(s_loadingScreenMap, name, sizeof(s_loadingScreenMap));
+        sharedUiInfo.loadingScreen = 0;
+        s_loadingScreenResolved[0] = 0;
+        s_loadingScreenPendingLogged = false;
+        UI_UpdateLoadingScreenMaterial();
+    }
+}
+
+void __cdecl UI_UpdateLoadingScreenMaterial()
+{
+    Material *mat;
+    if ( IsDedicatedServer() || !s_loadingScreenMap[0] )
+        return;
+    mat = sharedUiInfo.loadingScreen;
+    if ( mat && !Com_IsMissingMaterial(mat) )
+        return; // already a real material; no need to look it up again
+    mat = Material_RegisterHandle(va("loadscreen_%s", s_loadingScreenMap), 36);
+    if ( Com_IsMissingMaterial(mat) )
+    {
+        // The asset database stubs a not-yet-loaded material with a copy of "default" (the checkerboard),
+        // so Material_IsDefault alone misses it. Keep trying on the next loading frame: the zone that
+        // owns the art is still streaming in while the connect menu is painted.
+        if ( Dvar_GetBool("bo1_loadscreen_debug") && !s_loadingScreenPendingLogged )
+        {
+            s_loadingScreenPendingLogged = true;
+            Com_Printf(16, "bo1_loadscreen: %s has no art yet; retrying each loading frame\n", s_loadingScreenMap);
+        }
+        return;
+    }
+    sharedUiInfo.loadingScreen = mat;
+    if ( strcmp(s_loadingScreenResolved, s_loadingScreenMap) != 0 )
+    {
+        I_strncpyz(s_loadingScreenResolved, s_loadingScreenMap, sizeof(s_loadingScreenResolved));
+        Com_Printf(16, "bo1_loadscreen: %s resolved '%s' (missing=0)\n", s_loadingScreenMap, Material_GetName(mat));
     }
 }
 

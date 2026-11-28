@@ -197,8 +197,11 @@ void __cdecl Com_RestoreKeys_f();
 void __cdecl Com_WriteDefaults_f();
 double __cdecl Com_GetTimescaleForSnd();
 void Com_LoadUiFastFile();
+struct Material;
+bool __cdecl Com_IsMissingMaterial(Material *material); // BO1/Task 49: shared with the loading-screen retry
 void __cdecl Com_LoadMapLoadingScreenFastFile(const char *mapName);
 void __cdecl Com_UpdateMapLoadCinematic(int localClientNum);
+bool __cdecl Com_MapLoadWaitingForFirstFrame(); // Task 49: true from load start until the first world frame
 void __cdecl Com_UpdateLevelBriefingMaterial();
 void __cdecl Com_UnloadLevelFastFiles();
 void __cdecl Com_LoadLevelFastFiles(char *mapName);
