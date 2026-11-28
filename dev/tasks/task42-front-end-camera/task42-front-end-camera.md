@@ -79,4 +79,31 @@ Steps:
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE for the camera** (2026-11-28), `main`, build `BO1 e3a96be-dirty 2026-11-28T05:16:37Z
+Release Win32`. Full write-up: `docs/task42-front-end-camera.md`.
+
+- **A/B:** t35-solo (`1ed1e7f`), t36a-solo (`91722e2`), Release2 (`806c6ac`) and the pre-fix main
+  build all show the same head camera (`dec20_Enabled 1`, `zombiemode 0`,
+  `bo1_openmainmenu: builtin 'main'`): no archived build renders the third-person view, so there is
+  no break commit. t39f-client/host hold no exe. The "known-good" Task 35 frame is that same head
+  camera.
+- **Probe:** the client script sets the script camera (`isextracam`, `extraCamEntity` 1024/1025/1026,
+  three fixed client-side cameras cut every ~10 s) but the main view ignored it: `camMode 1
+  (CAM_LINKED)`, `updateExtraCamMode 0`, `isActive 0`, view at `origin + 60` (the eyes). The four
+  `cg_camera.cpp` sites are zombiemode-gated and `CG_CalcViewValues` (`cg_view_mp.cpp`) had no
+  `CAM_EXTRACAM_ENTITY` case at all.
+- **Fix:** non-zombie branches of `CG_UpdateExtraCamMode`, `CG_ExtraCam_GetViewOrigin`,
+  `CG_ExtraCamIsActive`, `CG_CalcFov_ExtraCam` honour `extraCamEntity != 1023` /
+  `cameraData.extraCamFov` (MP-style cam and missile keep precedence, zombie maps unchanged), and
+  `CG_CalcViewValues` uses `CG_CalcExtraCamEntityViewValues` for the entity camera in `CAM_NORMAL`
+  / `CAM_LINKED` (skipping the first-person offset).
+- **Validation:** headed 800x600 owner's launch line, real SendInput: the seated model is seen from
+  outside with the hands on the chair and the TV menu in front
+  (`docs/shots/task42-frontend-3p-seated.jpg`), the hands move between two engine shots 2 s apart,
+  Down/Up move the TV highlight (`task42-frontend-nav-{zombies,campaign}.jpg`); zombie map load is
+  unchanged (`task42-ingame.jpg`); no `Com_ERROR`/assert/device loss on the map load. The temporary
+  `bo1_extracam_probe` was removed before the final build.
+- **Not passing:** QUIT after the map starts `Server: mp_array` instead of the front end (the known
+  Task 48 `exitlevel -> map_rotate` issue, not caused here); the forced close then exits with the
+  known `cscr_stringlist.cpp(142)` teardown assert. `main` was therefore **not pushed**
+  (commit only), decision left to the coordinator.

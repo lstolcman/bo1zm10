@@ -3,6 +3,45 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 42 (camera half) DONE - front-end seated-player camera
+
+Build `BO1 e3a96be-dirty 2026-11-28T05:16:37Z Release Win32`, exe 11,610,624 B,
+SHA-256 `1549CB132D783F54F52263E5D26FC9486F84649C9125CC1FCFD5A20729ECCD8C`.
+Write-up `docs/task42-front-end-camera.md`. Branch `main`, commit made, **not pushed**
+(the "QUIT -> main menu" acceptance item still fails, see below).
+
+- **A/B first:** t35-solo (`1ed1e7f`), t36a-solo (`91722e2`), Release2 (`806c6ac`) and the
+  pre-fix main build all render the **same head camera** (`dec20_Enabled 1`, `zombiemode 0`,
+  `bo1_openmainmenu: builtin 'main'`). No archived build shows the third-person view, so
+  there is no break commit; the Task 35 reference frame is that same head camera.
+  t39f-client/host contain no exe (Task 39 ran `build\Release` at the time).
+- **Probe (temporary `bo1_extracam_probe`, removed before the final build):** the client
+  script does set the SP script camera (`isextracam`, `extraCamEntity` 1024/1025/1026 - three
+  fixed client-side cameras cut every ~10 s), but the main view used the head camera:
+  `camMode 1 (CAM_LINKED)`, `updateExtraCamMode 0`, `isActive 0`, `vieworg = origin + 60`,
+  `va = 0,-60,0` (yaw, level). `scriptCam` is never active.
+- **Root cause:** the four `src/cgame/cg_camera.cpp` sites are `zombiemode`-gated and the SP
+  front end runs `zombiemode 0`; and the main view the port renders with
+  (`CG_CalcViewValues`, `src/cgame_mp/cg_view_mp.cpp`) has no `CAM_EXTRACAM_ENTITY` case at
+  all (SP's mode 8 only existed in `CG_CalcViewValues_ExtraCam`).
+- **Fix:** the non-zombie branches of `CG_UpdateExtraCamMode`, `CG_ExtraCam_GetViewOrigin`,
+  `CG_ExtraCamIsActive` and `CG_CalcFov_ExtraCam` honour `extraCamEntity != 1023` /
+  `cameraData.extraCamFov` (MP-style cam and missile keep precedence, zombie maps
+  untouched), and `CG_CalcViewValues` uses `CG_CalcExtraCamEntityViewValues` for the entity
+  camera in `CAM_NORMAL`/`CAM_LINKED`, skipping the first-person offset. `git diff` is two
+  files, 35 lines.
+- **Validation (headed 800x600, owner's line, real SendInput):** seated model from outside
+  with hands on the chair and the TV menu in front
+  (`docs/shots/task42-frontend-3p-seated.jpg`), hands move between two engine shots 2 s
+  apart, Down/Up move the TV highlight (`task42-frontend-nav-*`), zombie map load unchanged
+  (`task42-ingame.jpg`), no `Com_ERROR`/assert/device loss on the load. The front-end cut
+  at 1025 is the target view (11-20 s after the splash); the other cuts are room angles.
+- **Not passing:** QUIT after the map runs `exitlevel() -> map_rotate` and loads
+  `Server: mp_array` instead of the front end (known Task 48 issue, reproduced with only
+  camera changes); the forced close then hits the known `cscr_stringlist.cpp(142)` teardown
+  assert (crash report `20261128-055228-e3a96be-dirty-client`). Left unpushed for that
+  reason.
+
 ## 2026-11-28 - Task 40 DONE (Zombies -> Online "PRIVATE MATCH" -> "CREATE MATCH")
 
 Build `BO1 bb8052d-dirty 2026-11-28T03:23:50Z Release Win32`, exe 11,610,112 B,

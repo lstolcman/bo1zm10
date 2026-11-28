@@ -2309,6 +2309,17 @@ void __cdecl CG_CalcViewValues(int localClientNum)
         + (float)(uiBlurRadius * uiBlurRadius)
         + (float)(scriptBlurRadius * scriptBlurRadius));
     camMode = CG_UpdateCameraMode(localClientNum);
+    // zombies: the SP front end (zombiemode 0) sets a script camera entity with isextracam(); it is the
+    // main view when no higher-precedence MP mode applies. CAM_NORMAL and CAM_LINKED are the base modes
+    // (the front-end chair link makes the player's own camera CAM_LINKED); missile, the MP-style extra
+    // cam, vehicles, turret, top-down, radiant and the demo/movie camera keep their precedence, and the
+    // zombie maps keep the existing camera path unchanged.
+    const bool scriptCameraEntity = !(zombiemode && zombiemode->current.enabled)
+        && (camMode == CAM_NORMAL || camMode == CAM_LINKED)
+        && cgameGlob->cameraMode != 1
+        && !Demo_IsPlaying()
+        && !CG_RenderPlayerFromMissilePOV(localClientNum)
+        && CG_GetLocalClientGlobals(localClientNum)->extraCamEntity != 1023;
     CG_CalcFov(localClientNum, -1.0);
     CG_VisionSetApplyToRefdef(localClientNum, 0);
     if (cgameGlob->cubemapShot)
@@ -2408,6 +2419,8 @@ void __cdecl CG_CalcViewValues(int localClientNum)
                 CG_CalcExtraCamViewValues(localClientNum);
                 break;
             }
+            if (scriptCameraEntity)
+                CG_CalcExtraCamEntityViewValues(localClientNum); // zombies: SP front end script camera
             // zombies: SP CG_CalcViewValues (SP 0x00793fb0 +0x84) adds no error offset while linked (pm_type 1 or 10).
             const bool spLinkedView = zombiemode && zombiemode->current.enabled
                 && (cgameGlob->predictedPlayerState.pm_type == 1 || cgameGlob->predictedPlayerState.pm_type == 10);
@@ -2451,7 +2464,7 @@ void __cdecl CG_CalcViewValues(int localClientNum)
                 }
                 [[fallthrough]];
             default:
-                if (camMode != CAM_EXTRACAM && camMode != CAM_MISSILE)
+                if (camMode != CAM_EXTRACAM && camMode != CAM_MISSILE && !scriptCameraEntity)
                 {
                     if (camMode == CAM_RADIANT)
                     {

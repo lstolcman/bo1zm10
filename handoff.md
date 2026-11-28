@@ -2,24 +2,40 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 40 DONE** (Zombies -> Online `PRIVATE MATCH` renamed
-  to `CREATE MATCH`).
-- Repo: `C:\dev\projects\github\bo1zm10`. Working tree had only Task 40's edits when
-  this block was written; check `git status --short` for later owner WIP before
-  editing.
-- **Task status and order live in `dev/tasks/README.md`.** Section A is the only
-  queue: Tasks 41-49 and 51, in that order. Sections B (DONE) and C (parked) are not
-  work items. Task 40 moved to section B.
-- Last recorded build: Task 40, `BO1 bb8052d-dirty 2026-11-28T03:23:50Z Release
-  Win32`, `build\Release\BO1Zombies.exe` 11,610,112 B, SHA-256
-  `0EC4A384FAE9430391348C00A31EE264E26824C1741A144A0B92E613C3C7C9E3`.
-  Previous: Task 37 `0AA6F152...B034EB`, 11,609,088 B.
-- Open issues carried forward: 1360 Release warnings and the `/god` soak (Task 41);
-  the front-end seated-camera regression (Task 42); dead mouse/keyboard in
-  Settings > Game (Task 44); rare frozen zombie anim (Task 47); the game-over
-  `mp_array` transition (Task 48; Task 37 added the `gametype[0]` assert evidence);
-  the `MENU_INTEL` loading header and black background (Task 49);
-  `dx.supportsIntZ == 0` (Task 51). The `cscr_stringlist.cpp(142)` shutdown assert is
+- Updated: 2026-11-28, **Task 42 camera half DONE** (front-end seated-player camera). Commit made
+  on `main`, **not pushed** (the QUIT -> main-menu acceptance item fails on the known Task 48
+  `mp_array` path).
+- Repo: `C:\dev\projects\github\bo1zm10`. Task 42 touched `src/cgame/cg_camera.cpp`,
+  `src/cgame_mp/cg_view_mp.cpp`, `docs/task42-front-end-camera.md`, `docs/shots/task42-*.jpg`,
+  `dev/tasks/*`, `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
+- **Branch:** `main` (was `e3a96be`; Task 42 committed on top). Task 41 exists only on
+  `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does not contain it.
+  Do not merge or rebase task41 from here.
+- **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue: Tasks 41
+  and 43-49 and 51 on `main` (Task 41's row is still there because its work is on its own branch).
+  Sections B (DONE) and C (parked) are not work items. Task 42 moved to section B.
+- **Task 42 result:** the SP front end's `isextracam` script camera (client-side entities
+  1024/1025/1026) was set but ignored: the four `cg_camera.cpp` sites are `zombiemode`-gated and
+  `CG_CalcViewValues` had no `CAM_EXTRACAM_ENTITY` case. Fixed in the non-zombie branch; zombie
+  maps unchanged. The front-end camera now cuts between the script cameras, and the 1025 cut shows
+  the seated model + hands + the TV menu. Details `docs/task42-front-end-camera.md`.
+- **Open issue from Task 42:** QUIT after a zombie map goes `exitlevel -> map_rotate ->
+  Server: mp_array` instead of the front end (Task 48 territory), and the forced close then hits
+  the known `cscr_stringlist.cpp(142)` teardown assert (report
+  `20261128-055228-e3a96be-dirty-client`). That is why `main` was not pushed; decide whether to push
+  with that item open.
+- Last recorded build: Task 42, `BO1 e3a96be-dirty 2026-11-28T05:16:37Z Release Win32`,
+  `build\Release\BO1Zombies.exe` 11,610,624 B, SHA-256
+  `1549CB132D783F54F52263E5D26FC9486F84649C9125CC1FCFD5A20729ECCD8C` (only the pre-existing header
+  C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression).
+- **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
+  on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`
+  recompile + relink. Do not "just rebuild" after recording an exe hash/banner; rebuild first, then
+  record.
+- Open issues carried forward: dead mouse/keyboard in Settings > Game (Task 44); rare frozen zombie
+  anim (Task 47); the game-over `mp_array` transition, now also the QUIT path (Task 48; Task 37
+  added the `gametype[0]` assert evidence); the `MENU_INTEL` loading header and black background
+  (Task 49); `dx.supportsIntZ == 0` (Task 51). The `cscr_stringlist.cpp(142)` shutdown assert is
   pre-existing and unassigned.
 - Pending owner decision (no code change): raise image `POOLSIZE_IMAGE` 4608 -> 8192
   and stringtable 576 -> 768? Both are memory-free (inside the `*_MOD` arrays) and
