@@ -4216,3 +4216,21 @@ at 100%, no `Server:` line.
   screenshots are the `developer 1` console tail and are not a game error.
 - Files: `src/game_sp/g_scr_sp_players.cpp`, `docs/task48c-autosave-while-dead.md`,
   `docs/shots/task48c-headless-12s.jpg`.
+
+## 2026-11-28 - Task 48d: ESC menu usable on the zombie game-over scoreboard
+
+- Symptom: ESC opened the pause menu while the player was dead, but once the scoreboard /
+  intermission appeared, ESC did nothing (no resume, no quit).
+- Root cause: `CG_SP_DrawIntermission` (`src/cgame/cg_sp_hud.cpp`) called `UI_CloseAll()` every
+  frame, which closes all menus and sets `UIMENU_NONE`, so the `UIMENU_INGAME` menu opened by
+  `CL_ToggleMenu_f` (the ESC `togglemenu` bind) was closed immediately.
+- Fix: early-return from `CG_SP_DrawIntermission` when
+  `UI_GetActiveMenu(localClientNum) == UIMENU_INGAME`, so the menu stays open and the
+  scoreboard/hint are not drawn over it; they return when the menu closes.
+- Validation: headless forced game over `build\run\t48d-esc-hl`. First `togglemenu` opens the
+  menu (`catchers 0 menu 0` before the call); `bo1_32000.jpg` shows RESUME CARNAGE / SETTINGS /
+  RESTART LEVEL / QUIT; the second `togglemenu` logs `catchers 10 menu 2` (still open 10 s
+  later; before the fix it was already closed). After the second toggle the scoreboard and
+  `Press R to restart` are back. Exit 0, no WerFault.
+- Files: `src/cgame/cg_sp_hud.cpp`, `docs/task48d-esc-menu-on-gameover.md`,
+  `docs/shots/task48d-esc-menu.jpg`.

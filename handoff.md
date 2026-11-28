@@ -2,7 +2,14 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 48c DONE** - the `Attempting to save while dead` error menu on a
+- Updated: 2026-11-28, **Task 48d DONE (headless)** - the ESC menu now stays usable on the
+  zombie game-over scoreboard. `CG_SP_DrawIntermission` called `UI_CloseAll` every frame and
+  closed the `UIMENU_INGAME` menu opened by `togglemenu`; it now early-returns while that menu
+  is active, and the scoreboard/hint return when it closes. Headless forced game over
+  `build\run\t48d-esc-hl`: first `togglemenu` opens the menu, `bo1_32000.jpg` shows RESUME
+  CARNAGE / SETTINGS / RESTART LEVEL / QUIT, the second call logs `catchers 10 menu 2` (still
+  open), then the scoreboard returns. Write-up `docs/task48d-esc-menu-on-gameover.md`.
+- Previous: 2026-11-28, **Task 48c DONE** - the `Attempting to save while dead` error menu on a
   direct `devmap` start is gone. `G_f_savegame` now skips (developer-16 log) instead of
   `Scr_Error` when `g_entities[0].health < 1`; the level-start autosave runs at `level.time 1800`
   before the player spawns on that path. Headless `build\run\t48c-savefix`: skip line present,
