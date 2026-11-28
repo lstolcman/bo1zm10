@@ -2,7 +2,17 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 48 DONE** (game-over scoreboard, delayed `Press R to restart`
+- Updated: 2026-11-28, **Task 48b DONE (headless + headed run)** - zombie game over no longer
+  fades to black. Root cause: the level script's own fullscreen `black` HUD material (640x480,
+  target alpha 255, ~2 s after the intermission starts) is sorted after the `GAME OVER` captions
+  and before the scoreboard's second draw, so it hid the world, both captions and the hint; the
+  script deletes the two caption elements at the same moment. Fix: skip that one element while
+  `pm_type 5` / the Task 48 `M 1` flag, and capture + redraw the two captions every frame. The
+  scoreboard and `Press R to restart` path are unchanged. Headless `build\run\t52-fade-fix2`:
+  screen stable from 90 s to 180 s, `bo1_gameover: suppressed script fullscreen black HUD
+  element`, exit 0, no crash, 0 crashdumps. Write-up `docs/task48b-gameover-blackout.md`;
+  JPGs `docs/shots/task48b-*.jpg`. `todos/findings.md` stays an untracked owner file.
+- Previous: 2026-11-28, **Task 48 DONE** (game-over scoreboard, delayed `Press R to restart`
   hint, R server-authoritative, same-map `fast_restart`, no `mp_array`; dedicated late joiner
   covered). One commit on `main`, **not pushed**. Full write-up
   `docs/task48-gameover-r-restart.md`; JPGs `docs/shots/task48-*.jpg`, logs

@@ -3,12 +3,14 @@
 #include <game_sp/g_sp_loadgame.h>
 #include "cg_sp_hud.h"
 #include <cgame_mp/cg_local_mp.h>
+#include <cgame_mp/cg_servercmds_mp.h>
 #include <qcommon/common.h>
 #include <qcommon/com_clients.h>
 #include <universal/q_shared.h>
 #include <universal/dvar.h>
 #include <client/screen_placement.h>
 #include <cgame_mp/cg_scoreboard_mp.h>
+#include <cgame_mp/cg_newDraw_mp.h>
 #include <ui/ui_main.h>
 #include <ui/ui_atoms.h>
 #include <gfx_d3d/r_font.h>
@@ -1217,10 +1219,115 @@ static const dvar_s *CG_SP_GameOverHintDelayDvar()
     return hintDelay;
 }
 
+static void CG_SP_ResetGameOverCaptions(int localClientNum);
+
 void CG_SP_ResetGameOverHint(int localClientNum)
 {
     s_gameOverFirstFrameMs[localClientNum] = 0;
     s_gameOverHintLogged[localClientNum] = false;
+    CG_SP_ResetGameOverCaptions(localClientNum);
+}
+
+// Task 52: the level script deletes its "GAME OVER" / "You Survived N Round" caption HUD elements when
+// it fades the screen to black (~16 s after they appear, ~2 s after the intermission starts). The port
+// keeps this screen up until R, so the two caption elements are captured while they are still in the
+// snapshot and redrawn every intermission frame. The live copies are skipped once captured, so there is
+// exactly one copy on screen at any time.
+static hudelem_s s_gameOverCaptionElem[MAX_LOCAL_CLIENTS][2];
+static cg_hudelem_t s_gameOverCaptionDraw[MAX_LOCAL_CLIENTS][2];
+static char s_gameOverCaptionText[MAX_LOCAL_CLIENTS][2][256];
+static int s_gameOverCaptionCount[MAX_LOCAL_CLIENTS];
+
+static void CG_SP_ResetGameOverCaptions(int localClientNum)
+{
+    s_gameOverCaptionCount[localClientNum] = 0;
+}
+
+static bool CG_SP_IsGameOverCaptionHudElem(const hudelem_s *elem)
+{
+    // the script's end-screen captions are the only type 1 elements with alignScreen 0x22 (34)
+    return elem->type == 1 && elem->alignScreen == 0x22 && elem->text != 0;
+}
+
+static bool CG_SP_SameGameOverCaption(int localClientNum, const hudelem_s *elem)
+{
+    for ( int i = 0; i < s_gameOverCaptionCount[localClientNum]; ++i )
+    {
+        const hudelem_s *cached = &s_gameOverCaptionElem[localClientNum][i];
+        if ( elem->alignOrg == cached->alignOrg && elem->alignScreen == cached->alignScreen
+            && elem->x == cached->x && elem->y == cached->y
+            && elem->font == cached->font && elem->fontScale == cached->fontScale )
+            return true;
+    }
+    return false;
+}
+
+// Returns true when CG_Draw2dHudElemList must not draw this element on the waiting game-over screen.
+bool CG_SP_ShouldSkipGameOverHudElem(int localClientNum, const hudelem_s *elem)
+{
+    if ( !zombiemode || !zombiemode->current.enabled )
+        return false;
+    const cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    if ( !cgameGlob->nextSnap )
+        return false;
+    if ( cgameGlob->nextSnap->ps.pm_type != 5 && !CG_BO1IsGameOver(localClientNum) )
+        return false;
+    if ( elem->type == 8 && elem->width >= 640 && elem->height >= 480 )
+    {
+        // the script's fullscreen "black" material: it hides the world, the captions and the restart hint
+        char materialName[68];
+        if ( CG_ServerMaterialName(localClientNum, elem->materialIndex, materialName, sizeof(materialName)) )
+            return I_stricmp(materialName, "black") == 0;
+        return false;
+    }
+    return s_gameOverCaptionCount[localClientNum] > 0
+        && CG_SP_IsGameOverCaptionHudElem(elem)
+        && CG_SP_SameGameOverCaption(localClientNum, elem);
+}
+
+static void CG_SP_CaptureGameOverCaptions(int localClientNum)
+{
+    if ( s_gameOverCaptionCount[localClientNum] )
+        return;
+    cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    if ( !cgameGlob->nextSnap )
+        return;
+    const playerState_s *ps = &cgameGlob->nextSnap->ps;
+    for ( int set = 0; set < 2; ++set )
+    {
+        const hudelem_s *arr = set ? ps->hud.archival : ps->hud.current;
+        for ( int i = 0; i < 31 && arr[i].type; ++i )
+        {
+            const hudelem_s *elem = &arr[i];
+            const int n = s_gameOverCaptionCount[localClientNum];
+            if ( !CG_SP_IsGameOverCaptionHudElem(elem) || n >= 2 )
+                continue;
+            SafeTranslateHudElemString(localClientNum, elem->text, s_gameOverCaptionText[localClientNum][n]);
+            if ( !s_gameOverCaptionText[localClientNum][n][0] )
+                continue;
+            s_gameOverCaptionElem[localClientNum][n] = *elem;
+            cg_hudelem_t *cghe = &s_gameOverCaptionDraw[localClientNum][n];
+            char scratch[260];
+            GetHudElemInfo(localClientNum, elem, cghe, scratch);
+            hudelem_color_t toColor;
+            BG_LerpHudColors(elem, cgameGlob->time, &toColor);
+            HudElemColorToVec4(&toColor, cghe->color);
+            cghe->timeNow = cgameGlob->time;
+            s_gameOverCaptionCount[localClientNum] = n + 1;
+        }
+    }
+}
+
+static void CG_SP_DrawGameOverCaptions(int localClientNum)
+{
+    const int count = s_gameOverCaptionCount[localClientNum];
+    for ( int i = 0; i < count; ++i )
+    {
+        cg_hudelem_t *cghe = &s_gameOverCaptionDraw[localClientNum][i];
+        cghe->timeNow = CG_GetLocalClientGlobals(localClientNum)->time;
+        DrawHudElemString(localClientNum, &scrPlaceView[localClientNum],
+            s_gameOverCaptionText[localClientNum][i], &s_gameOverCaptionElem[localClientNum][i], cghe);
+    }
 }
 
 // DrawIntermission (SP 0x00772a30). SP's CG_Draw2DInternal (0x00655a50) calls it when pm_type is 5 and then
@@ -1252,6 +1359,9 @@ void CG_SP_DrawIntermission(int localClientNum)
     if ( !cgameGlob->showScores ) // SP 0x00415580 reads cg+0xa9b38
         Dvar_SetInt((dvar_s *)cl_paused, 0);
     CG_SP_DrawScoreboard(localClientNum);
+    // Task 52: the script's captions are redrawn from the cache after the scoreboard; they sit above it.
+    CG_SP_CaptureGameOverCaptions(localClientNum);
+    CG_SP_DrawGameOverCaptions(localClientNum);
     // mod Task 48: the hint for the reload key, bottom centre of the game over screen. Scoreboard is
     // already drawn above; only this line waits bo1_gameover_hint_delay_ms (default 3000).
     if ( SP_QuickRestartDvar()->current.enabled )

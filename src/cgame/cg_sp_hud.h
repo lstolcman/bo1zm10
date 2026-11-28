@@ -1,6 +1,7 @@
 #pragma once
 // zombies: SP client HUD pieces (cg_sp_hud.cpp). Called only in zombiemode, except the dvar registration.
 struct rectDef_s;
+struct hudelem_s;
 
 void CG_SP_RegisterScoreBarDvars();
 void CG_SP_SetupScoreboardDvars();
@@ -13,6 +14,9 @@ int CG_SP_DrawScoreboard(int localClientNum);
 void CG_SP_DrawIntermission(int localClientNum);
 // Task 48: latch the hint's first intermission frame; reset on restart / leave.
 void CG_SP_ResetGameOverHint(int localClientNum);
+// Task 52: skip the script HUD elements that would cover or empty the game-over screen (fullscreen black
+// material, and the "GAME OVER" captions that are redrawn from the cache instead).
+bool CG_SP_ShouldSkipGameOverHudElem(int localClientNum, const hudelem_s *elem);
 extern const struct dvar_s *cg_defaultFadeScreenColor; // SP 0x02FF67E8
 void CG_SP_ScreenFadeIn(int localClientNum, int delayMs, int fadeMs); // SP 0x00403030
 void CG_SP_DrawScreenFade(int localClientNum); // SP 0x00771D20

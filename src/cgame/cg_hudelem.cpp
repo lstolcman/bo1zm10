@@ -1,4 +1,5 @@
 #include "cg_hudelem.h"
+#include <cgame/cg_sp_hud.h>
 #include <stringed/stringed_hooks.h>
 #include <ui/ui_shared.h>
 #include <cgame_mp/cg_local_mp.h>
@@ -899,6 +900,9 @@ void __cdecl CopyInUseDebugHudElems(
     }
 }
 
+// mod Task 52: see CG_SP_ShouldSkipGameOverHudElem (cg_sp_hud.cpp) - on the zombie game-over screen the
+// level script fades a fullscreen "black" material HUD element to alpha 255 and later removes its own
+// "GAME OVER" captions. Both are handled there so this screen keeps the world and its text until R.
 void __cdecl CG_Draw2dHudElemList(
                 hudelem_s **elems,
                 int elemCount,
@@ -913,6 +917,20 @@ void __cdecl CG_Draw2dHudElemList(
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     for ( i = 0; i < elemCount; ++i )
     {
+        // mod Task 52: zombie game over keeps the world, the script's "GAME OVER" text and the restart
+        // hint visible until R, so the script's fullscreen black HUD element is not drawn (and the
+        // caption elements are replaced by the cached copies, see CG_SP_DrawIntermission).
+        if ( CG_SP_ShouldSkipGameOverHudElem(localClientNum, elems[i]) )
+        {
+            static bool s_blackoutLogged[MAX_LOCAL_CLIENTS];
+            if ( !s_blackoutLogged[localClientNum] && elems[i]->type == 8 )
+            {
+                s_blackoutLogged[localClientNum] = true;
+                Com_Printf(16, "bo1_gameover: suppressed script fullscreen black HUD element (local client %d)\n",
+                    localClientNum);
+            }
+            continue;
+        }
         if ( (playerAlive || (elems[i]->flags & 2) == 0)
             && (!foreground || (elems[i]->flags & 1) != 0)
             && (foreground || (elems[i]->flags & 1) == 0)

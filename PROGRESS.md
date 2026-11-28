@@ -4166,3 +4166,31 @@ at 100%, no `Server:` line.
   `com_constantconfigstrings.cpp(99)` assert path), so the headed frame used a
   headless guest. Full write-up `docs/task46-disconnect-name.md`.
 - Commit on `main`, not pushed (owner-away policy).
+
+## 2026-11-28 - Task 48b: zombie game over stays visible until R (no script blackout)
+
+- Symptom: after a real death the game-over screen was correct for ~18 s, then the world,
+  `GAME OVER`, `You Survived 1 Round` and `Press R to restart` vanished; only the scoreboard
+  stayed, over pure black. The scoreboard and the R restart themselves kept working.
+- Root cause: the level script's end-of-game sequence fades its own fullscreen HUD material
+  (`type 8`, 640x480, material `black`, target alpha 255, 1 s fade ~2 s after `pm_type` becomes
+  5) over the world. It is sorted after the two caption elements and before the scoreboard's
+  second draw in `CG_Draw2DInternal`, so it hid exactly the world/captions/hint and not the
+  scoreboard. The script removes the two caption HUD elements at the same moment. The cgame
+  screen fade was 0.00 and `CG_SP_DrawIntermission` kept running throughout, so neither was the
+  cause.
+- Fix: `CG_SP_ShouldSkipGameOverHudElem` (`src/cgame/cg_sp_hud.cpp`) is called from
+  `CG_Draw2dHudElemList`; while `pm_type 5` or the Task 48 `M 1` flag it skips a type-8 element
+  that covers at least 640x480 and resolves to material `black`. The two captions are captured
+  at the first intermission frame and redrawn after the scoreboard every frame, with the live
+  copies skipped (one copy on screen). The cache resets in `CG_SP_ResetGameOverHint`.
+- Validation: headless real death `build\run\t52-fade-fix2` (800x600, shots 85-180 s). Intermission
+  at 83286 ms, suppression logged at the same frame, hint at 3000 ms, server latch later. JPGs
+  90/110/140/180 s all show world + GAME OVER + You Survived 1 Round + scoreboard + hint; the
+  180 s shot is 97 s after the game over. Exit 0, no WerFault, crashdumps 0.
+- Files: `src/cgame/cg_sp_hud.cpp`, `src/cgame/cg_sp_hud.h`, `src/cgame/cg_hudelem.cpp`,
+  `docs/task48b-gameover-blackout.md`, `docs/shots/task48b-headless-*.jpg`.
+- Limitation: a client that connects after the script removed the captions gets the world,
+  scoreboard and hint but no `GAME OVER` title (the server no longer has those HUD elements).
+  The pre-existing `Attempting to save while dead` autosave error popup is separate and still
+  open.
