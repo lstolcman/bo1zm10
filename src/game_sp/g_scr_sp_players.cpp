@@ -356,8 +356,18 @@ static void G_f_savegame()
     const char *map = Dvar_GetString("mapname");
     if (SP_IsFrontendMap())
         return;
+    // Task 48c: the level script's "levelstart" autosave can run before the local player has
+    // spawned (health 0, pm_type 4) on the direct-map/devmap start path; retail's save-while-dead
+    // Scr_Error then opened the error menu over the loading screen. The port cannot save before
+    // the player exists, so log the skip and leave the caller's thread running.
     if (g_entities[0].health < 1)
-        Scr_Error("Attempting to save while dead\n", false);
+    {
+        const char *requested = Scr_GetNumParam(SCRIPTINSTANCE_SERVER) > 0
+            ? Scr_GetString(0, SCRIPTINSTANCE_SERVER) : "";
+        Com_Printf(16, "bo1_savegame: skipped '%s' while the player is not alive (health %d, level.time %d)\n",
+            requested, g_entities[0].health, level.time);
+        return;
+    }
     const char *name = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
     if (!name[0])
         name = "auto";

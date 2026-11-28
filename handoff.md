@@ -2,7 +2,14 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 48b DONE (headless + headed run)** - zombie game over no longer
+- Updated: 2026-11-28, **Task 48c DONE** - the `Attempting to save while dead` error menu on a
+  direct `devmap` start is gone. `G_f_savegame` now skips (developer-16 log) instead of
+  `Scr_Error` when `g_entities[0].health < 1`; the level-start autosave runs at `level.time 1800`
+  before the player spawns on that path. Headless `build\run\t48c-savefix`: skip line present,
+  no `script runtime error`/`com_errorMessage`, JPGs 12/20/28 s clean. Write-up
+  `docs/task48c-autosave-while-dead.md`. The yellow technique lines in the owner screenshots are
+  the `developer 1` console tail, not a game error.
+- Previous: 2026-11-28, **Task 48b DONE (headless + headed run)** - zombie game over no longer
   fades to black. Root cause: the level script's own fullscreen `black` HUD material (640x480,
   target alpha 255, ~2 s after the intermission starts) is sorted after the `GAME OVER` captions
   and before the scoreboard's second draw, so it hid the world, both captions and the hint; the

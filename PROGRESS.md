@@ -4192,5 +4192,27 @@ at 100%, no `Server:` line.
   `docs/task48b-gameover-blackout.md`, `docs/shots/task48b-headless-*.jpg`.
 - Limitation: a client that connects after the script removed the captions gets the world,
   scoreboard and hint but no `GAME OVER` title (the server no longer has those HUD elements).
-  The pre-existing `Attempting to save while dead` autosave error popup is separate and still
-  open.
+  The `Attempting to save while dead` autosave popup seen in the owner screenshots was a
+  separate bug, fixed in Task 48c (`docs/task48c-autosave-while-dead.md`).
+
+## 2026-11-28 - Task 48c: no "Attempting to save while dead" error menu on a direct start
+
+- Symptom: `+devmap zombie_cod5_prototype` showed the `Error` menu with
+  `server script runtime error Attempting to save while dead` and
+  `maps/_autosave.gsc(79) SaveGame( "levelstart", ... )` right after spawn
+  (`dev/bugs/1.png`, `dev/bugs/2.png`). A front-end private-match start did not show it.
+- Root cause: `src/game_sp/g_scr_sp_players.cpp` `G_f_savegame` called
+  `Scr_Error("Attempting to save while dead")` when `g_entities[0].health < 1`. On the direct
+  map start the retail `_autosave.gsc` levelstart thread reaches `SaveGame` at
+  `level.time 1800` while the player entity is still unspawned (health 0); the error becomes
+  `com_errorMessage` and the `error_popmenu`. The private-match path runs the autosave after
+  the spawn, so health is >= 1 there.
+- Fix: log `bo1_savegame: skipped '<name>' while the player is not alive (health %d,
+  level.time %d)` at developer 16 and return instead of `Scr_Error`. A save with a live player
+  is unchanged.
+- Validation: headless `build\run\t48c-savefix` (devmap, shots 12/20/28 s, autoquit 32 s):
+  skip line at level.time 1800, no `Attempting to save`/`script runtime error`/
+  `com_errorMessage`, JPGs clean, exit 0, no WerFault. The yellow technique lines in the owner
+  screenshots are the `developer 1` console tail and are not a game error.
+- Files: `src/game_sp/g_scr_sp_players.cpp`, `docs/task48c-autosave-while-dead.md`,
+  `docs/shots/task48c-headless-12s.jpg`.
