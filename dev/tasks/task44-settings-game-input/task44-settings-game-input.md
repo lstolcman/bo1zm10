@@ -1,6 +1,6 @@
 # Task 44 - restore mouse/keyboard input in Settings > Game (both menus)
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-28). Spec: `dev/tasks/task44-settings-game-input/task44-settings-game-input.md`.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 44 during the doc-only task
@@ -81,4 +81,20 @@ Steps:
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-28). Full write-up: `docs/task44-settings-game-input.md`.
+
+- **Cause:** Task 34's `options_game` copy kept the stock items' `parent` pointing at the stock,
+  never-opened menuDef. `Item_SetFocus` (`ui_shared.cpp:4011-4027`) refuses focus when
+  `item->parent` has no focus flag and its (full-screen) rect contains the point, so hover,
+  Up/Down and Enter could not move the selection; the cursor stayed on the new edit field.
+  `Menu_HandleKey`'s `0xE2000`/animating guard never fired (`dyn 0x6 animating 0`).
+- **Fix:** `UI_BO1PlayerName_PatchMenu` clones every item of the copy and sets
+  `owned->parent = menu`, so the copy owns its items (one menuDef instance for focus/stack/paint).
+- **Validated:** headless (`task44-hl-fix1/nameregress/leftopen`: cursor on item 8, name
+  edit/commit still works, Game page left open exits 0 with no `ui_shared.cpp(817)` assert) and
+  headed 800x600 in both flows (`build\run\task44-headed-{ingame,front}`, frames
+  `docs/shots/task44-{ingame,front}-fix2-*.jpg` vs the pre-fix `*-broken2-*.jpg`): hover turns the
+  row white, Down/Up move, Enter toggles the option, ESC exits, no `Com_ERROR`, exit 0.
+- **Limitations:** the fix covers `options_game` only; the front-end TV main menu is mouse-driven
+  in this port (not part of this task) and the GAME tab is keyboard-hidden for `loc_language 3`.
+- **Commit** on `main`, not pushed (owner-away policy).

@@ -3,6 +3,45 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 44 DONE - Settings > Game mouse/keyboard input restored
+
+Build `BO1 76b4ff1-dirty 2026-11-28T06:36:35Z Release Win32`, exe 11,611,136 B,
+SHA-256 `37399EFC9DA39C2A17DC593B42D5BA23A5751571E44744A8DCC5E5069FEE185F`.
+Write-up `docs/task44-settings-game-input.md`. Branch `main`, commit made,
+**not pushed**.
+
+- **Symptom:** after Settings > Game (in-game pause menu and the front-end
+  SETTINGS on the TV) the page drew but no row responded: hover never turned
+  white, Up/Down did not move, Enter did nothing; ESC still worked.
+- **Cause:** the Task 34 UI-hunk copy of `options_game` (`ui_main.cpp:4143-4151`)
+  kept the stock items' `item->parent` pointing at the stock, never-opened
+  menuDef. `Item_SetFocus` (`ui_shared.cpp:4011-4027`) refuses focus when the
+  parent has no focus flag and its full-screen rect contains the point, so hover
+  (`Menu_HandleMouseMove` -> `Item_SetFocus(dc->cursor)`, `:7656`) and Up/Down
+  (`Menu_SetNextCursorItem`, `:4725`) always failed; only the new edit field
+  (parent = the copy) could take focus, so the cursor sat on `bo1_player_name`.
+  `Menu_HandleKey`'s `0xE2000`/animating guard never fired (`dyn 0x6 animating 0`),
+  `ui_ignoreMousePos` was 0; `bo1_playername_menu 0` was not needed.
+- **Fix:** `UI_BO1PlayerName_PatchMenu` now clones each item of the copy and sets
+  `owned->parent = menu`; the stock asset's items stay untouched (same reason as
+  its item array). One file, ~10 lines plus the comment.
+- **Validation:** headless `task44-hl-fix1` (Game page opens with the cursor on
+  stock item 8, stack `'options_game' dyn 0x6`), `task44-hl-nameregress`
+  (`bo1_playername_test T44Check` still edits/commits), `task44-hl-leftopen`
+  (Game page left open at autoquit exits 0, no `ui_shared.cpp(817)` assert).
+  Headed 800x600 both flows (`build\run\task44-headed-{ingame,front}`): hover
+  turns the row white, Down/Up move, Enter toggles, ESC exits, exit 0, no
+  `Com_ERROR`. Before/after frames `docs/shots/task44-{ingame,front}-{broken2,fix2}-*.jpg`
+  (pre-fix exe `ab3c332` vs this build).
+- **Crash reports:** three new reports, all from the pre-fix diagnostic headless
+  runs that left `options_game` open at autoquit and hit
+  `ui_shared.cpp(817) ret == NULL` in `UI_Shutdown`: `20261128-070251`,
+  `20261128-071000`, `20261128-072705` (`ab3c332-dirty-client`). It is the
+  two-focused-items state this fix removes; no fixed-build run created a report.
+- **Limitations:** only the `options_game` copy is fixed (any future menuDef copy
+  must re-parent its items); the front-end TV main menu is mouse-driven in this
+  port and the GAME tab is keyboard-hidden for `loc_language 3` (stock asset).
+
 ## 2026-11-28 - Task 43 DONE - skip the boot "Press Any Key" splash by default
 
 Build `BO1 ab3c332-dirty 2026-11-28T05:51:07Z Release Win32`, exe 11,610,624 B,

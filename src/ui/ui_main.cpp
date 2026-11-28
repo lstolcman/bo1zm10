@@ -4379,6 +4379,21 @@ static void UI_BO1PlayerName_PatchMenu(UiContext *dc, menuDef_t *menu)
             menu->cursorItem[0] += newItemCount;
         menu->itemCount += newItemCount;
 
+        // Task 44: the copy must own its items as well. Item_SetFocus (ui_shared.cpp:4011-4027) refuses to focus an
+        // item whose `parent` has no focus flag when that parent's rect contains the point, and both the hover path
+        // (Menu_HandleMouseMove) and the keyboard path (Menu_SetNextCursorItem/Menu_SetPrevCursorItem) focus through
+        // it. A memcpy'd menuDef kept the stock items pointing at the unopened asset menu (full-screen rect, no focus),
+        // so after Settings > Game every stock row was unfocusable: a hovered option never turned white and Up/Down/
+        // Enter did nothing (the cursor stayed on this row, whose parent was already the copy). Cloning the itemDefs
+        // also leaves the stock menuDef's items untouched for the DB walker (same reason as the item array itself).
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            itemDef_s *owned = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+            memcpy(owned, menu->items[i], sizeof(itemDef_s));
+            owned->parent = menu;
+            menu->items[i] = owned;
+        }
+
         // The UI must use the copy from now on (Menus_FindByName, focus, paint, the pause menu's options_game).
         for ( int i = 0; i < dc->menuCount; ++i )
         {

@@ -2,18 +2,38 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 43 DONE** (boot "Press Any Key" splash skipped by default). Commit made
-  on `main`, **not pushed** (the QUIT -> main-menu item is still open on the known Task 48
-  `mp_array` path; Task 42 was left unpushed for the same reason).
-- Repo: `C:\dev\projects\github\bo1zm10`. Task 43 touched `src/qcommon/common.cpp`,
-  `docs/task43-skip-press-any-key.md`, `docs/shots/task43-*.jpg`, `docs/bug-quit-main-menu.md`,
-  `dev/tasks/*`, `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (was `ab3c332`; Task 43 committed on top, now 4 commits ahead of `origin/main`).
+- Updated: 2026-11-28, **Task 44 DONE** (Settings > Game mouse/keyboard input restored in both
+  flows). Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item is
+  still open on the known Task 48 `mp_array` path).
+- Repo: `C:\dev\projects\github\bo1zm10`. Task 44 touched `src/ui/ui_main.cpp`,
+  `docs/task44-settings-game-input.md`, `docs/shots/task44-*.jpg`, `dev/tasks/*`, `PROGRESS.md`,
+  this block. Check `git status --short` for later owner WIP.
+- **Branch:** `main` (was `76b4ff1`; Task 44 committed on top, now 5 commits ahead of `origin/main`).
   Task 41 exists only on `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does
   not contain it. Do not merge or rebase task41 from here.
-- **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue: Tasks 41
-  and 44-49 and 51 on `main` (Task 41's row is still there because its work is on its own branch).
-  Sections B (DONE) and C (parked) are not work items. Task 43 moved to section B.
+- **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue: Task 41
+  (its work is on its own branch) and Tasks 45-49 and 51 on `main`. Sections B (DONE) and C
+  (parked) are not work items. Task 44 moved to section B.
+- **Task 44 result:** the Task 34 UI-hunk copy of `options_game` kept the stock items' `parent`
+  pointing at the stock, never-opened menuDef; `Item_SetFocus` (`ui_shared.cpp:4011-4027`) refuses
+  focus when that parent has no focus flag and its full-screen rect contains the point, so hover,
+  Up/Down and Enter all failed while ESC still worked. `UI_BO1PlayerName_PatchMenu`
+  (`ui_main.cpp`) now clones each item of the copy and sets `owned->parent = menu`. The
+  `bo1_playername_menu 0` fallback and the name/userinfo path are unchanged; no fastfile rebuild.
+  Details `docs/task44-settings-game-input.md`.
+- **Task 44 evidence:** before/after frames in both flows under
+  `docs/shots/task44-{ingame,front}-{broken2,fix2}-*.jpg`; logs
+  `build\run\task44-headed-{ingame,ingame-broken,front,front-broken}` and
+  `build\run\task44-hl-*`; helpers `%TEMP%\opencode\t44-headed.ps1` (+ `t44-*.ps1`).
+  Known asset facts: the Game tab is item 37 in `options_new_pc`/`options_graphics`/`options_game`
+  (`... close self ; open options_game ;`), front-end SETTINGS is `main_text` item 10
+  (`next_menu_name options_new_pc ; open blackout_3d_tv`), the TV main menu is mouse-driven here,
+  and the GAME tab is keyboard-hidden for `loc_language 3` (stock asset data, not a bug).
+- **Task 44 crash reports (new, pre-fix build only):** `20261128-070251`, `20261128-071000`,
+  `20261128-072705` (`ab3c332-dirty-client`) are `ui_shared.cpp(817) ret == NULL` in
+  `UI_Shutdown` from the diagnostic headless runs that left `options_game` open at autoquit. It is
+  the two-focused-items state the fix removes; a fixed-build run that leaves the page open exits 0
+  with no report (`build\run\task44-hl-leftopen`).
 - **Task 43 result:** new `bo1_skip_press_any_key` (bool, default 1, flags 0 - no archive) is
   registered in `Com_InitDvars` after `bo1_zombies` (before `config.cfg` runs) and, in `Com_Init`
   after `ui_skipMainLockout` registers, sets that dvar from it when `bo1_zombies` is on and this is
@@ -32,19 +52,19 @@
   `20261128-055228-e3a96be-dirty-client`). Task 43 reproduced the `mp_array` path unchanged
   (`build\run\task43-headed-quit`, `docs/shots/task43-quit-e-after-quit.jpg`). That is why `main`
   was not pushed; decide whether to push with that item open.
-- Last recorded build: Task 43, `BO1 ab3c332-dirty 2026-11-28T05:51:07Z Release Win32`,
-  `build\Release\BO1Zombies.exe` 11,610,624 B, SHA-256
-  `CAAB821135FCBC9C423D6E7269277CC946FD73978824746927E6A62650D81D90` (only the pre-existing header
-  C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression).
+- Last recorded build: Task 44, `BO1 76b4ff1-dirty 2026-11-28T06:36:35Z Release Win32`,
+  `build\Release\BO1Zombies.exe` 11,611,136 B, SHA-256
+  `37399EFC9DA39C2A17DC593B42D5BA23A5751571E44744A8DCC5E5069FEE185F` (only the pre-existing header
+  C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression). Build log
+  `%TEMP%\opencode\t44-build.log`.
 - **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
   on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`
   recompile + relink. Do not "just rebuild" after recording an exe hash/banner; rebuild first, then
   record.
-- Open issues carried forward: dead mouse/keyboard in Settings > Game (Task 44); rare frozen zombie
-  anim (Task 47); the game-over `mp_array` transition, now also the QUIT path (Task 48; Task 37
-  added the `gametype[0]` assert evidence); the `MENU_INTEL` loading header and black background
-  (Task 49); `dx.supportsIntZ == 0` (Task 51). The `cscr_stringlist.cpp(142)` shutdown assert is
-  pre-existing and unassigned.
+- Open issues carried forward: rare frozen zombie anim (Task 47); the game-over `mp_array`
+  transition, now also the QUIT path (Task 48; Task 37 added the `gametype[0]` assert evidence);
+  the `MENU_INTEL` loading header and black background (Task 49); `dx.supportsIntZ == 0` (Task 51).
+  The `cscr_stringlist.cpp(142)` shutdown assert is pre-existing and unassigned.
 - Pending owner decision (no code change): raise image `POOLSIZE_IMAGE` 4608 -> 8192
   and stringtable 576 -> 768? Both are memory-free (inside the `*_MOD` arrays) and
   would remove the two yellow `mp_array` rows. See
