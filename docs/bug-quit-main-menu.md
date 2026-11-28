@@ -39,8 +39,12 @@ stuck.
 - `src/qcommon/common.cpp`: new `Com_SPFrontEndSkipSplash()` sets
   `ui_skipMainLockout 1` on a return from a level — in `Com_Shutdown`, in the
   `Com_Error` cleanup path (`Com_Frame`) and in `Com_CheckFrontEndAfterError`.
-  Boot (`Com_StartHunkUsers` with no level behind it) is unchanged, so the
-  first launch keeps the retail "Press Any Key" splash.
+  Boot (`Com_StartHunkUsers` with no level behind it) is left to
+  `bo1_skip_press_any_key` (Task 43): the default 1 sets `ui_skipMainLockout 1`
+  in `Com_Init` so the first launch opens `main_text` directly, and
+  `set bo1_skip_press_any_key "0"` restores the retail "Press Any Key" splash.
+  The level-end path above is unchanged and still forces the menu when the
+  splash is kept.
 - `src/client_mp/cl_main_mp.cpp`: new `CL_BO1FrontEndMenuWatch()` (called from
   `CL_Frame`). If the SP front end is active (`Com_IsSPFrontEndRunning`), the
   local client is `CA_ACTIVE` and no menu has been open for 2500 ms, it opens

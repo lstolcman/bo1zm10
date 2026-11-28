@@ -1,6 +1,7 @@
 # Task 43 - skip the boot "Press Any Key" splash by default
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-28). Build `BO1 ab3c332-dirty 2026-11-28T05:51:07Z Release Win32`.
+Full write-up: `docs/task43-skip-press-any-key.md`.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 43 during the doc-only task
@@ -67,4 +68,24 @@ plus `%TEMP%\opencode` copies), logs under `build\run\task43-*`,
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-28).
+
+- **Change:** `src/qcommon/common.cpp` - new `bo1_skip_press_any_key` (bool, default 1,
+  flags 0) registered in `Com_InitDvars` after `bo1_zombies` (`:2391`, before
+  config.cfg at `:2034`); in `Com_Init` after `ui_skipMainLockout` (`:2219-2234`),
+  zombies-gated and not dedicated, it sets `ui_skipMainLockout` from it and logs
+  `bo1_frontend: boot splash skipped -> main_text (...)` or
+  `... kept -> main_lockout (...)`. `Com_SPFrontEndSkipSplash` and its level-end
+  calls are unchanged. Stale "boot keeps the splash" comments fixed in
+  `common.cpp:606-612`, `docs/bug-quit-main-menu.md`, `PROGRESS.md`.
+- **Validation:** headless A/B (`build\run\task43-hl-skip` top `main_text`,
+  `build\run\task43-hl-noskip` top `main_lockout`, both exit 0, no `Com_ERROR`);
+  headed 800x600 with no key press - menu on the TV in
+  `docs/shots/task43-default-t22s.jpg`, splash in `docs/shots/task43-noskip-t22s.jpg`;
+  boot `+connect`, MP (`+devmap mp_array`) and dedicated runs exit 0 with no
+  `bo1_frontend` line; `+devmap zombie_cod5_prototype` + QUIT still hits the known
+  Task 48 `map_rotate -> Server: mp_array` path (unchanged, recorded in the doc).
+- **Finding:** the cfg opt-out is one boot only - the exit-time config rewrite drops
+  non-archive dvars (`dvar_cmds.cpp:482`); `+set bo1_skip_press_any_key 0` is durable.
+- **Branch:** `main`, commit `task43: skip the boot "Press Any Key" splash by default`,
+  not pushed (Task 42 policy: the QUIT item is still open).

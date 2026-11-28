@@ -3,6 +3,45 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-28 - Task 43 DONE - skip the boot "Press Any Key" splash by default
+
+Build `BO1 ab3c332-dirty 2026-11-28T05:51:07Z Release Win32`, exe 11,610,624 B,
+SHA-256 `CAAB821135FCBC9C423D6E7269277CC946FD73978824746927E6A62650D81D90`.
+Write-up `docs/task43-skip-press-any-key.md`. Branch `main`, commit made,
+**not pushed** (same policy as Task 42: the QUIT item is still open).
+
+- **Change:** new `bo1_skip_press_any_key` (bool, default 1, flags 0 - no archive)
+  registered in `Com_InitDvars` after `bo1_zombies` (`common.cpp:2391`, before
+  config.cfg at `:2034`). `Com_Init`, right after `ui_skipMainLockout`
+  (`:2219-2234`), sets that dvar from it when `bo1_zombies` is on and this is not
+  dedicated, and prints one permanent line:
+  `bo1_frontend: boot splash skipped -> main_text (bo1_skip_press_any_key 1, ui_skipMainLockout 1)`
+  or `... kept -> main_lockout (..., 0)`. `Com_SPFrontEndSkipSplash` and its
+  level-end calls are unchanged; MP, dedicated and the boot `+connect` path never
+  load the SP front end. The cfg knob cannot be `ui_skipMainLockout` itself: it is
+  registered after config.cfg.
+- **Validation:** headless A/B - `build\run\task43-hl-skip` gives
+  `Server: frontend`, `dec20_Enabled 1`, `bo1_openmainmenu: builtin 'main'`,
+  `bo1_menu: UI_SetActiveMenu(1) = 1, top 'main_text'`; `task43-hl-noskip`
+  (`+set bo1_skip_press_any_key 0`) gives `top 'main_lockout'`; both exit 0, no
+  `Com_ERROR`/assert. Headed 800x600 with **no key press**
+  (`docs/shots/task43-default-t22s.jpg`): CAMPAIGN/MULTIPLAYER/ZOMBIES/SETTINGS/QUIT
+  on the TV at 22-26 s; `set bo1_skip_press_any_key "0"` in the run's config.cfg
+  restores the splash (`task43-noskip-t22s.jpg`). Captures are 800x600 and pass the
+  sampled-colour check. Boot `+connect` (server `task43-hl-server`, client
+  `task43-hl-connect`) reaches CS_CLIENTLOADING with no `Server: frontend`; MP
+  (`task43-hl-mpdevmap`) and dedicated (`task43-hl-ded`) exit 0 with no
+  `bo1_frontend` line. No new crash report (newest is still
+  `20261128-062012-e3a96be-dirty-client`).
+- **Finding (recorded, not fixed):** without an archive flag the cfg opt-out is
+  one boot only - the exit-time config rewrite keeps only archive dvars
+  (`dvar_cmds.cpp:482`), so the hand-written line disappears from `config.cfg`
+  after that run. `+set bo1_skip_press_any_key 0` (Play.bat) is the durable opt-out.
+- **Task 48 evidence:** QUIT after `+devmap zombie_cod5_prototype` still runs
+  `exitlevel -> map_rotate -> Server: mp_array` ("CHOOSE A TEAM",
+  `docs/shots/task43-quit-e-after-quit.jpg`), identical to Task 42's
+  `20261128-055228`; this change is boot-only and does not touch that path.
+
 ## 2026-11-28 - Task 42 (camera half) DONE - front-end seated-player camera
 
 Build `BO1 e3a96be-dirty 2026-11-28T05:16:37Z Release Win32`, exe 11,610,624 B,
@@ -975,7 +1014,9 @@ this is the configuration that was reported.
 **Fix.** `src/qcommon/common.cpp` (`Com_SPFrontEndSkipSplash`, called from
 `Com_Shutdown`, the `Com_Error` cleanup in `Com_Frame` and
 `Com_CheckFrontEndAfterError`) sets `ui_skipMainLockout 1` when a level ends, so
-the menu opens directly; boot keeps the retail splash. `src/client_mp/
+the menu opens directly; boot is handled by `bo1_skip_press_any_key` (Task 43,
+default 1: `Com_Init` sets `ui_skipMainLockout 1` and the first launch opens the
+menu too; 0 restores the retail splash). `src/client_mp/
 cl_main_mp.cpp` (`CL_BO1FrontEndMenuWatch`, from `CL_Frame`) opens `main` if the
 SP front end is active and menu-less for 2.5 s, as a safety net for the script
 thread. `mods/task10lobby/maps/frontend.gsc` + `.iwd` are now the stock retail

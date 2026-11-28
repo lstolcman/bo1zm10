@@ -2,31 +2,39 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 42 camera half DONE** (front-end seated-player camera). Commit made
-  on `main`, **not pushed** (the QUIT -> main-menu acceptance item fails on the known Task 48
-  `mp_array` path).
-- Repo: `C:\dev\projects\github\bo1zm10`. Task 42 touched `src/cgame/cg_camera.cpp`,
-  `src/cgame_mp/cg_view_mp.cpp`, `docs/task42-front-end-camera.md`, `docs/shots/task42-*.jpg`,
+- Updated: 2026-11-28, **Task 43 DONE** (boot "Press Any Key" splash skipped by default). Commit made
+  on `main`, **not pushed** (the QUIT -> main-menu item is still open on the known Task 48
+  `mp_array` path; Task 42 was left unpushed for the same reason).
+- Repo: `C:\dev\projects\github\bo1zm10`. Task 43 touched `src/qcommon/common.cpp`,
+  `docs/task43-skip-press-any-key.md`, `docs/shots/task43-*.jpg`, `docs/bug-quit-main-menu.md`,
   `dev/tasks/*`, `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (was `e3a96be`; Task 42 committed on top). Task 41 exists only on
-  `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does not contain it.
-  Do not merge or rebase task41 from here.
+- **Branch:** `main` (was `ab3c332`; Task 43 committed on top, now 4 commits ahead of `origin/main`).
+  Task 41 exists only on `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does
+  not contain it. Do not merge or rebase task41 from here.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue: Tasks 41
-  and 43-49 and 51 on `main` (Task 41's row is still there because its work is on its own branch).
-  Sections B (DONE) and C (parked) are not work items. Task 42 moved to section B.
-- **Task 42 result:** the SP front end's `isextracam` script camera (client-side entities
-  1024/1025/1026) was set but ignored: the four `cg_camera.cpp` sites are `zombiemode`-gated and
-  `CG_CalcViewValues` had no `CAM_EXTRACAM_ENTITY` case. Fixed in the non-zombie branch; zombie
-  maps unchanged. The front-end camera now cuts between the script cameras, and the 1025 cut shows
-  the seated model + hands + the TV menu. Details `docs/task42-front-end-camera.md`.
-- **Open issue from Task 42:** QUIT after a zombie map goes `exitlevel -> map_rotate ->
+  and 44-49 and 51 on `main` (Task 41's row is still there because its work is on its own branch).
+  Sections B (DONE) and C (parked) are not work items. Task 43 moved to section B.
+- **Task 43 result:** new `bo1_skip_press_any_key` (bool, default 1, flags 0 - no archive) is
+  registered in `Com_InitDvars` after `bo1_zombies` (before `config.cfg` runs) and, in `Com_Init`
+  after `ui_skipMainLockout` registers, sets that dvar from it when `bo1_zombies` is on and this is
+  not dedicated. One permanent line says which path ran:
+  `bo1_frontend: boot splash skipped -> main_text (...)` / `... kept -> main_lockout (...)`. A bare
+  launch now opens CAMPAIGN/MULTIPLAYER/ZOMBIES/SETTINGS/QUIT with no key press; 0 keeps the retail
+  splash. Details `docs/task43-skip-press-any-key.md`.
+- **Task 43 finding:** without an archive flag the cfg opt-out lasts one boot - the exit-time
+  config rewrite keeps only archive dvars (`dvar_cmds.cpp:482`), so a hand-written
+  `set bo1_skip_press_any_key "0"` disappears from `config.cfg` after that run. The durable opt-out
+  is `+set bo1_skip_press_any_key 0` (e.g. in `Play.bat`). Flag 0 is what the spec asked for; change
+  the registration to `0x1` if the owner prefers a persistent `seta` line.
+- **Open issue from Task 42/43:** QUIT after a zombie map goes `exitlevel -> map_rotate ->
   Server: mp_array` instead of the front end (Task 48 territory), and the forced close then hits
   the known `cscr_stringlist.cpp(142)` teardown assert (report
-  `20261128-055228-e3a96be-dirty-client`). That is why `main` was not pushed; decide whether to push
-  with that item open.
-- Last recorded build: Task 42, `BO1 e3a96be-dirty 2026-11-28T05:16:37Z Release Win32`,
+  `20261128-055228-e3a96be-dirty-client`). Task 43 reproduced the `mp_array` path unchanged
+  (`build\run\task43-headed-quit`, `docs/shots/task43-quit-e-after-quit.jpg`). That is why `main`
+  was not pushed; decide whether to push with that item open.
+- Last recorded build: Task 43, `BO1 ab3c332-dirty 2026-11-28T05:51:07Z Release Win32`,
   `build\Release\BO1Zombies.exe` 11,610,624 B, SHA-256
-  `1549CB132D783F54F52263E5D26FC9486F84649C9125CC1FCFD5A20729ECCD8C` (only the pre-existing header
+  `CAAB821135FCBC9C423D6E7269277CC946FD73978824746927E6A62650D81D90` (only the pre-existing header
   C4359 / libvpx LNK4099 warnings; `main` lacks Task 41's suppression).
 - **Build gotcha for the next worker:** a `cmake --build` rewrites `build/generated/bo1_build_info.h`
   on every build, so the banner timestamp changes and `com_buildinfo.cpp`/`win_crashdump.cpp`

@@ -167,6 +167,7 @@ const dvar_t *com_maxfps;
 const dvar_t *arcademode;
 const dvar_t *zombiemode;
 const dvar_t *bo1_zombies; // zombies: boot with the SP code zones
+const dvar_t *bo1_skip_press_any_key; // Task 43: open main_text at boot instead of the "Press Any Key" splash
 const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = retail cg_fov handling)
 const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes the player config (restart test)
 const dvar_t *bo1_pureclient; // zombies: headless client without a local (listen) server; joins a remote server via +connect
@@ -605,9 +606,10 @@ void Com_PrintWarning(int channel, const char *fmt, ...)
 // zombies: a level that ends returns to the SP main menu, not to the boot splash. The SP front end's
 // main.menu onOpen opens main_lockout ("Press Any Key" over the interrogation room) while
 // ui_skipMainLockout is 0 and main_text (the real menu: campaign/multiplayer/zombies/settings/quit)
-// when it is 1. The dvar is only switched to 1 by the main menu's own buttons and back to 0 by the
-// splash, so a player who quits a zombie game before ever touching the menu was left on the splash /
-// in the room with no menu. Retail's SP UI_SetActiveMenu clears this on a return from a level.
+// when it is 1. Boot sets it from bo1_skip_press_any_key (default 1, Task 43), so a bare launch opens
+// main_text; with bo1_skip_press_any_key 0 the splash is shown and only the menu's own buttons set the
+// dvar to 1. A player who quits a zombie game must land on the menu even then, so every level-end path
+// calls this. Retail's SP UI_SetActiveMenu clears this on a return from a level.
 static void Com_SPFrontEndSkipSplash()
 {
     if ( !bo1_zombies || !bo1_zombies->current.enabled || IsDedicatedServer() )
@@ -2214,6 +2216,22 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     // SP UI_SetActiveMenu sets it. MP menus never read them.
     _Dvar_RegisterBool("ui_skipMainLockout", 0, 0x4000u, "");
     _Dvar_RegisterBool("ui_playCoastOutroMovie", 0, 0x4000u, "");
+    // Task 43: the SP front end opens main.menu at boot. With bo1_skip_press_any_key 1 (the default) set the dvar the
+    // onOpen script tests to 1 so main_text opens immediately; with 0 the retail splash (main_lockout) stays. The dvar is
+    // registered after config.cfg has already run, so this is the only place a cfg value can take effect. MP
+    // (bo1_zombies 0) and a dedicated server keep the old value. The line is permanent (not developer-gated) so a
+    // headless run can assert which path was taken.
+    if ( bo1_zombies && bo1_zombies->current.enabled && !IsDedicatedServer() )
+    {
+        const bool skipSplash = bo1_skip_press_any_key && bo1_skip_press_any_key->current.enabled;
+        dvar_s *skipLockout = const_cast<dvar_s *>(Dvar_FindVar("ui_skipMainLockout"));
+        if ( skipLockout )
+            Dvar_SetBool(skipLockout, skipSplash ? 1 : 0);
+        Com_Printf(16, "bo1_frontend: boot splash %s (bo1_skip_press_any_key %d, ui_skipMainLockout %d)\n",
+                   skipSplash ? "skipped -> main_text" : "kept -> main_lockout",
+                   bo1_skip_press_any_key ? bo1_skip_press_any_key->current.enabled : 1,
+                   skipLockout ? skipLockout->current.enabled : 0);
+    }
 
     Sys_LoadingKeepAlive();
     Live_Init();
@@ -2362,6 +2380,15 @@ void Com_InitDvars()
     // loading screen asks for, and the render thread then deadlocks on DBHASH (db_registry.cpp:1432, the
     // bo1_zombies-gated skip).
     bo1_zombies = _Dvar_RegisterBool("bo1_zombies", 1, 0x10u, "Boot with the SP code zones (zombies); default 1, 0 selects the MP exe");
+    // Task 43: the SP front end's main.menu onOpen opens main_lockout ("Press Any Key" over the interrogation room) while
+    // ui_skipMainLockout is 0 and main_text (campaign/multiplayer/zombies/settings/quit) when it is 1. Boot now opens the
+    // real menu by default; 0 keeps the retail splash. No archive flag (0x1) on purpose: it is not saved, and the exit-time
+    // config.cfg rewrite (Dvar_WriteVariables writes only archive dvars, dvar_cmds.cpp:482) drops a hand-written
+    // 'set bo1_skip_press_any_key' line. A durable opt-out is '+set bo1_skip_press_any_key 0' on the command line
+    // (Play.bat); a cfg line works for the next boot. It must be registered in Com_InitDvars (before config.cfg runs at
+    // common.cpp:2032) because ui_skipMainLockout itself is registered later, in Com_Init, so 'set ui_skipMainLockout 0' in
+    // cfg would be ignored.
+    bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
     // zombies: with bo1_pureclient a headless -Client run is a client only - no local (listen) server, so no
     // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to

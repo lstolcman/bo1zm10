@@ -27,14 +27,13 @@ Convention:
 | # | Task | Status | Spec | Notes |
 |---|---|---|---|---|
 | 1 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
-| 2 | Task 43 - skip the boot "Press Any Key" splash | TO BE STARTED | `dev/tasks/task43-skip-press-any-key/task43-skip-press-any-key.md` | New `bo1_skip_press_any_key` dvar, default 1. |
-| 3 | Task 44 - restore Settings > Game mouse/keyboard input | TO BE STARTED | `dev/tasks/task44-settings-game-input/task44-settings-game-input.md` | Both the pause menu and the front-end TV menu. |
-| 4 | Task 45 - shorten/reposition the front-end version text | TO BE STARTED | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | Keep full build identity in logs/crash reports. |
-| 5 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
-| 6 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
-| 7 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. Task 37 added the `gametype[0]` assert evidence on the `mp_array` rotation. |
-| 8 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
-| 9 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
+| 2 | Task 44 - restore Settings > Game mouse/keyboard input | TO BE STARTED | `dev/tasks/task44-settings-game-input/task44-settings-game-input.md` | Both the pause menu and the front-end TV menu. |
+| 3 | Task 45 - shorten/reposition the front-end version text | TO BE STARTED | `dev/tasks/task45-version-text-ui/task45-version-text-ui.md` | Keep full build identity in logs/crash reports. |
+| 4 | Task 46 - "left the game" shows the current player name | TO BE STARTED | `dev/tasks/task46-disconnect-name/task46-disconnect-name.md` | Flush a pending userinfo change in `CL_Disconnect`. |
+| 5 | Task 47 - rare "zombie anim is STILL" | TO BE STARTED | `dev/tasks/task47-zombie-anim-still/task47-zombie-anim-still.md` | Follow-up to Tasks 23 and 39; prove the cause first. |
+| 6 | Task 48 - game over: scoreboard, Press R, same-map restart | TO BE STARTED | `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md` | Include the dedicated-server case; no `mp_array`. Task 37 added the `gametype[0]` assert evidence on the `mp_array` rotation; Task 43 added the QUIT evidence (`build\run\task43-headed-quit`). |
+| 7 | Task 49 - `MENU_INTEL` header, loading background | TO BE STARTED | `dev/tasks/task49-loading-header-background/task49-loading-header-background.md` | Header text stays exactly `MENU_INTEL`. |
+| 8 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
 
 Task 38 and Task 39 are done and documented in `docs/`; they were never given
 numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
@@ -87,6 +86,7 @@ numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51
 | Task 37 - other-pool budgets + `r_image` list fix | DONE 2026-11-28 | `dev/tasks/task37-pool-budget-followups/task37-pool-budget-followups.md` | `docs/task37-pool-budget-followups.md`; no pool changed, image 4608 -> 8192 recommended to the owner |
 | Task 40 - headed private-match rename to "CREATE MATCH" | DONE 2026-11-28 | `dev/tasks/task40-create-match-rename/task40-create-match-rename.md` | `docs/task40-create-match-rename.md`; label key is `@MPUI_CUSTOM_MATCH_CAPS`, lobby title unchanged |
 | Task 42 - front-end seated-player camera | DONE 2026-11-28 (camera) | `dev/tasks/task42-front-end-camera/task42-front-end-camera.md` | `docs/task42-front-end-camera.md`; script camera entity was set and ignored (zombiemode gate + no `CAM_EXTRACAM_ENTITY` in the main view); QUIT still lands on `mp_array` (Task 48, not this task), `main` not pushed |
+| Task 43 - skip the boot "Press Any Key" splash by default | DONE 2026-11-28 | `dev/tasks/task43-skip-press-any-key/task43-skip-press-any-key.md` | `docs/task43-skip-press-any-key.md`; new `bo1_skip_press_any_key` (default 1, no archive flag) sets `ui_skipMainLockout` in `Com_Init`, permanent `bo1_frontend:` log line; cfg opt-out lasts one boot unless passed as `+set`; QUIT -> `mp_array` unchanged (Task 48), `main` not pushed |
 
 ## C. Parked / stopped / moved - do not start
 
