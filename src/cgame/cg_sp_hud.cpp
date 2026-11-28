@@ -1347,6 +1347,12 @@ void CG_SP_DrawIntermission(int localClientNum)
 
     if ( cl_paused->current.integer )
         return;
+    // Task 48d: the ESC in-game menu (UIMENU_INGAME) must stay open on the game-over screen so the
+    // player can resume or quit; SP's DrawIntermission closes all menus every frame, which used to
+    // close it in the same frame it opened. The scoreboard/hint are skipped while it is up and
+    // resume when the menu closes.
+    if ( UI_GetActiveMenu(localClientNum) == UIMENU_INGAME )
+        return;
     // SP compares the active menu with its own 16; BO1Zombies's MP DrawIntermission makes the same check
     // with UIMENU_SCRIPT_POPUP.
     if ( UI_GetActiveMenu(localClientNum) == UIMENU_SCRIPT_POPUP && UI_GetTopActiveMenuName(localClientNum) )
