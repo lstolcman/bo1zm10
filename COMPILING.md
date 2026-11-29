@@ -64,9 +64,11 @@ Play.bat
 ```
 
 `setup.ps1` records the game dir in `gamedir.txt` (git-ignored) and copies the engine
-DLLs into `build\Release`. The game reads `main\`/`zone\`/`main\video` from the game
-dir via `+set fs_cdpath` — the install is only ever read, never copied. To undo:
-delete `gamedir.txt`.
+DLLs into `build\Release`. For another build directory, pass `-OutDir` (relative to
+the repo root, or absolute), e.g. `setup.ps1 -GameDir "..." -OutDir "build-koledzy\Release"`;
+the dist launchers in `dist\` already point at that folder. The game reads
+`main\`/`zone\`/`main\video` from the game dir via `+set fs_cdpath` — the install is
+only ever read, never copied. To undo: delete `gamedir.txt`.
 
 ## Useful launch lines
 

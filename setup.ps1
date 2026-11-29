@@ -1,17 +1,19 @@
 # setup.ps1 - point the built game at your Call of Duty: Black Ops install. Nothing of the install is copied (a few MB
 # of DLLs aside) and the install is only ever read, never changed.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 [-GameDir "D:\Games\Call of Duty Black Ops"]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 [-GameDir "D:\Games\Call of Duty Black Ops"] [-OutDir "build-koledzy\Release"]
 #
 # Without -GameDir the folder is taken from gamedir.txt (written by an earlier run), then looked up in Steam
-# (registry + library folders) and the usual install paths.
+# (registry + library folders) and the usual install paths. -OutDir selects the build folder to populate; it defaults to
+# build\Release and may be absolute or relative to this script.
 #
 # The game finds the install through +set fs_cdpath <install> (Play.bat, tools\mod-launcher.hta and tools\headless.ps1
 # pass it; the path comes from gamedir.txt): main\*.iwd, zone\ (the fastfiles) and main\video (the movies) are read from
-# there. Only what must sit next to the exe is put in build\Release: the DLLs, localization.txt and codlogo.bmp.
-# To undo: delete gamedir.txt (and build\Release if you like).
+# there. Only what must sit next to the exe is put in the chosen build folder: the DLLs, localization.txt and codlogo.bmp.
+# To undo: delete gamedir.txt (and the populated folder if you like).
 param(
-    [string]$GameDir = ''
+    [string]$GameDir = '',
+    [string]$OutDir = 'build\Release'
 )
 $ErrorActionPreference = 'Stop'
 $cfg = Join-Path $PSScriptRoot 'gamedir.txt'
@@ -45,10 +47,14 @@ $GameDir = (Resolve-Path $GameDir).Path.TrimEnd('\')
 "game install: $GameDir"
 Set-Content -Path $cfg -Value $GameDir -Encoding ASCII
 
-$dst = Join-Path $PSScriptRoot 'build\Release'
+if ([IO.Path]::IsPathRooted($OutDir)) {
+    $dst = [IO.Path]::GetFullPath($OutDir)
+} else {
+    $dst = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $OutDir))
+}
 New-Item -ItemType Directory -Force (Join-Path $dst 'main') | Out-Null
 
-# An earlier version of this script linked zone\ and main\video into build\Release with directory junctions. The game no
+# An earlier version of this script linked zone\ and main\video into the build folder with directory junctions. The game no
 # longer needs them; remove the links (only links: a real folder is left alone, and the game still prefers it).
 foreach ($j in 'zone', 'main\video') {
     $link = Join-Path $dst $j
@@ -74,4 +80,4 @@ $crt = Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Redist\MS
     Sort-Object FullName | Select-Object -Last 1
 if ($crt) { Copy-Item (Join-Path $crt.FullName 'msvcp140.dll'), (Join-Path $crt.FullName 'vcruntime140.dll') $dst -Force }
 else { 'Visual C++ runtime not found next to Visual Studio: whoever plays needs the "Visual C++ Redistributable 2015-2022 (x86)"' }
-"ready in $dst (game files are read from $GameDir; start with Play.bat)"
+"ready in $dst (game files are read from $GameDir)"
