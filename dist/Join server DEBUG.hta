@@ -62,8 +62,8 @@
   var HERE = FSO.GetParentFolderName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
 
   // Folders the Paths boxes fall back to: relative to this HTA, so a moved or copied dist still works.
-  var DEF_GAME = "..\\build-dist\\Release";
-  var DEF_ASSETS = "..\\..\\pluto_t5_full_game";
+  var DEF_GAME = "game";
+  var DEF_ASSETS = "pluto_t5_full_game";
 
   var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
   var COLS = 5;                   // 5 per row, the layout the old grid_runs scripts used

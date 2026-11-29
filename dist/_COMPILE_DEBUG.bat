@@ -1,16 +1,55 @@
 @echo off
 setlocal
-rem One-shot rebuild. Runs from the repository root even when started from dist\.
+rem One-shot DEBUG rebuild. Runs from the repository root even when started from dist\.
+rem The Debug build lands in build-dist\Debug; the exe, its PDB and the engine DLLs are then placed in
+rem dist\game, so a launcher can point its game folder at dist\game and run the debug build with symbols.
 pushd "%~dp0.."
 
-rem --- Windows equivalent of "rm -rf build-dist/Debug" ---
-set "TARGET=%CD%\build-dist\Debug"
-if exist "%TARGET%" rmdir /s /q "%TARGET%"
+set "CFG=Debug"
+set "OUTDIR=dist\game"
+set "GAMEDIR=C:\dev\projects\github\pluto_t5_full_game"
+
+rem --- Windows equivalent of "rm -rf build-dist/Debug": a stale Debug folder cannot survive a rerun ---
+if exist "build-dist\%CFG%" rmdir /s /q "build-dist\%CFG%"
 
 set UseEnv=true
 cmake -S . -B build-dist -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Microsoft DirectX SDK (June 2010)"
-cmake --build build-dist --config Debug
-powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game" -OutDir "build-dist\Debug"
+if errorlevel 1 goto failed
 
+cmake --build build-dist --config %CFG%
+if errorlevel 1 goto failed
+
+rem --- dist\game from scratch: setup.ps1 copies the DLLs, localization.txt and the runtimes the exe needs ---
+if exist "%OUTDIR%" (
+  rmdir /s /q "%OUTDIR%"
+  if exist "%OUTDIR%" (
+    echo Cannot remove "%OUTDIR%" - close the game or a debugger that is still using it, then run again.
+    goto failed
+  )
+)
+if not exist "%OUTDIR%" md "%OUTDIR%"
+if not exist "%OUTDIR%" (
+  echo Cannot create "%OUTDIR%" - check the path and the permissions.
+  goto failed
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "%GAMEDIR%" -OutDir "%OUTDIR%"
+if errorlevel 1 goto failed
+
+rem --- the Debug exe and its symbols, next to those DLLs ---
+copy /y "build-dist\%CFG%\BO1Zombies.exe" "%OUTDIR%\BO1Zombies.exe" >nul
+if errorlevel 1 goto failed
+if exist "build-dist\%CFG%\BO1Zombies.pdb" copy /y "build-dist\%CFG%\BO1Zombies.pdb" "%OUTDIR%\BO1Zombies.pdb" >nul
+if exist "build-dist\%CFG%\BO1Zombies_profile.exe" copy /y "build-dist\%CFG%\BO1Zombies_profile.exe" "%OUTDIR%\BO1Zombies_profile.exe" >nul
+
+echo.
+echo DEBUG build ready: %CD%\%OUTDIR%\BO1Zombies.exe
 popd
 endlocal
+exit /b 0
+
+:failed
+echo.
+echo Build failed - see the messages above.
+popd
+endlocal
+exit /b 1

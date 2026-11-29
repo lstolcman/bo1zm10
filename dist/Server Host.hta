@@ -17,7 +17,7 @@
   h1 { font-size: 18px; font-weight: 600; color: #e8c170; margin: 0 0 3px 0; }
   .sub { color: #868d95; font-size: 12px; margin: 0 0 12px 0; }
   table.layout { border-collapse: collapse; width: 100%; table-layout: fixed; }
-  td.side { width: 530px; vertical-align: top; padding: 0 14px 0 0; }
+  td.side { width: 800px; vertical-align: top; padding: 0 14px 0 0; }
   td.maps { vertical-align: top; padding: 0; }
   fieldset { border: 1px solid #2c3238; background: #1a1d21; border-radius: 6px; margin: 0 0 10px 0; padding: 6px 10px 9px 10px; }
   fieldset.off, div.off { opacity: 0.4; }
@@ -67,12 +67,12 @@
   var HERE = FSO.GetParentFolderName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
 
   // Folders the Paths boxes fall back to: relative to this HTA, so a moved or copied dist still works.
-  var DEF_GAME = "..\\build-dist\\Release";
-  var DEF_ASSETS = "..\\..\\pluto_t5_full_game";
+  var DEF_GAME = "game";
+  var DEF_ASSETS = "pluto_t5_full_game";
 
   var MAPDIR = HERE + "\\maps";
   var MODS = "kbcoop task8shots"; // same list as the batch launchers (task10lobby is for the LAN lobby, not +connect)
-  var BASE_W = 1540, BASE_H = 1185; // tall enough for the side panel and the map grid without a scrollbar
+  var BASE_W = 1540, BASE_H = 1240; // tall enough for the side panel and the map grid without a scrollbar
   var SCALE = 1;
   var MAPS = [];
 
@@ -294,6 +294,7 @@
       parts.push("player " + cleanName(el("pname").value));
     }
     parts.push("min players " + readMin());
+    parts.push(radioVal("latejoin") === "0" ? "late joiners spectate" : "late joiners spawn now");
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
   }
@@ -360,6 +361,7 @@
       game: el("game").value,
       assets: el("assets").value,
       minplayers: readMin(),
+      latejoin: radioVal("latejoin") === "0" ? 0 : 1,
       dedicated: el("dedicated").checked ? true : false,
       win: radioVal("win"),
       quality: radioVal("quality"),
@@ -417,7 +419,7 @@
     return false;
   }
 
-  var SETTINGS_KEYS = ["pname", "bindip", "port", "game", "assets", "minplayers", "dedicated", "win", "quality", "res"];
+  var SETTINGS_KEYS = ["pname", "bindip", "port", "game", "assets", "minplayers", "latejoin", "dedicated", "win", "quality", "res"];
 
   // A file from an older build (missing keys) or one with unknown keys is rewritten in the current form.
   function settingsOutdated(st) {
@@ -441,6 +443,9 @@
     if (n >= 1 && n <= 10) el("minplayers").value = n; else all = false;
     if (typeof st.game === "string" && st.game !== "") el("game").value = st.game; else all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets; else all = false;
+    // bo1_late_join_mode: 1 (spawn now) or 0 (spectate) - a bare "!st.latejoin" would reject the 0
+    var lj = String(st.latejoin);
+    if ((lj !== "0" && lj !== "1") || !setRadio("latejoin", lj)) all = false;
     if (st.dedicated === true || st.dedicated === false) el("dedicated").checked = st.dedicated; else all = false;
     if (!st.win || !setRadio("win", st.win)) all = false;
     if (!st.quality || !setRadio("quality", st.quality)) all = false;
@@ -595,7 +600,7 @@
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
     p.push("bo1_expectedplayers " + n);
-    p.push("bo1_late_join_mode 1");
+    p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
     p.push("g_inactivity 0");  // important - dont kick for inactivity
     if (dedicated) p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
 
@@ -695,6 +700,13 @@
             <span class="noteInline">1 - 10, default 1</span>
           </div>
           <div class="note">Sets bo1_expectedplayers: the round starts when this many players are connected. The loaded join-window mod can still start the round earlier, so this is a soft gate.</div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Late joiners</legend>
+          <label class="opt"><input type="radio" name="latejoin" value="1" checked onclick="update()"> Join immediately (bo1_late_join_mode 1)</label>
+          <label class="opt"><input type="radio" name="latejoin" value="0" onclick="update()"> Spectator until the round ends (bo1_late_join_mode 0)</label>
+          <div class="note">A player who connects after the round has started. Immediately = spawned into the running round; spectator = the mod's own default, waits for the next end of round.</div>
         </fieldset>
 
         <fieldset id="fsWin">

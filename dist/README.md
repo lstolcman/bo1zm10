@@ -4,7 +4,7 @@ The three `.hta` launchers start the local build at `build-dist\Release` with th
 
 They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
 
-The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE.BAT` stays because it is the one-shot build.
+The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` stay: they are the one-shot builds, and both stage the runnable copy into `dist\game` (see [COMPILING.md](COMPILING.md)).
 
 ## Files
 
@@ -12,7 +12,13 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 |---|---|
 | `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
 | `Server Join.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, and the same game / assets folder boxes. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
-| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in the 5-per-row, 25 px-gap grid of the old `dev\Run All Clients.bat`. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. |
+| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 5-per-row, 25 px-gap grid. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. |
+
+### Builds
+
+`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes and `localization.txt`. Whichever script ran last is what `dist\game` holds.
+
+The launchers' built-in game folder is `..\build-dist\Release`, which is CMake's raw output: the exe and PDB, but not those DLLs. So after a build, set **Game folder** in a launcher to `dist\game` (browse to it or paste `game`) — the choice is saved per launcher, and the launch check then finds the exe where the DLLs are.
 
 ### `Server Host.hta` and `Server Join.hta`
 
@@ -21,10 +27,11 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Control | Value passed |
 |---|---|
 | Map picture click (host) | `+devmap <map>`, where `<map>` is the picture file name without `.jpg` (`zombie_theater` for Kino der Toten) |
-| Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, minimized console (the `Host Dedicated.bat` behaviour) |
+| Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, minimized console (the removed `Host Dedicated.bat` behaviour) |
 | Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
 | Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
 | Minimum players to start a round (1-10, default 1) | `+set bo1_expectedplayers <n>` |
+| Late joiners (host) | `+set bo1_late_join_mode 1` (**the default here**) = a player who connects after the round started is spawned into that round; `0` = they spectate until the next round end (the mod's own default). See `docs/task56-late-join-mode.md` |
 | Game folder / Assets folder (both) | `+set fs_b "<game>"` + `+set fs_h "<game>"` and `+set fs_cdpath "<assets>"`. The game folder must contain `BO1Zombies.exe`. Defaults are `..\build-dist\Release` and `..\..\pluto_t5_full_game`, read from the HTA's own folder |
 | Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join.hta` |
 | Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`). Medium is the default in `Server Join.hta` until you pick a quality |
@@ -52,6 +59,7 @@ Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.
   "bindip": "0.0.0.0",
   "port": 3074,
   "minplayers": 1,
+  "latejoin": 1,
   "dedicated": true,
   "win": "windowed",
   "quality": "low",
@@ -78,16 +86,16 @@ A file from an older build is read for whatever still applies: missing keys, unk
 
 ### `Join server DEBUG.hta` — 1 to 10 clients on one PC
 
-Replaces `dev\Run All Clients.bat` and `dev\grid_runs\` with a window: pick the client count, press one button, get that many clients.
+Replaces the removed `dev\Run All Clients.bat` and `dev\grid_runs\` scripts with a window: pick the client count, press one button, get that many clients.
 
 | Control | Value passed |
 |---|---|
 | Clients to start (1-10, default 1) | one process per player, `+set name "Player N"` for each; there is no name box, the number is the name |
-| Grid | `COLS=5`, `DECOR_W=20`, `DECOR_H=55`, `MARGIN=25` as in `dev\grid_runs\Run.bat`: `STEP_X = width + 20 + 25`, `STEP_Y = height + 55 + 25`, first window at `(0,0)` |
+| Grid | `COLS=5`, `DECOR_W=20`, `DECOR_H=55`, `MARGIN=25` as in the old `dev\grid_runs\Run.bat`: `STEP_X = width + 20 + 25`, `STEP_Y = height + 55 + 25`, first window at `(0,0)` |
 | Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (685x560 or 845x680) |
-| Quality (ultra low default, high) | ultra low = the `Join.bat` groups (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `players\config.cfg` decides |
+| Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `players\config.cfg` decides |
 | Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
-| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the dev scripts used `192.168.1.21` |
+| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the removed dev scripts used `192.168.1.21` |
 | Game / assets folders | the same two boxes as the other launchers, feeding `+set fs_b` / `fs_h` / `fs_cdpath` |
 | Start button | `Start N client(s)`; the status box lists every window position plus the first full command line |
 
@@ -102,18 +110,18 @@ If a script error ever happens, its message, line and character are written to `
 
 The minimum-players box is a soft gate: `bo1_expectedplayers` is the exact connected count the round waits for (`src/qcommon/common.cpp:2408`, default 1), but with `task8shots` the join-freeze window can start the round with whoever is connected (see the `sp_minplayers` section below). There is no cvar for a strict "never start under N" rule.
 
-The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. Both windows are sized to their content (620x1140 base for the join, 1140x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
+The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. All three windows are sized to their content (1120x1140 base for the join, 1120x1180 for the debug launcher, 1540x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
 
 ## How the launchers are built
 
-Each launcher builds the same argument groups in the same order: boot (`bo1_zombies`, name, `logfile 2`, client flags), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` 10, `bo1_expectedplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()`; everything else comes from the panels.
+Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, client flags), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` 10, `bo1_expectedplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()`; everything else comes from the panels.
 
 | Launcher | Covers |
 |---|---|
-| `Server Host.hta`, a map picture click | `Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `dev\Host N Players.bat` (map = the picture, players = the Minimum players box) |
-| `Server Host.hta`, Dedicated server ticked | `Host Dedicated.bat` (`+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console) |
-| `Server Join.hta` | `Join.bat`, `dev\Join Ryzen.bat` (name, IP and port are boxes) |
-| `Join server DEBUG.hta` | `dev\Run All Clients.bat`, `dev\grid_runs\Run*.bat`, `dev\Join Player N.bat` (client count and grid in one window) |
+| `Server Host.hta`, a map picture click | the removed `Host Menu.bat` / `Host.bat` / `Host Auto Map.bat` / `dev\Host N Players.bat` (map = the picture, players = the Minimum players box) |
+| `Server Host.hta`, Dedicated server ticked | the removed `Host Dedicated.bat` (`+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console) |
+| `Server Join.hta` | the removed `Join.bat` / `dev\Join Ryzen.bat` (name, IP and port are boxes) |
+| `Join server DEBUG.hta` | the removed `dev\Run All Clients.bat` / `dev\grid_runs\Run*.bat` / `dev\Join Player N.bat` (client count and grid in one window) |
 
 Video is chosen in the **Window** / **Quality** / **Resolution** panels instead of the old `PROFILE` variable: fullscreen sets `r_mode` + `r_displayRefresh "60 Hz"`, windowed sets `r_customMode` + `vid_xpos`/`vid_ypos 0`, and **Low** is the same minimal graphics set the batch files applied.
 
@@ -126,7 +134,7 @@ Video is chosen in the **Window** / **Quality** / **Resolution** panels instead 
 
 ### Dedicated server
 
-Ticking **Dedicated server** in `Server Host.hta` starts the game as a minimized console server, the way `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). Tick it with nothing on the left and the console is still there; the server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. Clients join with `Server Join.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
+Ticking **Dedicated server** in `Server Host.hta` starts the game as a minimized console server, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). Tick it with nothing on the left and the console is still there; the server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. Clients join with `Server Join.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
 
 ## Why these cvars
 
