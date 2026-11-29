@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>BO1 Zombies - Server Join</title>
+<HTA:APPLICATION
+    ID="Bo1ServerJoin"
+    APPLICATIONNAME="BO1 Zombies Server Join"
+    BORDER="thick"
+    SCROLL="yes"
+    SINGLEINSTANCE="yes"
+/>
+<style>
+  html { background: #15171a; overflow-x: hidden; }
+  body { box-sizing: border-box; font-family: Segoe UI, Tahoma, sans-serif; font-size: 13px; background: #15171a; color: #e4e6e8; margin: 0; padding: 14px; }
+  h1 { font-size: 18px; font-weight: 600; color: #e8c170; margin: 0 0 3px 0; }
+  .sub { color: #868d95; font-size: 12px; margin: 0 0 12px 0; }
+  fieldset { border: 1px solid #2c3238; background: #1a1d21; border-radius: 6px; margin: 0 0 10px 0; padding: 6px 10px 9px 10px; }
+  legend { color: #4cc2ff; font-weight: 600; padding: 0 4px; }
+  label.opt { display: block; padding: 2px 0; cursor: pointer; }
+  label.opt:hover { color: #fff; }
+  label.field { display: block; margin: 6px 0 2px 0; color: #b9c0c7; }
+  input[type="radio"], input[type="checkbox"] { vertical-align: middle; margin: 0 6px 0 0; cursor: pointer; }
+  input[type="text"], input[type="number"] { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
+  input[type="number"] { width: 90px; }
+  .note { color: #7c848d; font-size: 11px; line-height: 1.5; margin-top: 6px; }
+  .noteInline { color: #7c848d; font-size: 11px; }
+  button { display: block; width: 100%; margin: 2px 0 10px 0; padding: 9px 0; font-family: Segoe UI, Tahoma, sans-serif; font-size: 15px; font-weight: 600; color: #fff; background: #2f6f45; border: 1px solid #4c9a68; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #38804f; }
+  .summary { color: #9aa4ad; font-size: 11.5px; margin: 0 0 9px 0; }
+  .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
+  .status.err { color: #f09a9a; border-color: #5a2a2a; }
+  /* one folder per row: the box takes the width, the Browse button keeps its own */
+  table.paths { border-collapse: collapse; width: 100%; }
+  table.paths td { padding: 0; vertical-align: middle; }
+  table.paths td.btn { width: 1%; padding-left: 6px; white-space: nowrap; }
+  button.mini { display: inline-block; width: auto; margin: 0; padding: 5px 9px; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px; font-weight: 600; color: #dbe6ef; background: #2a333c; border: 1px solid #3f4b57; border-radius: 4px; cursor: pointer; }
+  button.mini:hover { background: #34404b; }
+</style>
+
+<script language="JScript">
+  // A script error leaves its details next to the settings file: the dialog's "line 412" alone is not
+  // enough to fix anything. The dialog itself still appears.
+  window.onerror = function (msg, url, line, col) {
+    try {
+      var p = settingsPath();
+      if (p) writeTextFile(FSO.GetParentFolderName(p) + "\\launcher-error.txt",
+        "message: " + msg + "\r\nline: " + line + "  character: " + col + "\r\nfile: " + url + "\r\n");
+    } catch (e) { }
+    return false;
+  };
+
+  // Client launcher: the client argument groups plus the window / quality / resolution choices.
+  // First run (no saved settings) opens fullscreen at medium quality; from then on the saved values win,
+  // so a quality picked once - in the launcher or in the game's own players\config.cfg with High - stays.
+  var FSO = new ActiveXObject("Scripting.FileSystemObject");
+  var HERE = FSO.GetParentFolderName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
+
+  // Folders the Paths boxes fall back to: relative to this HTA, so a moved or copied dist still works.
+  var DEF_GAME = "..\\build-dist\\Release";
+  var DEF_ASSETS = "..\\..\\pluto_t5_full_game";
+
+  var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
+  var BASE_W = 1120, BASE_H = 1140; // tall enough for all six panels without a scrollbar
+  var SCALE = 1;
+
+  function el(id) { return document.getElementById(id); }
+
+  function say(text, isErr) {
+    var s = el("status");
+    s.className = isErr ? "status err" : "status";
+    s.innerText = text;
+  }
+
+  // The HTA is DPI aware (one CSS pixel is one device pixel), so a 150% display needs the body zoomed to
+  // look normal. Body zoom scales text and layout; documentElement zoom blanks the page in MSHTA. A zoomed
+  // body keeps its unzoomed width, so it is pinned to the window in zoomed units.
+  function applyScale() {
+    if (SCALE > 1) document.body.style.zoom = SCALE;
+    var cw = document.documentElement.clientWidth;
+    if (SCALE > 1 && cw > 0) document.body.style.width = Math.round(cw / SCALE) + "px";
+  }
+
+  function fitWindow() {
+    var w = Math.round(BASE_W * SCALE), h = Math.round(BASE_H * SCALE);
+    // Never larger than the screen: a small display keeps its scrollbar instead of a window bigger than
+    // the desktop (screen sizes here are device pixels, like w and h).
+    if (h > screen.availHeight - 40) h = screen.availHeight - 40;
+    if (w > screen.availWidth - 40) w = screen.availWidth - 40;
+    window.resizeTo(w, h);
+    try {
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2.5);
+      window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
+    } catch (e) { }
+  }
+
+  function nativeRes() {
+    return screen.width + "x" + screen.height;
+  }
+
+  function radioVal(name) {
+    var r = document.getElementsByName(name);
+    for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+    return "";
+  }
+
+  // --- game and assets folders ------------------------------------------------------------
+  // The Paths boxes hold a folder. Empty means the built-in default (relative to this HTA); a relative
+  // value typed into a box is read from this HTA's folder too, while "C:\..." and "\\server\share" are
+  // used as they are.
+  var pathNotes = []; // folders from the saved file that were gone, reported in the status line
+
+  function isAbsPath(s) {
+    return /^[a-zA-Z]:[\\\/]/.test(s) || /^\\\\/.test(s);
+  }
+
+  function absFolder(value, def) {
+    var s = (value === undefined || value === null) ? "" : String(value);
+    s = s.replace(/^\s+|\s+$/g, "").replace(/^"+|"+$/g, "").replace(/\s+$/g, ""); // a pasted "C:\path" keeps its quotes
+    s = s.replace(/[\\\/]+$/, ""); // a trailing separator is not part of the folder name
+    if (/^[a-zA-Z]:$/.test(s)) s = s + "\\"; // "C:" typed for a drive root
+    if (s === "") s = def;
+    if (!isAbsPath(s)) s = HERE + "\\" + s;
+    try { return FSO.GetAbsolutePathName(s); } catch (e) { return s; }
+  }
+
+  // A folder remembered in an older location is replaced by the default when it no longer exists,
+  // which keeps a copied dist folder usable; the swap is reported, never silent.
+  function loadFolder(value, def, label) {
+    var p = absFolder(value, def);
+    if (value && !FSO.FolderExists(p)) {
+      var d = absFolder("", def);
+      if (d !== p && FSO.FolderExists(d)) {
+        pathNotes.push(label + " from the saved settings is gone (" + p + "), using " + d);
+        return d;
+      }
+    }
+    return p;
+  }
+
+  function gameDir() { return absFolder(el("game").value, DEF_GAME); }
+  function assetsDir() { return absFolder(el("assets").value, DEF_ASSETS); }
+  function exePath() { return gameDir() + "\\BO1Zombies.exe"; }
+
+  // The Windows folder dialog: the resizable version (BIF_NEWDIALOGSTYLE) with a Folder box you can
+  // paste a path into, folders only, and no root folder, so every drive and the network stay reachable.
+  var BROWSE_FLAGS = 0x50 | 0x01; // new style | edit box | folders only
+
+  function browseFolder(id, title) {
+    var f = null;
+    try {
+      f = new ActiveXObject("Shell.Application").BrowseForFolder(0, title, BROWSE_FLAGS);
+    } catch (e) {
+      say("The folder picker could not open:\r\n" + e.message + "\r\n\r\nType or paste the folder path into the box.", true);
+      return;
+    }
+    if (f && f.Self) { el(id).value = f.Self.Path; update(); }
+  }
+
+  // What a start needs: the exe in the game folder and the assets folder itself.
+  function pathProblem() {
+    if (!FSO.FolderExists(gameDir())) return "Game folder not found:\r\n" + gameDir();
+    if (!FSO.FileExists(exePath())) return "BO1Zombies.exe is not in the game folder:\r\n" + gameDir();
+    if (!FSO.FolderExists(assetsDir())) return "Assets folder not found:\r\n" + assetsDir();
+    return "";
+  }
+
+  function sets(pairs) {
+    var out = [];
+    for (var i = 0; i < pairs.length; i++) out.push("+set " + pairs[i]);
+    return out.join(" ");
+  }
+
+  function videoPairs() {
+    var res = radioVal("res");
+    if (res === "native") res = nativeRes();
+    var p = [];
+    if (radioVal("win") === "fullscreen") {
+      p.push("r_fullscreen 1");
+      p.push("r_mode \"" + res + "\"");
+      p.push("r_displayRefresh \"60 Hz\"");
+    } else {
+      p.push("r_fullscreen 0");
+      p.push("r_borderless 0");
+      p.push("r_customMode \"" + res + "\"");
+      p.push("vid_xpos 0");
+      p.push("vid_ypos 0");
+    }
+    return p;
+  }
+
+  function qualityPairs(q) {
+    if (q === "low") {
+      return ["r_aaSamples 1", "r_vsync 0", "com_maxfps 30",
+              "r_picmip_manual 1", "r_picmip 3", "r_lodBiasRigid 4", "r_lodBiasSkinned 4", "r_normalMap Flat",
+              "r_distortion 0", "r_dof_enable 0", "fx_draw 0", "r_fog 0", "r_fog_disable 1",
+              "r_enableDlights 0", "r_heroLighting 0",
+              "r_bloomExpansionSource 0", "r_motionblur_enable 0", "r_filmTweakEnable 0",
+              "r_flashLightShadows 0", "r_spotLightShadows 0", "r_enablePlayerShadow 0", "sm_enable 0"];
+    }
+    if (q === "medium") {
+      return ["r_aaSamples 1", "r_vsync 0", "com_maxfps 60",
+              "r_picmip_manual 1", "r_picmip 1", "r_lodBiasRigid 0", "r_lodBiasSkinned 0",
+              "r_distortion 0", "r_dof_enable 0", "r_motionblur_enable 0", "r_filmTweakEnable 0"];
+    }
+    return []; // high: players\config.cfg decides
+  }
+
+  // A value typed into a text box must not be able to inject another command (+ / ;) or break a quote.
+  function cleanName(v) {
+    var s = String(v).replace(/["'+;]/g, "").replace(/^\s+|\s+$/g, "");
+    return s === "" ? "Player" : s;
+  }
+
+  // The Windows account name, used as the starting player name. The environment variable needs no extra
+  // COM object; the profile folder name covers the rare case where %USERNAME% is missing.
+  function systemUserName() {
+    var n = "";
+    try { n = new ActiveXObject("WScript.Shell").ExpandEnvironmentStrings("%USERNAME%"); } catch (e) { }
+    if (!n || n === "%USERNAME%") {
+      try { n = FSO.GetFileName(new ActiveXObject("WScript.Shell").ExpandEnvironmentStrings("%USERPROFILE%")); } catch (e2) { }
+    }
+    if (n === "%USERPROFILE%") n = "";
+    return cleanName(n);
+  }
+
+  function readPort() {
+    var p = parseInt(el("port").value, 10);
+    return (isNaN(p) || p < 1 || p > 65535) ? 0 : p;
+  }
+
+  function readUtf8(path) {
+    var s = new ActiveXObject("ADODB.Stream");
+    s.Type = 2;
+    s.Charset = "utf-8";
+    s.Open();
+    s.LoadFromFile(path);
+    var t = s.ReadText();
+    s.Close();
+    return t;
+  }
+
+  // --- settings: Documents\BO1Zombies\launcher_client.json -------------------------------------
+  // Polled twice a second: writing on every keystroke would hammer the disk, and a one-shot delay
+  // loses the last edit when the window is closed early. Only a real change is written. A missing or
+  // hand-broken file is ignored, so the defaults above always apply and nothing can stop the launcher.
+  var SETTINGS_FILE = "launcher_client.json";
+  var saveArmed = false;
+  var lastSaved = ""; // last text written, so the poll skips unchanged values
+  var pollTimer = null;
+
+  function settingsPath() {
+    var base = "";
+    try { base = new ActiveXObject("WScript.Shell").SpecialFolders("MyDocuments"); } catch (e) { }
+    if (!base) {
+      try { base = new ActiveXObject("WScript.Shell").ExpandEnvironmentStrings("%USERPROFILE%") + "\\Documents"; } catch (e2) { }
+    }
+    if (!base) return "";
+    return base + "\\BO1Zombies\\" + SETTINGS_FILE;
+  }
+
+  function toJson(o) {
+    if (typeof JSON !== "undefined" && JSON.stringify) return JSON.stringify(o, null, 2);
+    var out = [];
+    for (var k in o) {
+      var v = o[k];
+      out.push("  \"" + k + "\": " + (typeof v === "string"
+        ? "\"" + v.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\""
+        : v));
+    }
+    return "{\r\n" + out.join(",\r\n") + "\r\n}\r\n";
+  }
+
+  function loadSettings() {
+    var path = settingsPath();
+    if (!path || !FSO.FileExists(path)) return null;
+    try {
+      var text = readUtf8(path).replace(/^\uFEFF/, "");
+      var o = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
+      return (o && typeof o === "object") ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function collectSettings() {
+    return {
+      pname: el("pname").value,
+      hostip: el("hostip").value,
+      port: readPort() || 3074,
+      game: el("game").value,
+      assets: el("assets").value,
+      win: radioVal("win"),
+      quality: radioVal("quality"),
+      res: radioVal("res")
+    };
+  }
+
+  // Twice a second: build the current settings, and write only if they differ from the last write.
+  function pollSettings() {
+    if (!saveArmed) return;
+    try {
+      var text = toJson(collectSettings());
+      if (text !== lastSaved) writeSettings(text);
+    } catch (e) { }
+  }
+
+  function saveSettings() {
+    try { writeSettings(toJson(collectSettings())); } catch (e) { }
+  }
+
+  function writeTextFile(path, text) {
+    var dir = FSO.GetParentFolderName(path);
+    if (!FSO.FolderExists(dir)) FSO.CreateFolder(dir);
+    var s = new ActiveXObject("ADODB.Stream");
+    s.Type = 2;
+    s.Charset = "utf-8";
+    s.Open();
+    s.WriteText(text);
+    s.SaveToFile(path, 2);
+    s.Close();
+  }
+
+  function writeSettings(text) {
+    var path = settingsPath();
+    if (!path) return;
+    lastSaved = text; // set first: a path that always fails is not retried on every poll
+    try {
+      writeTextFile(path, text);
+    } catch (e) {
+      // a failed write must not break the launcher, but it must not be silent either
+      try { say("Settings could not be saved:\r\n" + path + "\r\n" + e.message, true); } catch (e2) { }
+    }
+  }
+
+  // Backstop: closing right after an edit, or an edit that never fired a keyup, still gets written.
+  function saveOnClose() {
+    pollSettings();
+  }
+
+  function setRadio(name, value) {
+    var r = document.getElementsByName(name);
+    for (var i = 0; i < r.length; i++) {
+      if (r[i].value === value) { r[i].checked = true; return true; }
+    }
+    return false;
+  }
+
+  var SETTINGS_KEYS = ["pname", "hostip", "port", "game", "assets", "win", "quality", "res"];
+
+  // A file from an older build (missing keys) or one with unknown keys is rewritten in the current form.
+  function settingsOutdated(st) {
+    var i, k;
+    for (i = 0; i < SETTINGS_KEYS.length; i++) if (!(SETTINGS_KEYS[i] in st)) return true;
+    for (k in st) {
+      var known = false;
+      for (i = 0; i < SETTINGS_KEYS.length; i++) if (SETTINGS_KEYS[i] === k) { known = true; break; }
+      if (!known) return true;
+    }
+    return false;
+  }
+
+  // Applies what is usable and returns false when something had to be dropped.
+  function applySettings(st) {
+    var all = true;
+    if (typeof st.hostip === "string" && st.hostip !== "") el("hostip").value = st.hostip; else all = false;
+    var p = parseInt(st.port, 10);
+    if (p >= 1 && p <= 65535) el("port").value = p; else all = false;
+    if (typeof st.game === "string" && st.game !== "") el("game").value = st.game; else all = false;
+    if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets; else all = false;
+    if (!st.win || !setRadio("win", st.win)) all = false;
+    if (!st.quality || !setRadio("quality", st.quality)) all = false;
+    if (!st.res || !setRadio("res", st.res)) all = false;
+    return all;
+  }
+
+  function settingsHint() {
+    var p = settingsPath();
+    return p ? "\r\nSettings: " + p : "";
+  }
+
+  function update() {
+    var res = radioVal("res");
+    el("nativeLabel").innerText = "(" + nativeRes() + ")";
+    var parts = [];
+    parts.push(el("pname").value === "" ? "Player" : el("pname").value);
+    parts.push(el("hostip").value === "" ? "?" : el("hostip").value + ":" + el("port").value);
+    parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
+    parts.push(res === "native" ? "native " + nativeRes() : res);
+    parts.push("quality " + radioVal("quality"));
+    el("summary").innerText = "Next join: " + parts.join("  |  ");
+  }
+
+  function startJoin() {
+    var pname = cleanName(el("pname").value);
+    var ip = String(el("hostip").value).replace(/[\s"'+;]/g, "");
+    var port = readPort();
+
+    if (!ip) { say("Enter the host IP (or host name).", true); el("hostip").focus(); return; }
+    if (!port) { say("Port must be a number from 1 to 65535.", true); el("port").focus(); return; }
+    var bad = pathProblem();
+    if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
+
+    el("pname").value = pname;
+
+    var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
+
+    var p = [];
+    p.push("bo1_zombies 1");
+    p.push("name \"" + pname + "\"");
+    p.push("logfile 2");
+    p.push("bo1_pureclient 1");
+    p.push("bo1_assert_nonfatal 1");
+    p.push("fs_b \"" + GAME + "\"");
+    p.push("fs_h \"" + GAME + "\"");
+    p.push("fs_cdpath \"" + ASSETS + "\"");
+    p.push("fs_mods \"" + MODS + "\"");
+    p.push("sv_maxclients 10");
+    p.push("com_maxclients 10");
+
+    var parts = [sets(p), sets(videoPairs())];
+    var gfx = sets(qualityPairs(radioVal("quality")));
+    if (gfx) parts.push(gfx);
+    parts.push("+wait 300 +connect " + ip + ":" + port); // the connect command must stay last
+    var cmd = "\"" + EXE + "\" " + parts.join(" ");
+
+    saveSettings(); // remember exactly what was used
+
+    try {
+      var sh = new ActiveXObject("WScript.Shell");
+      sh.CurrentDirectory = GAME;
+      sh.Run(cmd, 1, false);
+    } catch (e) {
+      say("Could not start the game:\r\n" + e.message + "\r\n\r\n" + cmd, true);
+      return;
+    }
+
+    var res = radioVal("res");
+    say("Joining " + ip + ":" + port + " as " + pname + " (" +
+        (radioVal("win") === "fullscreen" ? "fullscreen " + (res === "native" ? nativeRes() : res) : "windowed " + (res === "native" ? nativeRes() : res)) +
+        ", quality " + radioVal("quality") + ").\r\n\r\n" + cmd);
+  }
+
+  function init() {
+    SCALE = (screen.deviceXDPI && screen.deviceXDPI > 96) ? screen.deviceXDPI / 96 : 1;
+    if (window.devicePixelRatio > SCALE) SCALE = window.devicePixelRatio;
+    applyScale();
+    fitWindow();
+    window.onresize = applyScale;
+    setTimeout(applyScale, 0); // the window size is only known after the resize above
+    var st = loadSettings();
+    var normalise = false, haveName = false;
+    if (st) {
+      if (typeof st.pname === "string" && st.pname !== "") { el("pname").value = st.pname; haveName = true; }
+      else normalise = true;
+      if (!applySettings(st)) normalise = true;
+      if (settingsOutdated(st)) normalise = true;
+    }
+    if (!haveName) el("pname").value = systemUserName();
+    el("game").value = loadFolder(st ? st.game : "", DEF_GAME, "Game folder");
+    el("assets").value = loadFolder(st ? st.assets : "", DEF_ASSETS, "Assets folder");
+    update();
+    saveArmed = true; // from here on the current values are the user's and get written back
+    lastSaved = toJson(collectSettings()); // opening and closing without a change writes nothing
+    pollTimer = setInterval(pollSettings, 500);
+    window.onbeforeunload = saveOnClose; // closing keeps the last edit too
+    if (normalise) saveSettings(); // an outdated file is rewritten in the current form
+    var bad = pathProblem();
+    if (bad) say(bad + "\r\n\r\nUse Browse in Game and assets folders to point at the install.", true);
+    else say("Ready. Set the host address, then press Join.");
+    el("status").innerText += settingsHint();
+    if (pathNotes.length) el("status").innerText += "\r\n" + pathNotes.join("\r\n");
+  }
+</script>
+</head>
+
+<body onload="init()">
+  <h1>Black Ops Zombies - Server Join</h1>
+  <div class="sub">Join a host or dedicated server over the LAN.</div>
+
+  <fieldset>
+    <legend>Join target</legend>
+    <label class="field" for="pname">Player name</label>
+    <input type="text" id="pname" value="Player" onkeyup="update()">
+    <label class="field" for="hostip">Host IP or name</label>
+    <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()">
+    <label class="field" for="port">Port</label>
+    <input type="number" id="port" value="3074" min="1" max="65535" onkeyup="update()">
+    <div class="note">127.0.0.1 joins a server on this PC; for another machine use the host's LAN address. The player name starts as your Windows user name.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Window</legend>
+    <label class="opt"><input type="radio" name="win" value="windowed" onclick="update()"> Windowed</label>
+    <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Not windowed (fullscreen)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Quality</legend>
+    <label class="opt"><input type="radio" name="quality" value="low" onclick="update()"> Low - the verified minimal set</label>
+    <label class="opt"><input type="radio" name="quality" value="medium" checked onclick="update()"> Medium</label>
+    <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
+    <div class="note">Medium is the default until you pick a quality; after that the saved choice is used.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Resolution</legend>
+    <label class="opt"><input type="radio" name="res" value="640x480" onclick="update()"> 640 x 480</label>
+    <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
+    <label class="opt"><input type="radio" name="res" value="1024x768" onclick="update()"> 1024 x 768</label>
+    <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
+    <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
+    <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Game and assets folders</legend>
+    <label class="field" for="game">Game folder (contains BO1Zombies.exe)</label>
+    <table class="paths"><tr>
+      <td><input type="text" id="game" onkeyup="update()"></td>
+      <td class="btn"><button class="mini" onclick="browseFolder('game', 'Select the folder that contains BO1Zombies.exe')">Browse...</button></td>
+    </tr></table>
+    <label class="field" for="assets">Assets folder (pluto_t5_full_game)</label>
+    <table class="paths"><tr>
+      <td><input type="text" id="assets" onkeyup="update()"></td>
+      <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder (pluto_t5_full_game)')">Browse...</button></td>
+    </tr></table>
+    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if BO1Zombies.exe or the assets folder is missing.</div>
+  </fieldset>
+
+  <div id="summary" class="summary"></div>
+  <button onclick="startJoin()">Join server</button>
+  <div id="status" class="status">Loading...</div>
+</body>
+</html>
+
+

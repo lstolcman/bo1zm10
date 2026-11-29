@@ -1,54 +1,132 @@
 # BO1 Zombies — 640x480 windowed, ultra minimal launchers
 
-These files launch the local build at `build-koledzy\Release` with a 640x480 window and the verified low-spec settings. Game assets are read from the relative path `..\..\pluto_t5_full_game` (one level above the repo folder). Clients join with `+connect`, so the `task10lobby` mod is not loaded.
+The three `.hta` launchers start the local build at `build-dist\Release` with the verified argument groups and the low-spec settings. Game assets are read from the relative path `..\..\pluto_t5_full_game` (one level above the repo folder). Clients join with `+connect`, so the `task10lobby` mod is not loaded.
 
-The batch files use `%~dp0`, so they work from any current directory. Nothing is copied or installed; they only change to the build folder and run `BO1Zombies.exe`. To rebuild the game first, see [COMPILING.md](COMPILING.md).
+They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
+
+The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE.BAT` stays because it is the one-shot build.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `Host.bat` | Thin wrapper that passes `+devmap` to `Host Menu.bat`, so the map starts immediately. `%1` = expected players (1-10), `%2` = map. |
-| `Host Auto Map.bat` | Host that starts a map from the command line (default: 1 player, `zombie_cod5_prototype`). Optional `%1` = expected players, `%2` = map. |
-| `Host 1 Player.bat` … `Host 10 Players.bat` | Ten wrappers that pass their player count to `Host.bat` as a command-line variable. Pass a map name as `%1` to override the default map. |
-| `Host Menu.bat` | Single core host launcher. Run it directly for the menu; `%1` = expected players, `%2` = optional trailing commands (used by `Host.bat` for `+devmap`). |
-| `Join.bat` | Core client launcher using `+connect`. It requires `HOSTIP`, `PORT` and `PNAME` from the wrapper; it has no defaults of its own. |
-| `Join Ryzen.bat` | Wrapper that sets the Ryzen IP (`192.168.1.21`), port (`3074`) and player name, then calls `Join.bat`, the same way `Host 1 Player.bat` calls `Host.bat`. `%1` overrides the name. |
-| `Join Player 1.bat` … `Join Player 10.bat` | Ten fixed wrappers for `192.168.1.21:3074`; each name matches its player number. Pair them with `Host 1 Player.bat` … `Host 10 Players.bat`. |
+| `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
+| `Server Join.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, and the same game / assets folder boxes. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
+| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in the 5-per-row, 25 px-gap grid of the old `dev\Run All Clients.bat`. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. |
 
-## Editing the batch files
+### `Server Host.hta` and `Server Join.hta`
 
-`Host Menu.bat` is the single host core: `Host.bat` only supplies `+devmap %MAP%` as its optional `%2` argument, and the ten `Host * Player.bat` wrappers call `Host.bat`. `Join.bat` has its own copy of the groups because it needs client-only flags. Change a variable, not the launch command.
+Both are HTA applications (double-click; no install). They build the same argument groups as the batch files, so the cvars are the ones verified in this README, not new ones.
 
-| Variable | Contains |
+| Control | Value passed |
 |---|---|
-| `ROOT`, `GAME`, `EXE`, `ASSETS`, `MODS` | Paths and mod list |
-| `EXPECTED`, `MAP`, `EXTRA` | Host player count, auto-start map, optional trailing commands |
-| `HOSTIP`, `PORT`, `PNAME` | Client host address, port and player name (set by the wrapper) |
-| `A_BOOT` | Game mode, name, logging, client flags |
-| `A_PATHS` | `fs_b`, `fs_h`, `fs_cdpath`, `fs_mods` |
-| `A_NET` | `net_ip`, `net_port`, client limits, `bo1_expectedplayers` |
-| `A_WINDOW` | `r_fullscreen`, `r_borderless`, `r_customMode`, window position |
-| `A_GFX` | AA, vsync, fps cap, picmip, LOD, normal maps |
-| `A_EFFECTS` | Distortion, DOF, particles, fog, dynamic lights |
-| `A_SHADOWS` | Bloom, motion blur, film tweak, shadows, `sm_enable` |
-| `A_MAP` / `A_JOIN` | Final `+devmap` or `+connect` command |
+| Map picture click (host) | `+devmap <map>`, where `<map>` is the picture file name without `.jpg` (`zombie_theater` for Kino der Toten) |
+| Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, minimized console (the `Host Dedicated.bat` behaviour) |
+| Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
+| Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
+| Minimum players to start a round (1-10, default 1) | `+set bo1_expectedplayers <n>` |
+| Game folder / Assets folder (both) | `+set fs_b "<game>"` + `+set fs_h "<game>"` and `+set fs_cdpath "<assets>"`. The game folder must contain `BO1Zombies.exe`. Defaults are `..\build-dist\Release` and `..\..\pluto_t5_full_game`, read from the HTA's own folder |
+| Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join.hta` |
+| Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`). Medium is the default in `Server Join.hta` until you pick a quality |
+| Resolution: 640x480 / 800x600 / 1024x768 / 1366x768 / 1920x1080 / Native | the `r_customMode` or `r_mode` value; Native (the default) is the screen size the HTA reports (3840x2160 on the 4K test box) |
+| Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:3074` (this PC); use the host's LAN address from another machine |
+
+The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<picture>.jpg"`, and the title is shown under the picture; if the picture file is missing the map is listed by its title alone and still starts. If `maps\maps.json` is gone the launcher falls back to a built-in list of the eleven retail maps (title and `+devmap` name), so the map names still appear — with no `maps\` folder at all it is names only, no pictures. Any extra `.jpg` in `maps\` that the built-in list does not name is added too, titled by its file name.
+
+#### Game and assets folders
+
+Both launchers have **Game folder** (the one containing `BO1Zombies.exe`) and **Assets folder** (`pluto_t5_full_game`) boxes. The built-in defaults are `..\build-dist\Release` and `..\..\pluto_t5_full_game` **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; the resolved absolute paths are what the boxes show and what is saved.
+
+- **Browse…** opens the Windows folder dialog: the resizable variant, folders only, with the whole machine visible (Desktop, every drive, Libraries, Network) and a **Folder:** box at the bottom where a path can be typed or pasted. Cancelling leaves the box as it was.
+- A path can also be typed or pasted straight into a box. A path copied from Explorer's *Copy as path* keeps its quotes — they are stripped, a trailing `\` is dropped, and a relative path is read from the HTA's folder, so `..\build-dist\Release` still works.
+- A launch stops with a message in the status box when the game folder, `BO1Zombies.exe` or the assets folder is missing; nothing is started.
+- A saved folder that no longer exists (an old build was deleted, the folder was moved) falls back to the built-in default and the swap is reported in the status box, so the launcher never starts "nothing" silently. Both folders are saved in the settings JSON as `game` and `assets`.
+
+MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
+
+Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json` and `Documents\BO1Zombies\launcher_client.json`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+
+```json
+{
+  "pname": "Ryzen3600",
+  "bindip": "0.0.0.0",
+  "port": 3074,
+  "minplayers": 1,
+  "dedicated": true,
+  "win": "windowed",
+  "quality": "low",
+  "res": "native"
+}
+```
+
+```json
+{
+  "pname": "Player",
+  "hostip": "127.0.0.1",
+  "port": 3074,
+  "win": "fullscreen",
+  "quality": "medium",
+  "res": "native"
+}
+```
+
+The join player name starts as the Windows account name (`%USERNAME%`, `Ryzen3600` here) whenever there is no saved name yet; the field stays editable and the next save keeps whatever you put there.
+
+The first join run — no `launcher_client.json` yet — opens **not windowed (fullscreen)** at **medium** quality. From the first save onwards the file is what counts: click another quality or window mode once and every later launch starts with that, including after a launcher update. Quality you tune in the game itself lives in `players\config.cfg`; pick **High** to pass no graphics cvars at all, so that file decides.
+
+A file from an older build is read for whatever still applies: missing keys, unknown keys and values the launcher does not know — a port outside 1-65535, a resolution that is not in the list, an unknown quality — are dropped, and the file is then rewritten in the current form. A file that cannot be read at all is ignored and the built-in defaults apply. Delete the file to go back to the defaults.
+
+### `Join server DEBUG.hta` — 1 to 10 clients on one PC
+
+Replaces `dev\Run All Clients.bat` and `dev\grid_runs\` with a window: pick the client count, press one button, get that many clients.
+
+| Control | Value passed |
+|---|---|
+| Clients to start (1-10, default 1) | one process per player, `+set name "Player N"` for each; there is no name box, the number is the name |
+| Grid | `COLS=5`, `DECOR_W=20`, `DECOR_H=55`, `MARGIN=25` as in `dev\grid_runs\Run.bat`: `STEP_X = width + 20 + 25`, `STEP_Y = height + 55 + 25`, first window at `(0,0)` |
+| Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (685x560 or 845x680) |
+| Quality (ultra low default, high) | ultra low = the `Join.bat` groups (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `players\config.cfg` decides |
+| Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
+| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the dev scripts used `192.168.1.21` |
+| Game / assets folders | the same two boxes as the other launchers, feeding `+set fs_b` / `fs_h` / `fs_cdpath` |
+| Start button | `Start N client(s)`; the status box lists every window position plus the first full command line |
+
+Positions with 640x480 (`STEP_X=685`, `STEP_Y=560`): `Player 1` at `(0,0)`, `Player 5` at `(2740,0)`, `Player 6` at `(0,560)`, `Player 10` at `(2740,560)`. A full row needs roughly a 3400 px-wide desktop, which is what the selectable count is for.
+
+Two notes that matter in practice:
+
+- The HTA's **window title** states what the next click does: `BO1 Zombies - Join server DEBUG - 4 clients, 640x480 windowed, ultra low`. The game windows themselves all carry the build title (`Com_GetBO1WindowTitle()`, `src/universal/com_buildinfo.cpp:88`), so they are told apart by position; after a start the status box prints every player's position.
+- Settings live in `Documents\BO1Zombies\launcher_clients.json` (keys `hostip`, `port`, `players`, `quality`, `res`, `game`, `assets`), with the same poll/save and out-of-date rewrite rules as the other two launchers.
+
+If a script error ever happens, its message, line and character are written to `Documents\BO1Zombies\launcher-error.txt` as well as shown in the usual dialog, so a report does not have to rely on a screenshot of the line number.
+
+The minimum-players box is a soft gate: `bo1_expectedplayers` is the exact connected count the round waits for (`src/qcommon/common.cpp:2408`, default 1), but with `task8shots` the join-freeze window can start the round with whoever is connected (see the `sp_minplayers` section below). There is no cvar for a strict "never start under N" rule.
+
+The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. Both windows are sized to their content (620x1140 base for the join, 1140x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
+
+## How the launchers are built
+
+Each launcher builds the same argument groups in the same order: boot (`bo1_zombies`, name, `logfile 2`, client flags), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` 10, `bo1_expectedplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()`; everything else comes from the panels.
+
+| Launcher | Covers |
+|---|---|
+| `Server Host.hta`, a map picture click | `Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `dev\Host N Players.bat` (map = the picture, players = the Minimum players box) |
+| `Server Host.hta`, Dedicated server ticked | `Host Dedicated.bat` (`+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console) |
+| `Server Join.hta` | `Join.bat`, `dev\Join Ryzen.bat` (name, IP and port are boxes) |
+| `Join server DEBUG.hta` | `dev\Run All Clients.bat`, `dev\grid_runs\Run*.bat`, `dev\Join Player N.bat` (client count and grid in one window) |
+
+Video is chosen in the **Window** / **Quality** / **Resolution** panels instead of the old `PROFILE` variable: fullscreen sets `r_mode` + `r_displayRefresh "60 Hz"`, windowed sets `r_customMode` + `vid_xpos`/`vid_ypos 0`, and **Low** is the same minimal graphics set the batch files applied.
 
 ## Examples
 
-```bat
-Host Auto Map.bat
-Host Auto Map.bat 4 zombie_pentagon
-Host 10 Players.bat
-Host 10 Players.bat zombie_theater
-Host Menu.bat
-Join Ryzen.bat
-Join Ryzen.bat "Player 3"
-Join Player 1.bat
-Join Player 10.bat
-```
+- Host on Kino with 4 players expected: open `Server Host.hta`, set **Minimum players** to `4`, left-click the Kino picture.
+- Dedicated console server on Five: open `Server Host.hta`, tick **Dedicated server**, set **Minimum players**, click the Five picture.
+- Join the Ryzen host as `Player 3`: open `Server Join.hta`, host IP `192.168.1.21`, port `3074`, name `Player 3`, press **Join server**.
+- Ten clients on one desktop: open `Join server DEBUG.hta`, pick `10` clients, press **Start**.
 
-Quote the player name if it contains a space; otherwise cmd.exe treats `Player` and `3` as two arguments. To join another host, copy `Join Ryzen.bat` and change its `HOSTIP`, `PORT` and `PNAME` values.
+### Dedicated server
+
+Ticking **Dedicated server** in `Server Host.hta` starts the game as a minimized console server, the way `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). Tick it with nothing on the left and the console is still there; the server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. Clients join with `Server Join.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
 
 ## Why these cvars
 
@@ -81,18 +159,18 @@ sm_enable 0
 
 ## `sp_minplayers`?
 
-It does not exist here. `party_minplayers` is registered (`src/game_mp/pregame.cpp:84-95`, default 2) but belongs to the MP pregame, not the zombies start gate. The actual gate is `bo1_expectedplayers` (`src/qcommon/common.cpp:2402-2408`, default 1): the round starts when the number of connected players equals that exact value. The ten host wrappers exist to set this count quickly.
+It does not exist here. `party_minplayers` is registered (`src/game_mp/pregame.cpp:84-95`, default 2) but belongs to the MP pregame, not the zombies start gate. The actual gate is `bo1_expectedplayers` (`src/qcommon/common.cpp:2402-2408`, default 1): the round starts when the number of connected players equals that exact value. The **Minimum players** box exists to set this count quickly.
 
 With `task8shots` loaded, a join window gives a group time to connect: once the first player joins, `bo1_join_freeze_ms` (default 20000 ms) is the window, and the round then starts with whoever is connected; the mod lowers `bo1_expectedplayers` to the connected count and sets `all_players_connected` (`mods/task8shots/maps/task8shots/_shots.gsc:856-963`). `bo1_join_freeze_ms 0` switches back to the legacy `task8_connect_timeout_ms` timer (default 30000 ms). There is no existing cvar for a strict "never start before N players" rule.
 
-## Manual commands (equivalent to the batch files)
+## Manual commands (equivalent to the launchers)
 
-These assume the current directory is `build-koledzy\Release`, so `..\..\..\pluto_t5_full_game` resolves to the game assets folder.
+These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t5_full_game` resolves to the game assets folder.
 
 Host, straight into a map:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-koledzy\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build-koledzy\Release" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots task10lobby" +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_expectedplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_expectedplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
 Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype`.
@@ -100,7 +178,7 @@ Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype
 Client:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-koledzy\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build-koledzy\Release" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots task10lobby" +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
 ```
 
 `3074` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap` or `+connect` last.
