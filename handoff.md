@@ -2,7 +2,22 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-29, **10-player round-2 respawn fix (GSC)** - the retail anti-body-stack kill
+- Updated: 2026-11-29, **Task 54 DONE (headed 10p, dedicated 640x480)** - spawn
+  placement is now a balanced pure round-robin (`task8_pick_struct` =
+  `task8_wrap(i, nstruct)`): 4p 1/1/1/1, 5p 2/1/1/1, 8p 2/2/2/2, 9p 3/2/2/2,
+  10p 3/3/2/2 (was name-keyed 1/3/3/3 with struct 0 idle). Players sharing a
+  struct are spread on a 32-unit ring and face outward; each offset point is
+  grounded with a temp `script_model` + `placeSpawnpoint()` after a downward
+  `BulletTrace` floor check, a blocked point falls back to the struct origin and
+  logs `task8_spawnwarn`, and the written z never goes under the grounded struct
+  z. New `task8_spawnchk` logs `below_z=`/`unmoved=` 6 s after placement. Two
+  consecutive clean headed runs `t54-after7` / `t54-after8`:
+  `counts=3/3/2/2 fallbacks=0`, `below_z=none`, all placed players `h=100
+  ss=playing` with `d/m` 86.9-425.3, `bo1_death 0`, `Timing out client 0`,
+  `Com_ERROR 0`. Write-up `docs/task54-balanced-spawn-placement.md`; logs
+  `%TEMP%\opencode\t54-after{7,8}-host.log`, `t54-beforeshot-host.log`; `main`,
+  not pushed.
+- Previous: 2026-11-29, **10-player round-2 respawn fix (GSC)** - the retail anti-body-stack kill
   (`track_players_intersection_tracker`, 18 units, `dodamage(1000)`, `mod 0 damage 322/363`) is
   now neutralised for >4 players, and the placement `EnableInvulnerability` is removed at
   `start_of_round` in normal play (the soak keeps it; normal play was secretly immune in

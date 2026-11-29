@@ -4355,3 +4355,34 @@ Write-up `docs/bug-10p-round2-wounded.md`. Mod-only fix in
   player push still separates bodies and zombies still damage normally. The
   user's original run log was overwritten at 15:36; the A/B reproduces the same
   path. `main`, not pushed.
+
+## 2026-11-29 - Task 54: balanced round-robin spawn placement
+
+Write-up `docs/task54-balanced-spawn-placement.md`. GSC-only change in
+`mods/task8shots/maps/task8shots/_shots.gsc`; no `.exe` change, not pushed.
+
+- **Symptom:** with 10 players the placement was name-keyed (`User 1` alone on
+  struct 0, `Player N` -> struct `1 + ((N-2) mod 3)`), i.e. 1/3/3/3. Struct 0
+  unused; three bodies per point at distance 0, relying on the engine push.
+- **Fix:** `task8_pick_struct()` is now `task8_wrap(i, nstruct)` (balanced
+  round-robin: 4p 1/1/1/1, 5p 2/1/1/1, 8p 2/2/2/2, 9p 3/2/2/2, 10p 3/3/2/2). Players
+  sharing a struct are spread on a 32-unit ring (angle `2*pi*k/cnt + struct
+  yaw`), the offset is grounded with a temp `script_model` +
+  `placeSpawnpoint()` after a downward `BulletTrace` floor check, a blocked
+  point falls back to the struct origin and logs `task8_spawnwarn`, the written
+  z is never below the grounded struct z, and each player faces outward. One
+  player per struct keeps the exact struct origin/yaw. New `task8_spawnchk`
+  (6 s after placement) logs `below_z=` and `unmoved=`.
+- **Validation:** headed 10-player dedicated 640x480, two consecutive clean runs
+  `t54-after7` / `t54-after8`: `counts=3/3/2/2 fallbacks=0`,
+  `below_z=none`, all placed players `h=100 ss=playing` and `d/m` grown
+  (86.9-425.3 units from the `+forward` windows), `bo1_death 0`,
+  `Timing out client 0`, `Com_ERROR 0`. Before on HEAD:
+  `counts=1/3/3/3` (`t54-wave1`) and 1/4/3/2 with four identical origins
+  (`t54-beforeshot`). Logs `%TEMP%\opencode\t54-after{7,8}-host.log`,
+  `t54-beforeshot-host.log`; JPGs `t54-spreadshot-c5-bo1_48000.jpg` (after,
+  four players separate), `t54-beforeshot-c11-bo1_48000.jpg` (before, cluster).
+- **Limitations:** the retail `_gameskill.gsc` script errors (10 per run) are
+  pre-existing on this build at every real round start. One headed client per run
+  can stall in `CS_CLIENTLOADING` (same on HEAD); the harness launches a spare
+  11th client so the placement still has ten players.

@@ -43,14 +43,26 @@
 //    runs before init_function_overrides()), with a SAFE WRAP (i mod structs.size)
 //    so no index can ever leave the array.
 //
-//    Layout for Task 8 (keyed by PLAYER NAME, the slot order is connect order):
-//      "User 1"        -> struct 0 ALONE (the user's camera is never inside
-//                         another body at spawn);
-//      "Player N" N>=2 -> struct 1 + ((N-2) mod 3), i.e. the three remaining
-//                         points get 2/2/1 at 6 players, 3/2/2 at 8, 3/3/3 at 10.
-//    Fallback (no "User 1", names not "Player N"): slot 0 -> struct 0, the rest
-//    1 + ((i-1) mod 3).
+//    Layout (Task 54): BALANCED PURE ROUND-ROBIN - slot i -> struct i mod
+//    nstruct. No name keying: the old layout (Player 1 alone on struct 0,
+//    Players 2..N on structs 1,2,3) produced 1/3/3/3 at 10 players and left
+//    struct 0 unused. Counts now: 4p 1/1/1/1, 5p 2/1/1/1, 8p 2/2/2/2,
+//    9p 3/2/2/2, 10p 3/3/2/2. Player order is connect (entity) order, so which
+//    player lands on which struct varies; the per-struct counts do not.
+//    task8_wraponly still exists (it selects the same wrap) and task8_nospawnfix
+//    still disables this override.
 //
+// 1a) NO BODY-TO-BODY SPAWN (Task 54): players sharing a struct are spread on a
+//    small horizontal ring (radius 32, angle 2*pi*k/cnt + struct yaw) instead of
+//    all standing on the same point at distance 0. Each offset point is grounded
+//    with a temporary script_model + placeSpawnpoint() (the same idiom the map
+//    structs get), so it cannot start in the floor; a point that lands in solid
+//    / on another floor falls back to the struct origin and logs
+//    "task8_spawnwarn ... fallback_in_solid". The written z is never below the
+//    grounded struct origin. A single player on a struct keeps the exact struct
+//    origin and yaw. task8_spawn logs the final per-player origin and angle;
+//    task8_spawnchk reports, 6 s after the placement, any player below the
+//    struct z (in-ground) and how many have not moved yet.
 // 1b) A FAILED CLIENT MUST NOT DEADLOCK THE RUN (live 6-player run, 2026-11-25):
 //    Player 5 hung in its map load, never reached CA_ACTIVE and was timed out
 //    by the server ("Timing out client #4(Player 5), state was 4"). The retail
@@ -78,11 +90,12 @@
 //    Explicit bo1_join_freeze_ms 0 restores the 1b timer behaviour; a larger
 //    value (e.g. 120000) covers slow 10-client loads in Task 8/9-style runs.
 //
-// 2) DISTINCT WALK DIRECTIONS - players sharing a spawn point get a yaw fan
-//    (-40/0/+40 deg around the struct's own yaw, -20/+20 for a pair), so the
-//    headless "+forward" walkers leave the stack in different directions. No
-//    +left/+right: in this SP build those turn the VIEW (Task 7 finding).
-//    "User 1" keeps the struct yaw exactly (the human drives the mouse).
+// 2) DISTINCT WALK DIRECTIONS (Task 54) - players sharing a struct face outward
+//    along their ring offset (2*pi*k/cnt + the struct's own yaw), so the
+//    "+forward" walkers leave the spawn point in different directions and never
+//    start at distance 0. A single player on a struct keeps the struct yaw
+//    exactly (the human user aims with the mouse). No +left/+right: in this SP
+//    build those turn the VIEW (Task 7 finding).
 //
 // 3) INFINITE LIFE FOR ALL PLAYERS - task8_guard_watch() re-applies the engine's
 //    own player invulnerability (EnableInvulnerability -> client->ps.otherFlags
@@ -139,9 +152,10 @@
 //
 // Debug dvars (Dvar_Set is what reaches the server log; println goes to the
 // unlogged script channel 25): task8_hook, task8_spawnfix, task8_modelfix,
-// task8_model, task8_points, task8_spawn, task8_spawn_timeout, task8_wait,
-// task8_slots, task8_guard, task8_killguard, task8_round, task8_probe,
-// task8_probe2, task8_zombies, task8_snapnotify, task8_hurt, task9_shot.
+// task8_model, task8_points, task8_spawn, task8_spawn_timeout, task8_spawnwarn,
+// task8_spawnchk, task8_wait, task8_slots, task8_guard, task8_killguard,
+// task8_round, task8_probe, task8_probe2, task8_zombies, task8_snapnotify,
+// task8_hurt, task9_shot.
 //
 // BO1 SP GSC gotchas (from Tasks 4-7, each was a fatal compile error):
 //   - no `local` keyword, declare by assignment;
@@ -403,6 +417,8 @@ task8_arm()
 	SetDvar( "task8_round", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn_timeout", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnwarn", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnchk", "arm t=" + GetTime() );
 	SetDvar( "task8_wait", "arm t=" + GetTime() );
 	SetDvar( "task8_join_window", "arm t=" + GetTime() );
 	SetDvar( "task8_points", "arm t=" + GetTime() );
@@ -416,6 +432,7 @@ task8_arm()
 	// pre-filled so no undefined element is ever read.
 	level.task8_spawn_o = [];
 	level.task8_maxd = [];
+	level.task8_ground_fallback = 0;
 	i = 0;
 	while ( i < 32 )
 	{
@@ -442,19 +459,6 @@ task8_vdist( va, vb )
 	return sqrt( dx * dx + dy * dy + dz * dz );
 }
 
-// "Player 7" -> 7, anything else -> 0. GetSubStr's third parameter is the END
-// index (Scr_GetSubStr), so two args return the rest of the string.
-task8_name_num( name )
-{
-	if ( GetSubStr( name, 0, 7 ) == "Player " )
-	{
-		n = int( GetSubStr( name, 7 ) );
-		if ( n >= 1 && n <= 32 )
-			return n;
-	}
-	return 0;
-}
-
 // SAFE WRAP: subtract the array size until the index is inside. nstruct is the
 // number of map spawn structs (4 on Nacht).
 task8_wrap( idx, nstruct )
@@ -466,30 +470,69 @@ task8_wrap( idx, nstruct )
 	return idx;
 }
 
-// Player number N (2..N) -> 1,2,3,1,2,3...
-task8_ring3( n )
-{
-	k = n - 2;
-	while ( k >= 3 )
-		k = k - 3;
-	return 1 + k;
-}
-
-// Which spawn struct a player gets (see the header). Never returns >= nstruct.
+// Balanced round-robin: slot i -> struct (i mod nstruct). This is the whole
+// placement rule since Task 54; the old name-keyed ring (Player 1 alone on
+// struct 0, Players 2..N on 1+((N-2) mod 3)) produced 1/3/3/3 at 10 players and
+// left struct 0 unused. The name is kept in the signature so callers and the
+// Task 6/7-style table logs do not change, and a malformed nstruct still falls
+// back to the safe wrap. task8_wraponly now selects exactly this same layout.
 task8_pick_struct( name, i, nstruct, wraponly )
 {
-	if ( nstruct <= 0 )
-		return 0;
-	if ( wraponly != 0 || nstruct < 4 )
-		return task8_wrap( i, nstruct );
-	if ( name == "User 1" )
-		return 0;
-	pn = task8_name_num( name );
-	if ( pn >= 2 )
-		return task8_ring3( pn );
-	if ( i == 0 )
-		return 0;
-	return task8_ring3( i + 1 );
+	return task8_wrap( i, nstruct );
+}
+
+// Horizontal distance between two origins (Task 54 spread check).
+task8_hdist( va, vb )
+{
+	dx = va[0] - vb[0];
+	dy = va[1] - vb[1];
+	return sqrt( dx * dx + dy * dy );
+}
+
+// Ground one offset spawn point with a temporary script_model (the same
+// placeSpawnpoint idiom the map spawn structs get in task8_spawn).
+//   p    = requested offset point (z is a little above the struct origin)
+//   base = the already-grounded struct origin for this point
+// Returns p snapped to the floor. A point that comes back far away, on a wildly
+// different floor (inside a wall / through a doorway) or below the struct origin
+// falls back to base, and the caller logs it. Never returns a z below base z.
+task8_ground_point( p, base )
+{
+	// Floor probe under the offset x/y (the same downward BulletTrace mapkit
+	// uses). A point inside a wall, over a hole or on another floor far from the
+	// struct's own level is not usable: the trace misses, starts in solid or
+	// lands far from base z. Falling back to the struct origin keeps the bodies
+	// on the grounded point (the engine push separates them).
+	t = BulletTrace( ( p[0], p[1], base[2] + 96 ), ( p[0], p[1], base[2] - 96 ), false, undefined );
+	floorz = t["position"][2];
+	if ( t["fraction"] >= 1.0 || floorz > base[2] + 24.0 || floorz < base[2] - 24.0 )
+	{
+		level.task8_ground_fallback = level.task8_ground_fallback + 1;
+		SetDvar( "task8_spawnwarn", "t=" + GetTime() + " fallback_in_solid off=( "
+			+ p[0] + ", " + p[1] + ", " + p[2] + " ) trace=( " + t["position"][0] + ", "
+			+ t["position"][1] + ", " + floorz + " ) fraction=" + t["fraction"]
+			+ " base=( " + base[0] + ", " + base[1] + ", " + base[2] + " ) fallbacks="
+			+ level.task8_ground_fallback );
+		return base;
+	}
+	m = Spawn( "script_model", p );
+	m.origin = p;
+	m placeSpawnpoint();
+	q = m.origin;
+	m Delete();
+	if ( q[2] < base[2] - 1.0 )
+		q = ( q[0], q[1], base[2] );
+	dz = q[2] - base[2];
+	if ( task8_hdist( q, base ) > 56.0 || dz > 40.0 || dz < -1.0 )
+	{
+		level.task8_ground_fallback = level.task8_ground_fallback + 1;
+		SetDvar( "task8_spawnwarn", "t=" + GetTime() + " fallback_in_solid off=( "
+			+ p[0] + ", " + p[1] + ", " + p[2] + " ) got=( " + q[0] + ", " + q[1] + ", " + q[2]
+			+ " ) base=( " + base[0] + ", " + base[1] + ", " + base[2] + " ) fallbacks="
+			+ level.task8_ground_fallback );
+		return base;
+	}
+	return q;
 }
 
 // EVERY start_of_round: unfreeze all players (the Task 6/7 finding), end the
@@ -672,6 +715,43 @@ task8_report()
 		zt = level.zombie_total;
 	SetDvar( "task8_zombies", "task8_zombies t=" + GetTime() + " rn=" + rn
 		+ " zt=" + zt + " ec=" + get_enemy_count() + " n=" + players.size );
+
+	// Task 54 diagnostic (log only, no behaviour change): the first probe at
+	// least 6 s after the placement checks the final origin of every placed
+	// player. "below_z" = the body origin is under the struct's grounded z (feet
+	// in the floor); "unmoved" = d is still 0 (a frozen/blocked body; with no key
+	// held every player is expected to stay put, so it is only a count). The
+	// round-start FreezeControls(false) path is unchanged; ps.pm_flags is not
+	// exposed to GSC, so movement is the observable freeze signal.
+	if ( IsDefined( level.task8_spawn_t ) && !IsDefined( level.task8_spawnchk_done ) )
+	{
+		if ( GetTime() - level.task8_spawn_t >= 6000 )
+		{
+			level.task8_spawnchk_done = true;
+			below = "";
+			unmoved = 0;
+			i = 0;
+			while ( i < players.size )
+			{
+				e = players[i] GetEntityNumber();
+				so = level.task8_spawn_o[e];
+				if ( so[2] > -90000 )
+				{
+					if ( players[i].origin[2] < so[2] - 1.0 )
+						below = below + " " + players[i].playername + " z=" + players[i].origin[2]
+							+ " spawn_z=" + so[2];
+					if ( task8_vdist( players[i].origin, so ) < 1.0 && IsAlive( players[i] ) )
+						unmoved = unmoved + 1;
+				}
+				i = i + 1;
+			}
+			if ( below == "" )
+				below = "none";
+			SetDvar( "task8_spawnchk", "t=" + GetTime() + " after_ms="
+				+ ( GetTime() - level.task8_spawn_t ) + " below_z=" + below
+				+ " unmoved=" + unmoved + "/" + players.size );
+		}
+	}
 }
 
 // Zombie-pressure bug fix (live 6-player run, 2026-11-25): the round spawner
@@ -1037,6 +1117,8 @@ task8_spawn()
 
 	// Pass 2: place + face. The safe wrap is already inside the pick; apply it
 	// once more so even a bad nstruct can never index out of range.
+	level.task8_ground_fallback = 0;
+	SetDvar( "task8_spawnwarn", "t=" + GetTime() + " none fallbacks=0" );
 	i = 0;
 	while ( i < players.size )
 	{
@@ -1044,22 +1126,36 @@ task8_spawn()
 		if ( nstruct > 0 )
 		{
 			idx = task8_wrap( idx, nstruct );
-			players[i] setorigin( structs[idx].origin );
+			base = structs[idx].origin;
+			spawno = base;
 			yaw = structs[idx].angles[1];
-			// Distinct directions for the headless walkers; the user keeps the
-			// struct yaw exactly (the human aims with the mouse).
-			if ( nstruct >= 4 && wraponly == 0 && players[i].playername != "User 1" && cnt[idx] > 0 )
-			{
-				k = used[idx];
-				yaw = yaw + ( k - ( cnt[idx] - 1 ) / 2 ) * 40;
-			}
+			k = used[idx];
 			used[idx] = used[idx] + 1;
+			// Balanced round-robin puts 2-3 players on one struct. Never leave two
+			// bodies at distance 0: spread them on a small horizontal ring, each
+			// facing away from the struct point. The ring is grounded with the same
+			// placeSpawnpoint idiom as the struct itself (task8_ground_point), so a
+			// spread point can never sit in the floor; a point in a wall falls back
+			// to the struct origin (the engine push still separates the bodies).
+			// A single player stays exactly on the struct point and keeps its yaw
+			// (this is also what "User 1" wants: the human aims with the mouse).
+			if ( cnt[idx] > 1 )
+			{
+				ang = 360.0 * k / cnt[idx] + structs[idx].angles[1];
+				off = ( base[0] + sin( ang ) * 32, base[1] + cos( ang ) * 32, base[2] + 8 );
+				spawno = task8_ground_point( off, base );
+				// Hard rule: never write a z below the grounded struct origin.
+				if ( spawno[2] < base[2] )
+					spawno = ( spawno[0], spawno[1], base[2] );
+				yaw = ang;
+			}
+			players[i] setorigin( spawno );
 			players[i] setplayerangles( ( 0, yaw, 0 ) );
 			players[i].spectator_respawn = structs[idx];
 			// Spawn-window only: task8_round_watch disables this at start_of_round.
 			players[i] EnableInvulnerability();
 			e = players[i] GetEntityNumber();
-			level.task8_spawn_o[e] = structs[idx].origin;
+			level.task8_spawn_o[e] = spawno;
 			level.task8_maxd[e] = 0;
 		}
 		i = i + 1;
@@ -1080,7 +1176,8 @@ task8_spawn()
 		}
 	}
 	line = "task8_spawn t=" + GetTime() + " n=" + players.size + " structs=" + nstruct
-		+ " wraponly=" + wraponly + " counts=" + countstr;
+		+ " wraponly=" + wraponly + " counts=" + countstr
+		+ " fallbacks=" + level.task8_ground_fallback;
 	j = 0;
 	while ( j < players.size )
 	{

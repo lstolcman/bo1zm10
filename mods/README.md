@@ -136,9 +136,14 @@ script-side fixes that make 10 players work, and they must be on for play:
   Maps without their own hook get a retail-copy table.
 - **Spawn placement:** retail `coop_player_spawn_placement` indexes four
   `initial_spawn_points` structs 1:1 and sends extra players to the map origin.
-  The mod installs a safe wrap (`i % nstruct`) through
-  `level.Player_Spawn_func`, with a name-keyed layout for the test runs and a
-  slot fallback for normal play.
+  The mod installs a **balanced round-robin** through `level.Player_Spawn_func`:
+  slot `i` gets struct `i mod nstruct`, so 4p=1/1/1/1, 5p=2/1/1/1, 8p=2/2/2/2,
+  9p=3/2/2/2, 10p=3/3/2/2. Players sharing a struct are spread on a 32-unit
+  horizontal ring (each grounded with `placeSpawnpoint`, falling back to the
+  struct point and logging `task8_spawnwarn` if the offset is in solid) and face
+  outward, so no two bodies start at distance 0. A single player keeps the exact
+  struct point and yaw. The old name-keyed 1/3/3/3 layout and the "User 1 alone
+  on struct 0" rule are gone; `task8_wraponly` is now the same wrap.
 - **Zombie pressure:** retail `wait_network_frame()` waits for a
   `snapacknowledged` notify this port never raises, so exactly one zombie spawned
   per round. The mod raises it every 50 ms; round spawning then runs at the
@@ -171,7 +176,8 @@ The anti-body-stack kill is off for a normal 5-10 player game independently of
 `task8_invuln`; that dvar only adds the soak's 50 ms infinite-life guard.
 
 - **Effects on a normal game:** log lines every 10 s (`task8_probe`,
-  `task8_zombies`, `task8_hurt`), plus `task8_hook: main_start/main_end`. The
+  `task8_zombies`, `task8_hurt`), plus `task8_hook: main_start/main_end` and one
+  `task8_spawn` + `task8_spawnchk` line per placement. The
   anti-body-stack kill is off when more than 4 players are connected. No god
   mode: the placement `EnableInvulnerability` is a spawn window and is removed
   at `start_of_round` in normal play. The Task 8 soak keeps it (its guard owns

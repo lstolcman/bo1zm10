@@ -1,6 +1,6 @@
 # Task 54 - balanced round-robin spawn placement, no stuck / in-ground players
 
-Status: TO BE STARTED
+Status: DONE 2026-11-29
 
 ## Goal
 
@@ -103,3 +103,77 @@ files). Subject `task54: balanced round-robin spawn placement`. Body must cover
 what happened, conditions, root cause, fix, validation (runs, counts, logs, JPGs)
 and limitations, per `AGENTS.md`. Sync `mods/task8shots` into
 `build-koledzy\Release\mods` for the tests; that copy is not committed.
+
+---
+
+## Result / detailed summary
+
+DONE 2026-11-29. One commit on `main` (not pushed). Full write-up:
+`docs/task54-balanced-spawn-placement.md`.
+
+**What happened.** The Task 6/7 placement in
+`mods/task8shots/maps/task8shots/_shots.gsc` was name-keyed: `User 1` alone
+on struct 0, `Player N` -> struct `1 + ((N-2) mod 3)`. At 10 players that is
+**1/3/3/3**: struct 0 unused, three bodies written to the same origin
+(distance 0) on structs 1-3. Baseline reproduced on HEAD `18011c9` with the
+headed 10-player harness: `t54-wave1` `counts=1/3/3/3` and `t54-beforeshot`
+`counts=1/4/3/2` with four players at exactly `(72, 496, 1.125)`.
+
+**Conditions.** `zombie_cod5_prototype` (Nacht), one dedicated server + headed
+640x480 clients from `build-koledzy\Release` on one Windows machine,
+`bo1_join_freeze_ms 120000`, `task8_final 0`, `task8_invuln 0`,
+`sv_maxclients/com_maxclients 12`, `+forward` windows from the clients'
+`players\config.cfg`. Harness `%TEMP%\opencode\t54-headed10p.ps1`.
+
+**Root cause.** `task8_pick_struct()` used the player NAME (not the slot), and
+`task8_spawn` pass 2 did `players[i] setorigin( structs[idx].origin )` with no
+per-player offset, so players sharing a struct started at distance 0 and only the
+engine GJK push separated them.
+
+**Fix.** `task8_pick_struct()` is now `task8_wrap(i, nstruct)` (pure balanced
+round-robin; `task8_wraponly` selects the same wrap, `task8_nospawnfix` still
+disables the override, a malformed `nstruct` still falls back to the safe wrap).
+Players sharing a struct are spread on a 32-unit horizontal ring
+(`angle = 2*pi*k/cnt + struct yaw`, `k` = ordinal on that struct) and face
+outward. Each offset point is grounded with a temporary `script_model` +
+`placeSpawnpoint()` after a downward `BulletTrace` proves the floor is the
+struct's own floor (+/-24 units); a blocked/far/missing-floor point falls back to
+the struct origin and logs `task8_spawnwarn ... fallback_in_solid`. The written
+z is never below the grounded struct origin. A single player on a struct keeps the
+exact struct origin and yaw, and the round-start `FreezeControls(false)` /
+`DisableInvulnerability()` path is unchanged. `task8_spawn` logs the final
+origin/angle and `fallbacks=N`; new `task8_spawnchk` (6 s after placement)
+logs `below_z=` and `unmoved=N/M`.
+
+**Validation.** Two consecutive clean headed 10-player runs,
+`%TEMP%\opencode\t54-after7-host.log` and `t54-after8-host.log`:
+`counts=3/3/2/2 fallbacks=0`, `task8_spawnchk ... below_z=none`,
+`bo1_death 0`, `Timing out client 0`, `Com_ERROR: 0`, all placed players
+`h=100 al=1 ss=playing` with `d/m` grown 86.9-425.3 after the `+forward`
+windows (e.g. after7 probes at `t=96050`). 5-player run `t54-spread5`:
+`counts=2/1/1/1` with two players on struct 0 at `(0, 392)` and `(0, 456)`
+facing opposite ways. JPGs inspected: `t54-spreadshot-c5-bo1_48000.jpg` (after:
+Players 1/7/4/10 separate, tags readable), `t54-spreadshot-c1-bo1_54000.jpg`,
+`t54-spreadshot-c7-bo1_48000.jpg` (feet on floor, no clipping),
+`t54-after8-c1-bo1_82000.jpg`, `t54-beforeshot-c11-bo1_48000.jpg` (before:
+tight cluster, overlapping tags).
+
+**Files.** `mods/task8shots/maps/task8shots/_shots.gsc`, `mods/README.md`,
+`docs/task54-balanced-spawn-placement.md`, `PROGRESS.md`, `handoff.md`,
+`dev/tasks/README.md`, this file.
+
+**Limitations.**
+- `script runtime error` is 10 per run and they are the pre-existing retail
+  `maps/_gameskill.gsc:573/578` + `_zombiemod.gsc:5896` class, which appears on
+  the unmodified HEAD build at every real round start (2-player smoke: 80;
+  HEAD 10-player `t54-wd5`: 406). Not caused by this change.
+- Ten headed clients plus a dedicated server on one machine is flaky: in most
+  runs exactly one client stays in `CS_CLIENTLOADING` and never enters the
+  world (also on HEAD). The harness therefore launches a spare 11th client and
+  gates on `bo1_expectedplayers 10`; the placement still gets ten players, and
+  the evidence names the stalled player when it is one of Players 1-10.
+- A client JPG cannot show bodies at distance 0 (each player faces outward and
+  the engine push separates the stack in ~0.5 s); the pile is proven by the
+  identical spawn origins in the log.
+- Round 2+ respawns still use the retail `player_respawn_point` path (Task 52's
+  anti-stack override), not this placement.
