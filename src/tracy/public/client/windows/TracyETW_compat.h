@@ -50,6 +50,23 @@ static const GUID SystemSchedulerProviderGuid = { 0x599a2a76, 0x4d91, 0x4910, { 
 #if !(defined NTDDI_WIN11_GE && WDK_NTDDI_VERSION >= NTDDI_WIN11_GE)
 typedef ULONG64 PROCESSTRACE_HANDLE;
 typedef ULONG64 CONTROLTRACE_ID;
+
+// The service-provider GUIDs and keywords below are declared by the SystemTraceProvider headers
+// (ntwmi.h) that the newer SDKs bundle. Older Microsoft SDKs, e.g. the Windows 10 SDK 10.0.19041
+// used by this project, do not have them; the values are stable and match the MinGW block above.
+static const GUID SystemProcessProviderGuid   = { 0x151f55dc, 0x467d, 0x471f, { 0x83, 0xb5, 0x5f, 0x88, 0x9d, 0x46, 0xff, 0x66 } };
+static const GUID SystemProfileProviderGuid   = { 0xbfeb0324, 0x1cee, 0x496f, { 0xa4, 0x09, 0x2a, 0xc2, 0xb4, 0x8a, 0x63, 0x22 } };
+static const GUID SystemSchedulerProviderGuid = { 0x599a2a76, 0x4d91, 0x4910, { 0x9a, 0xc7, 0x7d, 0x33, 0xf2, 0xe9, 0x7a, 0x6c } };
+
+#ifndef SYSTEM_PROCESS_KW_THREAD
+#  define SYSTEM_PROCESS_KW_THREAD (0x0000000000000800)
+#endif
+#ifndef SYSTEM_SCHEDULER_KW_DISPATCHER
+#  define SYSTEM_SCHEDULER_KW_DISPATCHER (0x0000000000000002)
+#endif
+#ifndef SYSTEM_SCHEDULER_KW_CONTEXT_SWITCH
+#  define SYSTEM_SCHEDULER_KW_CONTEXT_SWITCH (0x0000000000000200)
+#endif
 #endif
 
 #endif // __MINGW32__

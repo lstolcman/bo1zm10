@@ -4032,6 +4032,14 @@ void Profiler::CalibrateDelay()
     m_resolution = mindiff;
 }
 
+// Windows 10 SDK 10.0.19041 has no RelationProcessorDie (the Windows 11 SDKs added it to
+// LOGICAL_PROCESSOR_RELATIONSHIP). The value is stable at 5; on systems or SDKs without die
+// topology GetLogicalProcessorInformationEx just fails and dieInfo/dsz stay 0, so the die loop
+// below does not run.
+#if !(defined NTDDI_WIN10_NI && NTDDI_VERSION >= NTDDI_WIN10_NI)
+#  define RelationProcessorDie ((LOGICAL_PROCESSOR_RELATIONSHIP)5)
+#endif
+
 void Profiler::ReportTopology()
 {
 #ifndef TRACY_DELAYED_INIT

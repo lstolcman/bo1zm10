@@ -176,6 +176,10 @@ target_link_options(BO1Zombies PRIVATE /machine:x86)
 # /LARGEADDRESSAWARE - for convenience (4gb)
 # /DEBUG - PDB for both configs 
 target_link_options(BO1Zombies PRIVATE /DYNAMICBASE:NO /LARGEADDRESSAWARE /DEBUG)
+# Debug: full PDB with locals/types. /ZI + /INCREMENTAL already produce one, but spell out /DEBUG:FULL so a
+# generator or VS update cannot silently switch Debug to /DEBUG:FASTLINK (a fastlink PDB has public symbols only
+# and cdb then says "Private symbols (symbols.pri) are required for locals"). Comes after /DEBUG so it wins.
+target_link_options(BO1Zombies PRIVATE $<$<CONFIG:Debug>:/DEBUG:FULL>)
 
 set_target_properties(BO1Zombies PROPERTIES WIN32_EXECUTABLE TRUE)
 # Profile: build\Release\BO1Zombies_profile.exe (+ .pdb), beside the Release exe and its game files
