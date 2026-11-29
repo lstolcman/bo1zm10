@@ -29,6 +29,9 @@ Convention:
 | 1 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
 
 | 4 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
+| 54 | Task 54 - balanced round-robin spawn placement, no stuck / in-ground players | TO BE STARTED | `dev/tasks/task54-balanced-spawn-placement/task54-balanced-spawn-placement.md` | 10-player headed dedicated run, 640x480; GSC-only. |
+| 55 | Task 55 - strict expected-player gate (`bo1_strict_wait`) | TO BE STARTED | `dev/tasks/task55-strict-wait/task55-strict-wait.md` | 10-player headed dedicated run, 640x480; GSC-only. |
+| 56 | Task 56 - late-join mode: spectate until next round or spawn immediately | TO BE STARTED | `dev/tasks/task56-late-join-mode/task56-late-join-mode.md` | 10-player headed dedicated run, 640x480; GSC-only. |
 
 Task 38, Task 39 and Task 47 are done and documented in `docs/`; they were never given
 numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
