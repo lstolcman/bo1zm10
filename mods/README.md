@@ -149,8 +149,12 @@ script-side fixes that make 10 players work, and they must be on for play:
   `task8_spawn_timeout ... missing= Player N`, lowers `bo1_expectedplayers` to the
   connected count and starts with the players who are there. `bo1_join_freeze_ms`
   adds the first-join window on an empty server (a full group closes it early).
-- **Anti-body-stack guard:** while infinite life is on, the retail
-  `track_players_intersection_tracker` kill is neutralised.
+- **Anti-body-stack guard:** the retail
+  `track_players_intersection_tracker` kill is neutralised for **more than 4
+  players** (retail has four spawn points, and the round-end
+  `spectator_respawn` puts several players on one `player_respawn_point`) and
+  while infinite life is on. The engine's player push still separates the
+  bodies. Four or fewer players keep the retail anti-stack behaviour.
 
 | dvar | default | effect |
 |---|---|---|
@@ -163,9 +167,15 @@ script-side fixes that make 10 players work, and they must be on for play:
 | `task8_nospawnfix`, `task8_nomodelfix` | 0 | 1 disables that fix (diagnosis only) |
 | `bo1_expectedplayers` | set by the launcher | how many players the lobby waits for |
 
+The anti-body-stack kill is off for a normal 5-10 player game independently of
+`task8_invuln`; that dvar only adds the soak's 50 ms infinite-life guard.
+
 - **Effects on a normal game:** log lines every 10 s (`task8_probe`,
-  `task8_zombies`, `task8_hurt`), plus `task8_hook: main_start/main_end`. No
-  gameplay change beyond the fixes; no god mode.
+  `task8_zombies`, `task8_hurt`), plus `task8_hook: main_start/main_end`. The
+  anti-body-stack kill is off when more than 4 players are connected. No god
+  mode: the placement `EnableInvulnerability` is a spawn window and is removed
+  at `start_of_round` in normal play. The Task 8 soak keeps it (its guard owns
+  it).
 - **Limits:** the probes are test instrumentation; expect verbose logs.
 
 ### `task10lobby` — the LAN lobby helper on the retail front end

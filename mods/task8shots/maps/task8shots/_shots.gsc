@@ -101,7 +101,12 @@
 //    level.player_intersection_tracker_override (task8_no_intersection_kill), so
 //    the retail anti-body-stacking kill cannot down a stacked pair in the one
 //    frame between a ClientSpawn (which clears ps.otherFlags) and the next guard
-//    tick - the engine push still separates the bodies.
+//    tick - the engine push still separates the bodies. The same override is ON
+//    for normal 5-10 player games: retail has four spawn points and the round-end
+//    spectator_respawn puts several players on one player_respawn_point, so the
+//    18-unit/1000-damage tracker would down the pile before the engine push can
+//    separate it (the round-2 "wounded" report of 2026-11-29). Four or fewer
+//    players keep the retail anti-stack behaviour.
 //
 // 4) UNFREEZE AT THE ROUND START - the retail game FreezeControls(true) on
 //    connect and on the first spawn (ps.pm_flags 0x800 -> PM_PlayerMove zeroes
@@ -220,9 +225,12 @@ task8_install_spawn()
 	// can still down the pair - observed at the forced late spawn of the
 	// deadlock fix: Players 3+6 entered last stand at t=47050. The tracker has
 	// an official override hook (it calls [[level.player_intersection_tracker_override]]
-	// for every pair and skips the pair when it returns true), so return true
-	// while Task 8 infinite life is on. The engine's own player push still
-	// separates the bodies; nobody is downed.
+	// for every pair and skips the pair when it returns true), so the hook is
+	// always installed. It returns true while Task 8 infinite life is on AND for
+	// a normal game with more than 4 players: retail's four spawn points cannot
+	// hold a 5-10 player group, and the round-end spectator respawn puts several
+	// players on one player_respawn_point (see task8_no_intersection_kill). The
+	// engine's own player push still separates the bodies; nobody is downed.
 	if ( !IsDefined( level.task8_killguard_installed ) )
 	{
 		level.player_intersection_tracker_override = maps\task8shots\_shots::task8_no_intersection_kill;
@@ -484,21 +492,40 @@ task8_pick_struct( name, i, nstruct, wraponly )
 	return task8_ring3( i + 1 );
 }
 
-// EVERY start_of_round: unfreeze all players (the Task 6/7 finding) and log it.
+// EVERY start_of_round: unfreeze all players (the Task 6/7 finding), end the
+// placement spawn-window invulnerability (see task8_spawn) in normal play and
+// log it.
 task8_round_watch()
 {
 	while ( true )
 	{
 		level waittill( "start_of_round" );
 		players = getplayers();
+		// The Task 8 soak owns the flag: task8_guard_watch re-applies it every
+		// 50 ms, so disabling it here would open a 50 ms window a tracker tick
+		// could hit. Only normal play removes the placement flag.
+		keep_invuln = false;
+		if ( GetDvarInt( "task8_final" ) != 0 && GetDvarInt( "task8_invuln" ) != 0 )
+			keep_invuln = true;
+		noff = 0;
 		i = 0;
 		while ( i < players.size )
 		{
 			players[i] FreezeControls( false );
+			// task8_spawn calls EnableInvulnerability as a spawn window only.
+			// Without this disable, normal (task8_final 0) play would keep every
+			// round-1 player invulnerable until the next ClientSpawn, which is
+			// not the advertised "no god mode".
+			if ( !keep_invuln )
+			{
+				players[i] DisableInvulnerability();
+				noff = noff + 1;
+			}
 			i = i + 1;
 		}
 		SetDvar( "task8_round", "start_of_round t=" + GetTime() + " rn=" + level.round_number
-			+ " n=" + players.size + " unfrozen=" + players.size );
+			+ " n=" + players.size + " unfrozen=" + players.size
+			+ " invuln_off=" + noff );
 		if ( GetDvarInt( "task9_final" ) != 0 )
 			task9_schedule_shots();
 	}
@@ -760,10 +787,20 @@ task8_hurt_watch()
 
 // Hook for _zombiemode_spawner::track_players_intersection_tracker (see the
 // install in task8_install_spawn): true = skip the anti-body-stacking kill for
-// this pair. True only while Task 8 infinite life is on.
+// this pair. True while Task 8 infinite life is on, and for any normal game with
+// more than 4 players. Retail has four spawn points and the round-end
+// spectator_respawn (maps\_zombiemode::check_for_valid_spawn_near_team) gives
+// several players the same player_respawn_point; with 5-10 players the pile is
+// necessarily inside the tracker's 18-unit range, so the 1000-damage kill would
+// down them as soon as their ClientSpawn clears the spawn-window invulnerability
+// (observed 2026-11-29: round 2 respawn, players enter last stand together).
+// The engine's own player push still separates the bodies. Four or fewer players
+// keep the retail anti-stack behaviour because their spawn placement is 1:1.
 task8_no_intersection_kill( other )
 {
 	if ( GetDvarInt( "task8_invuln" ) != 0 )
+		return true;
+	if ( getplayers().size > 4 )
 		return true;
 	return false;
 }
@@ -1019,6 +1056,7 @@ task8_spawn()
 			used[idx] = used[idx] + 1;
 			players[i] setplayerangles( ( 0, yaw, 0 ) );
 			players[i].spectator_respawn = structs[idx];
+			// Spawn-window only: task8_round_watch disables this at start_of_round.
 			players[i] EnableInvulnerability();
 			e = players[i] GetEntityNumber();
 			level.task8_spawn_o[e] = structs[idx].origin;

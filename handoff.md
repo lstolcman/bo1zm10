@@ -2,7 +2,16 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-29, **Task 47b DONE (headless A/B)** - the owner's "zombie anim is
+- Updated: 2026-11-29, **10-player round-2 respawn fix (GSC)** - the retail anti-body-stack kill
+  (`track_players_intersection_tracker`, 18 units, `dodamage(1000)`, `mod 0 damage 322/363`) is
+  now neutralised for >4 players, and the placement `EnableInvulnerability` is removed at
+  `start_of_round` in normal play (the soak keeps it; normal play was secretly immune in
+  round 1). 10-client headless A/B on
+  `zombie_cod5_prototype`: old `_shots.gsc` = 6 last stands at `t=46050`, `late_spawn h=2`;
+  fixed = no `bo1_death`, no `task8_hurt`, `h=100`, `invuln_off=9`, 0 script errors. Write-up
+  `docs/bug-10p-round2-wounded.md`; logs `%TEMP%\opencode\t52-respawn-{old,fixed}-host.log`;
+  `main`, not pushed.
+- Previous: 2026-11-29, **Task 47b DONE (headless A/B)** - the owner's "zombie anim is
   STILL" freeze (image `dev/bugs/zombieanim.png`) is the anim-command hash pairing on the
   wire. `SV_SP_WriteAnimCommands` sorted the command array but not the parallel
   `commandAnimHashes` array, so a record could carry another command's animation name
@@ -84,8 +93,8 @@
   `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
   `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
   `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 47b `e914073` on top of `5f8b2ee`; now 2 commits ahead of
-  `origin/main` `1d2a2db`). Task 41 exists only on
+- **Branch:** `main` (our 10-player respawn fix on top of Task 47b `49d71f0`; now 3 commits
+  ahead of `origin/main` `1d2a2db`). Task 41 exists only on
   `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does not contain
   it. Do not merge or rebase task41 from here.
 - **Owner play build:** `task53-frontend-chair-cuffs` `67201db` (`build-koledzy`) is

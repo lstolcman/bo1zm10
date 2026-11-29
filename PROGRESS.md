@@ -4319,3 +4319,39 @@ at 100%, no `Server:` line.
 - Files: `src/game_sp/g_anim_commands_sp.cpp`, `src/cgame_mp/cg_anim_commands.cpp`,
   `src/game_mp/g_main_mp.cpp`, `docs/task47b-zombie-anim-hash-pairing.md`,
   `dev/tasks/task47b-zombie-anim-hash-pairing/`, `dev/tasks/README.md`, `handoff.md`.
+
+## 2026-11-29 — 10-player round-2 respawn "wounded" fixed (GSC)
+
+Write-up `docs/bug-10p-round2-wounded.md`. Mod-only fix in
+`mods/task8shots/maps/task8shots/_shots.gsc`; no `.exe` change.
+
+- **Symptom:** `Host Menu.bat` + `Join Player 1..10`; round 1 played normally,
+  then after the round-end respawn the clients were in last stand and re-downed
+  after a revive.
+- **Root cause:** retail
+  `_zombiemode_spawner::track_players_intersection_tracker()` downs both players
+  of any pair within 18 units (`dodamage(1000)`, `mod 0 damage 322/363`).
+  `spectators_respawn` -> `spectator_respawn` puts several players on one
+  `player_respawn_point` (Nacht has four; `entity_num` is `% 4` after the model
+  fix), and the new `ClientSpawn` clears the spawn-window invulnerability.
+  `task8_no_intersection_kill()` only returned true when `task8_invuln` was set,
+  which normal play does not set. `Host Menu.bat` without `%1` also leaves
+  `bo1_expectedplayers 1`, so the 9 `Join Player N` clients are kbcoop late
+  joiners and respawn together at the end of round 1.
+- **Fix:** `task8_no_intersection_kill()` now also returns true for
+  `getplayers().size > 4`; in normal play `task8_round_watch()` calls
+  `DisableInvulnerability()` at every `start_of_round`, ending the placement
+  spawn-window flag so normal play is not secretly immune in round 1. The Task 8
+  soak keeps the flag (`invuln_off=0`) because its guard owns it. Four or fewer
+  players keep the retail anti-stack kill. `mods/README.md` updated.
+- **Validation:** 10-client headless A/B on `zombie_cod5_prototype` with
+  `task11ded` forcing the round end (`bo1_join_freeze_ms 5000`,
+  `task8_final 0`, `task8_invuln 0`). Old `_shots.gsc`: 6 last stands at
+  `t=46050`, `mod 0 damage 322`, `late_spawn h=2`, 6 `bo1_death`. Fixed:
+  `t=54950 rn=2 n=9 invuln_off=9`, no `bo1_death`, no `task8_hurt`, `h=100`,
+  0 script runtime errors. Logs `%TEMP%\opencode\t52-respawn-old-host.log` and
+  `t52-respawn-fixed-host.log`; tags `t52-respawn-old` / `t52-respawn-fixed`.
+- **Limitations:** the anti-stack kill is off for any >4-player game; the engine
+  player push still separates bodies and zombies still damage normally. The
+  user's original run log was overwritten at 15:36; the A/B reproduces the same
+  path. `main`, not pushed.
