@@ -2,7 +2,27 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-29, **Task 54 DONE (headed 10p, dedicated 640x480)** - spawn
+- Updated: 2026-11-29, **Task 55 DONE (headed 2p/10p, dedicated 640x480)** -
+  `bo1_expectedplayers` is now a real gate with `bo1_strict_wait 1`: `task8_spawn`
+  waits with no window and no timeout for `getplayers().size >=
+  bo1_expectedplayers` or the retail `all_players_connected` flag, polls every
+  50 ms, never lowers the party and never raises the flag. Admin escapes from the
+  dedicated console: `set bo1_expectedplayers <connected count>` (re-read every
+  poll) or `set task8_strict_force 1`; `task8_strict_wait_ms > 0` bounds the gate
+  and then uses the Task 11b timeout path. New `task8_strict_wait` logs
+  arm/wait/close/force/timeout with `t=`, `n=`, `expected=`, `force=`. Default
+  `bo1_strict_wait 0` keeps the old window/timeout lines byte for byte (control
+  `t55-c0`) and the Task 54 placement is untouched. Runs: A `t55-a2` held at
+  `n=2/10` for 90 s with no `start_of_round`; B `t55-b6`
+  `close reason=full n=10/10` -> `task8_spawn n=10 counts=3/3/2/2` ->
+  `start_of_round rn=1 n=10`, all ten `h=100 ss=playing`; C `t55-c2` console
+  `set bo1_expectedplayers 2` -> `close reason=lowered n=2/10` -> round start;
+  C2 `t55-c3` `set task8_strict_force 1` -> `force ... force=1` -> round start;
+  D `t55-d` `task8_strict_wait_ms 30000` -> `timeout strict_ms=30000` -> round
+  start. 0 `Com_ERROR`; only the known retail `_gameskill.gsc:573/578` errors.
+  Write-up `docs/task55-strict-wait.md`; logs `%TEMP%\opencode\t55-*-host.log`;
+  helpers `%TEMP%\opencode\t55-runb.ps1`, `t55-console.ps1`; `main`, not pushed.
+- Previous: 2026-11-29, **Task 54 DONE (headed 10p, dedicated 640x480)** - spawn
   placement is now a balanced pure round-robin (`task8_pick_struct` =
   `task8_wrap(i, nstruct)`): 4p 1/1/1/1, 5p 2/1/1/1, 8p 2/2/2/2, 9p 3/2/2/2,
   10p 3/3/2/2 (was name-keyed 1/3/3/3 with struct 0 idle). Players sharing a
@@ -108,7 +128,7 @@
   `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
   `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
   `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (our 10-player respawn fix on top of Task 47b `49d71f0`; now 3 commits
+- **Branch:** `main` (Task 55 strict gate on top of Task 54; now 6 commits
   ahead of `origin/main` `1d2a2db`). Task 41 exists only on
   `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does not contain
   it. Do not merge or rebase task41 from here.

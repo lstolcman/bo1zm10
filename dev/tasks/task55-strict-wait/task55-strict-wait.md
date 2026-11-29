@@ -1,6 +1,6 @@
 # Task 55 - strict expected-player gate (`bo1_strict_wait`)
 
-Status: TO BE STARTED
+Status: DONE 2026-11-29
 
 ## Goal
 
@@ -87,3 +87,37 @@ escape; no `Com_ERROR`, no `script runtime error`, clients exit normally.
 One commit on `main` (stage only your files; the working tree has owner WIP).
 Subject `task55: strict expected-player gate`. Detailed body per `AGENTS.md`
 (what happened, conditions, root cause, fix, validation, files, limitations).
+
+---
+
+## Result / detailed summary
+
+**DONE 2026-11-29. Full write-up: `docs/task55-strict-wait.md`.**
+
+- **Implementation:** new `bo1_strict_wait` (default 0), `task8_strict_wait_ms`
+  (default 0 = forever) and the `task8_strict_force` escape in
+  `mods/task8shots/maps/task8shots/_shots.gsc` (`task8_spawn`). A strict gate
+  waits for `getplayers().size >= bo1_expectedplayers` or the retail
+  `all_players_connected` flag, polls every 50 ms, never lowers the party and
+  never raises the flag; the console lowering `bo1_expectedplayers`, or
+  `set task8_strict_force 1`, breaks it. `task8_strict_wait` logs
+  arm/wait/close/force/timeout with `t=`, `n=`, `expected=`, `force=`. The
+  non-strict window/timeout lines are unchanged; the Task 54 placement is
+  untouched.
+- **Validation (headed dedicated 640x480, `zombie_cod5_prototype`):**
+  A `t55-a2` held at `n=2/10` for 90 s with no `start_of_round` /`task8_spawn`;
+  B `t55-b6` `close reason=full n=10/10` -> `task8_spawn n=10 counts=3/3/2/2` ->
+  `start_of_round rn=1 n=10`; C `t55-c2` console `set bo1_expectedplayers 2` ->
+  `close reason=lowered n=2/10` -> `start_of_round n=2` in the same 50 ms poll;
+  C2 `t55-c3` console `set task8_strict_force 1` -> `force ... force=1` ->
+  `start_of_round n=2`; D `t55-d` `task8_strict_wait_ms 30000` ->
+  `timeout ... strict_ms=30000` -> `start_of_round`. Control `t55-c0`
+  (`bo1_strict_wait 0`) still logs `task8_join_window open/expired`,
+  `task8_spawn_timeout` and `restored_expected`. 0 `Com_ERROR`; only the known
+  retail `_gameskill.gsc:573/578` script-runtime lines (run C3 also the retail
+  `_zombiemode.gsc` hurt/round lines after its two players were downed).
+- **Limitations:** one headed client per run can stall in `CS_CLIENTLOADING`
+  (pre-existing, also on HEAD), so run B launches one spare client with
+  `sv_maxclients 11`; the stuck slot is not reusable by a relaunched process with
+  the same name. `dist/` launcher docs were left to the owner's WIP, so the dvars
+  are documented in `mods/README.md` and the write-up only.

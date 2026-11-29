@@ -90,6 +90,19 @@
 //    Explicit bo1_join_freeze_ms 0 restores the 1b timer behaviour; a larger
 //    value (e.g. 120000) covers slow 10-client loads in Task 8/9-style runs.
 //
+// 1d) STRICT EXPECTED-PLAYER GATE (Task 55): bo1_strict_wait 1 replaces 1b/1c
+//    with a real gate for a controlled group. There is no window and no
+//    timeout: task8_spawn waits until getplayers().size reaches
+//    bo1_expectedplayers or the retail all_players_connected flag is raised.
+//    The mod does not lower bo1_expectedplayers and does not raise the flag in
+//    this wait. Two admin escapes are polled every 50 ms: lowering
+//    bo1_expectedplayers on the dedicated console to the connected count (the
+//    loop re-reads the dvar every poll), or `set task8_strict_force 1`.
+//    task8_strict_wait_ms > 0 bounds the gate; when it expires the 1b timeout
+//    path runs (lower expected, raise the flag, start). "task8_strict_wait"
+//    logs arm / wait / close / timeout / force with t=, n=, expected=, force=.
+//    bo1_strict_wait 0 (default) keeps 1b/1c exactly as before.
+//
 // 2) DISTINCT WALK DIRECTIONS (Task 54) - players sharing a struct face outward
 //    along their ring offset (2*pi*k/cnt + the struct's own yaw), so the
 //    "+forward" walkers leave the spawn point in different directions and never
@@ -155,7 +168,7 @@
 // task8_model, task8_points, task8_spawn, task8_spawn_timeout, task8_spawnwarn,
 // task8_spawnchk, task8_wait, task8_slots, task8_guard, task8_killguard,
 // task8_round, task8_probe, task8_probe2, task8_zombies, task8_snapnotify,
-// task8_hurt, task9_shot.
+// task8_hurt, task8_strict_wait, task9_shot.
 //
 // BO1 SP GSC gotchas (from Tasks 4-7, each was a fatal compile error):
 //   - no `local` keyword, declare by assignment;
@@ -421,6 +434,7 @@ task8_arm()
 	SetDvar( "task8_spawnchk", "arm t=" + GetTime() );
 	SetDvar( "task8_wait", "arm t=" + GetTime() );
 	SetDvar( "task8_join_window", "arm t=" + GetTime() );
+	SetDvar( "task8_strict_wait", "arm t=" + GetTime() );
 	SetDvar( "task8_points", "arm t=" + GetTime() );
 	SetDvar( "task8_slots", "arm t=" + GetTime() );
 	SetDvar( "task8_guard", "arm t=" + GetTime() );
@@ -989,53 +1003,149 @@ task8_spawn()
 		freeze = 20000;
 	if ( freeze < 0 )
 		freeze = 0;
+	// STRICT EXPECTED-PLAYER GATE (Task 55, header 1d). bo1_strict_wait 1 replaces
+	// the window/timer above with a real gate: wait for getplayers().size >= the
+	// live bo1_expectedplayers or the retail all_players_connected flag. Nothing
+	// is lowered and the flag is not raised during this wait. The two admin
+	// escapes are polled every 50 ms: the console lowering bo1_expectedplayers to
+	// the connected count, or `set task8_strict_force 1`. task8_strict_wait_ms > 0
+	// bounds the gate and then uses the timeout path below. Bo1_strict_wait 0
+	// keeps 1b/1c byte-for-byte.
+	strict = GetDvarInt( "bo1_strict_wait" );
+	strict_ms = GetDvarInt( "task8_strict_wait_ms" );
+	if ( strict_ms < 0 )
+		strict_ms = 0;
+	strict_reason = "none";
 	players = getplayers();
 	nlast = players.size;
 	tprog = GetTime();
 	window_start = -1;
 	lastlog = GetTime() - 100000;
-	while ( true )
+	if ( strict != 0 )
 	{
-		if ( task8_flag_on( "all_players_connected" ) )
-			break;
-		players = getplayers();
-		if ( freeze > 0 )
+		tstrict = GetTime();
+		laststrict = GetTime() - 100000;
+		SetDvar( "task8_strict_wait", "arm t=" + tstrict + " n=" + players.size + "/" + expected
+			+ " expected=" + expected + " force=" + GetDvarInt( "task8_strict_force" )
+			+ " strict_ms=" + strict_ms );
+		while ( true )
 		{
-			if ( window_start < 0 && players.size > 0 )
+			players = getplayers();
+			if ( players.size > nlast )
 			{
-				window_start = GetTime();
-				SetDvar( "task8_join_window", "open t=" + window_start + " n=" + players.size
-					+ "/" + expected + " freeze_ms=" + freeze );
+				nlast = players.size;
+				tprog = GetTime();
 			}
-			if ( window_start >= 0 && GetTime() - window_start >= freeze )
+			// The dedicated console can lower the party at any time: read the dvar
+			// on every poll, not the value captured at arm time.
+			expnow = GetDvarInt( "bo1_expectedplayers" );
+			if ( expnow < 1 )
+				expnow = 1;
+			if ( task8_flag_on( "all_players_connected" ) )
 			{
-				SetDvar( "task8_join_window", "expired t=" + GetTime() + " opened=" + window_start
-					+ " n=" + players.size + "/" + expected + " freeze_ms=" + freeze + " flag=0" );
+				strict_reason = "flag";
 				break;
 			}
+			if ( players.size >= expnow )
+			{
+				if ( expnow < expected )
+					strict_reason = "lowered";
+				else
+					strict_reason = "full";
+				break;
+			}
+			if ( GetDvarInt( "task8_strict_force" ) != 0 )
+			{
+				strict_reason = "force";
+				break;
+			}
+			if ( strict_ms > 0 && GetTime() - tstrict >= strict_ms )
+			{
+				strict_reason = "timeout";
+				break;
+			}
+			if ( GetTime() - laststrict >= 5000 )
+			{
+				SetDvar( "task8_strict_wait", "wait t=" + GetTime() + " n=" + players.size
+					+ "/" + expnow + " expected=" + expected
+					+ " force=" + GetDvarInt( "task8_strict_force" )
+					+ " strict_ms=" + strict_ms + " waited_ms=" + ( GetTime() - tstrict ) );
+				laststrict = GetTime();
+			}
+			wait 0.05;
 		}
-		else if ( GetTime() - tprog >= tmo )
-		{
-			SetDvar( "task8_join_window", "legacy_timeout t=" + GetTime() + " n=" + players.size
-				+ "/" + expected + " timeout_ms=" + tmo );
-			break;
-		}
-		if ( GetTime() - lastlog >= 5000 )
-		{
-			SetDvar( "task8_wait", "t=" + GetTime() + " n=" + players.size + "/" + expected
-				+ " flag=0 window=" + window_start + " freeze_ms=" + freeze );
-			lastlog = GetTime();
-		}
-		wait 0.05;
 		players = getplayers();
-		if ( players.size > nlast )
+		waitedms = GetTime() - tstrict;
+		if ( strict_reason == "timeout" )
+			SetDvar( "task8_strict_wait", "timeout t=" + GetTime() + " n=" + players.size
+				+ "/" + expected + " expected=" + expected + " force=0"
+				+ " strict_ms=" + strict_ms + " waited_ms=" + waitedms );
+		else if ( strict_reason == "force" )
+			SetDvar( "task8_strict_wait", "force t=" + GetTime() + " n=" + players.size
+				+ "/" + expected + " expected=" + expected + " force=1"
+				+ " strict_ms=" + strict_ms + " waited_ms=" + waitedms );
+		else
+			SetDvar( "task8_strict_wait", "close t=" + GetTime() + " reason=" + strict_reason
+				+ " n=" + players.size + "/" + expected + " expected=" + expected
+				+ " force=" + GetDvarInt( "task8_strict_force" )
+				+ " strict_ms=" + strict_ms + " waited_ms=" + waitedms );
+		// A full configured group still needs the retail flag. Retail raises it
+		// from its own connect path; give that 2 s before the forced path below
+		// takes over, so a slow flag can never hang the lobby.
+		if ( strict_reason == "full" )
 		{
-			nlast = players.size;
-			tprog = GetTime();
+			tflag = GetTime();
+			while ( !task8_flag_on( "all_players_connected" ) && GetTime() - tflag < 2000 )
+				wait 0.05;
+			if ( task8_flag_on( "all_players_connected" ) )
+				strict_reason = "flag";
+		}
+	}
+	else
+	{
+		while ( true )
+		{
+			if ( task8_flag_on( "all_players_connected" ) )
+				break;
+			players = getplayers();
+			if ( freeze > 0 )
+			{
+				if ( window_start < 0 && players.size > 0 )
+				{
+					window_start = GetTime();
+					SetDvar( "task8_join_window", "open t=" + window_start + " n=" + players.size
+						+ "/" + expected + " freeze_ms=" + freeze );
+				}
+				if ( window_start >= 0 && GetTime() - window_start >= freeze )
+				{
+					SetDvar( "task8_join_window", "expired t=" + GetTime() + " opened=" + window_start
+						+ " n=" + players.size + "/" + expected + " freeze_ms=" + freeze + " flag=0" );
+					break;
+				}
+			}
+			else if ( GetTime() - tprog >= tmo )
+			{
+				SetDvar( "task8_join_window", "legacy_timeout t=" + GetTime() + " n=" + players.size
+					+ "/" + expected + " timeout_ms=" + tmo );
+				break;
+			}
+			if ( GetTime() - lastlog >= 5000 )
+			{
+				SetDvar( "task8_wait", "t=" + GetTime() + " n=" + players.size + "/" + expected
+					+ " flag=0 window=" + window_start + " freeze_ms=" + freeze );
+				lastlog = GetTime();
+			}
+			wait 0.05;
+			players = getplayers();
+			if ( players.size > nlast )
+			{
+				nlast = players.size;
+				tprog = GetTime();
+			}
 		}
 	}
 	players = getplayers();
-	if ( task8_flag_on( "all_players_connected" ) && freeze > 0 && window_start >= 0 )
+	if ( strict == 0 && task8_flag_on( "all_players_connected" ) && freeze > 0 && window_start >= 0 )
 		SetDvar( "task8_join_window", "closed t=" + GetTime() + " opened=" + window_start
 			+ " n=" + players.size + "/" + expected + " freeze_ms=" + freeze + " flag=1" );
 	if ( !task8_flag_on( "all_players_connected" ) )
@@ -1072,7 +1182,12 @@ task8_spawn()
 		// The lowered party size is only needed for the current gate. Restore the configured
 		// group size at once, or the next game (after the empty-server map restart) would start
 		// as soon as ONE client connects and every other player would be a late joiner.
-		if ( configured_expected > players.size )
+		// Exception (Task 55 strict): when the admin lowered bo1_expectedplayers on the server
+		// console to break the strict gate, that value is deliberate and stays.
+		restore_ok = true;
+		if ( strict != 0 && strict_reason == "lowered" )
+			restore_ok = false;
+		if ( configured_expected > players.size && restore_ok )
 		{
 			SetDvar( "bo1_expectedplayers", "" + configured_expected );
 			SetDvar( "task8_spawn_timeout", "restored_expected t=" + GetTime()

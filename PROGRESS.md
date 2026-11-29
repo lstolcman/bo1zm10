@@ -4386,3 +4386,48 @@ Write-up `docs/task54-balanced-spawn-placement.md`. GSC-only change in
   pre-existing on this build at every real round start. One headed client per run
   can stall in `CS_CLIENTLOADING` (same on HEAD); the harness launches a spare
   11th client so the placement still has ten players.
+
+## 2026-11-29 - Task 55: strict expected-player gate (`bo1_strict_wait`)
+
+Write-up `docs/task55-strict-wait.md`. GSC-only change in
+`mods/task8shots/maps/task8shots/_shots.gsc`; no `.exe` change, not pushed.
+
+- **Symptom:** `bo1_expectedplayers` was not a gate. The Task 11b first-join
+  window started round 1 with whoever was connected after 20 s (control
+  `t55-c0`: `task8_join_window expired t=38250 n=5/10`, `start_of_round n=9`),
+  lowered the party and raised `all_players_connected` itself, so a controlled
+  10-player group started short and the rest came in as late joiners.
+- **Fix:** new `bo1_strict_wait` (default 0). `1` makes `task8_spawn` wait with no
+  window and no timeout for `getplayers().size >= bo1_expectedplayers` or the
+  retail flag, polling every 50 ms; it does not lower the party and does not
+  raise the flag. Admin escapes: the console lowering `bo1_expectedplayers` to
+  the connected count (re-read every poll) or `set task8_strict_force 1`.
+  `task8_strict_wait_ms > 0` bounds the gate and then uses the timeout path.
+  New `task8_strict_wait` logging: arm/wait/close/force/timeout with `t=`, `n=`,
+  `expected=`, `force=`. Non-strict behaviour and the Task 54 placement are
+  unchanged.
+- **Validation:** headed dedicated 640x480 `zombie_cod5_prototype`.
+  A `t55-a2` held at `n=2/10` from `t=30000` to `t=120000` with no
+  `start_of_round`, no `task8_spawn`, no `task8_spawn_timeout`; the clients'
+  logs show `ls_status Waiting for other players`.
+  B `t55-b6` `task8_strict_wait close t=51050 reason=full n=10/10` ->
+  `task8_spawn t=51150 n=10 counts=3/3/2/2 fallbacks=0` ->
+  `task8_round start_of_round t=61350 rn=1 n=10`, probe at 106 s all ten
+  `h=100 ss=playing`, `bo1_death 0`.
+  C `t55-c2` console `set bo1_expectedplayers 2` at `waited_ms=45000` ->
+  `close t=48300 reason=lowered n=2/10` -> `start_of_round t=58550 rn=1 n=2`.
+  C2 `t55-c3` console `set task8_strict_force 1` ->
+  `force t=48250 n=2/10 force=1` -> `restored_expected value=10` ->
+  `start_of_round t=58500 n=2`.
+  D `t55-d` `task8_strict_wait_ms 30000` ->
+  `timeout t=30000 n=1/10 strict_ms=30000` -> `start_of_round t=40250`.
+  Logs `%TEMP%\opencode\t55-{a2,b2,b6,c2,c3,d,c0}-host.log`; console input helper
+  `%TEMP%\opencode\t55-console.ps1`, driver `%TEMP%\opencode\t55-runb.ps1`.
+- **Limitations:** 0 `Com_ERROR` in every run; the only script-runtime lines are
+  the known retail `_gameskill.gsc:573/578` (`difficulty_func` undefined) per
+  round start, and in `t55-c3` the retail `_zombiemode.gsc` hurt/round lines
+  after its two players were downed. One headed client per run can stall in
+  `CS_CLIENTLOADING` (pre-existing, also on HEAD); with `sv_maxclients` equal to
+  the expected size that caps the server at 9 active players, so run B launches a
+  spare client with `sv_maxclients 11`. A relaunched client with the same name
+  connects and loads but stays uncounted, so relaunches are not relied on.

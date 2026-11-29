@@ -154,6 +154,16 @@ script-side fixes that make 10 players work, and they must be on for play:
   `task8_spawn_timeout ... missing= Player N`, lowers `bo1_expectedplayers` to the
   connected count and starts with the players who are there. `bo1_join_freeze_ms`
   adds the first-join window on an empty server (a full group closes it early).
+- **Strict expected-player gate (`bo1_strict_wait 1`):** for a controlled group,
+  `task8_spawn` waits with no window and no timeout until
+  `getplayers().size >= bo1_expectedplayers` or the retail `all_players_connected`
+  flag is set. It does not lower the party and does not raise the flag; it logs
+  `task8_strict_wait arm/wait/close/force/timeout` (`t=`, `n=`, `expected=`,
+  `force=`) every 5 s. Two admin escapes work from the dedicated console:
+  `set bo1_expectedplayers <connected count>` (the loop re-reads the dvar every
+  50 ms) or `set task8_strict_force 1`. `task8_strict_wait_ms > 0` bounds the gate
+  and then falls back to the timeout path. Default `0` keeps the window above.
+  `bo1_lobbystart <map>` alone does not bypass the gate.
 - **Anti-body-stack guard:** the retail
   `track_players_intersection_tracker` kill is neutralised for **more than 4
   players** (retail has four spawn points, and the round-end
@@ -168,6 +178,9 @@ script-side fixes that make 10 players work, and they must be on for play:
 | `task8_invuln_off_ms` | 0 | >0 removes infinite life at that level time |
 | `task8_connect_timeout_ms` | 30000 | max wait for more players before the round starts |
 | `bo1_join_freeze_ms` | 20000 | first-join window on an empty server (`0` = old timer behaviour) |
+| `bo1_strict_wait` | 0 | 1 = wait for exactly `bo1_expectedplayers` (no window, no timeout) |
+| `task8_strict_wait_ms` | 0 | >0 bounds the strict gate, then the timeout path starts the round |
+| `task8_strict_force` | 0 | 1 on the dedicated console breaks the strict gate immediately |
 | `task8_probe_ms` | 10000 | evidence probe interval (50 ms floor; unset/0 = 10 s) |
 | `task8_nospawnfix`, `task8_nomodelfix` | 0 | 1 disables that fix (diagnosis only) |
 | `bo1_expectedplayers` | set by the launcher | how many players the lobby waits for |
