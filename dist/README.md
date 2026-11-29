@@ -16,7 +16,7 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 
 ### Builds
 
-`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes and `localization.txt`. Whichever script ran last is what `dist\game` holds.
+`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds.
 
 The launchers' built-in game folder is `..\build-dist\Release`, which is CMake's raw output: the exe and PDB, but not those DLLs. So after a build, set **Game folder** in a launcher to `dist\game` (browse to it or paste `game`) — the choice is saved per launcher, and the launch check then finds the exe where the DLLs are.
 

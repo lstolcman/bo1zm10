@@ -9,7 +9,7 @@ Run these commands from the repository root (the folder that contains `setup.ps1
 | `dist\_COMPILE_RELEASE.bat` | `Release` | `build-dist\Release\BO1Zombies.exe` + `BO1Zombies.pdb` |
 | `dist\_COMPILE_DEBUG.bat` | `Debug` | `build-dist\Debug\BO1Zombies.exe` + `BO1Zombies.pdb` |
 
-Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB and the DLLs / runtimes / `localization.txt` that `setup.ps1` puts next to it. Whichever script you ran last is what `dist\game` holds.
+Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB, the DLLs / runtimes / `localization.txt` that `setup.ps1` puts next to it, and `mods\` plus `main\playlists_sp.info` (what CMake's `copy_mods` / `copy_base_data` targets put next to the exe in `build-dist\%CFG%`). Without `mods\` the launcher's `fs_mods "kbcoop task8shots"` finds nothing and the zombies round logic is missing. Whichever script you ran last is what `dist\game` holds.
 
 They change to the repository root with `%~dp0..`, drop their old build folder with `rmdir /s /q` (the Windows replacement for `rm -rf`), configure once with `cmake -S . -B build-dist` and then build one configuration, so either works from any current directory.
 
@@ -20,7 +20,8 @@ The staging steps, identical in both scripts:
 3. `rmdir /s /q dist\game` — and it stops with `Cannot remove ... close the game or a debugger` if the folder is still in use, instead of copying on top of a running game.
 4. `if not exist ... md dist\game` — `md` and `mkdir` are the same cmd built-in, and both fail when the folder already exists, so the call is guarded.
 5. `setup.ps1 -GameDir ... -OutDir "dist\game"`, which puts `binkw32.dll`, the Steam DLLs, `d3dx9_43.dll`, `xinput1_3.dll`, the VC++ runtime and `localization.txt` next to where the exe will be.
-6. `copy /y` of `BO1Zombies.exe` and `BO1Zombies.pdb` (and `BO1Zombies_profile.exe` when it exists) from `build-dist\%CFG%` into `dist\game`.
+6. `xcopy /e /i /y /q` of `mods\` and `data\main\` into `dist\game`, the same folders `copy_mods` / `copy_base_data` put next to the build exe. `mods\` is what `fs_mods` loads, `main\playlists_sp.info` is the front-end playlist data.
+7. `copy /y` of `BO1Zombies.exe` and `BO1Zombies.pdb` (and `BO1Zombies_profile.exe` when it exists) from `build-dist\%CFG%` into `dist\game`.
 
 Every step checks `errorlevel`; a failed build prints `Build failed - see the messages above.` and leaves the previous `dist\game` alone.
 
@@ -31,6 +32,8 @@ set UseEnv=true
 cmake -S . -B build-dist -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Microsoft DirectX SDK (June 2010)"
 cmake --build build-dist --config Release
 powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game" -OutDir "dist\game"
+xcopy /e /i /y /q "mods" "dist\game\mods"
+xcopy /e /i /y /q "data\main" "dist\game\main"
 copy /y "build-dist\Release\BO1Zombies.exe" "dist\game\BO1Zombies.exe"
 copy /y "build-dist\Release\BO1Zombies.pdb" "dist\game\BO1Zombies.pdb"
 ```
@@ -42,6 +45,8 @@ set UseEnv=true
 cmake -S . -B build-dist -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Microsoft DirectX SDK (June 2010)"
 cmake --build build-dist --config Debug
 powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "C:\dev\projects\github\pluto_t5_full_game" -OutDir "dist\game"
+xcopy /e /i /y /q "mods" "dist\game\mods"
+xcopy /e /i /y /q "data\main" "dist\game\main"
 copy /y "build-dist\Debug\BO1Zombies.exe" "dist\game\BO1Zombies.exe"
 copy /y "build-dist\Debug\BO1Zombies.pdb" "dist\game\BO1Zombies.pdb"
 ```
@@ -58,7 +63,7 @@ If you use PowerShell instead of cmd, set the environment variable with `$env:Us
 
 ## Using a build made by these scripts
 
-- `dist\game` is the runnable folder: exe, PDB, `binkw32.dll`, the Steam DLLs, `d3dx9_43.dll`, `xinput1_3.dll`, the VC++ runtime and `localization.txt`. Point a launcher's **Game folder** at it (browse to `dist\game`, or paste `game` — a relative value is read from the HTA's folder) and the choice is saved in `Documents\BO1Zombies\launcher_*.json`.
+- `dist\game` is the runnable folder: exe, PDB, `binkw32.dll`, the Steam DLLs, `d3dx9_43.dll`, `xinput1_3.dll`, the VC++ runtime, `localization.txt` and `mods\`. Point a launcher's **Game folder** at it (browse to `dist\game`, or paste `game` — a relative value is read from the HTA's folder) and the choice is saved in `Documents\BO1Zombies\launcher_*.json`.
 - The launchers' built-in default is `..\build-dist\Release`, which is CMake's raw output folder: it holds the exe and the PDB but **not** the DLLs unless `setup.ps1` was run with `-OutDir "build-dist\Release"`. Use the Game folder box for anything the two scripts produced, or run setup.ps1 for that folder once.
 - Keep the PDB next to the exe: a debugger or a `.dmp` then resolves the symbols with no further setup.
 - A Debug build is unoptimised and asserts: far slower, with engine assert dialogs, so it is for testing only. The playable dist stays on whatever Release build you point it at.

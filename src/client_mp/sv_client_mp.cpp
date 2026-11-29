@@ -1119,7 +1119,9 @@ void __cdecl SV_DirectConnect(netadr_t from)
             I_strncpyz(newcl->clientPBguid, clientPBguid, 33);
 
             // ADD - for steam auth
-            iassert(steamID64 || newcl->bIsDemoClient || !IsDedicatedServer());
+            // A server with no logged-on Steam client admits clients unauthenticated (see SV_SendClientChallenge
+            // above), so steamID64 is legitimately 0 here; only assert when Steam was actually available.
+            iassert(steamID64 || newcl->bIsDemoClient || !IsDedicatedServer() || !g_steamInitialized);
             newcl->steamID = steamID64;
             // END
 

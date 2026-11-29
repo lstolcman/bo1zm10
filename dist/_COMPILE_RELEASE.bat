@@ -35,6 +35,13 @@ if not exist "%OUTDIR%" (
 powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "%GAMEDIR%" -OutDir "%OUTDIR%"
 if errorlevel 1 goto failed
 
+rem --- mods\ and data\main\ must sit next to the exe like CMake's copy_mods/copy_base_data targets put them next to
+rem the build exe; without mods\ the launcher's fs_mods "kbcoop task8shots" finds nothing and the round logic is gone ---
+xcopy /e /i /y /q "mods" "%OUTDIR%\mods" >nul
+if errorlevel 1 goto failed
+xcopy /e /i /y /q "data\main" "%OUTDIR%\main" >nul
+if errorlevel 1 goto failed
+
 rem --- the Release exe and its symbols, next to those DLLs ---
 copy /y "build-dist\%CFG%\BO1Zombies.exe" "%OUTDIR%\BO1Zombies.exe" >nul
 if errorlevel 1 goto failed
