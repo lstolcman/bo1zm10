@@ -4282,3 +4282,40 @@ at 100%, no `Server:` line.
   `docs/shots/task48f-{host-quit-confirm,frontend-loading,main-menu}.png`,
   `docs/task48e-quit-host-leave-game.md`, `dev/tasks/README.md`,
   `dev/tasks/task48-gameover-r-restart/task48-gameover-r-restart.md`, `handoff.md`.
+
+## 2026-11-29 - Task 47b: the zombie anim freeze was the wire name-hash pairing
+
+- Symptom: the owner's zombie animation freeze (`dev/bugs/zombieanim.png`): a zombie
+  keeps moving with a fixed pose while the rest of the horde animates. This is the
+  exact "zombie anim is STILL" state Task 47 left partial.
+- Reproduction: two headless listen-host `bo1_testclient_fight` soaks with the
+  diagnostics on (`build\run\t52-fight-diag2a`, `t52-fight-diag2b`): 28 and 27
+  `bo1_animcmd_stall` lines, first at t=224398 and t=334527. The server watchdog
+  `bo1_animcmd_svstall` was 0, so only the client tree froze.
+- Root cause: `SV_SP_WriteAnimCommands` collected `AnimCommand list[]` and a parallel
+  `listHashes[]`, then sorted only `list`. After the sort, each command was written
+  with the hash at the same index, i.e. another command's animation name hash. On
+  `t52-fight-diag2a`, the server stored `type 5 ai_zombie_walk_v2 root body` for ent
+  857 at 222250, while the client ring received `type 5 ai_zombie_traverse_v5 root
+  body` at the same time. The client applied traverse_v5 under a 0-weight `body`
+  (`bo1_animcmd_chain`: leaf weight 1, time 0, parent body weight 0) while the server
+  chain (walk_v2 -> combatrun_forward -> combatrun -> walk_and_run_loops ->
+  stand_and_crouch -> body) was all weight 1 and animating.
+- Fix: sort `{command, hash}` pairs together in `SV_SP_WriteAnimCommands`. No wire,
+  save or client change.
+- Diagnostics: `bo1_animcmd_store` (server, one line per actor command with the exact
+  stored values), `bo1_animcmd_stallleaf`/`bo1_animcmd_chain` (leaf-to-root weights,
+  rates, times and parent chain, client and listen-host server), and the server
+  `bo1_animcmd_svstall` watchdog; all under `bo1_animcmd_debug 1`.
+- Validation: fixed-build A/B soaks `build\run\t52-fight-diag3a`, `t52-fight-diag3b`
+  (same flags, 15 min each): 0 client stalls, 0 server stalls and 0 `body/body` drops,
+  exit 0 both; the store-vs-hit audit is 0 of 2768/3911 unmatched (controls 177/208).
+  `d20474e` exe smoke `build\run\t52-fight-final3` (200 s), `t52-fight-final2`
+  (199 s, same source) and the earlier 16:14 exe smoke `t52-fight-final` (320 s) are
+  all clean, exit 0; a 5-min soak on the owner's map `zombie_cod5_prototype`
+  (`t52-fight-nacht`, 315 s) is 0 stalls / 0 root drops / 0 of 234 hit mismatches.
+  The final commit differs only in docs. Details in
+  `docs/task47b-zombie-anim-hash-pairing.md`.
+- Files: `src/game_sp/g_anim_commands_sp.cpp`, `src/cgame_mp/cg_anim_commands.cpp`,
+  `src/game_mp/g_main_mp.cpp`, `docs/task47b-zombie-anim-hash-pairing.md`,
+  `dev/tasks/task47b-zombie-anim-hash-pairing/`, `dev/tasks/README.md`, `handoff.md`.

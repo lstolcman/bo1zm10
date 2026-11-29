@@ -2,7 +2,29 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-28, **Task 48f DONE (headed)** - the online private-match QUIT no longer
+- Updated: 2026-11-29, **Task 47b DONE (headless A/B)** - the owner's "zombie anim is
+  STILL" freeze (image `dev/bugs/zombieanim.png`) is the anim-command hash pairing on the
+  wire. `SV_SP_WriteAnimCommands` sorted the command array but not the parallel
+  `commandAnimHashes` array, so a record could carry another command's animation name
+  hash; the client then drove the wrong leaf and the real walk/traverse chain stayed
+  under a 0-weight parent group. Fixed by sorting `{command, hash}` pairs together; no
+  wire/save change. Broken-build controls `build\run\t52-fight-diag2a/b` reproduced 28
+  and 27 client stalls (first at t=224398 ent 857: server stored `walk_v2` at 222250,
+  client ring received `traverse_v5`, client `body` weight 0, server chain all 1.0).
+  Fixed `t52-fight-diag3a/b` (15 min each, exit 0) have 0 client stalls, 0 server
+  stalls and 0 `root_equals_anim` drops; the store-vs-hit audit is 0 of 2768/3911
+  unmatched (controls 177/208). The `d20474e` exe smoke `t52-fight-final3`
+  (200 s) is clean (0 stalls, 0 root drops); `t52-fight-final2` (same source, 199 s)
+  and the earlier 16:14 exe smoke are also clean, and a 5-min soak on the owner's map
+  `zombie_cod5_prototype` (`t52-fight-nacht`, exit 0 after 315 s) is 0/0/0 with 0 of
+  234 store-vs-hit mismatches. The final commit differs only in docs, so the exe is
+  the same source. Write-up
+  `docs/task47b-zombie-anim-hash-pairing.md`. This also explains Task 47's open ent 802
+  limitation (`walk_attack_v1` finished + `walk_v9` at 0 with no new command). New
+  diagnostics under `bo1_animcmd_debug 1`:
+  `bo1_animcmd_store`, the `stallleaf`/`chain` dumps (client and listen-host server) and
+  the server `bo1_animcmd_svstall` watchdog.
+- Previous: 2026-11-28, **Task 48f DONE (headed)** - the online private-match QUIT no longer
   crashes while the main menu loads. `xblive_privatematch 1` survived `CL_Disconnect` and
   `Com_LoadFrontEnd_SP` set `onlinegame 0`; the front-end client then asserted
   `ValidateGameModes` (`com_gamemodes.cpp:52`) while parsing the front-end server's config
@@ -54,16 +76,22 @@
 - Previous: 2026-11-28, **Task 49 DONE** (`MENU_INTEL` header pinned, loading background/gap fixed).
   Commit made on `main`, **not pushed** (owner-away policy; the QUIT -> main-menu item is
   still open on the known Task 48 `mp_array` path). Task 47 remains DONE for its two proven
-  command-loss defects, PARTIAL for the owner's exact "zombie anim is STILL" freeze.
+  command-loss defects; the owner's exact "zombie anim is STILL" freeze is now Task 47b
+  (wire hash pairing, fixed 2026-11-29).
 - Repo: `C:\dev\projects\github\bo1zm10`. Task 47 touched
   `src/cgame_mp/cg_anim_commands.cpp`, `src/cgame_mp/cg_main_mp.cpp`,
   `src/game_sp/g_anim_commands_sp.cpp`, `src/game_mp/g_main_mp.cpp`,
   `docs/task47-zombie-anim-still.md`, `docs/shots/task47-*.jpg`,
   `todos/feature/zombie-live-cap-and-actor-pool.md` (caveat), `dev/tasks/*`,
   `PROGRESS.md`, this block. Check `git status --short` for later owner WIP.
-- **Branch:** `main` (Task 48f committed on top of `9bafa1b`; now 17 commits ahead of
-  `origin/main`). Task 41 exists only on `task41-warning-free-build-and-god-soak`
-  (`a8261ca`, pushed); `main` does not contain it. Do not merge or rebase task41 from here.
+- **Branch:** `main` (Task 47b `e914073` on top of `5f8b2ee`; now 2 commits ahead of
+  `origin/main` `1d2a2db`). Task 41 exists only on
+  `task41-warning-free-build-and-god-soak` (`a8261ca`, pushed); `main` does not contain
+  it. Do not merge or rebase task41 from here.
+- **Owner play build:** `task53-frontend-chair-cuffs` `67201db` (`build-koledzy`) is
+  what produced `dev/bugs/zombieanim.png`; Task 47b is committed on `main`, so that
+  branch needs a cherry-pick/merge to receive the freeze fix. The separate 2026-11-29
+  15:37 crash on that build (`r_image.cpp(647): !image->texture.basemap`) is not this fix.
 - **Task status and order live in `dev/tasks/README.md`.** Section A is the only queue:
   Task 41 (its work is on its own branch) and Tasks 48 and 51 on `main`. Sections B
   (DONE) and C (parked) are not work items. Tasks 47 and 49 moved to section B.

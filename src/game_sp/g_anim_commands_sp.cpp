@@ -13,6 +13,7 @@
 #include <universal/memfile.h>
 #include <universal/dvar.h>
 #include <game_sp/g_sp_measure.h>
+#include <game_mp/actor_mp.h>
 
 namespace
 {
@@ -309,6 +310,20 @@ int G_StoreAnimCommand(gentity_s *ent, XAnimTree_s *tree, int type, unsigned int
             }
         }
         command.flags = flags;
+        // Task 47b (bug 2026-11-29): every stored actor command, with the values the client will
+        // decode, so a frozen walk loop can be matched to the command that set up its group.
+        if (AnimCmdDebugOn() && ent->s.eType == ET_ACTOR)
+        {
+            const XAnim_s *anims = XAnimGetAnims(tree);
+            const char *name = anim < anims->size ? XAnimGetAnimNodeName(anims, anim) : "?";
+            const char *rootName = type == 5 && root < anims->size
+                ? XAnimGetAnimNodeName(anims, root) : "-";
+            Com_Printf(15, "bo1_animcmd_store: time %d ent %d type %d anim %u name %s root %u rootname %s"
+                " stored w %.3f t %.3f r %.3f (from w %.3f t %.3f r %.3f) flags %u start %d seq %d\n",
+                level.time, ent->s.number, type, anim, name ? name : "?", root, rootName ? rootName : "?",
+                command.weight, command.time, command.rate, weight, time, rate, flags,
+                command.startTime, command.sequence);
+        }
         return index;
     }
     if (AnimCmdDebugOn())
@@ -353,6 +368,138 @@ void G_SP_FreeEntityAnimCommands(const gentity_s *ent)
             level.time, entnum, (int)ent->s.eType, (int)ent->r.inuse, freed, pending, referenced);
 }
 
+// Task 47b (bug 2026-11-29): the server half of the stalled-pose detector. The client and the listen
+// server replay the same commands into separate trees, so a server tree that holds still explains a
+// client that sees no new command while the actor keeps moving. Diagnostic only.
+namespace
+{
+    struct ServerAnimStallSample
+    {
+        float signature;
+        float origin[3];
+        int frozenSince;
+        int lastLog;
+    };
+    ServerAnimStallSample s_serverStall[MAX_GENTITIES_SV];
+    int s_nextServerStallSample;
+
+    float ServerAnimStallSignature(const XAnimTree_s *tree, bool *weighted, bool *finished)
+    {
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        const unsigned int count = XAnimGetAnimTreeSize(anims);
+        float sum = 0.0f;
+        *weighted = false;
+        *finished = true;
+        for (unsigned int anim = 1; anim < count; ++anim)
+        {
+            if (XAnimGetNumChildren(anims, anim))
+                continue;
+            const float weight = (float)XAnimGetWeight(tree, anim);
+            if (weight <= 0.0f)
+                continue;
+            *weighted = true;
+            const float time = (float)XAnimGetTime(tree, anim);
+            if (time < 0.999f)
+                *finished = false;
+            sum += time * weight;
+        }
+        return sum;
+    }
+
+    void LogServerAnimChain(const XAnimTree_s *tree, int ent, int time, const char *label, unsigned int anim)
+    {
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        int depth = 0;
+        for (unsigned int infoIndex = XAnimGetInfoIndex(tree, anim); infoIndex; )
+        {
+            if (++depth > 64)
+                break;
+            const XAnimInfo *info = GetAnimInfo((int)infoIndex);
+            const XAnimState *state = &info->state;
+            const char *name = info->animIndex < anims->size
+                ? XAnimGetAnimNodeName(anims, info->animIndex) : "?";
+            Com_Printf(15, "bo1_animcmd_chain: t=%d ent=%d %s info=%u anim=%u name=%s leaf=%d"
+                " weight=%.3f goal=%.3f goalTime=%.3f rate=%.3f time=%.3f oldTime=%.3f cycle=%d"
+                " parent=%u flags=0x%x\n", time, ent, label, infoIndex, info->animIndex, name ? name : "?",
+                info->animToModel ? 1 : 0, state->weight, state->goalWeight, state->goalTime, state->rate,
+                state->currentAnimTime, state->oldTime, (int)state->cycleCount, info->parent,
+                info->animToModel ? 0 : info->animParent.flags);
+            infoIndex = info->parent;
+        }
+    }
+
+    void LogServerStallTree(const XAnimTree_s *tree, int ent, int time)
+    {
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        const unsigned int count = XAnimGetAnimTreeSize(anims);
+        for (unsigned int anim = 1; anim < count; ++anim)
+        {
+            if (XAnimGetNumChildren(anims, anim))
+                continue;
+            const float weight = (float)XAnimGetWeight(tree, anim);
+            if (weight <= 0.0f)
+                continue;
+            const char *name = XAnimGetAnimNodeName(anims, anim);
+            Com_Printf(15, "bo1_animcmd_stallleaf: t=%d ent=%d server anim=%u name=%s weight=%.3f time=%.3f\n",
+                time, ent, anim, name ? name : "?", weight, (float)XAnimGetTime(tree, anim));
+            LogServerAnimChain(tree, ent, time, "server", anim);
+        }
+    }
+}
+
+void G_SP_ProbeServerAnimStalls()
+{
+    if (!AnimCmdDebugOn())
+        return;
+    if (s_nextServerStallSample && level.time < s_nextServerStallSample
+        && level.time >= s_nextServerStallSample - 1000)
+        return;
+    s_nextServerStallSample = level.time + 250;
+    for (int num = 0; num < MAX_GENTITIES_SV; ++num)
+    {
+        gentity_s *ent = &g_entities[num];
+        if (!ent->r.inuse || ent->s.eType != ET_ACTOR || !ent->actor)
+            continue;
+        XAnimTree_s *tree = G_GetActorAnimTree(ent->actor);
+        if (!tree || !tree->anims)
+            continue;
+        bool weighted, finished;
+        const float signature = ServerAnimStallSignature(tree, &weighted, &finished);
+        if (!weighted)
+            continue;
+        ServerAnimStallSample &sample = s_serverStall[num];
+        const float *origin = ent->r.currentOrigin;
+        const bool same = sample.signature == signature;
+        const bool moved = sample.origin[0] != origin[0] || sample.origin[1] != origin[1]
+            || sample.origin[2] != origin[2];
+        if (same && finished && !moved)
+        {
+            sample.frozenSince = 0;
+            continue;
+        }
+        if (!same)
+        {
+            sample.frozenSince = 0;
+            sample.origin[0] = origin[0];
+            sample.origin[1] = origin[1];
+            sample.origin[2] = origin[2];
+        }
+        else if (!sample.frozenSince)
+            sample.frozenSince = level.time;
+        sample.signature = signature;
+        if (!sample.frozenSince || level.time - sample.frozenSince < 1000
+            || level.time - sample.lastLog < 2000)
+            continue;
+        sample.lastLog = level.time;
+        char anims[512];
+        G_SP_FormatWeightedAnims(tree, anims, sizeof(anims));
+        Com_Printf(15, "bo1_animcmd_svstall: t=%d ent=%d frozen=%dms moved=%d origin %.1f %.1f %.1f"
+            " anims %s\n", level.time, num, level.time - sample.frozenSince, moved ? 1 : 0,
+            origin[0], origin[1], origin[2], anims);
+        LogServerStallTree(tree, num, level.time);
+    }
+}
+
 void G_SP_ResetAnimCommands()
 {
     memset(commands, 0, sizeof(commands));
@@ -360,6 +507,8 @@ void G_SP_ResetAnimCommands()
     memset(nodeRefs, 0, sizeof(nodeRefs));
     memset(entities, 0, sizeof(entities));
     memset(deferred, 0, sizeof(deferred));
+    memset(s_serverStall, 0, sizeof(s_serverStall));
+    s_nextServerStallSample = 0;
     nextCommand = 1;
     latestAnimCommandSnapshotTime = 0;
 }
@@ -538,8 +687,17 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
     // KB collects here immediately before serialization, after G_RunFrame.
     // SV_SendClientMessages also collects when KB has only snapshot-less bots.
     SV_SP_CollectAnimCommands();
-    AnimCommand list[1024];
-    unsigned int listHashes[1024];
+    // Task 47b (bug 2026-11-29): the anim name hash belongs to its command record. The old code
+    // kept a parallel listHashes[] array and sorted only the command array, so every command was
+    // then written with another command's name hash. A walk command could carry a traverse/attack
+    // hash on the wire, the client drove the wrong leaf, and the real walk chain stayed at weight 0
+    // (the "zombie anim is STILL" freeze). Sort the pair together.
+    struct WireCommand
+    {
+        AnimCommand command;
+        unsigned int hash;
+    };
+    WireCommand list[1024];
     int count = 0;
     for (int i = 1; i < ARRAY_COUNT(commands); ++i)
     {
@@ -572,22 +730,23 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
                 commandAnimHashes[i] = AnimCommandNameHash(
                     tree ? XAnimGetAnimNodeName(XAnimGetAnims(tree), command.anim) : "");
             }
-            listHashes[count] = commandAnimHashes[i];
-            list[count++] = command;
+            list[count].command = command;
+            list[count].hash = commandAnimHashes[i];
+            ++count;
         }
         else
             deferred[clientNum][i] = true;
     }
-    std::sort(list, list + count, [](const AnimCommand &a, const AnimCommand &b)
+    std::sort(list, list + count, [](const WireCommand &a, const WireCommand &b)
     {
-        if (a.startTime != b.startTime)
-            return a.startTime < b.startTime;
-        if (a.entnum != b.entnum)
-            return a.entnum < b.entnum;
-        return a.sequence < b.sequence;
+        if (a.command.startTime != b.command.startTime)
+            return a.command.startTime < b.command.startTime;
+        if (a.command.entnum != b.command.entnum)
+            return a.command.entnum < b.command.entnum;
+        return a.command.sequence < b.command.sequence;
     });
     AnimCommandMsgState state;
     for (int i = 0; i < count; ++i)
-        MSG_WriteAnimCommand(msg, svsHeader.time, &state, &list[i], listHashes[i]);
+        MSG_WriteAnimCommand(msg, svsHeader.time, &state, &list[i].command, list[i].hash);
     MSG_WriteBits(msg, 11, 4);
 }

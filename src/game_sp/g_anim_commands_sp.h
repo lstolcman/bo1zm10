@@ -15,6 +15,9 @@ int G_SP_GetAnimCommandSequence(int entnum);
 void SV_SP_CollectAnimCommands();
 void G_SP_GetAnimCommandUsage(int *referenced, int *protectedCommands, int *snapshotTime);
 void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg);
+// Task 47b diagnostic (bo1_animcmd_debug): the server tree of each live actor whose weighted leaf
+// times stop advancing while the actor moves, with the leaf-to-root info chain.
+void G_SP_ProbeServerAnimStalls();
 
 struct MemoryFile;
 // zombies: the animation command sections of G_SaveState segment 3 (SP 0x007EDD8A, 0x007EDDDA,

@@ -3439,6 +3439,9 @@ void    G_RunFrame(int levelTime)
                         G_DObjUpdateServerTime(ent, 1, ScriptPump_SP);
                 }
             }
+            // Task 47b (bug 2026-11-29): diagnostic only; reports a live actor whose server-tree
+            // weighted leaf times stopped advancing while its origin kept moving.
+            G_SP_ProbeServerAnimStalls();
         }
         else
         {

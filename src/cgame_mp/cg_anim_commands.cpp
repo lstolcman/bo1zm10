@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <game_sp/g_sp_measure.h>
 #include <game_mp/g_main_mp.h>
+#include <game_mp/actor_mp.h>
 #include <game/actor_scripted.h>
 #include <game_sp/actor_sp_ext.h>
 #include <universal/com_math.h>
@@ -93,6 +94,8 @@ namespace
         "out_of_order", "no_dobj", "no_tree", "unresolved", "root_equals_anim", "index_nonleaf", "index_range",
     };
 
+    unsigned int ResolveAnimHash(const XAnim_s *anims, unsigned int hash);
+
     void ProbeAnimCommandDrop(int localClientNum, AnimCmdDropReason reason, const AnimCommand &command,
         unsigned int anim, const char *name)
     {
@@ -156,6 +159,52 @@ namespace
             sum += time * weight;
         }
         return sum;
+    }
+
+    // Task 47b (bug 2026-11-29): the info chain of a stalled weighted leaf, leaf to tree root. A node
+    // whose weight or rate is 0 above a weighted leaf stops XAnimUpdateTimeAndNotetrack before the
+    // leaf is advanced (its own weight can still read 1.0), which is what the frozen pose looks like.
+    void LogAnimNodeChain(const XAnimTree_s *tree, int ent, int time, const char *label, unsigned int anim)
+    {
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        int depth = 0;
+        for (unsigned int infoIndex = XAnimGetInfoIndex(tree, anim); infoIndex; )
+        {
+            if (++depth > 64)
+                break;
+            const XAnimInfo *info = GetAnimInfo((int)infoIndex);
+            const XAnimState *state = &info->state;
+            const char *name = info->animIndex < anims->size
+                ? XAnimGetAnimNodeName(anims, info->animIndex) : "?";
+            Com_Printf(15, "bo1_animcmd_chain: t=%d ent=%d %s info=%u anim=%u name=%s leaf=%d"
+                " weight=%.3f goal=%.3f goalTime=%.3f rate=%.3f time=%.3f oldTime=%.3f cycle=%d"
+                " parent=%u flags=0x%x\n", time, ent, label, infoIndex, info->animIndex, name ? name : "?",
+                info->animToModel ? 1 : 0, state->weight, state->goalWeight, state->goalTime, state->rate,
+                state->currentAnimTime, state->oldTime, (int)state->cycleCount, info->parent,
+                info->animToModel ? 0 : info->animParent.flags);
+            infoIndex = info->parent;
+        }
+    }
+
+    // Task 47b (bug 2026-11-29): every weighted leaf of a stalled tree with its own state, so a node
+    // frozen at time 0/1 can be told from a sync group that stopped advancing.
+    void LogStallTree(const XAnimTree_s *tree, int ent, int time, const char *label)
+    {
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        const unsigned int count = XAnimGetAnimTreeSize(anims);
+        Com_Printf(15, "bo1_animcmd_stalltree: t=%d ent=%d %s animsize=%u\n", time, ent, label, count);
+        for (unsigned int anim = 1; anim < count; ++anim)
+        {
+            if (XAnimGetNumChildren(anims, anim))
+                continue;
+            const float weight = (float)XAnimGetWeight(tree, anim);
+            if (weight <= 0.0f)
+                continue;
+            const char *name = XAnimGetAnimNodeName(anims, anim);
+            Com_Printf(15, "bo1_animcmd_stallleaf: t=%d ent=%d %s anim=%u name=%s weight=%.3f time=%.3f\n",
+                time, ent, label, anim, name ? name : "?", weight, (float)XAnimGetTime(tree, anim));
+            LogAnimNodeChain(tree, ent, time, label, anim);
+        }
     }
 
     struct AnimStallSample
@@ -230,19 +279,48 @@ namespace
             sample.lastLog = cg->time;
             char anims[512];
             G_SP_FormatWeightedAnims(tree, anims, sizeof(anims));
-            char ring[400];
+            // Task 47b (bug 2026-11-29): the ring entries for this entity with the command fields the
+            // pose depended on (a type-5 root or a 0 rate is invisible in the old startTime:type list).
+            char ring[1024];
             int used = ring[0] = 0;
-            for (int back = 1; back < client.next && back <= 4096 && used < (int)sizeof(ring) - 32; ++back)
+            for (int back = 1; back < client.next && back <= 4096 && used < (int)sizeof(ring) - 64; ++back)
             {
                 const AnimCommand &command = client.ring[(client.next - back) & 4095];
                 if (command.entnum != ent)
                     continue;
-                used += _snprintf_s(ring + used, sizeof(ring) - used, _TRUNCATE, "%s%d:%d", used ? "," : "",
-                    command.startTime, command.type);
+                const unsigned int hash = client.ringHashes[(client.next - back) & 4095];
+                const unsigned int resolved = hash ? ResolveAnimHash(tree->anims, hash) : command.anim;
+                const char *name = resolved && resolved < tree->anims->size
+                    ? XAnimGetAnimNodeName(tree->anims, resolved) : "?";
+                const char *rootName = command.root && command.root < tree->anims->size
+                    ? XAnimGetAnimNodeName(tree->anims, command.root) : "-";
+                const int written = _snprintf_s(ring + used, sizeof(ring) - used, _TRUNCATE,
+                    "%s%d:T%d:%s:root%s:w%.2f:r%.2f:f%d", used ? "," : "", command.startTime,
+                    command.type, name ? name : "?", rootName ? rootName : "?", command.weight,
+                    command.rate, command.flags);
+                if (written < 0)
+                    break;
+                used += written;
             }
             Com_Printf(15, "bo1_animcmd_stall: t=%d ent=%d eType=%d frozen=%dms moved=%d origin %.1f %.1f %.1f"
                 " anims %s lastcmds %s\n", cg->time, ent, (int)es->eType, cg->time - sample.frozenSince,
                 moved ? 1 : 0, origin[0], origin[1], origin[2], anims, used ? ring : "-");
+            LogStallTree(tree, ent, cg->time, "client");
+            // Task 47b (bug 2026-11-29): on a listen host, the same actor's server tree, to tell a
+            // client-only replay defect from a pose the server itself is holding still.
+            if (com_sv_running && com_sv_running->current.enabled && ent >= 0 && ent < MAX_GENTITIES_SV
+                && g_entities[ent].r.inuse && g_entities[ent].s.eType == ET_ACTOR && g_entities[ent].actor)
+            {
+                const XAnimTree_s *serverTree = G_GetActorAnimTree(g_entities[ent].actor);
+                if (serverTree && serverTree->anims)
+                {
+                    char serverAnims[512];
+                    G_SP_FormatWeightedAnims(serverTree, serverAnims, sizeof(serverAnims));
+                    Com_Printf(15, "bo1_animcmd_stallserver: t=%d ent=%d anims %s\n",
+                        cg->time, ent, serverAnims);
+                    LogStallTree(serverTree, ent, cg->time, "server");
+                }
+            }
         }
         // Task 47: a command dropped as out_of_order that nothing repaired within 2 s: the entity kept
         // its old pose while the server moved it. This is the "zombie anim is STILL" condition.
