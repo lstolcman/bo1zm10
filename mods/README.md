@@ -102,6 +102,7 @@ Default launch line:
   spectator (like a dead player) and respawns beside the team when the round
   ends. It wraps `level.spawnClient`, watches `start_of_round` / `end_of_round`
   and `level.spawnPlayer`, so no one is spawned at the map origin mid-round.
+  `bo1_late_join_mode 1` instead spawns the joiner playing at once (Task 56).
 - **Start money:** the retail `difficulty_init()` grants starting money only to
   players present at startup; a late joiner would otherwise stay at 0. `kbcoop`
   captures the value the game actually granted (`zombie_score_start_<N>p`, 3000
@@ -111,13 +112,31 @@ Default launch line:
 
   | dvar | default | effect |
   |---|---|---|
+  | `bo1_late_join_mode` | 0 | 0 = a mid-round joiner spectates and spawns at the next round end (Task 11b); 1 = the joiner is spawned **playing immediately** on the spawn point farthest from the team, so the current round can be played. Server dvar, `+set bo1_late_join_mode 1` on the `.exe` command line |
   | `bo1_late_join_initial_score` | unset/0/-1 | explicit late-join money override; unset uses the captured initial value |
   | `bo1_persist_new_points` | 3200 when set | first-ever points for a late joiner with no record; 0 = use the captured initial |
   | `bo1_persist_points` | unset/0 | Task 18 interface: 1 = restore from the disk store by identity. The disk store is Task 18; until it lands the record lives in `level` for the current game only |
   | `kbcoop_join_points_disable` | 0 | 1 disables the whole grant/restore path |
 
-- **Log:** `late_join`, `late_spawn`, `kbcoop_points init|apply|no_grant`
+- **Log:** `kbcoop_join_mode t= n= mode= path=normal|spectator|immediate` on
+  every connect, `kbcoop_join` for the immediate path
+  (`immediate ... point= gap= tracker_guard=`, then
+  `state ... ss=spectator|playing`, `playing ... h=`, `invuln_off`),
+  `late_join`, `late_spawn`, `kbcoop_points init|apply|no_grant`
   (`source=initial|initial-cvar|restore`).
+- **Immediate mode (Task 56):** the joiner uses the same
+  `level.spawnPlayer` call as the round-end respawn, so it spawns with
+  `h=100 ss=playing` and the captured start money. The spawn point is the
+  `initial_spawn_points` struct farthest (2D) from every other player; when a
+  body stands within 48 units of that struct origin the point is moved onto a
+  grounded 40-unit ring direction farthest from the others. The point is carried
+  by a temporary `script_model` in `spectator_respawn` for this spawn only (the
+  map struct is restored afterwards). `task8shots` turns the retail 18-unit
+  anti-body-stack kill off for more than 4 players; with 2-4 players `kbcoop`
+  enables the engine invulnerability for 3 s after `spawned_player` and removes
+  it, so the joiner cannot be downed by the tracker and normal play is not god
+  mode. `kbcoop_join` logs `immediate ... point= gap= tracker_guard=`,
+  `state ... ss=`, `playing ... h= o= score=` and `invuln_off ... held_ms=`.
 - **Limits:** the session key is the display name until Task 18 adds a real
   identity; cross-session restore is Task 18.
 

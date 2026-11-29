@@ -2,7 +2,36 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-29, **Task 55 DONE (headed 2p/10p, dedicated 640x480)** -
+- Updated: 2026-11-29, **Task 56 DONE (headed 2p/10p, dedicated 640x480)** -
+  new server dvar `bo1_late_join_mode` (default 0): 0 = the Task 11b spectator
+  path, unchanged; 1 = a mid-round joiner is spawned playing at once through the
+  same `level.spawnPlayer` call `respawn_between_rounds()` uses. Every connect
+  logs `kbcoop_join_mode t= n= mode= path=normal|spectator|immediate`; the
+  immediate path logs `kbcoop_join immediate|state|playing|invuln_off`. The
+  spawn point is the `initial_spawn_points` struct farthest from the players,
+  ring-offset on a grounded 40-unit point when every struct origin is occupied
+  (carried by a temporary `script_model` in `spectator_respawn`, restored to the
+  map struct after the spawn). >4 players are covered by
+  `task8_no_intersection_kill`; 2-4 players get a 3 s engine-invulnerability
+  window after `spawned_player`, then it is removed (not god mode). Runs:
+  A `t56-a` mode 0 `mode=0 path=spectator`, Player 3 `ss=spectator h=100`, no
+  mid-round spawn; B `t56-b4` mode 1 2p + late 3 `mode=1 path=immediate`
+  `point=(72, 240, 1.125) gap=197.585`, `ss=playing h=100`, `d/m=263.859` after a
+  held W, score 500, no tracker down; C `t56-c5` 9p round 1 + late 10
+  `task8_probe2 n=10` all `h=100 ss=playing`, Player 10
+  `o=(0, 464, 1.125) gap=36.6606`, no `mod 0 damage`, first `bo1_death` is zombie
+  `mod 7` at t=112100; extra `t56-o2` 4p + late 5 (all struct origins occupied)
+  `point=(-28.2843, 452.284, 1.125) gap=40` spawned there. 0 `Com_ERROR`; only
+  the pre-existing retail `_zombiemode.gsc`/`_gameskill.gsc` script-runtime
+  lines. Write-up `docs/task56-late-join-mode.md`; logs `%TEMP%\opencode\t56-*`,
+  JPGs `t56-b4-c3-bo1_20000.jpg`, `t56-c5-c10-bo1_40000.jpg`; harness
+  (temp) `t54-headed10p.ps1` gained `-LatePlayers/-LateAfterSec/-LateMove`.
+  Limits: with `sv_maxclients 10` this port accepts the tenth client as
+  `num 10` but `getplayers()` scans only `0..9`, so run C uses
+  `sv_maxclients 11` (pre-existing off-by-one, needs its own task); the spec's
+  `bo1_join_freeze_ms 5000` cannot give a 9-player round 1 on one machine, so C
+  uses 120000 (closed early by the retail flag). `main`, not pushed.
+- Previous: 2026-11-29, **Task 55 DONE (headed 2p/10p, dedicated 640x480)** -
   `bo1_expectedplayers` is now a real gate with `bo1_strict_wait 1`: `task8_spawn`
   waits with no window and no timeout for `getplayers().size >=
   bo1_expectedplayers` or the retail `all_players_connected` flag, polls every

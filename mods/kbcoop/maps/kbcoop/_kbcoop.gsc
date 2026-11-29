@@ -7,6 +7,13 @@
 // playable area, "playing" and stuck there; and the round-end respawn only takes spectators. Here a player who connects
 // once round 1 has begun spectates the team, as a dead player does, and respawns beside the team when the round ends.
 //
+// Task 56: bo1_late_join_mode (server dvar, +set on the .exe command line, default 0) picks that behavior:
+//   0 = wait     - the Task 11b path above: spawnSpectator() now, spawn at the next end_of_round.
+//   1 = immediate - level.spawnPlayer right away (the same call respawn_between_rounds uses), placed on the
+//                   initial_spawn_points struct farthest from the players already in the game, with a short
+//                   spawn-window invulnerability so the retail 18-unit anti-body-stack tracker cannot down the joiner.
+// Every connect logs kbcoop_join_mode t= n= mode= path=normal|spectator|immediate.
+//
 // POINTS FOR LATE JOINERS (Task 18 hook): the retail initial grant is
 // maps\_zombiemode::difficulty_init(), which waits for "all_players_connected" and then does
 //   points = set_zombie_var( "zombie_score_start_<N>p", 3000, false, column );  // mp/zombiemode.csv, column 2
@@ -27,6 +34,11 @@ main_end()
 	level thread wrap_spawn_client();
 	level thread respawn_late_joiners();
 	level thread kbcoop_points_init();
+	// Task 56: arm the late-join mode evidence dvars. The first SetDvar of a new
+	// name is not logged, so without this the first connect's path would be
+	// invisible in the server log.
+	SetDvar( "kbcoop_join_mode", "arm t=" + GetTime() );
+	SetDvar( "kbcoop_join", "arm t=" + GetTime() );
 }
 
 watch_start()
@@ -53,12 +65,27 @@ spawn_client()
 	self thread kbcoop_apply_join_points();
 	self thread kbcoop_track_points();
 
+	// Task 56: bo1_late_join_mode (server dvar, +set on the .exe command line) selects what a mid-round joiner
+	// does. 0 (default) = the Task 11b spectator; 1 = spawn playing at once. The normal first spawn (the round has
+	// not started yet) is the same in both modes.
+	mode = GetDvarInt( "bo1_late_join_mode" );
 	if ( !is_true( level.kbcoop_started ) )
 	{
+		SetDvar( "kbcoop_join_mode", "t=" + GetTime() + " n=" + get_players().size + " mode=" + mode
+			+ " path=normal" );
 		self [[ level.kbcoop_spawn_client ]]();
 		return;
 	}
 	self endon( "disconnect" );
+	if ( mode == 1 )
+	{
+		SetDvar( "kbcoop_join_mode", "t=" + GetTime() + " n=" + get_players().size + " mode=1"
+			+ " path=immediate" );
+		self thread kbcoop_spawn_immediate();
+		return;
+	}
+	SetDvar( "kbcoop_join_mode", "t=" + GetTime() + " n=" + get_players().size + " mode=" + mode
+		+ " path=spectator" );
 	// the round-end respawn puts them here when no spot near the team is free (maps\_zombiemode::spectator_respawn)
 	structs = getstructarray( "initial_spawn_points", "targetname" );
 	if ( structs.size > 0 )
@@ -72,6 +99,222 @@ spawn_client()
 	self thread unfreeze_after_spawn();
 	self maps\_zombiemode::spawnSpectator();
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Task 56: immediate late join (bo1_late_join_mode 1). A mid-round joiner is spawned playing right away through the
+// same level.spawnPlayer call respawn_between_rounds uses (custom_spawnPlayer = maps\_zombiemode::spectator_respawn),
+// placed on the initial_spawn_points struct farthest from every player already in the game (ring-offset on a free
+// spot when every struct origin is occupied). self.spectator_respawn carries the chosen point for this spawn and is
+// restored to the map struct afterwards, so the retail round-end respawn keeps the Task 11b behavior. The retail
+// anti-body-stack tracker (_zombiemode_spawner::track_players_intersection_tracker, 18 units, dodamage(1000)) would
+// otherwise be able to down a joiner who lands near a body; task8shots turns it off for >4 players, and for 2-4
+// players this file holds the engine's own invulnerability for a short window after the spawn (ClientSpawn clears
+// ps.otherFlags, so it cannot be set before the spawn) and removes it again, so normal play is not god mode.
+// ---------------------------------------------------------------------------------------------------------------
+kbcoop_spawn_immediate()
+{
+	self endon( "disconnect" );
+	players = get_players();
+	selfnum = self GetEntityNumber();
+	structs = getstructarray( "initial_spawn_points", "targetname" );
+	pointstr = "none";
+	gap = -1;
+	if ( structs.size > 0 )
+	{
+		idx = kbcoop_farthest_join_struct( structs, players, selfnum );
+		spot = kbcoop_join_point( structs[idx], players, selfnum );
+		// maps\_zombiemode::spectator_respawn spawns the player on self.spectator_respawn.origin (the round-end path
+		// uses the map struct); a temporary script_model carries the ring-offset point, so the body does not start
+		// on an occupied struct. It is replaced by the real struct after the spawn (see the cleanup thread).
+		marker = Spawn( "script_model", spot );
+		marker.origin = spot;
+		marker.angles = structs[idx].angles;
+		self.spectator_respawn = marker;
+		self SetOrigin( spot );
+		self SetPlayerAngles( ( 0, structs[idx].angles[1], 0 ) );
+		gap = kbcoop_min_player_dist( players, spot, selfnum );
+		pointstr = "" + spot;
+		self thread kbcoop_join_spot_cleanup( marker, structs[idx] );
+	}
+	self.kbcoop_late = true;
+	self thread unfreeze_after_spawn();
+	self thread kbcoop_join_invuln();
+	self thread kbcoop_join_state_watch();
+	if ( !IsDefined( level.custom_spawnPlayer ) )
+		level.custom_spawnPlayer = maps\_zombiemode::spectator_respawn;
+	SetDvar( "kbcoop_join", "immediate t=" + GetTime() + " player=" + self.playername
+		+ " n=" + players.size + " point=" + pointstr + " gap=" + gap
+		+ " tracker_guard=" + kbcoop_tracker_guard_on() );
+	self thread [[ level.spawnPlayer ]]();
+}
+
+// The marker entity is only needed until this spawn has read it. Put the map struct back so the next round-end
+// respawn uses the normal point, then free the model (a script_model is not solid and not drawn).
+kbcoop_join_spot_cleanup( marker, struct )
+{
+	self endon( "disconnect" );
+	self waittill( "spawned_player" );
+	wait 1;
+	self.spectator_respawn = struct;
+	marker Delete();
+}
+
+// Horizontal distance (the anti-body-stack tracker compares 2D distance).
+kbcoop_hdist( va, vb )
+{
+	dx = va[0] - vb[0];
+	dy = va[1] - vb[1];
+	return sqrt( dx * dx + dy * dy );
+}
+
+// Smallest horizontal distance from origin to any player except skipnum.
+kbcoop_min_player_dist( players, origin, skipnum )
+{
+	best = 100000;
+	i = 0;
+	while ( i < players.size )
+	{
+		if ( players[i] GetEntityNumber() != skipnum )
+		{
+			d = kbcoop_hdist( players[i].origin, origin );
+			if ( d < best )
+				best = d;
+		}
+		i = i + 1;
+	}
+	return best;
+}
+
+// The initial_spawn_points struct farthest (2D) from every other player, so the joiner does not start on the
+// occupied point. The caller guarantees structs.size > 0. Returns an index.
+kbcoop_farthest_join_struct( structs, players, skipnum )
+{
+	best = 0;
+	bestd = -100000;
+	i = 0;
+	while ( i < structs.size )
+	{
+		d = kbcoop_min_player_dist( players, structs[i].origin, skipnum );
+		if ( d > bestd )
+		{
+			bestd = d;
+			best = i;
+		}
+		i = i + 1;
+	}
+	return best;
+}
+
+// The origin to spawn the joiner on. The struct origin is used when no body stands within 48 units of it
+// (1 player per struct keeps the exact map point). Otherwise the eight directions on a 40-unit ring are
+// grounded with a temporary script_model + placeSpawnpoint (the Task 54 idiom) and the one farthest from
+// the other players wins; a ring point in solid falls back to the struct origin. This keeps an immediate
+// joiner out of an occupied struct point (the round-start 1/1/1/1 case has every struct origin taken).
+kbcoop_join_point( spot, players, skipnum )
+{
+	base = spot.origin;
+	best = base;
+	bestd = kbcoop_min_player_dist( players, base, skipnum );
+	if ( bestd >= 48 )
+		return best;
+	k = 0;
+	while ( k < 8 )
+	{
+		ang = 45.0 * k;
+		off = ( base[0] + sin( ang ) * 40, base[1] + cos( ang ) * 40, base[2] + 8 );
+		q = kbcoop_ground_point( off, base );
+		d = kbcoop_min_player_dist( players, q, skipnum );
+		if ( d > bestd )
+		{
+			bestd = d;
+			best = q;
+		}
+		k = k + 1;
+	}
+	return best;
+}
+
+// Ground one candidate point with a temporary script_model (placeSpawnpoint). A trace that misses, a
+// floor on a wildly different level, or a point that lands far from the struct falls back to base.
+kbcoop_ground_point( p, base )
+{
+	t = BulletTrace( ( p[0], p[1], base[2] + 96 ), ( p[0], p[1], base[2] - 96 ), false, undefined );
+	floorz = t["position"][2];
+	if ( t["fraction"] >= 1.0 || floorz > base[2] + 24.0 || floorz < base[2] - 24.0 )
+		return base;
+	m = Spawn( "script_model", p );
+	m.origin = p;
+	m placeSpawnpoint();
+	q = m.origin;
+	m Delete();
+	if ( q[2] < base[2] - 1.0 )
+		q = ( q[0], q[1], base[2] );
+	if ( kbcoop_hdist( q, base ) > 56.0 || q[2] > base[2] + 40.0 )
+		return base;
+	return q;
+}
+
+// True when task8shots' task8_no_intersection_kill also covers this join (test evidence only: the guard below works
+// with or without it).
+kbcoop_tracker_guard_on()
+{
+	if ( get_players().size > 4 )
+		return true;
+	return false;
+}
+
+// Hold the engine's invulnerability for the first seconds after the immediate spawn, then remove it. Waiting for
+// "spawned_player" is required: the ClientSpawn rebuilds ps and clears ps.otherFlags, so enabling it earlier is lost.
+kbcoop_join_invuln()
+{
+	self endon( "disconnect" );
+	self waittill( "spawned_player" );
+	self EnableInvulnerability();
+	start = GetTime();
+	while ( GetTime() - start < 3000 )
+		wait 0.25;
+	self DisableInvulnerability();
+	SetDvar( "kbcoop_join", "invuln_off t=" + GetTime() + " player=" + self.playername
+		+ " held_ms=" + ( GetTime() - start ) );
+}
+
+// Evidence: the joiner's sessionstate after an immediate spawn (spectator/playing) and the final origin, so the
+// server log proves the client really left the spectator path.
+kbcoop_join_state_watch()
+{
+	self endon( "disconnect" );
+	start = GetTime();
+	last = "none";
+	while ( GetTime() - start < 15000 )
+	{
+		ss = "none";
+		if ( IsDefined( self.sessionstate ) )
+			ss = self.sessionstate;
+		health = 0;
+		if ( IsDefined( self.health ) )
+			health = self.health;
+		if ( ss != last )
+		{
+			SetDvar( "kbcoop_join", "state t=" + GetTime() + " player=" + self.playername + " ss=" + ss
+				+ " h=" + health + " al=" + IsAlive( self ) + " o=" + self.origin );
+			last = ss;
+		}
+		if ( ss == "playing" )
+		{
+			wait 1;
+			score = 0;
+			if ( IsDefined( self.score ) )
+				score = self.score;
+			SetDvar( "kbcoop_join", "playing t=" + GetTime() + " player=" + self.playername
+				+ " ss=" + ss + " h=" + health + " al=" + IsAlive( self ) + " o=" + self.origin
+				+ " score=" + score );
+			return;
+		}
+		wait 0.1;
+	}
+	SetDvar( "kbcoop_join", "timeout t=" + GetTime() + " player=" + self.playername + " ss=" + last );
+}
+
 
 // maps\_zombiemode::onPlayerConnect froze them on connect and its "spawned_player" handler unfreezes, but on this
 // respawn the freeze came back right after (they respawned unable to move); unfreeze once more a moment later

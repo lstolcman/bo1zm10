@@ -4431,3 +4431,63 @@ Write-up `docs/task55-strict-wait.md`. GSC-only change in
   the expected size that caps the server at 9 active players, so run B launches a
   spare client with `sv_maxclients 11`. A relaunched client with the same name
   connects and loads but stays uncounted, so relaunches are not relied on.
+
+## 2026-11-29 - Task 56: late-join mode dvar (spectate vs spawn immediately)
+
+Write-up `docs/task56-late-join-mode.md`. GSC-only change in
+`mods/kbcoop/maps/kbcoop/_kbcoop.gsc`; no `.exe` change, `main`, not pushed.
+
+- **Feature:** `bo1_late_join_mode` (server dvar, `+set` on the .exe command
+  line, default 0). 0 = the Task 11b path unchanged: `spawnSpectator()` now,
+  `level.spawnPlayer` at the next `end_of_round`. 1 = `level.spawnPlayer`
+  immediately in the current round, so the joiner plays at once. The normal
+  first spawn is untouched. Every connect logs
+  `kbcoop_join_mode t= n= mode= path=normal|spectator|immediate`; the immediate
+  path logs `kbcoop_join immediate|state|playing|invuln_off`.
+- **Placement:** the `initial_spawn_points` struct farthest (2D) from the
+  players already in the game. If a body is within 48 units of that struct
+  origin (the round-start 1/1/1/1 case has all four occupied), the eight 40-unit
+  ring directions are grounded with `placeSpawnpoint` (Task 54 idiom) and the
+  point farthest from the others wins. The point is carried by a temporary
+  `script_model` assigned to `self.spectator_respawn` (retail
+  `spectator_respawn` spawns on that entity's origin); the map struct is put
+  back and the model freed one second after `spawned_player`, so the round-end
+  respawn keeps the Task 11b point.
+- **Anti-body-stack:** task8shots already disables the retail 18-unit tracker
+  kill for >4 players. For 2-4 players `kbcoop_join_invuln()` enables the engine
+  invulnerability after `spawned_player` (a ClientSpawn clears ps.otherFlags),
+  holds 3 s while the engine push separates the bodies, then disables it again.
+- **Validation (headed dedicated 640x480, `build-koledzy\Release`):**
+  A `t56-a` mode 0, 2p + late Player 3 -> `kbcoop_join_mode t=61750 n=3 mode=0
+  path=spectator`, Player 3 `o=(72, 240, 1.125) ss=spectator h=100` from
+  t=62050 to the round end, no mid-round spawn.
+  B `t56-b4` mode 1, same shape -> `mode=1 path=immediate`,
+  `point=(72, 240, 1.125) gap=197.585`, `ss=playing h=100` at t=61800 (100 ms),
+  score 500, `task8_probe` `d=263.859` after a held W, `invuln_off held_ms=3000`;
+  JPG `%TEMP%\opencode\t56-b4-c3-bo1_20000.jpg` shows the in-world HUD.
+  C `t56-c5` mode 1, 9 players in round 1 (`counts=3/2/2/2`) + late Player 10 ->
+  `mode=1 path=immediate` `n=10`, `point=(0, 464, 1.125) gap=36.6606`,
+  `ss=playing h=100` in the next probe, `task8_probe2 n=10` all
+  `h=100 ss=playing`, score 3000, no `mod 0 damage`, first `bo1_death` is zombie
+  `mod 7` at t=112100. Extra `t56-o2` (all four struct origins occupied) ->
+  `point=(-28.2843, 452.284, 1.125) gap=40`, actual spawn at that point.
+- **Counts:** 0 `Com_ERROR`, no script compile error, no
+  `BO1_HEADLESS ASSERT`; `script runtime error` lines are the pre-existing
+  retail `_zombiemode.gsc` stats/_gameskill/laststand ones. Logs
+  `%TEMP%\opencode\t56-{a,b4,c5,o2,c2,c3,c4}-host.log`, client logs
+  `t56-<tag>-c<N>.log`; JPGs `t56-c5-c10-bo1_40000.jpg`,
+  `t56-c5-c3-bo1_55000.jpg`, `t56-c5-c7-bo1_55000.jpg`.
+- **Harness (temp only):** `%TEMP%\opencode\t54-headed10p.ps1` gained
+  `-LatePlayers N -LateAfterSec S` and `-LateMove` (holds W on the late
+  client's window after the server logs its `playing` line).
+- **Limitations:** with `sv_maxclients 10` this port accepts the tenth client as
+  `num 10` but `getplayers()` only scans slots `0..9`, so the tenth player was
+  invisible to `task8_probe` in `t56-c`; run C uses `sv_maxclients 11` (the same
+  spare-slot shape as Task 55). This off-by-one is pre-existing and needs its
+  own task. The spec's `bo1_join_freeze_ms 5000` cannot give a nine-player round
+  1 on one machine (window expires with 4 loaded; `t56-c3`/`t56-c4`), so run C
+  uses 120000, closed early by the retail flag. `t56-c3`/`t56-c4` also show the
+  pre-existing pre-round tracker race: the first four unspawned clients at the
+  map origin (`mod 0 damage 460`) are downed before `task8_spawn` places them
+  while fewer than five are connected. `dist/` was not edited (owner WIP and the
+  dvar needs no launcher change).
