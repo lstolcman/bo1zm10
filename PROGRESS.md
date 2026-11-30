@@ -4491,3 +4491,46 @@ Write-up `docs/task56-late-join-mode.md`. GSC-only change in
   map origin (`mod 0 damage 460`) are downed before `task8_spawn` places them
   while fewer than five are connected. `dist/` was not edited (owner WIP and the
   dvar needs no launcher change).
+
+## 2026-11-30 - Task 57: verify the 10-player spawn-stack report (no repro)
+
+Write-up `docs/task57-spawn-stack-prototype-10p.md`. Verification-only, no code
+change; `main`, not pushed. HEAD `4fb5b68`, Release rebuilt with
+`dist\_COMPILE_RELEASE.bat` (`dist\game` exe SHA256 `5B8F9270...30770C`,
+`version.txt` `4fb5b68-dirty`). The HTA smoke passed on the real entry points
+(`dist\Server Host.hta` dedicated min 10 booted `Server: zombie_cod5_prototype`;
+`dist\Server Join.hta` client connected and reached `h=100 ss=playing`,
+score 500; logs `build\run\t57-hta\host-new.log` / `client-new.log`).
+
+- **Initial placement, two clean runs (`t57-a6`, `t57-a7`, 10 headed 640x480
+  clients, `sv_maxclients 11` for the known off-by-one):**
+  `kbcoop_join_mode ... n=10 mode=0 path=normal`,
+  `task8_spawn ... counts=3/3/2/2 fallbacks=0` with ten distinct origins at
+  z=1.125, `task8_spawnchk ... below_z=none`, `start_of_round rn=1 n=10
+  unfrozen=10 invuln_off=10`. At t=52050 all ten are `h=100 al=1 ss=playing`;
+  at t=98050 all ten still are, with `d/m` 86.9-425.3 after a held W.
+  `bo1_death 0`, `Timing out client 0`, `Com_ERROR 0`, `task8_hurt` 10-11
+  (spawn transitions only), `script runtime error` 6-8 (retail class).
+- **Round-2 path (`t57-b2`, 2 initial + 8 `task11ded` late joiners,
+  `bo1_late_join_mode 0`):** round 1 `counts=1/1/0/0`; all eight late clients
+  `path=spectator`, `task11_status end_of_round t=84700 rn=1`;
+  `start_of_round t=97200 rn=2 n=10 unfrozen=10 invuln_off=10`. The t=98050
+  probes show ten distinct grounded origins (z=1.125, all `h=100 ss=playing`),
+  0 `mod 0 damage`; the nine `bo1_death` are `mod 7` zombie downs at
+  136450-154900, normal round-2 combat. The `500` score feed matches the owner
+  screenshot (`t57-b2-c2-bo1_120000.jpg`).
+- **Conclusion:** no pile, no stuck player, no below_z player, no body in the
+  stairs on the current build. The owner's screenshot most likely shows the
+  round-2 respawn score feed plus a body at the stair wall; the Task 54 ring
+  can also point a camera at a nearby wall for the first seconds (cosmetic dark
+  close-up), but the origins are distinct and every player moved.
+- **Rejected controls:** `t57-a5` (tenth client never loaded, no round) and
+  `t57-b` (initial client never connected, round 1 with 0 players) - the
+  pre-existing one-client-load stall on this machine.
+- **Limitations:** the tenth client is `h=0 alive=0` on the placement line
+  while still `CS_CLIENTLOADING` (h=100 at the next probe); `sv_maxclients 10`
+  hides the tenth from `getplayers()` (pre-existing off-by-one, HTA hardcodes
+  10); B2's later `mod 7` downs end round 2 early. Evidence: logs
+  `%TEMP%\opencode\t57-{a6,a7,b2}-host.log` + `t57-*-cN.log`; JPGs
+  `t57-a6-c1/c5-bo1_60000.jpg`, `t57-b2-c2-bo1_120000.jpg`; tracked
+  `docs/shots/task57-*.jpg`; harness `%TEMP%\opencode\t57-headed10p.ps1`.

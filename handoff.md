@@ -2,7 +2,30 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-29, **Task 56 DONE (headed 2p/10p, dedicated 640x480)** -
+- Updated: 2026-11-30, **Task 57 DONE (verification-only, headed 10p + round-2)** -
+  the owner's 10-player spawn-stack report on `zombie_cod5_prototype` did **not**
+  reproduce on HEAD `4fb5b68`; no code change. Release `dist\game` rebuilt
+  (`dist\_COMPILE_RELEASE.bat`, exe SHA256 `5B8F9270...30770C`), HTA smoke passed
+  (`dist\Server Host.hta` dedicated min 10 booted `Server: zombie_cod5_prototype`;
+  `dist\Server Join.hta` client connected and reached `h=100 ss=playing`,
+  score 500). Two clean 10p runs `t57-a6`/`t57-a7` (sv_maxclients 11 workaround):
+  `task8_spawn ... counts=3/3/2/2 fallbacks=0` at ten distinct z=1.125 origins,
+  `task8_spawnchk ... below_z=none`, all ten `h=100 ss=playing` at t=52050 and
+  t=98050, `bo1_death 0`, `Com_ERROR 0`, all ten `d/m` 86.9-425.3 after a held W.
+  Round-2 path `t57-b2` (2 initial + 8 `task11ded` late joiners, mode 0):
+  `start_of_round t=97200 rn=2 n=10`, ten distinct grounded origins at t=98050,
+  0 `mod 0 damage`; the nine `bo1_death` are `mod 7` zombie downs at 136-155 s.
+  The owner's 8+ `500` rows match the round-2 respawn score feed; several ring
+  yaws face nearby walls (cosmetic dark camera close-up) but no stacked/stuck
+  body. Write-up `docs/task57-spawn-stack-prototype-10p.md`; logs
+  `%TEMP%\opencode\t57-a6-host.log`, `t57-a7-host.log`, `t57-b2-host.log`;
+  JPGs `t57-a6-c1/c5-bo1_60000.jpg`, `t57-b2-c2-bo1_120000.jpg`, tracked
+  `docs/shots/task57-*.jpg`; HTA smoke `build\run\t57-hta`. Limits: the tenth
+  client is `h=0 alive=0` on the placement line while still loading (h=100 at
+  the next probe); `sv_maxclients 10` hides the tenth from `getplayers()` (the
+  known off-by-one, HTA hardcodes 10); `t57-a5`/`t57-b` hit the pre-existing
+  client-load stall and are not accepted runs. `main`, not pushed.
+- Previous: 2026-11-29, **Task 56 DONE (headed 2p/10p, dedicated 640x480)** -
   new server dvar `bo1_late_join_mode` (default 0): 0 = the Task 11b spectator
   path, unchanged; 1 = a mid-round joiner is spawned playing at once through the
   same `level.spawnPlayer` call `respawn_between_rounds()` uses. Every connect
