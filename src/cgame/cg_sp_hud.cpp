@@ -981,7 +981,9 @@ static float CG_SP_DrawClientScore(
             text = va("%i", score->score);
             break;
         case 3:
-            text = va("%i", score->ping);
+            // Task 61: CG_CopyScoreFromClientState stores -1 for a client that has not reached CS_ACTIVE
+            // (the server sends the 10-bit CONN sentinel); a real ping is always >= 0.
+            text = (score->ping < 0) ? "CONN" : va("%i", score->ping);
             break;
         case 6:
             text = va("%i", score->kills);

@@ -3,6 +3,61 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 61 DONE — connecting-player gate (no body before the reveal, `CONN` not 999)
+
+Build `BO1 cd70545-dirty 2026-11-30T06:03:30Z Release Win32`, exe 11,394,560 B,
+SHA-256 `DDEF4AB6AAB6153358C46F6DC01AD9609308B3C1A26B6F8882B4CDC3C2B7E1F1`.
+Write-up `docs/task61-connecting-player-gate.md`. Branch `main`, one commit,
+**not pushed**.
+
+- **Symptom:** while a client was still on `MENU_INTEL LOADING...`, an
+  already-loaded player could see (and zombies could hit) its body, and the Tab
+  board showed ping `999` for the connecting row.
+- **Measured baseline (Task-60 exe `E4C46...60A9BE`, old `mods/`):** there is no
+  body before `CS_ACTIVE` — the retail `Callback_PlayerConnect` already defers
+  `spawn_client` to `begin` (`ClientBegin`) and the wrapper entry logs
+  `active=1`. The real window is the client reveal: `CL_FirstSnapshot` sets
+  `CA_ACTIVE` (first usercmds -> `SV_ClientEnterWorld`) and arms
+  `CG_SP_ScreenFadeIn(500, 750)`, so for ~1.25 s the client still shows the
+  loading screen while `kbcoop_spawn_immediate` has spawned a linked,
+  `takedamage = 1` body. `t61-probe2b`: `kbcoop_join_mode t=46650 path=immediate`,
+  `kbcoop_join state t=46750 ss=playing h=100`, joiner window at +0.4 s still
+  loading. The row was on the wire from `CS_CONNECTED`
+  (`sv_snapshot_mp.cpp:2281`) with `SV_CalcPings`' forced `999`; before the first
+  `ClientEndFrame` its `attachedVehEntNum` is 0 (item 9 assert).
+- **Fix:** `mods/kbcoop/maps/kbcoop/_kbcoop.gsc` `spawn_client` logs
+  `kbcoop_join_wait` (with `active=`), waits for `begin` when not yet
+  `CON_CONNECTED` (`kbcoop_client_active` via `getplayers()`), logs
+  `kbcoop_join_begin`, waits `bo1_join_reveal_ms` (default 1500 ms = 500+750 fade
+  + margin, 0 disables), logs `kbcoop_join_spawn`, then runs the normal/
+  spectator/immediate branch. No `ClientSpawn` during load or fade.
+  `src/server_mp/sv_snapshot_mp.cpp` writes the 10-bit `PING_BITS` sentinel 1023
+  (wire `-1` truncates to 1023) and `attachedVehEntNum 1023` for rows below
+  `CS_ACTIVE` only; `cg_snapshot_mp.cpp` maps 1023 to `-1` and skips the player
+  DObj for those rows; `cg_sp_hud.cpp`/`cg_scoreboard_mp.cpp` draw `CONN` for
+  `ping < 0`. No layout change, no row removed. General `ClientConnect` root
+  cause left to item 65.
+- **After (final exe), Mode A `t61-fix1`/`t61-mode0`:** `kbcoop_join_spawn`
+  exactly 1500 ms after `kbcoop_join_begin`; `ss=spectator h=0` at +1500 ms,
+  `ss=playing h=100` at +1600 ms; board `CONN` then 21-26
+  (`task61-fixed-conn.jpg`/`task61-fixed-ping.jpg`); mode 0 still
+  `path=spectator`. 10-player dedicated `t61-10p`: `start_of_round t=73800
+  n=10 unfrozen=10 invuln_off=10`, `task8_probe t=70050 n=10` all ten playing,
+  every joiner +1500 ms. Mode B `t61-mb-obs4` (CREATE MATCH, host invulnerable):
+  host board `CONN` -> 26 (`task61-modeb-*.jpg`). Item 9 repro `t61-mb-repro`
+  (listen + 9 joiners together): `cg_snapshot_mp`/`attachedVehEntNum` 0 in every
+  client log.
+- **HTA:** host booted `Server: zombie_cod5_prototype`; join client
+  `CS_CONNECTED -> CS_CLIENTLOADING`, `CL_InitCGame 6.51 s`, then the known
+  never-`CS_ACTIVE` stall. `launcher_server.json` restored.
+- **Limitations:** the joining body is not in the observer's view in the captured
+  frames (immediate spawn picks a struct 191-198 units away behind the
+  start-room geometry), so body evidence is the server `ss`/`h` timeline plus
+  the joining client's loading frame; the 1500 ms reveal is a constant tied to
+  `CL_FirstSnapshot` (`bo1_join_reveal_ms` overrides); the Mode B host needed
+  `task8_final 1 task8_invuln 1` (god alone did not stop zombie damage); the
+  item 9 root cause is unpatched by design.
+
 ## 2026-11-30 — Task 60 DONE — listen-server slot accounting, `sv_maxclients 10`
 
 Build `BO1 adf3293-dirty 2026-11-30T05:07:00Z Release Win32`, exe 11,394,560 B,

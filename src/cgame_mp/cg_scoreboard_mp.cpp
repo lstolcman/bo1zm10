@@ -1482,7 +1482,8 @@ double __cdecl CG_DrawClientScore(
                 }
                 break;
             case LCT_PING:
-                string = va("%i", score->ping);
+                // Task 61: -1 is the connecting sentinel (client below CS_ACTIVE on the server).
+                string = (score->ping < 0) ? "CONN" : va("%i", score->ping);
                 DrawListString(localClientNum, (char *)string, x, y, w, info[i].iAlignment, listFont, 0.22, 3, textColor);
                 break;
             default:

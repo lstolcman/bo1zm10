@@ -2283,6 +2283,18 @@ void __cdecl SV_BuildClientSnapshot(client_t *client)
                             v12 = &svs.snapshotClients[svs.nextSnapshotClients % svs.numSnapshotClients];
                             ClientState = G_GetClientState(i);
                             memcpy(v12, ClientState, sizeof(clientState_s));
+                            // Task 61: a client below CS_ACTIVE has not entered the world yet: SV_CalcPings forces its
+                            // ping to 999 and its game state may still be zeroed (attachedVehEntNum 0 trips the cgame
+                            // assert at cg_snapshot_mp.cpp:1210 before the first ClientEndFrame). Mark this row only,
+                            // with the 10-bit PING_BITS sentinel 1023 (a wire -1 would be truncated to 1023 anyway; the
+                            // cgame maps 1023 to the negative "CONN" value) and the "no vehicle" entity number, so the
+                            // row stays in the scoreboard as CONN and the body/DObj is never built for this slot.
+                            if ( clients->header.state < CS_ACTIVE )
+                            {
+                                v12->score.ping = 1023;
+                                v12->attachedVehEntNum = 1023;
+                                v12->attachedVehSeat = 0;
+                            }
                             if ( v12->clientIndex != i
                                 && !Assert_MyHandler(
                                             "C:\\projects_pc\\cod\\codsrc\\src\\server_mp\\sv_snapshot_mp.cpp",

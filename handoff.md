@@ -2,7 +2,35 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 60 DONE (listen slot policy, one commit)** -
+- Updated: 2026-11-30, **Task 61 DONE (connecting-player gate, one commit)** - a client
+  below `CS_ACTIVE` was still on its `MENU_INTEL LOADING...` screen while the server had
+  already spawned its body: the retail `Callback_PlayerConnect` defers `kbcoop`
+  `spawn_client` to `begin` (`ClientBegin`), and `CL_FirstSnapshot` arms a 500 ms black
+  hold + 750 ms fade, so the body was linked and damageable during that ~1.25 s reveal.
+  `spawn_client` now logs `kbcoop_join_wait/begin/spawn`, waits for `begin` when the client
+  is not yet `CON_CONNECTED`, then holds every path `bo1_join_reveal_ms` (default 1500 ms)
+  before the normal/spectator/immediate branch, so no `ClientSpawn` exists during load or
+  the fade. Snapshot rows below `CS_ACTIVE` carry the 10-bit `PING_BITS` sentinel 1023
+  (`-1` would be truncated) and `attachedVehEntNum 1023`; cgame maps 1023 to -1 and the
+  Tab board draws `CONN`. Release `dist\game` SHA256 `DDEF4AB6...B7E1F1`, `version.txt`
+  `cd70545...-dirty`. Control Task-60 exe (`t61-probe2b`): joiner `ss=playing h=100` at
+  CS_ACTIVE+100 ms while its own window was `MENU_INTEL LOADING...`, board 999
+  (`task61-control-999.jpg`). Fixed (`t61-fix1`): `kbcoop_join_spawn` exactly 1500 ms after
+  begin, `ss=spectator h=0` until then, board `CONN` then 21-26
+  (`task61-fixed-conn.jpg`, `task61-fixed-ping.jpg`); mode 0 still
+  `path=spectator`; 10-player dedicated `start_of_round n=10` + `task8_probe t=70050 n=10`
+  all playing; Mode B CREATE MATCH + 1 joiner CONN -> 26 (`task61-modeb-*.jpg`); item 9
+  repro (listen + 9 joiners together) no `cg_snapshot_mp`/`attachedVehEntNum` assert; HTA
+  host/join booted and connected (`CL_InitCGame 6.51 s`, known never-`CS_ACTIVE` stall);
+  no `Com_ERROR`/new crash. Write-up `docs/task61-connecting-player-gate.md`; logs
+  `%TEMP%\opencode\t61-{probe2b,fix1,mode0,10p,mb-obs4,mb-repro}-*.log`, runs
+  `build\run\t61-*`. Limits: the joining body is not in the observing client's view (the
+  immediate spawn picks a struct 191-198 units away behind the start-room geometry), so
+  the body evidence is the server `ss`/`h` timeline + the joining client's loading frame;
+  the reveal is a 1500 ms constant tied to `CL_FirstSnapshot` (override
+  `bo1_join_reveal_ms`); the general `ClientConnect`/`sess.cs` zeroing root cause is item
+  65; the HTA join stall is unchanged. `main`, not pushed.
+- Previous: 2026-11-30, **Task 60 DONE (listen slot policy, one commit)** -
   a 10-slot listen host with `demo_enabled 1` on an HTA-style `+devmap` host
   put the host on slot 1 and joiners on 2..10; the ninth joiner was admitted but
   slot 10 is outside `getplayers()`/`getnumconnectedplayers()` (`i <

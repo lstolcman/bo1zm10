@@ -14,6 +14,10 @@
 //                   spawn-window invulnerability so the retail 18-unit anti-body-stack tracker cannot down the joiner.
 // Every connect logs kbcoop_join_mode t= n= mode= path=normal|spectator|immediate.
 //
+// Task 61: no spawn path runs until the client has reached CS_ACTIVE (ClientBegin, "begin") and finished the
+// 500 ms + 750 ms fade the client starts at its first snapshot, so a connecting player has no body, is not
+// damageable and is not a zombie target while it still loads (kbcoop_join_wait/begin/spawn, bo1_join_reveal_ms).
+//
 // POINTS FOR LATE JOINERS (Task 18 hook): the retail initial grant is
 // maps\_zombiemode::difficulty_init(), which waits for "all_players_connected" and then does
 //   points = set_zombie_var( "zombie_score_start_<N>p", 3000, false, column );  // mp/zombiemode.csv, column 2
@@ -58,12 +62,72 @@ wrap_spawn_client()
 	level.spawnClient = ::spawn_client;
 }
 
+// Task 61: true when the engine already made this client CON_CONNECTED, i.e. ClientBegin ran (CS_ACTIVE). getplayers()
+// is exactly that set (G_f_getplayers skips anything below CON_CONNECTED), so a client that is still in
+// CS_CONNECTED/CS_CLIENTLOADING is not in it. Used to skip the "begin" wait on the replay path where ClientBegin
+// already ran before the connect callback thread starts; the notify is not queued, so a bare waittill could hang.
+kbcoop_client_active( player )
+{
+	players = getplayers();
+	e = player GetEntityNumber();
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( players[i] GetEntityNumber() == e )
+			return true;
+	}
+	return false;
+}
+
+// Task 61: how long the body is held after "begin" so the joining client can finish the fade it starts at its first
+// snapshot: CL_FirstSnapshot calls CG_SP_ScreenFadeIn(500, 750), i.e. 500 ms of black plus a 750 ms fade-in. The
+// client sends its first usercmd (which makes the server call SV_ClientEnterWorld -> ClientBegin) at the start of that
+// hold, so ~1.25 s of the reveal is still to come when the server first sees CS_ACTIVE. bo1_join_reveal_ms (server
+// dvar, +set on the command line) overrides the 1500 ms default; 0 = old timing (spawn immediately after begin).
+kbcoop_join_reveal_ms()
+{
+	v = GetDvar( "bo1_join_reveal_ms" );
+	if ( !IsDefined( v ) || v == "" )
+		return 1500;
+	ms = GetDvarInt( "bo1_join_reveal_ms" );
+	if ( ms < 0 )
+		ms = 0;
+	if ( ms > 5000 )
+		ms = 5000;
+	return ms;
+}
+
 spawn_client()
 {
 	// Runs on every connect, before the normal/late branch. It waits for the initial grant and applies either the
 	// captured initial value (new player) or this session's saved value (returning player).
 	self thread kbcoop_apply_join_points();
 	self thread kbcoop_track_points();
+
+	// Task 61: a connecting client must not exist as a playable body. The retail Callback_PlayerConnect defers this
+	// function to the first script frame after ClientBegin (CS_ACTIVE; measured: the wait line below logs active=1), but
+	// that is still inside the joining client's 500 ms black hold + 750 ms fade-in (CL_FirstSnapshot ->
+	// CG_SP_ScreenFadeIn), so a spawn started here would be visible, damageable and a zombie target while the client
+	// still shows MENU_INTEL LOADING. If the thread ever starts before ClientBegin, wait for the begin notify; when the
+	// client is already CON_CONNECTED (the measured replay/after-begin path) skip that wait, because the notify is not
+	// queued. Then hold every spawn path until the reveal has finished.
+	self endon( "disconnect" );
+	entnum = self GetEntityNumber();
+	pname = "";
+	if ( IsDefined( self.playername ) )
+		pname = self.playername;
+	active = 0;
+	if ( kbcoop_client_active( self ) )
+		active = 1;
+	SetDvar( "kbcoop_join_wait", "t=" + GetTime() + " player=" + pname + " e=" + entnum
+		+ " active=" + active );
+	if ( !active )
+		self waittill( "begin" );
+	SetDvar( "kbcoop_join_begin", "t=" + GetTime() + " player=" + pname + " e=" + entnum );
+	reveal_ms = kbcoop_join_reveal_ms();
+	if ( reveal_ms > 0 )
+		wait ( reveal_ms / 1000.0 );
+	SetDvar( "kbcoop_join_spawn", "t=" + GetTime() + " player=" + pname + " e=" + entnum
+		+ " reveal_ms=" + reveal_ms );
 
 	// Task 56: bo1_late_join_mode (server dvar, +set on the .exe command line) selects what a mid-round joiner
 	// does. 0 (default) = the Task 11b spectator; 1 = spawn playing at once. The normal first spawn (the round has
@@ -76,7 +140,6 @@ spawn_client()
 		self [[ level.kbcoop_spawn_client ]]();
 		return;
 	}
-	self endon( "disconnect" );
 	if ( mode == 1 )
 	{
 		SetDvar( "kbcoop_join_mode", "t=" + GetTime() + " n=" + get_players().size + " mode=1"

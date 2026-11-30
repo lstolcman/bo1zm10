@@ -48,6 +48,11 @@
 
 unsigned int cg_centInNextSnapshot[MAX_CL_ENTNUM / 32]; // mod (L43): was cg_s::centInNextSnapshot[32]
 
+// Task 61: sv_snapshot_mp.cpp writes the 10-bit PING_BITS maximum for a client below CS_ACTIVE (no real ping yet);
+// CG_CopyScoreFromClientState turns it into this negative value and the scoreboard draws CONN for it. A real ping is
+// clamped to 999 by SV_CalcPings, so 1023 cannot name a real measurement.
+static const int CG_CONN_PING_SENTINEL = 1023;
+
 void __cdecl CG_ShutdownEntity(int localClientNum, centity_s *cent, bool shutdown_script_for_local_client)
 {
     unsigned int v3; // [esp+0h] [ebp-20h]
@@ -868,6 +873,10 @@ void __cdecl CG_SetNextSnap(int localClientNum, snapshot_s *snap)
         }
         for ( num = 0; num < snap->numClients; ++num )
         {
+            // Task 61: a connecting client (below CS_ACTIVE on the server, sentinel ping) has no playable body; do
+            // not build a player DObj for its slot even if an entity delta ever arrives for it.
+            if ( snap->clients[num].score.ping >= CG_CONN_PING_SENTINEL )
+                continue;
             cent = CG_GetEntity(localClientNum, snap->clients[num].clientIndex);
             if ( bWasDemoJump )
                 CG_UpdateWeaponVisibilityImmediate(localClientNum, cent);
@@ -1533,7 +1542,11 @@ void __cdecl CG_CopyScoreFromClientState(int localClientNum, clientInfo_t *ci, c
     if ( cgameGlob && !cgameGlob->inKillCam )
     {
         ci->score.kills = cs->score.kills;
-        ci->score.ping = cg_ScoresPing_Interval->current.integer * cs->score.ping;
+        // Task 61: the server marks a client that has not reached CS_ACTIVE with the PING_BITS maximum; keep the
+        // connecting sentinel negative so the scoreboard can draw CONN instead of the 999 that SV_CalcPings stores.
+        ci->score.ping = (cs->score.ping >= CG_CONN_PING_SENTINEL)
+                             ? -1
+                             : cg_ScoresPing_Interval->current.integer * cs->score.ping;
         ci->score.place = cs->score.place;
         ci->score.score = cs->score.score;
         ci->score.deaths = cs->score.deaths;
