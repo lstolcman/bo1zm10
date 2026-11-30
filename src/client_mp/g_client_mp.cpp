@@ -744,6 +744,12 @@ LABEL_50:
     ClientThink_real(ent, &client->sess.cmd);
     level.clientIsSpawning = 0;
     BG_PlayerStateToEntityState(&client->ps, &ent->s, 1, 1u);
+    // Task 59: for a spectator, ClientEndFrame above replaced client->ps with the
+    // observed player's ps (SpectatorClientEndFrame), so the conversion just wrote
+    // the observed clientNum into ent->s. Keep this entity's own identity: the next
+    // frames' G_UpdateClientInfo used to fill the spectator's own sess.cs.score.ping
+    // from SV_GetClientPing(observed) in that case.
+    AssignToSmallerType<unsigned char>(&ent->s.clientNum, index);
 }
 
 //clientSession_t *__thiscall clientSession_t::clientSession_t(clientSession_t *this)

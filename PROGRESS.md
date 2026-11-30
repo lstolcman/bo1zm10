@@ -3,6 +3,53 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 59 DONE — spectator scoreboard shows the spectator's own ping
+
+Build `BO1 5890c01-dirty 2026-11-30T03:39:23Z Release Win32`, exe 11,394,560 B,
+SHA-256 `B346B3E534E24638F77386C96C7811E2A0621F0A52391BE00246AC35515ACFD9`.
+Write-up `docs/task59-spectator-ping.md`. Branch `main`, one commit, **not pushed**.
+
+- **Symptom:** in spectator mode the spectator's own scoreboard row showed the
+  observed player's ping; switching the watched player changed the spectator's own
+  value. The ping column itself was fine (Task 19); the wrong value came from the
+  server's spectator `clientState_s::score.ping`.
+- **Root cause:** `SpectatorClientEndFrame` copies the observed player's ps (including
+  `ps.clientNum`) into the spectator's `client->ps`
+  (`src/game_mp/g_active_mp.cpp:1998`). When a late joiner is spawned as a spectator,
+  `ClientSpawn` calls `ClientEndFrame` (that copy) and then
+  `BG_PlayerStateToEntityState(&client->ps, &ent->s, ...)`
+  (`src/client_mp/g_client_mp.cpp:743-746`); `BG_PlayerToEntitySetMisc` writes
+  `s->clientNum = ps->clientNum` (`src/bgame/bg_misc.cpp:3052`), so the spectator's
+  `ent->s.clientNum` became the observed slot. `G_UpdateClientInfo` used
+  `ent->s.clientNum` for `level_bgs.clientinfo[]` and `SV_GetClientPing`, storing the
+  observed player's ping in the spectator's own `sess.cs.score.ping`.
+- **Fix:** `G_UpdateClientInfo` indexes by the entity's own slot
+  (`ent - g_entities`, `g_active_mp.cpp:2339`), and `ClientSpawn` restores
+  `ent->s.clientNum = index` after the final conversion (`g_client_mp.cpp:752`).
+  Scoreboard tables/width/inset untouched. `+set bo1_pingdbg 1` adds inert
+  server/cgame diagnostics (slot/ps/spec/sess/svPing/cs.ping and board rows).
+- **Before:** Mode A `t59-a3` (dedicated, late spectator slot 3 watching slot 1):
+  `t=91950 slot=3 s.clientNum=1 svPing=23 cs.ping=21`, slot 1 `cs.ping=21`; the own
+  row carried slot 1's ping.
+- **After Mode A:** `t59-b5` final exe, dedicated 640x480, 2 live players (god)
+  + late spectator (`bo1_late_join_mode 0`), `follownext` via the F5 bind.
+  Watching Player 1 `t=53050` own `svPing=cs.ping=20`, observed 24; watching
+  Player 2 `t=60050` own 22, observed 24. JPGs
+  `docs/shots/task59-mode-a-watch-p1.jpg` (P1 24 / P2 23 / P3 21) and
+  `task59-mode-a-watch-p2.jpg` (23 / 24 / 22).
+- **After Mode B:** `t59-mb4` headed listen host from CREATE MATCH on
+  `zombie_theater` 640x480; host downed by zombies and spectator on slot 0, two headed
+  joiners (`bo1_late_join_mode 1`, god) observed. Watching Player 3 own 15 vs 21
+  (JPG host 14 / P2 21 / P3 21); watching Player 2 own 15 vs 22 (JPG 14 / 22 / 20).
+  Switching changed only the observed row.
+- **HTA:** dedicated host booted (`Server: zombie_cod5_prototype`); join client
+  connected and logged `CL_InitCGame: 6.44 seconds` but not `CS_ACTIVE` within 120 s
+  (known client-load stall). `%TEMP%\opencode\t59-hta3.out.txt`, `build\run\t59-hta3\*`.
+- **Limitations:** loopback pings fluctuate +-3 ms; no pre-fix board JPG (the pre-fix
+  screenshot runs left the console open, so the before evidence is the server
+  `cs.ping`); Mode B used `zombie_theater` and god on the joiners to keep the round
+  alive after the host went down; `bo1_pingdbg` is off by default.
+
 ## 2026-11-28 — Task 48 DONE — game over: scoreboard, Press R, same map, no next map
 
 Build `BO1 47e5c41-dirty 2026-11-28T11:59:39Z Release Win32`, exe 11,623,936 B,

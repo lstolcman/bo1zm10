@@ -2,7 +2,31 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 58 DONE (option C, GSC-only, one commit)** -
+- Updated: 2026-11-30, **Task 59 DONE (spectator own ping, one commit)** - the
+  spectator's own scoreboard row showed the observed player's ping: the
+  spectator spawn's final `BG_PlayerStateToEntityState` copied the spectated
+  `ps.clientNum` into `ent->s.clientNum` (`SpectatorClientEndFrame` had replaced
+  `client->ps`) and `G_UpdateClientInfo` used it for `SV_GetClientPing`. Fixed
+  by indexing `G_UpdateClientInfo` by `ent - g_entities` and restoring
+  `ent->s.clientNum = index` after the spawn conversion; inert `bo1_pingdbg`
+  logs the server slot/ps/spec/sess/svPing/cs.ping and the cgame board rows.
+  Release `dist\game` rebuilt with `dist\_COMPILE_RELEASE.bat`, exe SHA256
+  `B346B3E5...ACFD9`, `version.txt` `5890c01...-dirty`. Mode A `t59-b5` (final
+  exe; dedicated, 2 players held alive with god + late spectator, 640x480):
+  watching Player 1 own row 20 vs observed 24; watching Player 2 own 22 vs
+  observed 24; JPGs `docs/shots/task59-mode-a-watch-p1.jpg`,
+  `task59-mode-a-watch-p2.jpg`. Mode B
+  `t59-mb4` (CREATE MATCH listen host `zombie_theater`, host spectator slot 0 +
+  2 headed joiners): own 14-15 vs observed 21-25, switching changed only the
+  observed row; JPGs `docs/shots/task59-mode-b-watch-p3.jpg`,
+  `task59-mode-b-watch-p2.jpg`. HTA host booted and the join client reached
+  `CL_InitCGame 6.44s` but not `CS_ACTIVE` within 120 s (known client-load
+  stall). Write-up `docs/task59-spectator-ping.md`; logs
+  `%TEMP%\opencode\t59-{b5,mb4}-*`, `t59-hta3.out.txt`. Limits: loopback pings
+  +-3 ms; no pre-fix board JPG (the pre-fix runs left the spectator console
+  open, the before evidence is the server `cs.ping`); Mode B joiners kept alive
+  with god so the round did not end with the host. `main`, not pushed.
+- Previous: 2026-11-30, **Task 58 DONE (option C, GSC-only, one commit)** -
   per-down `_gameskill.gsc:2201` red blocks removed by
   `level.enable_cover_warning = false;` in
   `mods/task8shots/maps/task8shots/_shots.gsc` `main_start()` (logged

@@ -1202,6 +1202,33 @@ int CG_SP_DrawScoreboard(int localClientNum)
     CG_SP_DrawBackdropServerInfo(localClientNum, fade);
     CG_SP_DrawScoreboard_ScoresList(localClientNum, fade);
     CG_SP_DrawTabInfo(localClientNum, fade); // mod: off (bo1_mod_tabinfo 0) = retail
+    // Task 59: ping/row diagnostic. `+set bo1_pingdbg 1` makes an external
+    // string dvar, so this is inert unless asked for. `local` is the client's
+    // own slot (clc->clientNum at CG_Init), `ps` the observed player.
+    if ( Dvar_GetBool("bo1_pingdbg") )
+    {
+        static int s_lastPingDbgTick = -1;
+        const int tick = cgameGlob->time / 1000;
+        if ( tick != s_lastPingDbgTick )
+        {
+            s_lastPingDbgTick = tick;
+            Com_Printf(16, "bo1_pingdbg cgame t=%i local=%i ps=%i numScores=%i numClients=%i order=%i/%i/%i/%i "
+                "own.ping=%i obs.ping=%i rows=",
+                cgameGlob->time, cgameGlob->clientNum, cgameGlob->snap->ps.clientNum, cgameGlob->numScores,
+                cgameGlob->snap->numClients, cgameGlob->scoreOrder[0], cgameGlob->scoreOrder[1],
+                cgameGlob->scoreOrder[2], cgameGlob->scoreOrder[3],
+                cgameGlob->bgs.clientinfo[cgameGlob->clientNum].score.ping,
+                cgameGlob->bgs.clientinfo[cgameGlob->snap->ps.clientNum].score.ping);
+            for ( int i = 0; i < cgameGlob->numScores; ++i )
+            {
+                const int rowClient = s_scoreBarRows[i].clientNum;
+                Com_Printf(16, " %i:cn%i:v%i:p%i", i, rowClient,
+                    cgameGlob->bgs.clientinfo[rowClient].infoValid,
+                    cgameGlob->bgs.clientinfo[rowClient].score.ping);
+            }
+            Com_Printf(16, "\n");
+        }
+    }
     return 1;
 }
 

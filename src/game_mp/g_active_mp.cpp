@@ -2331,7 +2331,12 @@ int __cdecl G_UpdateClientInfo(gentity_s *ent)
     {
         __debugbreak();
     }
-    clientNum = ent->s.clientNum;
+    // Task 59: the client's own slot, not ent->s.clientNum. A spectator's ps is
+    // the observed player's (SpectatorClientEndFrame), and ClientSpawn's
+    // BG_PlayerStateToEntityState copies ps.clientNum into ent->s.clientNum, so
+    // s.clientNum can name the observed player. Using it here made this client
+    // store SV_GetClientPing(observed) in its own sess.cs.score.ping.
+    clientNum = (unsigned int)(ent - g_entities);
     if ( clientNum >= 0x20
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\game_mp\\g_active_mp.cpp",
@@ -2844,6 +2849,28 @@ void __cdecl ClientEndFrame(gentity_s *ent)
         v22 = &ent->client->button_bitsSinceLastFrame;
         for ( ii = 0; ii < 2; ++ii )
             v22->array[ii] = 0;
+    }
+    // Task 59: ping/row diagnostic. `+set bo1_pingdbg 1` creates an external
+    // string dvar, Dvar_GetBool reads it, so this is inert unless asked for.
+    // Runs after the spectator ps copy, so ps.clientNum is the observed player.
+    if ( Dvar_GetBool("bo1_pingdbg") )
+    {
+        static int s_lastPingDbgTime;
+        if ( level.time - s_lastPingDbgTime >= 1000 )
+        {
+            s_lastPingDbgTime = level.time;
+            for ( int i = 0; i < level.maxclients; ++i )
+            {
+                gentity_s *dbgEnt = &g_entities[i];
+                if ( !dbgEnt->client )
+                    continue;
+                Com_Printf(15,
+                    "bo1_pingdbg t=%i slot=%i ent=%i s.clientNum=%i ps.clientNum=%i spec=%i sess=%i svPing=%i cs.ping=%i\n",
+                    level.time, i, dbgEnt->s.number, dbgEnt->s.clientNum, dbgEnt->client->ps.clientNum,
+                    dbgEnt->client->spectatorClient, dbgEnt->client->sess.sessionState,
+                    SV_GetClientPing(i), dbgEnt->client->sess.cs.score.ping);
+            }
+        }
     }
 }
 
