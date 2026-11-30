@@ -2,7 +2,31 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 59 DONE (spectator own ping, one commit)** - the
+- Updated: 2026-11-30, **Task 60 DONE (listen slot policy, one commit)** -
+  a 10-slot listen host with `demo_enabled 1` on an HTA-style `+devmap` host
+  put the host on slot 1 and joiners on 2..10; the ninth joiner was admitted but
+  slot 10 is outside `getplayers()`/`getnumconnectedplayers()` (`i <
+  sv_maxclients`), so the round never started (`task8_probe2 n=9`, all
+  spectators). `SV_DirectConnect` now gives listen servers player slots
+  `0..sv_maxclients-1` (host slot 0, remote joiners 1..9) and no longer widens
+  the range on `Demo_IsEnabled()`; the dedicated branch is unchanged. Release
+  `dist\game` rebuilt with `dist\_COMPILE_RELEASE.bat`, exe SHA256
+  `E4C46F6D...60A9BE`, `version.txt` `adf3293...-dirty`. Final runs: CREATE
+  MATCH Mode B demo 1 and demo 0 (host 0, joiners 1..9, `task8_probe2 n=10`,
+  `start_of_round n=10`; JPGs `docs/shots/task60-modeb-demo1.jpg`,
+  `task60-modeb-demo0.jpg`), HTA-style `+devmap` demo 1 with
+  `Demo_IsEnabled=1` (same slots, `n=10`, was host 1 / 2..10 / n=9 before),
+  dedicated control 10 joiners on slots 0..9 with ten `status` rows. A tenth
+  listen joiner was not admitted (`n=10/10`, no slot 10). New permanent
+  `bo1_slots` diagnostic at map load and each join. HTA host/join smoke booted
+  and connected (`CL_InitCGame 6.45 s`, known not-`CS_ACTIVE` client-load
+  stall); no final-run crash. Write-up `docs/task60-listen-server-slots.md`;
+  logs `%TEMP%\opencode\t60-final-*-host.log`, `t60-base-dev-d1-host.log`, runs
+  `build\run\t60-*`. Limits: listen-host demo **recording** loses slot 0 to the
+  host (`SV_AddDemoClient` stops recording; dedicated recording unchanged);
+  two interim runs hit the separate `attachedVehEntNum` assert while loading.
+  `main`, not pushed.
+- Previous: 2026-11-30, **Task 59 DONE (spectator own ping, one commit)** - the
   spectator's own scoreboard row showed the observed player's ping: the
   spectator spawn's final `BG_PlayerStateToEntityState` copied the spectated
   `ps.clientNum` into `ent->s.clientNum` (`SpectatorClientEndFrame` had replaced

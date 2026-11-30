@@ -38,6 +38,9 @@
 #include <qcommon/files.h>
 #include <game_sp/g_sp_loadgame.h>
 
+// Task 60: slot-table diagnostic, defined in sv_client_mp.cpp.
+void SV_BO1LogSlots(const char *where);
+
 const dvar_t *sv_gametype;
 const dvar_t *sv_privateClients;
 const dvar_t *sv_hostname;
@@ -770,6 +773,8 @@ void __cdecl    SV_SpawnServer(int controllerIndex, char *server, int mapIsPrelo
             cl->header.state = CS_CONNECTED;
         }
     }
+
+    SV_BO1LogSlots("map");
 
     const char *names;
     const char *checksums;

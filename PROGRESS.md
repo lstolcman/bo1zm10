@@ -3,6 +3,57 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 60 DONE — listen-server slot accounting, `sv_maxclients 10`
+
+Build `BO1 adf3293-dirty 2026-11-30T05:07:00Z Release Win32`, exe 11,394,560 B,
+SHA-256 `E4C46F6D044AC0D2045132F4C9F6D868D6A210128E8E24EE293EC9062560A9BE`.
+Write-up `docs/task60-listen-server-slots.md`. Branch `main`, one commit,
+**not pushed**.
+
+- **Symptom:** on an HTA-style listen host (`+devmap`, `onlinegame 1`,
+  `demo_enabled 1`, `sv_maxclients 10`), the host's local client took slot 1
+  and nine joiners took 2..10. The ninth joiner was accepted but slot 10 is
+  outside the game's `i < sv_maxclients` player loops
+  (`src/game_sp/g_scr_sp_players.cpp:101/117/151/175`), so
+  `task8_probe2 n=9`, `task8_strict_wait` never closed and all ten stayed
+  spectators. With `demo_enabled 0` the host took 0, joiners 1..9 and `n=10`.
+- **Root cause:** `SV_DirectConnect` applied `++startIndex` and
+  `endIndex = sv_maxclients + 1` whenever `Demo_IsEnabled()`, for listen and
+  dedicated alike; the listen host's own slot therefore depended on
+  `onlinegame`/game mode/demo dvars, and a demo-enabled listen host used range
+  1..10 while the game scans 0..9.
+- **Fix:** `src/client_mp/sv_client_mp.cpp` `SV_DirectConnect`: the demo
+  widening stays in the dedicated branch only. Listen servers always use
+  `0..min(com_maxclients, sv_maxclients)`; a connected `NA_LOOPBACK` host makes
+  remote joins start at 1, otherwise at 0. `src/server_mp/sv_init_mp.cpp` calls
+  the new `bo1_slots` diagnostic at map load; each accepted join logs the same
+  header + 12-slot table (`host`, `private`, `sv_maxclients`,
+  `com_maxclients`, `demo`, `onlinegame`, `recording`, per-slot state/name/
+  demo/addr/connectState). No per-frame output.
+- **Before:** `t60-base-dev-d1` instrumented pre-fix exe, HTA-style listen demo
+  1: `bo1_slots join host=1 ... demo=1 onlinegame=1`,
+  `SV_DirectConnect: 1..10`, `task8_probe2 t=50050 n=9`, all `ss=spectator`.
+  `t60-base-dev-d0`: host 0, joiners 1..9, `n=10`.
+- **After:** final exe, listen CREATE MATCH demo 1 `t60-final-mb-d1` and demo 0
+  `t60-final-mb-d0`: host 0, joiners 1..9, `task8_probe2 n=10`,
+  `start_of_round n=10`; HTA-style `+devmap` demo 1 with `Demo_IsEnabled=1`
+  `t60-final-dev-d1`: host 0, joiners 1..9, `task8_strict_wait close
+  reason=full n=10/10`, `task8_probe2 n=10` all `ss=playing`, JPGs
+  `docs/shots/task60-modeb-demo1.jpg` / `-demo0.jpg`. A tenth listen joiner
+  (`t60-final-dev-d1x`) did not get a slot; `n=10/10`, no slot 10.
+- **Dedicated control:** `t60-final-ded-d0`, ten joiners on slots 0..9, ten
+  `status` rows, `task8_probe2 n=10`; the dedicated path is untouched.
+- **HTA:** `t60-hta2` dedicated host booted `Server: zombie_cod5_prototype`
+  with `sv_maxclients 10`; join client connected (`SV_DirectConnect: 1`,
+  `CL_InitCGame: 6.45 seconds`) but did not reach `CS_ACTIVE` within 120 s
+  (known client-load stall). `launcher_server.json` restored.
+- **Limitations:** listen-host demo **recording** loses slot 0 to the host now;
+  `SV_AddDemoClient` refuses (`client[0]` in use) and recording stops. Dedicated
+  demo recording (slot 0 + players 1..maxclients) is unchanged. Two interim
+  runs hit the pre-existing `cg_snapshot_mp.cpp:1210 attachedVehEntNum` assert
+  while loading (separate `todos/bugs` item); final runs and the HTA smoke
+  produced no crash folder. Only `zombie_theater` and loopback joiners tested.
+
 ## 2026-11-30 — Task 59 DONE — spectator scoreboard shows the spectator's own ping
 
 Build `BO1 5890c01-dirty 2026-11-30T03:39:23Z Release Win32`, exe 11,394,560 B,

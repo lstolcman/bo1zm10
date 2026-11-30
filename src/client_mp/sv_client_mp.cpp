@@ -764,6 +764,29 @@ void __cdecl SV_FreeClients()
     }
 }
 
+// Task 60 evidence helper: prints the slot table and the terms that decide the
+// admission range. Keep calls at map load and after each accepted connect.
+void SV_BO1LogSlots(const char *where)
+{
+    int host = -1;
+    for (int i = 0; i < 12; ++i)
+    {
+        if (svs.clients[i].header.state && svs.clients[i].header.netchan.remoteAddress.type == NA_LOOPBACK)
+            host = i;
+    }
+    Com_Printf(15, "bo1_slots %s host=%d private=%d sv_maxclients=%d com_maxclients=%d demo=%d onlinegame=%d recording=%d\n",
+        where, host, Com_GetPrivateClients(), sv_maxclients->current.integer,
+        com_maxclients->current.integer, Demo_IsEnabled() ? 1 : 0,
+        onlinegame->current.enabled ? 1 : 0, Demo_IsRecording() ? 1 : 0);
+    for (int i = 0; i < 12; ++i)
+    {
+        client_t *c = &svs.clients[i];
+        Com_Printf(15, "bo1_slots %s slot=%d state=%d name='%s' demo=%d adrType=%d port=%d connectState=%d\n",
+            where, i, c->header.state, c->name, c->bIsDemoClient,
+            c->header.netchan.remoteAddress.type, c->header.netchan.remoteAddress.port, c->connectState);
+    }
+}
+
 void __cdecl SV_DirectConnect(netadr_t from)
 {
     const char *BuildName; // eax
@@ -968,20 +991,48 @@ void __cdecl SV_DirectConnect(netadr_t from)
                 newcl = svs.clients;
                 goto gotnewcl;
             }
-            ++startIndex;
         }
         newcl = 0;
-        if (Demo_IsEnabled())
+        if (!IsDedicatedServer())
         {
-            if (com_maxclients->current.integer < sv_maxclients->current.integer + 1)
-                integer = com_maxclients->current.integer;
+            // Task 60: player slots on a listen server are always 0..sv_maxclients-1.
+            // The host's own local client takes slot 0; remote joiners start at 1 once
+            // that local client is connected. Demo_IsEnabled() must not widen the
+            // range: slot sv_maxclients was invisible to game scripts (getplayers(),
+            // getnumconnectedplayers() scan 0..sv_maxclients-1), so the ninth joiner
+            // of a 10-slot listen host was accepted but never entered the round.
+            int localHostSlot = -1;
+            for (int j = 0; j < com_maxclients->current.integer; ++j)
+            {
+                if (svs.clients[j].header.state >= CS_CONNECTED
+                    && svs.clients[j].header.netchan.remoteAddress.type == NA_LOOPBACK)
+                {
+                    localHostSlot = j;
+                    break;
+                }
+            }
+            if (localHostSlot >= 0)
+                startIndex = 1;
             else
-                integer = sv_maxclients->current.integer + 1;
-            endIndex = integer;
+                startIndex = 0;
+            endIndex = min(com_maxclients->current.integer, sv_maxclients->current.integer);
         }
         else
         {
-            endIndex = sv_maxclients->current.integer;
+            if (Demo_IsEnabled())
+                ++startIndex;
+            if (Demo_IsEnabled())
+            {
+                if (com_maxclients->current.integer < sv_maxclients->current.integer + 1)
+                    integer = com_maxclients->current.integer;
+                else
+                    integer = sv_maxclients->current.integer + 1;
+                endIndex = integer;
+            }
+            else
+            {
+                endIndex = sv_maxclients->current.integer;
+            }
         }
         for (i = startIndex; i < endIndex; ++i)
         {
@@ -1143,6 +1194,7 @@ void __cdecl SV_DirectConnect(netadr_t from)
             }
             if (count == 1 || count == com_maxclients->current.integer)
                 SV_Heartbeat_f();
+            SV_BO1LogSlots("join");
         }
     }
 }
