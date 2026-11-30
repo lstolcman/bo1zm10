@@ -48,6 +48,11 @@ if errorlevel 1 goto failed
 if exist "build-dist\%CFG%\BO1Zombies.pdb" copy /y "build-dist\%CFG%\BO1Zombies.pdb" "%OUTDIR%\BO1Zombies.pdb" >nul
 if exist "build-dist\%CFG%\BO1Zombies_profile.exe" copy /y "build-dist\%CFG%\BO1Zombies_profile.exe" "%OUTDIR%\BO1Zombies_profile.exe" >nul
 
+rem --- version.txt records what this game folder was built from: UTC timestamp,
+rem the full commit hash (with -dirty when the working tree had changes), and the build type ---
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$h = (git rev-parse HEAD); if ($LASTEXITCODE -eq 0) { if ((git status --porcelain | Out-String).Trim()) { $h += '-dirty' } } else { $h = 'unknown' }; $d = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.f') + '+00:00'; Set-Content -LiteralPath '%OUTDIR%\version.txt' -Value @(('build date: ' + $d), ('build hash: ' + $h), 'build type: release') -Encoding ASCII"
+if errorlevel 1 goto failed
+
 echo.
 echo RELEASE build ready: %CD%\%OUTDIR%\BO1Zombies.exe
 popd
