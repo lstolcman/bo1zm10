@@ -1023,6 +1023,11 @@ void R_InitIntZRenderTarget_PC()
     _D3DFORMAT FOURCC_RESZ; // [esp+50Ch] [ebp-Ch]
     IDirect3DTexture9 *depthTexture; // [esp+510h] [ebp-8h] BYREF
     _D3DPOOL memPool; // [esp+514h] [ebp-4h]
+    HRESULT intzFormat; // Task 51: CheckDeviceFormat(FOURCC_INTZ) result
+    HRESULT reszFormat; // Task 51: CheckDeviceFormat(FOURCC_RESZ) result, diagnostic only
+    HRESULT createResult; // Task 51: CreateTexture(FOURCC_INTZ, D3DUSAGE_DEPTHSTENCIL) result
+    unsigned int driverVersionHi; // Task 51: bo1_intz log, driver version high part
+    unsigned int driverVersionLo; // Task 51: bo1_intz log, driver version low part
 
     FOURCC_INTZ = (_D3DFORMAT)1515474505;
     FOURCC_RESZ = (_D3DFORMAT)1515406674;
@@ -1033,9 +1038,18 @@ void R_InitIntZRenderTarget_PC()
     mipCount = 1;
     depthTexture = 0;
     dx.supportsIntZ = 0;
+    intzFormat = E_FAIL;
+    reszFormat = E_FAIL;
+    createResult = E_FAIL;
+    driverVersionHi = 0;
+    driverVersionLo = 0;
 
     if ( !r_allow_intz->current.enabled || dx.d3d9->GetAdapterIdentifier(dx.adapterIndex, 0, &adapterId) )
+    {
+        if ( !r_allow_intz->current.enabled )
+            Com_Printf(8, "bo1_intz: disabled by r_allow_intz 0; using the R32F float-Z fallback\n");
         return;
+    }
 
     // BO1TODO: fix this INTZ thing, see if we can enable it on modern gpu's without nvapi (I believe the below code fails)
     // Update: this library works now along with the other fixes, seems to add about 10%~ performance
@@ -1077,36 +1091,58 @@ void R_InitIntZRenderTarget_PC()
         goto LABEL_22;
 #endif
 
-    if ( !dx.d3d9->CheckDeviceFormat(dx.adapterIndex, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 2, D3DRTYPE_TEXTURE, FOURCC_INTZ)
-        && !dx.d3d9->CheckDeviceFormat(dx.adapterIndex, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 1, D3DRTYPE_SURFACE, FOURCC_RESZ) )
+    // zombies (Task 51): the generic path needs a successful CreateTexture(FOURCC_INTZ, D3DUSAGE_DEPTHSTENCIL)
+    // and the INTZ format check. The FOURCC_RESZ check is gone: RESZ is a legacy NVIDIA resolve format that
+    // the generic R_ResolveIntZ_PC (rb_backend.cpp, point-size draws) never uses, and modern drivers return
+    // D3DERR_NOTAVAILABLE for it (RTX 3090 / 32.0.16.1088: RESZ 0x8876086A while INTZ 0x00000000 and the
+    // texture 0x00000000), so requiring it disabled INTZ on every modern GPU and forced the float-Z fallback
+    // (R_InitRenderTargets_PC allocates R32F at r_rendertarget.cpp:128). RESZ is still queried for the log.
+    intzFormat = dx.d3d9->CheckDeviceFormat(dx.adapterIndex, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 2, D3DRTYPE_TEXTURE, FOURCC_INTZ);
+    reszFormat = dx.d3d9->CheckDeviceFormat(dx.adapterIndex, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 1, D3DRTYPE_SURFACE, FOURCC_RESZ);
+    createResult = dx.device->CreateTexture(
+                    width,
+                    height,
+                    1,
+                    2,
+                    FOURCC_INTZ,
+                    D3DPOOL_DEFAULT,
+                    &depthTexture,
+                    0);
+    if ( !intzFormat && !createResult )
     {
-        if ( !dx.device->CreateTexture(
-                        width,
-                        height,
-                        1,
-                        2,
-                        FOURCC_INTZ,
-                        D3DPOOL_DEFAULT,
-                        &depthTexture,
-                        0) )
-        {
-            dx.supportsIntZ = 1;
+        dx.supportsIntZ = 1;
 LABEL_22:
-            if ( dx.supportsIntZ )
-            {
-                image = Image_AllocProg(2, 6u, 0);
-                image->texture.basemap = depthTexture;
-                image->width = width;
-                image->height = height;
-                image->depth = 1;
-                image->mapType = 3;
-                gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].image = image;
-                gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].width = width;
-                gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].height = height;
-                Com_Printf(8, "INTZ format supported\n");
-            }
+        if ( dx.supportsIntZ )
+        {
+            image = Image_AllocProg(2, 6u, 0);
+            image->texture.basemap = depthTexture;
+            image->width = width;
+            image->height = height;
+            image->depth = 1;
+            image->mapType = 3;
+            gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].image = image;
+            gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].width = width;
+            gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].height = height;
+            Com_Printf(8, "INTZ format supported\n");
         }
     }
+    // permanent one-line support record: which step fails on an unsupported GPU (0x00000000 = D3D_OK)
+    driverVersionHi = (unsigned int)adapterId.DriverVersion.HighPart;
+    driverVersionLo = (unsigned int)adapterId.DriverVersion.LowPart;
+    Com_Printf(8, "bo1_intz: vendor=0x%04X device=0x%04X driver=%u.%u.%u.%u intz_format=0x%08X resz_format=0x%08X create=0x%08X supportsIntZ=%d path=%s size=%ux%u\n",
+        (unsigned int)adapterId.VendorId,
+        (unsigned int)adapterId.DeviceId,
+        driverVersionHi >> 16,
+        driverVersionHi & 0xFFFFu,
+        driverVersionLo >> 16,
+        driverVersionLo & 0xFFFFu,
+        (unsigned int)intzFormat,
+        (unsigned int)reszFormat,
+        (unsigned int)createResult,
+        dx.supportsIntZ ? 1 : 0,
+        dx.supportsIntZ ? "INTZ" : "float-Z R32F fallback",
+        width,
+        height);
 }
 
 void __cdecl R_ShutdownRenderTargets()

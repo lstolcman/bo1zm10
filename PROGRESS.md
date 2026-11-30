@@ -5025,3 +5025,43 @@ IW5/MW3 test copy in `gsc-tool`, no T5 script.
   `task8shots`, which the default launchers load, so a stack without it would
   still print the retail block; the `_zombiemode.gsc` stats/leaderboard errors
   remain by scope.
+
+## 2026-11-30 - Task 51: INTZ depth buffer on modern GPUs + headed FPS A/B
+
+- **Symptom:** `dx.supportsIntZ` was 0 on the RTX 3090 (driver 32.0.16.1088), so
+  the renderer allocated the R32F float-Z target and logged
+  `<material> is missing TECHNIQUE_BUILD_FLOAT_Z(1)` for the maps.
+- **Diagnosis** (temporary logging in `R_InitIntZRenderTarget_PC()`, headless
+  1280x720 then headed 800x600): INTZ `CheckDeviceFormat` `0x00000000`, RESZ
+  `CheckDeviceFormat` `0x8876086A` (`D3DERR_NOTAVAILABLE`),
+  `CreateTexture(INTZ, D3DUSAGE_DEPTHSTENCIL)` `0x00000000`, and
+  `GetSurfaceLevel`/`CheckDepthStencilMatch`/`SetDepthStencilSurface` all 0.
+  Only the RESZ gate failed; RESZ is not used by the generic
+  `R_ResolveIntZ_PC` point-draw resolve.
+- **Fix:** the generic gate in `src/gfx_d3d/r_rendertarget.cpp` is now the INTZ
+  `CheckDeviceFormat` plus a successful `CreateTexture`; RESZ is only logged.
+  One permanent `bo1_intz:` line records vendor/device/driver, both HRESULTs,
+  the create result, path and size, and a `disabled by r_allow_intz 0` line
+  marks the float-Z control. No consumer file changed, no NVAPI. Fresh
+  `build-t51` Release, exe 11,398,144 B SHA-256 `BEDBE9D3...D8D9FD`.
+- **Smoke:** headed 800x600 temple: `INTZ format supported`, 0 missing
+  `TECHNIQUE_BUILD_FLOAT_Z`, `/god` echo and `h=100 al=1 ss=playing` for 70 s,
+  0 `Com_ERROR`/assert/device loss, exit 0; `r_allow_intz 0` on the same build
+  reproduces the float-Z path (18 warnings + marker). 4K borderless smoke:
+  `client (0,0) 3840x2160 ... match 1`, INTZ texture 3840x2160, exit 0.
+  Pools: temple 844 rawfiles/3426 images, coast 1153/3613.
+- **A/B:** same exe, 2 maps x 2 resolutions x 2 arms, 300 s idle, `r_vsync 0`,
+  `g_knockback 0`, `sv_pausable 0`: INTZ vs float Z +15.3% (temple 3840x2160),
+  +11.7% (temple 1920x1080), +16.3% (coast 3840x2160); GPU p50 -15.6%...-19.6%.
+  The coast 1920x1080 INTZ cell is noisy (the player was pushed away from the
+  spawn, half the windows a much lighter view) and is not used as evidence.
+- **Discarded passes:** vsync-capped first pass (r_vsync 1 pins 60 fps),
+  knockback view drift (no `g_knockback 0`), and a coast pass run while the
+  desktop had fallen back to 1152x864; the final cells were rerun on the
+  restored 3840x2160 desktop, each log records its back buffer/client size.
+- **Evidence:** `docs/task51-intz-modern-gpu.md`; JPGs `docs/shots/task51-*`;
+  logs `build\run\task51-*`, `build\run\t51ab4\*`, `build\run\t51ab5\*`,
+  `%TEMP%\opencode\intz-ab\*` (diag log, runs-ab, ab-final.csv, harnesses).
+- **Limitations:** one run per cell; NVAPI route untouched; the four
+  prepass-less materials lack the technique in both modes; screenshots are
+  client-area desktop copies.

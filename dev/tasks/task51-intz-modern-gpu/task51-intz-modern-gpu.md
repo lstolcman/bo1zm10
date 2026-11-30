@@ -1,6 +1,6 @@
 # Task 51 - enable INTZ depth buffer on modern GPUs + headed FPS A/B
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-30).
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 51 during the doc-only task
@@ -91,4 +91,38 @@ commit message then push to origin. No merge to `main` unless asked.
 
 ## Result / detailed summary (fill after implementation)
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-30). Branch `task51-intz-modern-gpu` off `main`
+(`db02b7a`), one commit, not merged. Full write-up
+`docs/task51-intz-modern-gpu.md`; the pre-fix exe and raw logs are under
+`%TEMP%\opencode\intz-ab\`.
+
+- **Diagnosis** (temporary logging, headless at 1280x720 then headed 800x600):
+  RTX 3090, vendor 0x10DE, device 0x2204, driver 32.0.16.1088;
+  `CheckDeviceFormat(FOURCC_INTZ)` `0x00000000`,
+  `CheckDeviceFormat(FOURCC_RESZ)` `0x8876086A` (D3DERR_NOTAVAILABLE),
+  `CreateTexture(INTZ, D3DUSAGE_DEPTHSTENCIL)` `0x00000000`, and the texture is
+  usable as a depth-stencil surface (`GetSurfaceLevel`,
+  `CheckDepthStencilMatch`, `SetDepthStencilSurface` all 0). Only the RESZ gate
+  failed; the temporary lines were removed.
+- **Root cause/fix:** `r_rendertarget.cpp:1080-1081` required RESZ, which the
+  generic `R_ResolveIntZ_PC` never uses. The gate is now INTZ
+  `CheckDeviceFormat` + a successful `CreateTexture`; RESZ stays diagnostic
+  only. One permanent `bo1_intz:` line records vendor/device/driver, both format
+  HRESULTs, the create HRESULT, the path and the size (plus a
+  `disabled by r_allow_intz 0` line for the control arm). Float-Z fallback,
+  `r_floatz` and `r_allow_intz` unchanged; no consumer edits; no NVAPI.
+- **Smoke:** headed 800x600 `zombie_temple`, `/god` echo + `h=100`,
+  `INTZ format supported`, **0** missing `TECHNIQUE_BUILD_FLOAT_Z`, 0
+  `Com_ERROR`/assert/device loss, exit 0; `r_allow_intz 0` on the same build
+  reproduces the float-Z path (18 missing `TECHNIQUE_BUILD_FLOAT_Z`, marker
+  line). 4K borderless smoke: `client (0,0) 3840x2160 ... match 1`, INTZ texture
+  3840x2160, exit 0. Pools: temple 844 rawfiles/3426 images, coast 1153/3613.
+- **A/B** (same exe, 300 s idle, `com_maxfps 0`, `r_vsync 0`, `g_knockback 0`,
+  `sv_pausable 0`): INTZ vs float Z **+15.3%** (temple 3840x2160), **+11.7%**
+  (temple 1920x1080), **+16.3%** (coast 3840x2160); GPU p50 −15.6%…−19.6%.
+  The coast 1920x1080 INTZ run is reported as noisy (scene drift), not as
+  evidence. Three earlier A/B passes were discarded (vsync cap, knockback view
+  drift, a desktop fallback to 1152x864); see the write-up.
+- **Limitations:** one run per cell; NVAPI route untouched; the four
+  prepass-less materials lack the technique in both modes; screenshots are
+  client-area desktop captures.
