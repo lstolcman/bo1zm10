@@ -889,6 +889,7 @@ void __cdecl CL_ReferencedIWDList_f();
 void __cdecl CL_Configstrings_f();
 void __cdecl CL_Clientinfo_f();
 bool __cdecl CL_WasMapAlreadyLoaded();
+void __cdecl CL_ApplyDeferredGamestateConstantConfigStrings(); // Task 64
 void __cdecl CL_DownloadsComplete(int localClientNum);
 void __cdecl LoadMapLoadscreen(char *mapname);
 void __cdecl CL_BeginDownload(const char *localName, const char *remoteName);

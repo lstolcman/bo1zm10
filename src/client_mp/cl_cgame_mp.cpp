@@ -1121,9 +1121,14 @@ void __cdecl CL_InitCGame(int localClientNum)
     info = CL_GetConfigString(0);
     v1 = Info_ValueForKey(info, (char *)"mapname");
     I_strncpyz(mapname, v1, 64);
+    char rawMapname[68];
+    I_strncpyz(rawMapname, mapname, sizeof(rawMapname));
     LiveSteam_CheckAccess();
     Dvar_SetStringByName("mapname", mapname);
     Com_GetBspFilename(LocalClientGlobals->mapname, 0x40u, mapname);
+    Com_Printf(16, "bo1_ccs: CL_InitCGame map='%s' raw='%s' lc->mapname='%s' svRunning=%d zoneLoaded=%d\n",
+        mapname, rawMapname, LocalClientGlobals->mapname, CL_WasMapAlreadyLoaded() ? 1 : 0,
+        DB_IsZoneLoaded(rawMapname) ? 1 : 0);
     if ( !CL_WasMapAlreadyLoaded() )
     {
         Com_InitDObj();
@@ -1132,6 +1137,10 @@ void __cdecl CL_InitCGame(int localClientNum)
         else
             CL_SetExpectedHunkUsage(LocalClientGlobals->mapname);
     }
+    // Task 64: the gamestate's constant table lives in the map fastfile, which is only loaded
+    // here (CL_ParseGamestate runs first). Load/validate it now and refill the constant config
+    // strings the server omitted, before CG_Init reads them.
+    CL_ApplyDeferredGamestateConstantConfigStrings();
     CL_SetLocalClientConnectionState(localClientNum, CA_LOADING);
     Com_Printf(14, "Setting state to CA_LOADING in CL_InitCGame\n");
     Demo_IsPlaying();

@@ -333,6 +333,104 @@ void __cdecl CL_ParseMapCenter()
     sscanf(mapCenterString, "%f %f %f", cls.mapCenter, &cls.mapCenter[1], &cls.mapCenter[2]);
 }
 
+// Task 64: the constant config-string table (mp/configStrings/configStrings_pc_<map>_<gametype>.csv)
+// lives in the map fastfile, but CL_ParseGamestate runs before CL_DownloadsComplete/CL_InitCGame
+// loads that fastfile (src/client_mp/cl_cgame_mp.cpp:1131). StringTable_GetAsset then only finds
+// the database's default stringtable (mp/defaultStringTable.csv), so the client checksum is the
+// fallback instead of the server's real table and CCS_ValidateChecksums drops the join with
+// EXE_CONFIGSTRINGMISMATCH (Task 46 reports 20261128-090052/20261128-091249, reproduced by the
+// Task 64 control on an mp_array listen host: 685916579 vs -626359222).
+//
+// The table load/validation is therefore deferred: the gamestate's mapname/gametype/server checksum
+// are stored here, the table is cleared so no stale/default rows are copied into the gamestate, and
+// CL_InitCGame calls CL_ApplyDeferredGamestateConstantConfigStrings() after Com_LoadLevelFastFiles,
+// before CG_Init. That function loads the real table, validates the checksum and refills every
+// omitted constant config string from it (the server omits only the rows that match its table).
+static bool s_gsConstantTablePending;
+static int s_gsServerChecksum;
+static char s_gsMapname[64];
+static char s_gsGametype[32];
+static bool s_csPresent[MAX_CONFIGSTRINGS];
+
+// Called by CL_ParseGamestate for demos, which have no CL_InitCGame after the gamestate.
+static void CL_LoadGamestateConstantTableNow(const char *mapname, const char *gametype, int serverChecksum)
+{
+    if ( CCS_ShouldLoadConstConfigStrings(1) )
+        CCS_LoadConstantConfigStrings(mapname, gametype);
+    else
+        CCS_ClearConstantConfigStrings();
+    int clientChecksum = CCS_GetChecksum();
+    Com_Printf(16, "bo1_ccs: gamestate checksums client=%d server=%d (immediate)\n", clientChecksum, serverChecksum);
+    CCS_ValidateChecksums(serverChecksum, clientChecksum);
+}
+
+void __cdecl CL_ApplyDeferredGamestateConstantConfigStrings()
+{
+    if ( !s_gsConstantTablePending )
+        return;
+    s_gsConstantTablePending = false;
+    if ( CCS_ShouldLoadConstConfigStrings(1) )
+        CCS_LoadConstantConfigStrings(s_gsMapname, s_gsGametype);
+    else
+        CCS_ClearConstantConfigStrings();
+    int clientChecksum = CCS_GetChecksum();
+    Com_Printf(16, "bo1_ccs: deferred checksums client=%d server=%d map='%s' gametype='%s'\n",
+        clientChecksum, s_gsServerChecksum, s_gsMapname, s_gsGametype);
+    CCS_ValidateChecksums(s_gsServerChecksum, clientChecksum);
+
+    // Constant indices and their values in the table just loaded. The parse cleared the table,
+    // so every index in s_csPresent is a value the server sent (it differs from the table row);
+    // those win over the table, exactly as the in-parse fill would have done.
+    static const char *constValue[MAX_CONFIGSTRINGS];
+    memset(constValue, 0, sizeof(constValue));
+    int row = 0;
+    int next = CCS_GetConfigStringNum(0);
+    while ( !next && row < MAX_CONFIGSTRINGS )
+        next = CCS_GetConfigStringNum(++row);
+    while ( next > 0 && next < MAX_CONFIGSTRINGS )
+    {
+        constValue[next] = CCS_GetConfigStringValue(row);
+        ++row;
+        next = CCS_GetConfigStringNum(row);
+    }
+
+    // Rebuild the gamestate string block in index order so the constant strings that the server
+    // omitted take the real table values. The parse already checked the sent strings against
+    // MAX_GAMESTATE_CHARS; check the rebuilt block again.
+    static unsigned char newData[0x10000]; // MAX_GAMESTATE_CHARS, as checked by the parse above
+    int newCount = 1; // byte 0 stays 0: CL_GetConfigString returns it for an absent index
+    newData[0] = 0;
+    int refilled = 0;
+    int sent = 0;
+    for ( int i = 0; i < MAX_CONFIGSTRINGS; ++i )
+    {
+        const char *value = 0;
+        if ( s_csPresent[i] )
+        {
+            value = &cls.gameState.stringData[cls.gameState.stringOffsets[i]];
+            ++sent;
+        }
+        else if ( constValue[i] )
+        {
+            value = constValue[i];
+            ++refilled;
+        }
+        if ( !value )
+            continue;
+        int len = (int)strlen(value) + 1;
+        if ( newCount + len > 0x10000 )
+            Com_Error(ERR_DROP, "MAX_GAMESTATE_CHARS exceeded");
+        memcpy(&newData[newCount], value, len);
+        cls.gameState.stringOffsets[i] = newCount;
+        newCount += len;
+    }
+    memcpy(cls.gameState.stringData, newData, newCount);
+    cls.gameState.dataCount = newCount;
+    Com_Printf(16, "bo1_ccs: refilled %d constant config strings, kept %d sent values, dataCount=%d\n",
+        refilled, sent, newCount);
+    CL_ParseMapCenter(); // config string 13 may be one of the refilled constants
+}
+
 void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
 {
     unsigned int v4; // [esp+0h] [ebp-1A0h]
@@ -347,7 +445,6 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
     unsigned int configStringIndex; // [esp+50h] [ebp-150h]
     unsigned int newnum; // [esp+54h] [ebp-14Ch]
     entityState_s nullstate; // [esp+58h] [ebp-148h] BYREF
-    int clientConfigStringChecksum; // [esp+13Ch] [ebp-64h]
     int party; // [esp+140h] [ebp-60h]
     char gametype[32]; // [esp+144h] [ebp-5Ch] BYREF
     clientConnection_t *clc; // [esp+164h] [ebp-3Ch]
@@ -403,14 +500,28 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
     MSG_ReadString(msg, gametype, 0x20u);
     serverConfigStringChecksum = MSG_ReadLong(msg);
     party = 1;
-    if ( CCS_ShouldLoadConstConfigStrings(1) )
-        CCS_LoadConstantConfigStrings(mapname, gametype);
+    Com_Printf(16, "bo1_ccs: gamestate map='%s' gametype='%s' state=%d serverChecksum=%d demoplaying=%d\n",
+        mapname, gametype, CL_GetLocalClientConnectionState(localClientNum), serverConfigStringChecksum, clc->demoplaying);
+    // Task 64: defer the constant-table load/validation until CL_InitCGame has loaded the map
+    // fastfile (the table lives in it). Clearing the table here keeps stale/default rows out of
+    // the gamestate; the omitted constants are refilled from the real table by
+    // CL_ApplyDeferredGamestateConstantConfigStrings() before CG_Init.
+    if ( clc->demoplaying )
+    {
+        s_gsConstantTablePending = false;
+        CL_LoadGamestateConstantTableNow(mapname, gametype, serverConfigStringChecksum);
+    }
     else
+    {
+        s_gsConstantTablePending = true;
+        s_gsServerChecksum = serverConfigStringChecksum;
+        I_strncpyz(s_gsMapname, mapname, sizeof(s_gsMapname));
+        I_strncpyz(s_gsGametype, gametype, sizeof(s_gsGametype));
         CCS_ClearConstantConfigStrings();
-    clientConfigStringChecksum = CCS_GetChecksum();
-    CCS_ValidateChecksums(serverConfigStringChecksum, clientConfigStringChecksum);
+    }
     LocalClientGlobals = CL_GetLocalClientGlobals(localClientNum);
     memset(cls.gameState.stringOffsets, 0, sizeof(cls.gameState.stringOffsets));
+    memset(s_csPresent, 0, sizeof(s_csPresent));
     cls.gameState.dataCount = 1;
     while ( 1 )
     {
@@ -444,6 +555,7 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
                         cls.gameState.stringOffsets[nextConstConfigStringNumber] = cls.gameState.dataCount;
                         memcpy((unsigned __int8 *)&cls.gameState.stringData[cls.gameState.dataCount], (unsigned __int8 *)s, v6 + 1);
                         cls.gameState.dataCount += v6 + 1;
+                        s_csPresent[nextConstConfigStringNumber] = true;
                         nextConstConfigStringNumber = CCS_GetConfigStringNum(++nextConstConfigStringIndex);
                     }
                     if ( nextConstConfigStringNumber && nextConstConfigStringNumber == configStringIndex )
@@ -455,6 +567,7 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
                     cls.gameState.stringOffsets[configStringIndex] = cls.gameState.dataCount;
                     memcpy((unsigned __int8 *)&cls.gameState.stringData[cls.gameState.dataCount], (unsigned __int8 *)s, v5 + 1);
                     cls.gameState.dataCount += v5 + 1;
+                    s_csPresent[configStringIndex] = true;
                     lastStringIndex = configStringIndex;
                     --numConfigStrings;
                 }
@@ -465,6 +578,7 @@ void __cdecl CL_ParseGamestate(int localClientNum, msg_t *msg)
                     cls.gameState.stringOffsets[nextConstConfigStringNumber] = cls.gameState.dataCount;
                     memcpy((unsigned __int8 *)&cls.gameState.stringData[cls.gameState.dataCount], (unsigned __int8 *)s, v4 + 1);
                     cls.gameState.dataCount += v4 + 1;
+                    s_csPresent[nextConstConfigStringNumber] = true;
                     nextConstConfigStringNumber = CCS_GetConfigStringNum(++nextConstConfigStringIndex);
                 }
                 CL_ParseMapCenter();

@@ -3,6 +3,69 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 64 DONE — headed client config-string mismatch: table loaded after the map fastfile
+
+Build `BO1 a062766-dirty 2026-11-30T10:36:09Z Release Win32`, exe
+`36632B24161F24F628AF877E356FA47497677458F8948E7608FA7D8EB342D2CF`. Write-up
+`docs/task64-configstring-mismatch.md`. Branch `main`, one commit, **not pushed**.
+
+- **Symptom:** a headed client joining a listen host failed `CCS_ValidateChecksums`
+  with `EXE_CONFIGSTRINGMISMATCH` (Task 46 reports `20261128-090052`,
+  `20261128-091249`): `Our config string checksum 685916579 doesn't match the
+  server's checksum -626359222`. Control `t64-ctl4` on the Task 63 exe
+  (`B21A0ABA...`) reproduced it with a headed `+devmap mp_array` listen host + headed
+  boot `+connect` client: the client lookup
+  `mp/configStrings/configStrings_pc_mp_array_tdm.csv` was missing and fell back to
+  `mp/defaultStringTable.csv` (685916579); the host had the real table
+  (`CCS: ... -626359222`) and dropped the client
+  (`Going to CS_ZOMBIE ... EXE_DISCONNECTED` at host log line 21310).
+- **Why the zombie map did not fail:** a CREATE MATCH `zombie_theater` control
+  (`t64-ctl2`) joined because the zombie maps' constant table is empty
+  (`rows=0 cols=0`; the checksum is only the asset-name hash, -615138843), so the
+  fallback and the real table have the same (empty) value set. The mismatch needs a
+  non-empty table (the MP maps; `mp_array` has `rows=1243 cols=2`), i.e. Task 46's
+  host after its rotation to `mp_array`. A live `map mp_array` on the CREATE MATCH
+  host is suppressed by the Task 48 game-over latch (`bo1_gameover: server latch set
+  (waiting for R, no map_rotate)`), so the rotation case used a headed
+  `+devmap mp_array` listen host (same `SV_SpawnServer` path).
+- **Root cause:** `CL_ParseGamestate` (`src/client_mp/cl_parse_mp.cpp`) loaded and
+  validated the constant table before `CL_InitCGame` reached
+  `Com_LoadLevelFastFiles` (`src/client_mp/cl_cgame_mp.cpp:1131`); the table lives
+  in the map fastfile, so `StringTable_GetAsset` got the database default.
+- **Fix:** the gamestate stores mapname/gametype/server checksum and clears the
+  table; `CL_InitCGame` calls `CL_ApplyDeferredGamestateConstantConfigStrings` after
+  the map load, validates the checksum and refills every constant the server omitted
+  from the real table before `CG_Init` (byte 0 kept 0, 0x10000 cap re-checked,
+  `CL_ParseMapCenter` re-run). Sent values win over the table; `s_csPresent` records
+  them. Demos keep the immediate path. New permanent `bo1_ccs:` lines record the
+  gamestate map/state/checksum, resolved table name/rows/columns/checksum and the
+  refill counts. The preload-reuse variant was rejected (it asserted `cm.mapEnts`
+  after `Com_Restart` released the zone's assets); unloading/reloading was rejected
+  because it loads the map twice.
+- **Fixed (`t64-fix6`, mp_array):** table `rows=1243 cols=2` -626359222,
+  `deferred checksums client=-626359222 server=-626359222`,
+  `refilled 775 constant config strings, kept 481 sent values, dataCount=28455`,
+  host `CS_ACTIVE for Task64Guest`, `CL_InitCGame 22.76 s`; the client stops at
+  mp_array's CHOOSE A TEAM (MP map in a zombie process), JPG
+  `docs/shots/task64-fixed-join-mparray.jpg`.
+- **Fixed (`t64-fix7`, CREATE MATCH theater):** rows=0 -615138843,
+  `refilled 0 ... kept 884`, `CS_ACTIVE`, `CL_InitCGame 8.83 s`, both windows in the
+  world, `docs/shots/task64-fixed-join-theater.jpg`; no `gametype[0]` assert, no
+  crash folder, no `Com_ERROR`.
+- **HTA (`t64-hta`):** dedicated `zombie_pentagon` + `Server Join` client:
+  client `bo1_ccs: ... -1584606261` both sides, `CL_InitCGame 8.36 s`,
+  `task8_join_window closed n=1/1`, `start_of_round n=1`, no mismatch; the known
+  Task 63 HTA `CS_ACTIVE` stall remains. `launcher_server.json` restored.
+- **Crash folders:** none from the final build. Two from rejected intermediate
+  builds, kept: `20261130-110346-a062766-dirty-client`
+  (`cm_load_obj.cpp(1451)` `cm.mapEnts`, preload reuse) and
+  `20261130-111832-a062766-dirty-client` (`!cls.gameState.stringData[0]`, first
+  refill without reserving byte 0).
+- **Limits:** the visible fix is on non-empty tables (MP/rotation); zombie tables are
+  empty; the mp_array client is at the team-select screen, not a playable round; a
+  mismatch now reports after the map load; the console `connect` route was not
+  re-run; the HTA stall and the `techrope_global_black` material warning remain.
+
 ## 2026-11-30 — Task 63 DONE — GSC player scans see the tenth client with `sv_maxclients 10`
 
 Build `BO1 f384dee-dirty 2026-11-30T08:49:43Z Release Win32`, exe

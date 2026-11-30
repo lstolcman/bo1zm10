@@ -148,6 +148,15 @@ void __cdecl CCS_LoadConstantConfigStrings(const char *mapname, const char *game
     StringTable_GetAsset(filename, (XAssetHeader *)&configStringTable);
     configStringTableChecksum = StringTable_Checksum(configStringTable, 0);
     Com_DPrintf(30, "CCS: CCS_LoadConstantConfigStrings %s: %d\n", filename, configStringTableChecksum);
+    // Task 64: a missing table is replaced by the database's default stringtable
+    // (mp/defaultStringTable.csv), which has a different value set and checksum. Record the
+    // resolved table so a fallback is visible without guessing from the checksum.
+    Com_Printf(16, "bo1_ccs: load map='%s' gametype='%s' file='%s' table='%s' rows=%d cols=%d checksum=%d\n",
+        mapname, gametype, filename,
+        configStringTable ? configStringTable->name : "(null)",
+        configStringTable ? configStringTable->rowCount : -1,
+        configStringTable ? configStringTable->columnCount : -1,
+        configStringTableChecksum);
 }
 
 const char *__cdecl CCS_GetConfigStringValue(int rowNum)

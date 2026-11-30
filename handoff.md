@@ -2,7 +2,37 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 63 DONE (GSC player scans see slot 10, one commit)** -
+- Updated: 2026-11-30, **Task 64 DONE (constant config-string table loaded after the map
+  fastfile, one commit)** - `CL_ParseGamestate` loaded/validated the server's constant
+  table before `CL_InitCGame` reached `Com_LoadLevelFastFiles`, so the joining client
+  installed the database's default stringtable; a non-empty table (the MP maps;
+  `mp_array` `rows=1243`) then mismatched the server (control `t64-ctl4`, Task 63 exe:
+  client 685916579 vs server -626359222, `Com_ERROR: EXE_CONFIGSTRINGMISMATCH`; the
+  zombie maps' tables are empty `rows=0`, which is why their joins matched by name).
+  The gamestate now stores mapname/gametype/server checksum and clears the table;
+  `CL_InitCGame` calls `CL_ApplyDeferredGamestateConstantConfigStrings` after the map
+  load, validates the checksum and refills every omitted constant from the real table
+  before `CG_Init` (byte 0 kept 0, 0x10000 cap re-checked, `CL_ParseMapCenter` re-run;
+  demos keep the immediate path). New `bo1_ccs:` lines record map/state/checksum,
+  resolved table name/rows/checksum and refill counts. Fixed `t64-fix6` (headed
+  `+devmap mp_array` + headed boot `+connect`): table `rows=1243 cols=2` -626359222,
+  `deferred checksums client=-626359222 server=-626359222`,
+  `refilled 775 ... kept 481 dataCount=28455`, host `CS_ACTIVE for Task64Guest`,
+  `CL_InitCGame 22.76 s`; CREATE MATCH `zombie_theater` `t64-fix7`: rows=0 -615138843,
+  `refilled 0 ... kept 884`, `CS_ACTIVE`, `CL_InitCGame 8.83 s`, world JPG
+  `docs/shots/task64-fixed-join-theater.jpg`; HTA dedicated pentagon `t64-hta`:
+  -1584606261 both sides, `CL_InitCGame 8.36 s`, no mismatch (known HTA `CS_ACTIVE`
+  stall unchanged). Release `dist\game` SHA256
+  `36632B24161F24F628AF877E356FA47497677458F8948E7608FA7D8EB342D2CF`, `version.txt`
+  `a062766...-dirty`, build `2026-11-30T10:36:09.3+00:00`. No new crash folder from the
+  final build; the two intermediate reports (`20261130-110346` `cm.mapEnts` preload
+  reuse, `20261130-111832` `stringData[0]` first refill) are kept and explained in
+  `docs/task64-configstring-mismatch.md`. Limits: zombie tables are empty so the visible
+  fix is on non-empty (MP/rotation) tables; the mp_array client stops at CHOOSE A TEAM;
+  a mismatch now reports after the map load; the HTA stall and the `techrope_global_black`
+  material warning remain. Write-up `docs/task64-configstring-mismatch.md`; logs
+  `%TEMP%\opencode\t64-*`, runs `build\run\t64-*`. `main`, not pushed.
+- Previous: 2026-11-30, **Task 63 DONE (GSC player scans see slot 10, one commit)** -
   `getplayers()`, `getnumconnectedplayers()`, `getnumexpectedplayers()` and the
   last-stand count looped `i < sv_maxclients` (10), so a tenth client admitted by the
   dedicated demo path on slot 10 was accepted and `CS_ACTIVE` but invisible to scripts:
