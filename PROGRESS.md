@@ -3,6 +3,33 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 41 DONE (refreshed) — warning-free Release build + `/god` 3-minute soak
+
+Refreshed the old `a8261ca` Task 41 branch (based on `e3a96be`, not the spec's `806c6ac`)
+onto current `main` `db02b7a`; one commit on branch `task41-warning-free-build-and-god-soak`,
+**not merged**, `main` not pushed. Fresh `build-t41-final` (x86 VS 2022, `UseEnv=true`,
+DXSDK, real git): `%TEMP%\opencode\t41-build.log` has **0 warnings**, **1254** TUs, exit 0.
+Exe 11,397,632 B (same size as the current `build-dist\Release` Task 65 build), SHA-256
+`5336A374...61B9`, banner `BO1 faf8ab8-dirty 2026-11-30T13:43:56Z Release Win32`.
+
+- The refreshed source added two codes to `MSVC_WARNING_DISABLES`: C4717 (`q_shared.cpp`
+  `LittleLong64` self-recursion; decompiler lost `Long64NoSwap`; unused Steam-auth path) and
+  C4715 (`cscr_animtree.cpp` `ParseBottomRankExpr` `//return 0;`). Both files byte-identical to
+  `bo1-zombies-decompiled`; diagnostics-only, `git diff main -- src/` empty.
+- Soak A (spec sequence, 800x600, `bo1_expectedplayers 1`, `zombie_pentagon`): `/god` typed
+  literally after `bo1_waitnames: hidden`, headless joiner 20 s later, `CL_InitCGame 13.93 s`,
+  `CA_ACTIVE`, host `task8_probe n=2`, 180 s: host e=0 **24/24 h=100 al=1**, 0 damage,
+  0 `Com_ERROR`/assert, no new crash folder, both exit 0. JPGs
+  `docs/shots/task41-god-soak-20261130-final-*`.
+- `start_of_round n=2` cannot occur with expected players 1: the round starts before the joiner
+  (`rn=1 n=1`) and Task 56 mode 0 spectates the mid-round joiner. Supplementary B
+  (`bo1_expectedplayers 2`, joiner first) produced `start_of_round t=32100 rn=1 n=2 unfrozen=2`
+  and a second 180 s host pass; its joiner origin fell below the map after spawn, a limitation.
+- HTA smoke on the staged `dist\game` exe reached the dedicated map and a joining client
+  (`CL_InitCGame 8.46 s`), but the known one-client `CS_ACTIVE` stall remains (Task 64/65); no
+  crash. Write-up `docs/task41-warning-free-build-and-god-soak.md`; logs
+  `%TEMP%\opencode\t41-*`; pushed to `origin/task41-warning-free-build-and-god-soak`, not merged.
+
 ## 2026-11-30 — Task 65 DONE (verification only) — `attachedVehEntNum` assert did not fire; join-timeout cause and restart "Not Responding" recorded
 
 Baseline `main` `902c99f` (Task 64). Two Release builds of the same source:

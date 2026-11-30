@@ -109,8 +109,52 @@ target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/steam
 target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/binklib")
 target_link_directories(BO1Zombies PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/nvapi")
 
+# ----- Warning suppression (Task 41) -----
+# Every warning site in the project is decompiled or third-party source that is byte-identical to the
+# read-only `bo1-zombies-decompiled` tree at the same line. "Fixing" a site in the source would change
+# rounding, struct layout, the ABI or printf behaviour, so the codes are disabled at compile time
+# instead: this changes diagnostics only, never behaviour, and no file under src/ is touched.
+#
+# The first list is the inventory of the last Release log that was believed complete
+# (`%TEMP%\opencode\t36-build-1.log`, 1360 warnings in the categories below). That log was in fact an
+# incremental build - only 11 translation units were compiled - so the first truly full rebuild
+# (1254 TUs, Task 41) reported 952 more sites in the same upstream files; their codes are the second
+# list. Both lists are needed to reach a warning-free build.
+#   C4244/C4305/C4056  narrowing conversions (int/float/double, __int64) from decompiled literals
+#                      - never rewrite those literals.
+#   C4359/C4369/C4099  alignment specifier, enum underlying size, struct-vs-class naming
+#                      - never change a declaration.
+#   C4002/C4101/C4273/C4005/C4018/C4302/C4477
+#                      macro and third-party/header noise from the 2010 code base: too many
+#                      arguments to a macro, unreferenced locals, inconsistent DLL linkage,
+#                      macro redefinition, signed/unsigned compare, pointer truncation,
+#                      printf format mismatch.
+#   C4838/C4309/C4267  narrowing in braced initialisers, truncated constants and size_t -> smaller
+#                      conversions (C4838/C4309 are the braced/constant form of C4244/C4305).
+#   C4805/C4804        bool/BOOL/int mixed in '=='/'|' - the decompiler kept the 2010 BOOL idioms.
+#   C4530              a C++ try/except in CubeMapGenLib and MSVC's own <vector> without /EHsc;
+#                      adding /EHsc would change code generation, so it stays off.
+#   C4102              unreferenced labels left by the decompiler's goto structure.
+#   C4778/C4474        the decompiled `_snprintf("fog.colorScale = %.4", value)` format string.
+#   C5056/C4390        array-identity compare and empty controlled statement, both upstream verbatim.
+#   C4133/C4013        C sources (jpeg, libtomcrypt) with pre-ANSI prototypes/pointers.
+#   C4717              q_shared.cpp:110 `LittleLong64` self-calls: the decompiler turned the commented
+#                      2010 swap-table entry (`LittleLong64 = Long64NoSwap`, a no-op on x86) into a
+#                      function; reached only by the unused Steam-auth path, file is upstream verbatim.
+#   C4715              cscr_animtree.cpp:1999 `ParseBottomRankExpr`'s `//return 0;` after the fatal
+#                      AnimTreeCompileError, upstream verbatim.
+# One space-separated string on purpose: the variable is expanded inside the CMAKE_*_FLAGS_* strings
+# below, and a CMake list would put semicolons into the compiler command line.
+set(MSVC_WARNING_DISABLES "/wd4244 /wd4305 /wd4056 /wd4359 /wd4369 /wd4099 /wd4002 /wd4101 /wd4273 /wd4005 /wd4018 /wd4302 /wd4477 /wd4838 /wd4309 /wd4267 /wd4805 /wd4804 /wd4530 /wd4102 /wd4778 /wd4474 /wd5056 /wd4390 /wd4133 /wd4013 /wd4717 /wd4715")
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /MT  /O2 /MP /W3 ${MSVC_WARNING_DISABLES} /permissive")
 set(CMAKE_CXX_FLAGS_DEBUG   "${CMAKE_CXX_FLAGS_DEBUG} /MTd /Od /MP /W3 ${MSVC_WARNING_DISABLES} /permissive")
+# The same codes for the C sources (jpeg, zlib, libtomcrypt); without this their /W3 warnings remain.
+set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} ${MSVC_WARNING_DISABLES}")
+set(CMAKE_C_FLAGS_DEBUG   "${CMAKE_C_FLAGS_DEBUG} ${MSVC_WARNING_DISABLES}")
+# LNK4075 ("ignoring /INCREMENTAL due to /LTCG") in Release/Profile: an /LTCG link cannot be
+# incremental, so drop the incremental-link request (the VS generator writes it from this flag)
+# instead of suppressing the diagnostic.
+set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /INCREMENTAL:NO")
 # Profile compiles and links exactly like Release
 set(CMAKE_CXX_FLAGS_PROFILE        "${CMAKE_CXX_FLAGS_RELEASE}")
 set(CMAKE_C_FLAGS_PROFILE          "${CMAKE_C_FLAGS_RELEASE}")
@@ -170,6 +214,10 @@ target_link_libraries(BO1Zombies PUBLIC $<$<CONFIG:Debug>:d3dx9d.lib>)
 # ----- Release and Profile Links -----
 target_link_libraries(BO1Zombies PUBLIC $<$<NOT:$<CONFIG:Debug>>:d3dx9.lib>)
 target_link_options(BO1Zombies PRIVATE /machine:x86)
+# LNK4099: libvpx.lib is the prebuilt upstream libvpx 1.5.0 binary and ships no libvpx.pdb, so
+# every one of its 100 objects warns on `/DEBUG` links. The PDB cannot be produced here, and the
+# static lib's CodeView is irrelevant for our own symbolization; suppress the lookup.
+target_link_options(BO1Zombies PRIVATE "/ignore:4099")
 
 # ----- Linker Options -----
 # /DYNAMICBASE:NO - Turning this off causes directx to crash "directx has encountered an unrecoverable error". 

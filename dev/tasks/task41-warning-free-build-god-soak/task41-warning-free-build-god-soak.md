@@ -1,6 +1,9 @@
 # Task 41 - warning-free Release build + /god late-join 3-minute soak
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** (2026-11-30, refreshed on current `main` `db02b7a`; implemented on branch
+`task41-warning-free-build-and-god-soak`, not merged into `main`; the old 2026-11-28 result was
+superseded). Result and evidence in `docs/task41-warning-free-build-and-god-soak.md` and the Result
+section at the end.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 41 during the doc-only task
@@ -12,7 +15,7 @@ Implementing agent: read this file, `AGENTS.md`, `COMPILING.md` and the
 queue and dependency order are in `dev/tasks/README.md`.
 
 **Task 41 - warning-free Release build + `/god` late-join 3-minute soak**
-(**TO BE STARTED**, 2026-11-28). One branch
+(historical description, 2026-11-28; refreshed and done 2026-11-30). One branch
 `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`); do not stage
 the owner's uncommitted Task 40 WIP (`PLAN.md`, `dev/tasks/README.md`,
 `dev/tasks/task40-create-match-rename/`).
@@ -65,6 +68,54 @@ Evidence: `docs/task41-warning-free-build-and-god-soak.md`,
 
 ---
 
-## Result / detailed summary (fill after implementation)
+## Result / detailed summary
 
-Status: **TO BE STARTED**.
+Status: **DONE** (2026-11-30). Refreshed on current `main` = `db02b7a` (Task 65); branch
+`task41-warning-free-build-and-god-soak`, exactly one commit on top of `main`, **not merged** and
+`main` not pushed. Build `build-t41-final\Release\BO1Zombies.exe` 11,397,632 B, SHA-256
+`5336A374C246A0376A7A98F5ACEC253CE9657B68E1FE199B49095DD9437861B9`, banner
+`BO1 faf8ab8-dirty 2026-11-30T13:43:56Z Release Win32`. Full write-up:
+`docs/task41-warning-free-build-and-god-soak.md`.
+
+Part A (warnings):
+
+- The old commit `a8261ca` was based on `e3a96be`, not the `806c6ac` named in this spec; it was
+  rebased onto `db02b7a`. Conflicts in `handoff.md`, `PROGRESS.md` and `dev/tasks/README.md`
+  were resolved by keeping current `main` and rewriting the Task 41 content; one commit kept.
+- `MSVC_WARNING_DISABLES` now has 28 `/wd` codes: the old 26 plus C4717 (`q_shared.cpp`
+  `LittleLong64` self-recursion, decompiler lost `Long64NoSwap`; unused Steam-auth path) and
+  C4715 (`cscr_animtree.cpp` `ParseBottomRankExpr` `//return 0;`). Both files are byte-identical
+  to `bo1-zombies-decompiled`; the new codes are diagnostics-only and no source was edited.
+- Linker: `/ignore:4099` for prebuilt `libvpx.lib`; `/INCREMENTAL:NO` for Release/Profile so
+  LNK4075 disappears at the cause.
+- Fresh `build-t41-final` full build with `UseEnv=true`, `-DDXSDK_DIR=` and
+  `-DBO1_GIT_EXECUTABLE=`: `%TEMP%\opencode\t41-build.log` has **0** `warning` lines, **1254**
+  compiled TUs, exit 0. Exe size is the same as the current `main` Task 65 build
+  (`build-dist\Release` 11,397,632 B, SHA-256 `207CC790...A1D7F9`); only warning flags changed.
+  `dist\game\version.txt` records `2026-11-30T13:43:56.0+00:00` /
+  `faf8ab87d751398044e676360a3ffecdb6241aad-dirty` / `release`.
+- `git diff main -- src/` is empty. The final exe/pdb were staged into `dist\game`; the HTA
+  launchers reached the dedicated host map and a joining client (`CL_InitCGame: 8.46 s`) but the
+  known one-client `CS_ACTIVE` stall remains (Task 64/65), no crash.
+
+Part B (`/god` soak):
+
+- Run A (spec sequence, final exe): 800x600 headed listen host, `zombie_pentagon`, 3 mods, port
+  3074, `sv_maxclients 10`, `bo1_expectedplayers 1`, `sv_cheats 1`; `/god` typed literally after
+  `bo1_waitnames: hidden` (host line 16645, `]/god` echo host line 16838), headless/log-only
+  joiner 20 s later. `CL_InitCGame 13.93 s`, joiner `CA_ACTIVE`, host `task8_probe n=2` at
+  14:48:25 -> 3-minute clock. Host e=0 **24/24** probe segments `h=100 al=1 ss=playing`; joiner
+  e=1 19/19 `h=100 al=1 ss=spectator`; 0 health drops/downs, 0 `bo1_playerdamage`, 0
+  `Com_ERROR`/assert, no new crash folder (5 before/after), both processes alive at 180 s and
+  exit 0. JPGs `docs/shots/task41-god-soak-20261130-final-{30,90,180}s.jpg` (800x600).
+- With `bo1_expectedplayers 1` the spec's `start_of_round n=2` cannot occur: the round starts
+  before the joiner (`start_of_round t=12100 rn=1 n=1`) and Task 56 mode 0 spectates a mid-round
+  joiner. Join completion is the joiner `CL_InitCGame` + `CA_ACTIVE` (state 10) and the host
+  `task8_probe n=2`.
+- Run B (marker coverage, supplementary): `bo1_expectedplayers 2`, joiner first, `/god` after
+  `start_of_round t=32100 rn=1 n=2 unfrozen=2`; host 21/23 `h=100` (2 pre-round `h=0`), joiner
+  20/20 `h=100 ss=playing`, no damage/errors, both exit 0. The joiner's probe origin falls below
+  the map after spawn (`z -2456 -> -2853`) although it stays alive; the god host is the
+  acceptance target. JPGs `task41-god-soak-20261130-b-{30,90,180}s.jpg`.
+- Adopted spec assumption: the 3-minute survival check is for the god host; the joiner is not
+  given `/god`. The 2026-11-28 `task41-god-soak-{a,b,c}-*.jpg` files remain as history only.

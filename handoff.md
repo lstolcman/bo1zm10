@@ -2,7 +2,23 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 65 DONE (verification only, one commit)** - the
+- Updated: 2026-11-30, **Task 41 DONE (refreshed on `db02b7a`, one commit on its branch)** -
+  warning-free Release build plus `/god` late-join soak. Fresh `build-t41-final` (x86 VS 2022,
+  `UseEnv=true`, DXSDK, real git): **0** warning lines, 1254 TUs, exit 0; exe 11,397,632 B,
+  SHA-256 `5336A374...61B9`, banner `BO1 faf8ab8-dirty 2026-11-30T13:43:56Z Release Win32`,
+  `dist\game\version.txt` `faf8ab8...-dirty`. Two new decompiler codes C4717/C4715 were added to
+  `MSVC_WARNING_DISABLES`; no `src/` edit (`git diff main -- src/` empty). Soak A (spec
+  sequence, 800x600, `bo1_expectedplayers 1`): `/god` echo, headless joiner `CL_InitCGame
+  13.93 s` / `CA_ACTIVE`, host `task8_probe n=2` then 180 s at host e=0 **24/24 h=100 al=1**,
+  0 damage / `Com_ERROR` / assert, no new crash folder, both exit 0; JPGs
+  `docs/shots/task41-god-soak-20261130-final-*`. `start_of_round n=2` does not occur with
+  expected players 1 (Task 56 mode 0 spectates); supplementary B with expected players 2
+  produced it. HTA smoke on the staged exe reaches map + join `CL_InitCGame 8.46 s` but the
+  known one-client `CS_ACTIVE` stall remains (Task 64/65). Branch
+  `task41-warning-free-build-and-god-soak`, not merged; pushed to
+  `origin/task41-warning-free-build-and-god-soak`. Write-up
+  `docs/task41-warning-free-build-and-god-soak.md`; logs `%TEMP%\opencode\t41-*`.
+- Previous: 2026-11-30, **Task 65 DONE (verification only, one commit)** - the
   reported listen-host `cg_snapshot_mp.cpp(1210) ci->attachedVehEntNum != 0`
   assert did **not** fire on `902c99f`. Four headed Mode B runs on
   `zombie_cod5_prototype` in round 2 (`t65-reproA1..A3`, `t65-reproB3`) plus

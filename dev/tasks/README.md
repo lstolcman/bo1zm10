@@ -26,8 +26,6 @@ Convention:
 
 | # | Task | Status | Spec | Notes |
 |---|---|---|---|---|
-| 1 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
-
 | 4 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
 | 54 | Task 54 - balanced round-robin spawn placement, no stuck / in-ground players | DONE 2026-11-29 | `dev/tasks/task54-balanced-spawn-placement/task54-balanced-spawn-placement.md` | 10-player headed dedicated run, 640x480; GSC-only. `docs/task54-balanced-spawn-placement.md` |
 | 55 | Task 55 - strict expected-player gate (`bo1_strict_wait`) | DONE 2026-11-29 | `dev/tasks/task55-strict-wait/task55-strict-wait.md` | 10-player headed dedicated run, 640x480; GSC-only. `docs/task55-strict-wait.md` |
@@ -101,6 +99,7 @@ numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51
 | Task 63 - GSC player scans see the tenth client with `sv_maxclients 10` (no 11 workaround) | DONE 2026-11-30 | `dev/tasks/task63-getplayers-off-by-one/task63-getplayers-off-by-one.md` | `docs/task63-getplayers-off-by-one.md`; all four game-side scans (getplayers, getnumconnected, getnumexpected, last-stand) use `level.maxclients` (32); control slot-10 client `CS_ACTIVE` while `task8_spawn n=9`, fixed `n=10` + `start_of_round n=10`; listen Mode B 10/10; `main`, not pushed |
 | Task 64 - headed client `EXE_CONFIGSTRINGMISMATCH` on a listen host | DONE 2026-11-30 | `dev/tasks/task64-configstring-mismatch/task64-configstring-mismatch.md` | `docs/task64-configstring-mismatch.md`; the constant table is loaded after `Com_LoadLevelFastFiles` in `CL_InitCGame` and the omitted constants are refilled from it (demos keep the immediate path); control `mp_array` fallback 685916579 vs server -626359222 -> `EXE_CONFIGSTRINGMISMATCH`, fixed rows=1243 -626359222 with `refilled 775/kept 481`, `CS_ACTIVE`; CREATE MATCH theater and HTA pentagon joins unchanged; `main`, not pushed |
 | Task 65 - listen-host `attachedVehEntNum` assert (verify) | DONE 2026-11-30 | `dev/tasks/task65-attachedveh-assert/task65-attachedveh-assert.md` | `docs/task65-attachedveh-assert.md`; verification-only, no code change: A1/B3 9/9 and A2/A3 8/9 (one known `LOADING... clients` timeout each, `sv_timeout 240`/`EXE_TIMEDOUT`), no assert/crash; `/map_restart` reconnect clean (B3 ~11 s hitch); restart "Not Responding" with a loading client is a separate open issue (B1/B2 evidence; B3 j9 full dump, no host stack). |
+| Task 41 - warning-free Release build + `/god` late-join soak | DONE 2026-11-30 | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | `docs/task41-warning-free-build-and-god-soak.md`; refreshed onto `db02b7a`, one commit on the Task 41 branch, **not merged**; 0 warnings, 1254 TUs, exe 11,397,632 B / `5336A374...`; 180 s god-host soak at h=100, JPGs `docs/shots/task41-god-soak-20261130-*`; HTA join still hits the known one-client `CS_ACTIVE` stall. |
 
 ## C. Parked / stopped / moved - do not start
 
