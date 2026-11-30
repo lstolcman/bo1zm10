@@ -1,0 +1,161 @@
+            dvar set bg_shock_soundLoopFadeTime 0.25
+            dvar set bg_shock_soundLoopEndDelay 2.5
+            dvar set bg_shock_soundRoomType PLATE
+            dvar set bg_shock_soundWetLevel 1
+            dvar set bg_shock_soundModEndDelay 0
+            dvar set bg_shock_lookControl_maxpitchspeed 35
+            dvar set bg_shock_lookControl_maxyawspeed 35
+            dvar set bg_shock_lookControl_mousesensitivityscale 0.1
+            dvar set bg_shock_lookControl_fadeTime 0.001
+            dvar set bg_shock_screenType blurred
+            dvar set bg_shock_screenBlurBlendTime 0.4
+            dvar set bg_shock_soundLoop shellshock_loop
+            dvar set bg_shock_soundLoopSilent shellshock_loop_silent
+            dvar set bg_shock_soundEnd shellshock_end
+            dvar set bg_shock_soundEndAbort shellshock_end_abort
+            dvar set bg_shock_soundFadeInTime 0.25
+            dvar set bg_shock_soundFadeOutTime 2.5
+            dvar set bg_shock_soundLoopFadeTime 1.5
+            dvar set bg_shock_soundLoopEndDelay -3
+            dvar set bg_shock_soundRoomType default
+            dvar set bg_shock_soundWetLevel 0.5
+            dvar set bg_shock_soundModEndDelay 2
+            dvar set bg_shock_lookControl_maxpitchspeed 90
+            dvar set bg_shock_lookControl_maxyawspeed 90
+            dvar set bg_shock_lookControl_mousesensitivityscale 0.5
+            dvar set bg_shock_lookControl_fadeTime 2
+            dvar set bg_shock_screenType none
+            dvar set bg_shock_screenBlurBlendTime 0.001
+            dvar set bg_shock_screenBlurBlendFadeTime 0.001
+            dvar set bg_shock_viewKickRadius 0
+            dvar set bg_shock_viewKickFadeTime 0.001
+            dvar set bg_shock_soundLoop null
+            dvar set bg_shock_soundLoopSilent null
+            dvar set bg_shock_soundEnd null
+            dvar set bg_shock_soundEndAbort null
+            dvar set bg_shock_soundFadeInTime 0
+'0' is not a valid value for dvar 'bg_shock_soundFadeInTime'
+    Domain is any number from 0.001 to 1000
+            dvar set bg_shock_soundFadeOutTime 0
+            dvar set bg_shock_soundLoopFadeTime 1
+            dvar set bg_shock_soundLoopEndDelay -0.5
+            dvar set bg_shock_soundRoomType generic
+            dvar set bg_shock_soundModEndDelay -0.25
+            dvar set bg_shock_lookControl 0
+            dvar set bg_shock_lookControl_maxpitchspeed 0
+            dvar set bg_shock_lookControl_maxyawspeed 0
+            dvar set bg_shock_lookControl_mousesensitivityscale 0
+            dvar set bg_shock_lookControl_fadeTime 0.001
+            dvar set bg_shock_screenType blurred
+            dvar set bg_shock_screenBlurBlendTime 0.4
+            dvar set bg_shock_screenBlurBlendFadeTime 1
+            dvar set bg_shock_viewKickRadius 0.05
+            dvar set bg_shock_viewKickFadeTime 3
+            dvar set bg_shock_soundLoop shellshock_loop
+            dvar set bg_shock_soundLoopSilent shellshock_loop_silent
+            dvar set bg_shock_soundEnd shellshock_end
+            dvar set bg_shock_soundEndAbort shellshock_end_abort
+            dvar set bg_shock_soundFadeOutTime 2.5
+            dvar set bg_shock_soundLoopFadeTime 1.5
+            dvar set bg_shock_soundLoopEndDelay -3
+            dvar set bg_shock_soundRoomType default
+            dvar set bg_shock_soundModEndDelay 2
+            dvar set bg_shock_lookControl 1
+            dvar set bg_shock_lookControl_maxpitchspeed 90
+            dvar set bg_shock_lookControl_maxyawspeed 90
+            dvar set bg_shock_lookControl_mousesensitivityscale 0.5
+            dvar set bg_shock_lookControl_fadeTime 2
+            dvar set bg_shock_screenBlurBlendTime 0.001
+            dvar set bg_shock_screenBlurBlendFadeTime 0.001
+            dvar set bg_shock_viewKickRadius 0
+            dvar set bg_shock_viewKickFadeTime 0.001
+            dvar set bg_shock_soundLoop
+            dvar set bg_shock_soundLoopSilent
+            dvar set bg_shock_soundEnd
+            dvar set bg_shock_soundEndAbort
+            dvar set bg_shock_soundLoopFadeTime 2
+            dvar set bg_shock_soundLoopEndDelay -1.5
+            dvar set bg_shock_soundRoomType generic
+            dvar set bg_shock_soundModEndDelay -0.75
+            dvar set bg_shock_lookControl 0
+            dvar set bg_shock_lookControl_maxpitchspeed 0
+            dvar set bg_shock_lookControl_maxyawspeed 0
+            dvar set bg_shock_lookControl_mousesensitivityscale 0
+            dvar set bg_shock_lookControl_fadeTime 0.001
+            dvar set bg_shock_movement 0.4
+Error: Could not load fx "impacts/fx_deathfx_dogbite".
+Error: Could not load fx "impacts/fx_flesh_hit_body_nonfatal_hero".
+Error: Could not load fx "impacts/fx_small_metalhit_bodyarmor".
+Error: Could not load fx "impacts/fx_xlarge_metalhit_bodyarmor".
+Error: Could not load fx "vehicle/treadfx/fx_heli_dust_default".
+Error: Could not load fx "vehicle/treadfx/fx_heli_water_spray".
+Error: Could not load fx "trail/fx_trail_heli_white_smoke".
+Error: Could not load fx "trail/fx_trail_heli_black_smoke".
+Error: Could not load fx "trail/fx_trail_fire_smoke".
+Error: Could not load fx "vehicle/exhaust/fx_exhaust_jet_afterburner".
+Error: Could not load fx "impacts/fx_water_hit_sm".
+Error: Could not load fx "impacts/fx_water_hit_md".
+Error: Could not load fx "impacts/fx_water_hit_lg".
+Error: Could not load fx "impacts/fx_water_object_ripple".
+Error: Could not load fx "bio/player/fx_water_hit_player_bubbles".
+Error: Could not load fx "bio/player/fx_player_water_waist_ripple".
+Error: Could not load fx "bio/player/fx_player_water_knee_ripple".
+Error: Could not load fx "bio/player/fx_player_water_splash_impact".
+Error: Could not load fx "weapon/ir_scope/fx_ir_scope_heartbeat".
+LOADING...  - game media done
+LOADING... clients
+Error: Could not load image "solid_camo_dusty".
+Error: Could not load image "solid_camo_ice".
+Error: Could not load image "solid_camo_od".
+Error: Could not load image "camo_desert_nevada".
+Error: Could not load image "camo_desert_sahara".
+Error: Could not load image "camo_jungle_erdl".
+Error: Could not load image "camo_jungle_tiger".
+Error: Could not load image "camo_urban_german".
+Error: Could not load image "camo_urban_warsaw".
+Error: Could not load image "camo_winter_siberia".
+Error: Could not load image "camo_winter_yukon".
+Error: Could not load image "camo_woodland".
+Error: Could not load image "camo_woodland_flora".
+Error: Could not load image "gold".
+Error: Could not load image "t5_weapon_nesting_bomb_dempsey_c".
+Error: Could not load image "t5_weapon_nesting_bomb_nikolai_c".
+Error: Could not load image "t5_weapon_nesting_bomb_takeo_c".
+Error: Could not load image "t5_weapon_nesting_bomb_richtofen_c".
+Error: Could not load image "solid_camo_desert_nevada".
+Error: Could not load image "solid_camo_desert_sahara".
+Error: Could not load image "solid_camo_jungle_erdl".
+Error: Could not load image "solid_camo_jungle_tiger".
+Error: Could not load image "solid_camo_urban_german".
+Error: Could not load image "solid_camo_urban_warsaw".
+Error: Could not load image "solid_camo_winter_siberia".
+Error: Could not load image "solid_camo_winter_yukon".
+Error: Could not load image "solid_camo_woodland".
+Error: Could not load image "solid_camo_woodland_flora".
+Error: Could not load image "this is a fake camo to reserve the gold weapon".
+Error: Could not load image "cammo_tan_enfield".
+Error: Could not load image "clan_font_dark_c".
+Error: Could not load menufile "ui/hud_zombie_cod5_prototype.txt".
+Error: Could not load stringtable "mp/gridPointsTable.csv".
+WARNING: unknown dvar 'r_bloomTweaks' in file 'vision/infrared.vision'
+WARNING: unknown dvar 'r_reviveFX_contrastEdge' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_brightnessEdge' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_desaturationEdge' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_darkTintEdge' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_lightTintEdge' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_blurRadiusEdge' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_motionblurWeight' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_contrastCenter' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_brightnessCenter' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_desaturationCenter' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_darkTintCenter' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_lightTintCenter' in file 'vision/flare.vision'
+Error: Could not load rawfile "vision/creek_1_water.vision".
+Error: couldn't open 'vision/creek_1_water.vision'.
+Error: Could not load rawfile "exposure/zombie_cod5_prototype.xpo".
+Error: couldn't open 'exposure/zombie_cod5_prototype.xpo'.
+Error: Could not load rawfile "exposure/default.xpo".
+Error: couldn't open 'exposure/default.xpo'. This is a default file that you should have.
+Error: Could not load menufile "ui_mp/scriptmenus/briefing.menu".
+Error: Could not load menufile "ui_mp/scriptmenus/loadout_splitscreen.menu".
+Error: Could not load material "headicon_american".

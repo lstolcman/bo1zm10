@@ -3,6 +3,71 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 65 DONE (verification only) — `attachedVehEntNum` assert did not fire; join-timeout cause and restart "Not Responding" recorded
+
+Baseline `main` `902c99f` (Task 64). Two Release builds of the same source:
+first `dist\game` SHA-256 `AB01831E...F98A6DF` (`2026-11-30T11:03:14Z`, banner
+12:02:35), rebuilt after the owner deleted `build/` as `207CC790...A1D7F9`
+(`2026-11-30T12:48:07Z`, banner 13:45:59). No code change. Write-up
+`docs/task65-attachedveh-assert.md`; spec
+`dev/tasks/task65-attachedveh-assert/task65-attachedveh-assert.md`. Branch
+`main`, one commit, **not pushed**.
+
+- **Assert verdict:** the reported `cg_snapshot_mp.cpp(1210)
+  ci->attachedVehEntNum != 0` did not fire in four headed Mode B listen-host
+  runs on `zombie_cod5_prototype` in round 2 (`t65-reproA1..A3`, `t65-reproB3`)
+  or two `/map_restart` reconnect storms (`t65-reproB1/B2`). No new
+  `Documents\BO1Zombies\crashdumps` folder. A1 and B3 reached **9/9**
+  `CS_ACTIVE`; A2/A3 reached 8/9 with one client timing out in load. All active
+  joiners spawned (`kbcoop_join_spawn ... reveal_ms=1500`, `task8_probe n=10/9
+  rn=2 ss=playing h=100`). `ClientConnect` was not changed and the cgame assert
+  stays.
+- **Why the 1500 ms hold is not a zero window:** `G_RunFrame` calls
+  `ClientEndFrame` for every in-use client entity (`g_main_mp.cpp:3567-3609`);
+  `ClientEndFrame` calls `G_UpdateClientInfo` (`g_active_mp.cpp:2535`), which
+  writes 1023 (`:2404-2408`) on the first frame after `ClientConnect`, long
+  before `CS_ACTIVE`. Task 61's `< CS_ACTIVE` sanitization is still correct; a
+  `CS_ACTIVE` row already carries 1023. The residual one-frame window is in
+  Limitations.
+- **Why one joiner timed out (A2 j9 / A3 j2):** both completed `CL_InitCGame`
+  (equal Task 64 deferred checksums, `refilled 0`), reached
+  `LOADING... clients`, and stopped there (A2 last lines missing menufile/
+  material `headicon_american`; A3 last line
+  `Unlock_Bink_textures2: LockRect failed (0x00000000); skipping the Bink plane
+  copy`). The host dropped them at state 4 (`CS_CLIENTLOADING`) after
+  `sv_timeout 240` with `EXE_TIMEDOUT` (`Timing out client #9(Task65J9)` /
+  `#2(Task65J2)`). This is the known one-client load stall documented in
+  Task 55/60/63, not the assert and not a Task 61/62/64 regression. Exact lines:
+  `docs/task65-timeout-lines.txt`.
+- **Restart "Not Responding":** with all nine clients active (B3), the
+  `/map_restart` window was unresponsive ~11 s and recovered
+  (`SendMessageTimeout` 13:52:16 -> 13:52:17, CPU ~320%), i.e. the known
+  synchronous map re-init hitch. With one client still in `LOADING... clients`
+  (B1 8 active + j9; B2 8 active + j9) the host stayed unresponsive >113 s (B1
+  screenshot `(brak odpowiedzi)`,
+  `docs/shots/task65-reproB1-host-not-responding.jpg`) and B2 was killed after
+  ~22 min. The B1 log shows forward progress through `bo1_ccs: load`,
+  `Game Initialization`, `task8_join_window arm`, all ten `CS_CONNECTED ->
+  CS_CLIENTLOADING`, `CL_InitCGame`, `deferred checksums`, `refilled 0`; no
+  `Hitch warning` and no `start_of_round` before the kill. This is a separate
+  open issue, not the assert; a host stack for the long case is still missing.
+- **Dump:** a B3 j9 stall on the rebuilt exe was captured as full minidump
+  `%TEMP%\opencode\t65-hung-b3-j9-20261130-135828.dmp` (1.26 GB) + log +
+  process info. cdb (amd64 and x86, `~*k`, `!wow64exts.sw`) could not unwind the
+  WOW64 guest stacks (one frame, `RetAddr 0`); the log identifies the
+  `LOADING... clients` / Bink phase. The B2 host/j9 were already gone and the
+  owner deleted `build/`, so no B2 stack exists.
+- **Evidence:** `docs/task65-reproA-lines.txt`, `docs/task65-timeout-lines.txt`,
+  `docs/task65-reproB1-host-tail.txt`, `docs/task65-reproB2-run.txt`,
+  `docs/shots/task65-reproA1-host-round2.jpg`, `...-10p.jpg`,
+  `...reproB1-host-not-responding.jpg`; surviving logs under
+  `%TEMP%\opencode\t65-*` (A1..A3 host/run, B1 host/j1..j9, B2/B3 run,
+  B3 host/joiners). Builds `t65-build.log`, `t65-build2.log`.
+- **Limits:** residual zero-initializer/snapshot window; round 2 advanced by the
+  ignored `task65round` test mod; A2/A3 8/9 (timeout cause above); Repro B used
+  `/map_restart`, not the `R` `fast_restart` branch; restart long-hang stack
+  missing; B3 j9 WOW64 stack not unwound.
+
 ## 2026-11-30 — Task 64 DONE — headed client config-string mismatch: table loaded after the map fastfile
 
 Build `BO1 a062766-dirty 2026-11-30T10:36:09Z Release Win32`, exe

@@ -1,0 +1,40 @@
+13:18:20 host pid 31248 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\host args +set fs_h "C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\host" +set net_ip 127.0.0.1 +set net_port 3074 +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\dist\game" +set fs_cdpath "C:\dev\projects\github\bo1zm10\dist\pluto_t5_full_game" +set fs_mods "kbcoop task8shots task65round" +set developer 1 +set con_restricted_access 0 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set logfile 2 +set demo_enabled 0 +set onlinegame 0 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_expectedplayers 1 +set bo1_late_join_mode 1 +set g_inactivity 0 +set sv_cheats 1 +set bo1_autoquit 900000 +set task65_advance 0 +set vid_xpos 0 +set vid_ypos 0
+13:18:22 host window found
+13:18:23 front end marker: True after 2s
+13:18:29 main menu built: True after 6s
+13:18:33 shot C:\Users\Ryzen3600\AppData\Local\Temp\opencode\t65-reproB2-host-main-menu.png
+13:18:42 online menu: True
+13:18:46 private lobby: True
+13:18:48 setting ui_mapname=zombie_cod5_prototype in the host console
+13:18:54 shot C:\Users\Ryzen3600\AppData\Local\Temp\opencode\t65-reproB2-host-mapset.png
+13:18:54 start match attempt 1
+13:18:59 server map: zombie_cod5_prototype
+13:19:07 round 1 marker: True
+13:19:10 shot C:\Users\Ryzen3600\AppData\Local\Temp\opencode\t65-reproB2-host-round1.png
+13:19:51 round 2 marker: True after 36s
+13:19:51 shot C:\Users\Ryzen3600\AppData\Local\Temp\opencode\t65-reproB2-host-round2.png
+13:19:51 join 1 pid 33500 pos 640,0 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j1
+13:19:52 join 2 pid 31312 pos 1280,0 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j2
+13:19:54 join 3 pid 22376 pos 1920,0 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j3
+13:19:55 join 4 pid 5996 pos 0,480 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j4
+13:19:56 join 5 pid 13832 pos 640,480 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j5
+13:19:58 join 6 pid 30248 pos 1280,480 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j6
+13:19:59 join 7 pid 14264 pos 1920,480 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j7
+13:20:00 join 8 pid 2252 pos 0,960 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j8
+13:20:02 join 9 pid 30772 pos 640,960 dir C:\dev\projects\github\bo1zm10\build\run\t65-reproB2\j9
+13:22:03 burst result: hostDead=False newCrashes= active=8
+13:22:03 restart command: /map_restart
+13:44:29 watch: host exited
+13:44:29 watch summary: firstHung= recovered= dumpTaken=False
+13:44:29 restart result: hostDead=False newCrashes=
+13:44:37 host gone; no host screenshot after burst
+13:44:37 --- host join/assert lines
+13:44:37 --- new crash folders
+13:44:37   none
+13:44:37 --- crash folders (last 5)
+13:44:37   20261130-111832-a062766-dirty-client
+13:44:37   20261130-110346-a062766-dirty-client
+13:44:37   20261130-054323-adf3293-dirty-client
+13:44:37   20261130-053304-adf3293-dirty-client
+13:44:37   20261130-012215-14c5f83-dirty-server
+13:44:37 DONE

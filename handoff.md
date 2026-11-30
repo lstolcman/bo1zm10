@@ -2,7 +2,34 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 64 DONE (constant config-string table loaded after the map
+- Updated: 2026-11-30, **Task 65 DONE (verification only, one commit)** - the
+  reported listen-host `cg_snapshot_mp.cpp(1210) ci->attachedVehEntNum != 0`
+  assert did **not** fire on `902c99f`. Four headed Mode B runs on
+  `zombie_cod5_prototype` in round 2 (`t65-reproA1..A3`, `t65-reproB3`) plus
+  `/map_restart` reconnects (`t65-reproB1/B2`) produced no assert text and no
+  new crash folder; A1 and B3 reached **9/9** `CS_ACTIVE`, all active joiners
+  spawned (`task8_probe n=10/9 rn=2 ss=playing`), host alive. `ClientConnect` was
+  not changed; the cgame assert stays. A2/A3 were 8/9 because one client
+  completed `CL_InitCGame` (equal Task 64 checksums, `refilled 0`) and stalled in
+  `LOADING... clients` (`headicon_american` / `Unlock_Bink_textures2: LockRect
+  failed`), then the host dropped it at state 4 after `sv_timeout 240` with
+  `EXE_TIMEDOUT`; that is the known one-client load stall, not the assert. Why
+  the 1500 ms hold is not a zero window: `G_RunFrame` -> `ClientEndFrame` ->
+  `G_UpdateClientInfo` writes 1023 on the first frame after `ClientConnect`
+  (`g_main_mp.cpp:3567-3609`, `g_active_mp.cpp:2535`, `:2404-2408`). Separate
+  open issue: `/map_restart` with all nine loaded was unresponsive ~11 s and
+  recovered (known map re-init); with one client still loading it stayed
+  unresponsive >113 s (B1 `(brak odpowiedzi)` screenshot) and B2 was killed after
+  ~22 min; no host stack yet. B3 j9 full dump
+  `%TEMP%\opencode\t65-hung-b3-j9-20261130-135828.dmp` (cdb could not unwind
+  WOW64 guest stacks). First build `AB01831E...F98A6DF` (banner 12:02:35),
+  rebuild after the owner deleted `build/` `207CC790...A1D7F9` (banner 13:45:59).
+  Write-up `docs/task65-attachedveh-assert.md`, spec
+  `dev/tasks/task65-attachedveh-assert/task65-attachedveh-assert.md`, exact
+  timeout lines `docs/task65-timeout-lines.txt`, B1/B2 evidence
+  `docs/task65-reproB1-host-tail.txt`, `docs/task65-reproB2-run.txt`, JPGs
+  `docs/shots/task65-*.jpg`; logs `%TEMP%\opencode\t65-*`. `main`, not pushed.
+- Previous: 2026-11-30, **Task 64 DONE (constant config-string table loaded after the map
   fastfile, one commit)** - `CL_ParseGamestate` loaded/validated the server's constant
   table before `CL_InitCGame` reached `Com_LoadLevelFastFiles`, so the joining client
   installed the database's default stringtable; a non-empty table (the MP maps;

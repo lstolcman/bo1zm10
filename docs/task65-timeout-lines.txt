@@ -1,0 +1,57 @@
+# Task 65 - why one joiner timed out in the 9-client burst
+# Evidence from the first build (902c99f-dirty, AB01831E...); the same class also occurred in t65-reproA3.
+# Host sv_timeout is 240 s (src/server_mp/sv_init_mp.cpp:1099); g_inactivity was 0.
+# The client completed CL_InitCGame with equal Task 64 checksums, then stalled in
+# LOADING... clients; the server dropped it at state 4 (CS_CLIENTLOADING) with EXE_TIMEDOUT.
+
+== t65-reproA2 / Task65J9 ==
+-- host log: connect, state, timeout --
+28932: SV_DirectConnect: 9, 0 -> 3502
+28954: Going from CS_CONNECTED to CS_CLIENTLOADING for Task65J9
+39048: Timing out client #9(Task65J9), state was 4
+39051: Going to CS_ZOMBIE from 4 for Task65J9 due to EXE_TIMEDOUT
+39052: 9:Task65J9 EXE_TIMEDOUT
+-- client log: phase and last lines --
+12355: Setting state to CA_LOADING in CL_DownloadsComplete
+15194: bo1_ccs: CL_InitCGame map='zombie_cod5_prototype' raw='zombie_cod5_prototype' lc->mapname='maps/zombie_cod5_prototype.d3dbsp' svRunning=0 zoneLoaded=0
+15215: BinkOpen failed on C:\dev\projects\github\bo1zm10\build\run\t65-reproA2\j9\main\video\zombie_cod5_prototype_load.bik because: Error opening file.
+15216: BinkOpen failed on C:\dev\projects\github\bo1zm10\build\run\t65-reproA2\j9\raw\video\zombie_cod5_prototype_load.bik because: Error opening file.
+17181: Setting state to CA_LOADING in CL_InitCGame
+18592: LOADING... clients
+18624: Error: Could not load menufile "ui/hud_zombie_cod5_prototype.txt".
+18645: Error: Could not load menufile "ui_mp/scriptmenus/briefing.menu".
+18646: Error: Could not load menufile "ui_mp/scriptmenus/loadout_splitscreen.menu".
+18647: Error: Could not load material "headicon_american".
+WARNING: unknown dvar 'r_reviveFX_desaturationCenter' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_darkTintCenter' in file 'vision/flare.vision'
+WARNING: unknown dvar 'r_reviveFX_lightTintCenter' in file 'vision/flare.vision'
+Error: Could not load rawfile "vision/creek_1_water.vision".
+Error: couldn't open 'vision/creek_1_water.vision'.
+Error: Could not load rawfile "exposure/zombie_cod5_prototype.xpo".
+Error: couldn't open 'exposure/zombie_cod5_prototype.xpo'.
+Error: Could not load rawfile "exposure/default.xpo".
+Error: couldn't open 'exposure/default.xpo'. This is a default file that you should have.
+Error: Could not load menufile "ui_mp/scriptmenus/briefing.menu".
+Error: Could not load menufile "ui_mp/scriptmenus/loadout_splitscreen.menu".
+Error: Could not load material "headicon_american".
+
+== t65-reproA3 / Task65J2 ==
+-- host log: connect, state, timeout --
+44257: SV_DirectConnect: 9, 0 -> 3415
+44281: Going from CS_CONNECTED to CS_CLIENTLOADING for Task65J9
+74486: Timing out client #2(Task65J2), state was 4
+74489: Going to CS_ZOMBIE from 4 for Task65J2 due to EXE_TIMEDOUT
+74490: 2:Task65J2 EXE_TIMEDOUT
+-- client log: phase and last lines --
+12355: Setting state to CA_LOADING in CL_DownloadsComplete
+15194: bo1_ccs: CL_InitCGame map='zombie_cod5_prototype' raw='zombie_cod5_prototype' lc->mapname='maps/zombie_cod5_prototype.d3dbsp' svRunning=0 zoneLoaded=0
+16445: Setting state to CA_LOADING in CL_InitCGame
+17391: Unlock_Bink_textures2: LockRect failed (0x00000000); skipping the Bink plane copy
+            dvar set r_lightTweakSunColor 0.367247 0.692071 1
+            dvar set r_lightTweakSunDirection -150 17 0
+            dvar set r_lightTweakAmbient 0
+            dvar set r_lightTweakDiffuseFraction 0
+            dvar set r_lightTweakSunDiffuseColor 0 0 0 1
+vertex stream 2: --------------------------
+vertex stream 2: needs 150620 bytes
+Unlock_Bink_textures2: LockRect failed (0x00000000); skipping the Bink plane copy

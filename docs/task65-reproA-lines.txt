@@ -1,0 +1,68 @@
+# Task 65 Repro A - exact host-log lines (no assert in any run)
+
+== t65-reproA1 ==
+Server: zombie_cod5_prototype
+dvar set task8_round start_of_round t=70350 rn=2 n=1 unfrozen=1 invuln_off=1
+SV_DirectConnect: 9, 0 -> 3502
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J1
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J2
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J3
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J4
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J5
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J6
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J7
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J8
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J9
+dvar set kbcoop_join_spawn t=95550 player=Task65J1 e=1 reveal_ms=1500
+dvar set kbcoop_join_spawn t=99000 player=Task65J2 e=2 reveal_ms=1500
+dvar set kbcoop_join_spawn t=104050 player=Task65J3 e=3 reveal_ms=1500
+dvar set kbcoop_join_spawn t=105100 player=Task65J4 e=4 reveal_ms=1500
+dvar set kbcoop_join_spawn t=109300 player=Task65J5 e=5 reveal_ms=1500
+dvar set kbcoop_join_spawn t=112800 player=Task65J6 e=6 reveal_ms=1500
+dvar set kbcoop_join_spawn t=116100 player=Task65J7 e=7 reveal_ms=1500
+dvar set kbcoop_join_spawn t=118950 player=Task65J8 e=8 reveal_ms=1500
+dvar set kbcoop_join_spawn t=125100 player=Task65J9 e=9 reveal_ms=1500
+dvar set task8_probe task8_probe t=125400 n=10 rn=2 | Player e=0 o=(-1.89398, 424, 1.125) d=1.89398 m=1.89398 h=100 al=1 ss=playing | Task65J1 e=1 o=(72, 240, 1.125) d=250.665 m=250.665 h=100 al=1 ss=playing | Task65J2 e=2 o=(72, 496, 1.125) d=0 m=0 h=100 al=1 ss=playing | Task65J3 e=3 o=(0, 304, 1.125) d=0 m=0 h=100 al=1 ss=playing | Task65J4 e=4 o=(40, 424, 1.125) d=0 m=0 h=100 al=1 ss=playing
+dvar set task8_probe2 task8_probe2 t=125400 n=10 rn=2 | Task65J5 e=5 o=(0, 464, 1.125) d=0 m=0 h=100 al=1 ss=playing | Task65J6 e=6 o=(-3.49691e-06, 384, 1.125) d=0 m=0 h=100 al=1 ss=playing | Task65J7 e=7 o=(-40, 424, 1.125) d=425.94 m=425.94 h=100 al=1 ss=playing | Task65J8 e=8 o=(29.1877, 453.188, 1.125) d=0 m=0 h=100 al=1 ss=playing | Task65J9 e=9 o=(29.1878, 394.812, 1.125) d=0 m=0 h=100 al=1 ss=playing
+
+== t65-reproA2 ==
+Server: zombie_cod5_prototype
+dvar set task8_round start_of_round t=70350 rn=2 n=1 unfrozen=1 invuln_off=1
+SV_DirectConnect: 9, 0 -> 3502
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J1
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J2
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J3
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J4
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J5
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J6
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J7
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J8
+dvar set kbcoop_join_spawn t=95200 player=Task65J1 e=1 reveal_ms=1500
+dvar set kbcoop_join_spawn t=97400 player=Task65J2 e=2 reveal_ms=1500
+dvar set kbcoop_join_spawn t=101600 player=Task65J3 e=3 reveal_ms=1500
+dvar set kbcoop_join_spawn t=102200 player=Task65J4 e=4 reveal_ms=1500
+dvar set kbcoop_join_spawn t=106700 player=Task65J5 e=5 reveal_ms=1500
+dvar set kbcoop_join_spawn t=109650 player=Task65J6 e=6 reveal_ms=1500
+dvar set kbcoop_join_spawn t=111950 player=Task65J7 e=7 reveal_ms=1500
+dvar set kbcoop_join_spawn t=115250 player=Task65J8 e=8 reveal_ms=1500
+
+== t65-reproA3 ==
+Server: zombie_cod5_prototype
+dvar set task8_round start_of_round t=70550 rn=2 n=1 unfrozen=1 invuln_off=1
+SV_DirectConnect: 9, 0 -> 3415
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J1
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J3
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J4
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J5
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J6
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J7
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J8
+Going from CS_CLIENTLOADING to CS_ACTIVE for Task65J9
+dvar set kbcoop_join_spawn t=91650 player=Task65J1 e=1 reveal_ms=1500
+dvar set kbcoop_join_spawn t=96350 player=Task65J3 e=3 reveal_ms=1500
+dvar set kbcoop_join_spawn t=99550 player=Task65J4 e=4 reveal_ms=1500
+dvar set kbcoop_join_spawn t=100850 player=Task65J5 e=5 reveal_ms=1500
+dvar set kbcoop_join_spawn t=103550 player=Task65J6 e=6 reveal_ms=1500
+dvar set kbcoop_join_spawn t=107050 player=Task65J7 e=7 reveal_ms=1500
+dvar set kbcoop_join_spawn t=110300 player=Task65J8 e=8 reveal_ms=1500
+dvar set kbcoop_join_spawn t=112750 player=Task65J9 e=9 reveal_ms=1500
