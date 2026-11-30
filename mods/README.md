@@ -189,6 +189,14 @@ script-side fixes that make 10 players work, and they must be on for play:
   `spectator_respawn` puts several players on one `player_respawn_point`) and
   while infinite life is on. The engine's player push still separates the
   bodies. Four or fewer players keep the retail anti-stack behaviour.
+- **No per-down cover-warning error:** `main_start()` sets
+  `level.enable_cover_warning = false` (logged as
+  `task8_cover_warning off t=...`). Retail `_gameskill::shouldShowCoverWarning()`
+  calls `maps\_load_common::map_is_early_in_the_game()`, which reads
+  `level.early_level[level.script]`; only a dev block sets that array, so
+  outside `mapkit` it threw `cannot cast undefined to bool` at
+  `_gameskill.gsc:2201` once per last stand. The dev flag skips the campaign
+  cover warning only; the red last-stand overlay is unchanged.
 
 | dvar | default | effect |
 |---|---|---|

@@ -2,7 +2,26 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 57 DONE (verification-only, headed 10p + round-2)** -
+- Updated: 2026-11-30, **Task 58 DONE (option C, GSC-only, one commit)** -
+  per-down `_gameskill.gsc:2201` red blocks removed by
+  `level.enable_cover_warning = false;` in
+  `mods/task8shots/maps/task8shots/_shots.gsc` `main_start()` (logged
+  `task8_cover_warning off t=0`). Release `dist\game` exe SHA256
+  `BE293533...E3924B`, `version.txt` `79e0fb8...-dirty`; HTA host/join booted
+  and the client reached `h=100 ss=playing`. Control `t58-control` 3p: 3
+  `_gameskill.gsc:2201` blocks for 3 downs (host lines 14288/14339/14381).
+  Fixed `t58-fix-c`/`t58-fix-d`: 0 blocks, same 3 downs, `script runtime
+  error` 120 -> 117 (exactly the 3 blocks), `_zombiemode.gsc` 552 refs and
+  66+66 stats errors unchanged (out of scope), 0 `Com_ERROR`, no crash; red
+  last-stand overlay and `GAME OVER / Downs 1` JPGs tracked. Write-up
+  `docs/task58-red-script-errors.md`; logs
+  `build\run\task58-{before,after}.log` and
+  `%TEMP%\opencode\task58-*-host.log`; JPGs
+  `docs/shots/task58-laststand-c1.jpg`,
+  `docs/shots/task58-gameover-c3.jpg`. Limit: 3p Nacht only; the fix
+  requires `task8shots` (default launchers); `_zombiemode.gsc` stats blocks
+  remain by scope. `main`, not pushed.
+- Previous: 2026-11-30, **Task 57 DONE (verification-only, headed 10p + round-2)** -
   the owner's 10-player spawn-stack report on `zombie_cod5_prototype` did **not**
   reproduce on HEAD `4fb5b68`; no code change. Release `dist\game` rebuilt
   (`dist\_COMPILE_RELEASE.bat`, exe SHA256 `5B8F9270...30770C`), HTA smoke passed

@@ -189,6 +189,14 @@
 
 main_start()
 {
+	// Task 58: _gameskill::shouldShowCoverWarning() (line 2235) calls
+	// maps\_load_common::map_is_early_in_the_game() (line 2201), which reads
+	// level.early_level[level.script]. Only a dev block sets that array, so outside
+	// mapkit the value is undefined and the last-stand health overlay throws
+	// "cannot cast undefined to bool" once per downed player. This dev flag is the
+	// one mods/mapkit/maps/mapkit/mapkit_main.gsc:14 uses to skip the warning path.
+	level.enable_cover_warning = false;
+	SetDvar( "task8_cover_warning", "off t=" + GetTime() );
 	SetDvar( "task8_hook", "main_start t=" + GetTime() );
 	// arm() first: it seeds the evidence dvars (the first SetDvar of a name does
 	// not log), then install_spawn() sets the real values, which then do log.

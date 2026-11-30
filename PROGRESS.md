@@ -4534,3 +4534,52 @@ score 500; logs `build\run\t57-hta\host-new.log` / `client-new.log`).
   `%TEMP%\opencode\t57-{a6,a7,b2}-host.log` + `t57-*-cN.log`; JPGs
   `t57-a6-c1/c5-bo1_60000.jpg`, `t57-b2-c2-bo1_120000.jpg`; tracked
   `docs/shots/task57-*.jpg`; harness `%TEMP%\opencode\t57-headed10p.ps1`.
+
+## 2026-11-30 - Task 58: remove the per-down `_gameskill.gsc:2201` red blocks
+
+Write-up `docs/task58-red-script-errors.md`; one commit on `main`, not pushed.
+Option C was sufficient: `level.enable_cover_warning = false;` in
+`mods/task8shots/maps/task8shots/_shots.gsc` `main_start()` (the
+`_zombiemode_ffotd::main_start` hook, before the last-stand overlay) plus the
+evidence line `task8_cover_warning off t=0`. The retail
+`_gameskill::shouldShowCoverWarning()` calls
+`map_is_early_in_the_game()`, which reads the dev-only
+`level.early_level[level.script]`; outside `mapkit` it was undefined and threw
+`cannot cast undefined to bool` once per down. Option B (a mod-owned
+`maps/_gameskill.gsc`) was not needed; the machine search found only the
+IW5/MW3 test copy in `gsc-tool`, no T5 script.
+
+- **Build:** Release with `dist\_COMPILE_RELEASE.bat` (git on `PATH` for
+  `version.txt`); `dist\game` exe SHA256
+  `BE29353315D5B587B1F8D38F85280218EACF621FA75B63DCAA6E756B03E3924B`,
+  `version.txt` `79e0fb8a9711eacca96c97f4952548bd76677dd2-dirty`.
+- **HTA smoke:** `dist\Server Host.hta` dedicated booted
+  `Server: zombie_cod5_prototype`; `dist\Server Join.hta` connected
+  (`CL_InitCGame: 6.38 seconds`) and reached `h=100 ss=playing` at t=140800
+  when the one-player join window expired. The helper's `CS_ACTIVE` wait timed
+  out because this gated join does not log that transition; the spawn line is
+  the world-entry evidence.
+- **Control (`t58-control`, unmodified HEAD):** 3 headed clients,
+  `start_of_round rn=1 n=3`; 3 players downed (`bo1_death` client 1 at 103700,
+  client 2 at 107850, `player3downs` with the third); **3**
+  `_gameskill.gsc:2201` blocks at host log lines 14288, 14339, 14381; 120
+  `script runtime error` lines, 552 `_zombiemode.gsc` refs, 0 `Com_ERROR`.
+- **Fix (`t58-fix-c`, `t58-fix-d`):** same 3 downs (Player 3 at 97550/97800,
+  Player 1 at 104050/105050, Player 2 at 109300/110800 in fix-d), **0** `:2201`
+  blocks, 117 `script runtime error` lines (exactly 3 fewer), 1
+  `_gameskill.gsc` reference (a `Redundant asset` load line), 552
+  `_zombiemode.gsc` refs and 66+66 stats errors unchanged (out of scope), 0
+  `Com_ERROR`, no crash folder/.dmp. The red last-stand overlay still appears
+  (`docs/shots/task58-laststand-c1.jpg`) and the round ends normally at
+  `GAME OVER / You Survived 1 Round`, Downs 1 each
+  (`docs/shots/task58-gameover-c3.jpg`).
+- **Evidence:** host logs `build\run\task58-before.log`,
+  `build\run\task58-after.log`; copies
+  `%TEMP%\opencode\task58-{before,after}-host.log`; run folders
+  `build\run\t58-{control,fix-c,fix-d,hta}`; client logs
+  `%TEMP%\opencode\t58-*-c{1,2,3}.log`; harness
+  `%TEMP%\opencode\t58-headed-down.ps1` (from `t57-headed10p.ps1`).
+- **Limitations:** only `zombie_cod5_prototype` 3p was rerun; the fix lives in
+  `task8shots`, which the default launchers load, so a stack without it would
+  still print the retail block; the `_zombiemode.gsc` stats/leaderboard errors
+  remain by scope.
