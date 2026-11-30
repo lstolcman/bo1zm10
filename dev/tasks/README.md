@@ -28,7 +28,7 @@ Convention:
 |---|---|---|---|---|
 | 1 | Task 41 - warning-free Release build + `/god` late-join soak | TO BE STARTED | `dev/tasks/task41-warning-free-build-god-soak/task41-warning-free-build-god-soak.md` | Own branch `task41-warning-free-build-and-god-soak` off `main` (`806c6ac`). |
 
-| 4 | Task 51 - INTZ on modern GPUs + headed FPS A/B | TO BE STARTED | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`f45a03b`); no merge unless asked. |
+| 4 | Task 51 - INTZ on modern GPUs + headed FPS A/B | DONE 2026-11-30 | `dev/tasks/task51-intz-modern-gpu/task51-intz-modern-gpu.md` | Own branch `task51-intz-modern-gpu` off `main` (`db02b7a`), one commit, not merged. INTZ now enabled (RESZ gate dropped); +11.7…+16.3% FPS. `docs/task51-intz-modern-gpu.md` |
 | 54 | Task 54 - balanced round-robin spawn placement, no stuck / in-ground players | DONE 2026-11-29 | `dev/tasks/task54-balanced-spawn-placement/task54-balanced-spawn-placement.md` | 10-player headed dedicated run, 640x480; GSC-only. `docs/task54-balanced-spawn-placement.md` |
 | 55 | Task 55 - strict expected-player gate (`bo1_strict_wait`) | DONE 2026-11-29 | `dev/tasks/task55-strict-wait/task55-strict-wait.md` | 10-player headed dedicated run, 640x480; GSC-only. `docs/task55-strict-wait.md` |
 | 56 | Task 56 - late-join mode: spectate until next round or spawn immediately | DONE 2026-11-29 | `dev/tasks/task56-late-join-mode/task56-late-join-mode.md` | 10-player headed dedicated run, 640x480; GSC-only. `bo1_late_join_mode` 0/1. `docs/task56-late-join-mode.md` |

@@ -2,7 +2,22 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 65 DONE (verification only, one commit)** - the
+- Updated: 2026-11-30, **Task 51 DONE (own branch, one commit, not merged)** - INTZ depth buffer enabled on
+  modern GPUs plus a headed FPS A/B. Diagnosis on the RTX 3090 / 32.0.16.1088: INTZ
+  `CheckDeviceFormat` `0x00000000`, RESZ `CheckDeviceFormat` `0x8876086A` (D3DERR_NOTAVAILABLE),
+  `CreateTexture(INTZ, D3DUSAGE_DEPTHSTENCIL)` `0x00000000` (and usable as a depth-stencil surface);
+  only the RESZ gate failed. `R_InitIntZRenderTarget_PC()` now requires INTZ `CheckDeviceFormat` +
+  `CreateTexture` and only logs RESZ; one permanent `bo1_intz:` line (vendor/device/driver, both
+  HRESULTs, create, path, size) plus a `disabled by r_allow_intz 0` line for the control. Source diff
+  is `src/gfx_d3d/r_rendertarget.cpp` only; no consumer edits, no NVAPI. Fresh `build-t51` Release,
+  exe 11,398,144 B SHA-256 `BEDBE9D3...D8D9FD`, banner `db02b7a-dirty 2026-11-30T14:14:49Z`. Smoke
+  (800x600 temple): `INTZ format supported`, 0 missing `TECHNIQUE_BUILD_FLOAT_Z`, `/god` echo + h=100,
+  exit 0; `r_allow_intz 0` reproduces float Z (18 warnings). A/B (300 s idle, `r_vsync 0`,
+  `g_knockback 0`, `sv_pausable 0`, same exe): +15.3% (temple 4K), +11.7% (temple 1080p), +16.3%
+  (coast 4K), GPU p50 -15.6...-19.6%; coast 1080p INTZ cell noisy (scene drift), not evidence. Branch
+  `task51-intz-modern-gpu`, pushed, not merged. Write-up `docs/task51-intz-modern-gpu.md`; logs
+  `build\run\task51-*`, `build\run\t51ab4\*`, `build\run\t51ab5\*`, `%TEMP%\opencode\intz-ab\*`.
+- Previous: 2026-11-30, **Task 65 DONE (verification only, one commit)** - the
   reported listen-host `cg_snapshot_mp.cpp(1210) ci->attachedVehEntNum != 0`
   assert did **not** fire on `902c99f`. Four headed Mode B runs on
   `zombie_cod5_prototype` in round 2 (`t65-reproA1..A3`, `t65-reproB3`) plus
