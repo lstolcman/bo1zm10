@@ -3,6 +3,60 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 63 DONE — GSC player scans see the tenth client with `sv_maxclients 10`
+
+Build `BO1 f384dee-dirty 2026-11-30T08:49:43Z Release Win32`, exe
+`B21A0ABAFAC85A39DD11D479188CF89808C2F825937F9073E23EB925638D5749`. Write-up
+`docs/task63-getplayers-off-by-one.md`. Branch `main`, one commit, **not pushed**.
+
+- **Symptom:** dedicated demo-enabled admission (`startIndex 1`,
+  `endIndex sv_maxclients + 1`) accepted the tenth player on slot 10 with
+  `sv_maxclients 10`, but `getplayers()`, `getnumconnectedplayers()`,
+  `getnumexpectedplayers()` and the last-stand count scanned only
+  `0..sv_maxclients-1`. Control `t63-ctl1` (Task 62 exe `BA9A4E87...`):
+  `SV_DirectConnect: 10`, `bo1_slots join slot=10 state=3 name='Player 10'`,
+  then `task8_spawn t=145750 n=9` (Players 1-9 only),
+  `task8_join_window expired ... n=9/10 flag=0` and
+  `start_of_round t=148000 n=9`; `Timing out client #10 ... state was 5`
+  shows the slot-10 client was `CS_ACTIVE` while omitted.
+- **Root cause:** the game-side client/entity arrays are 32
+  (`level.maxclients = com_maxclients`, `svs.clients` allocated for 32;
+  `G_GetPlayer` asserts `< 32`), but the scripts used the player cap 10 as
+  the scan bound.
+- **Fix:** all six loops now use `level.maxclients` in
+  `src/game_sp/g_scr_sp_players.cpp` (getplayers `:111`, getnumconnected
+  `:137`, getnumexpected frontend `:179`, normal `:203`) and
+  `src/game_sp/g_sp_player_state.cpp` (`:149`, `:163`). Filters, the
+  frontend map branch and `bo1_expectedplayers` are unchanged. No server
+  admission change, no `sv_maxclients 11`, no `bIsDemoClient` filter (slot 0
+  was already inside the old range). New change-only diagnostics
+  `bo1_getplayers n=... max=... sv_maxclients=...`,
+  `bo1_getnumconnected n=... max=...`, and per-decision
+  `bo1_laststand active=... standing=... max=...`.
+- **Fixed `t63-fix1`:** `bo1_getplayers n=10 max=32 sv_maxclients=10`,
+  `bo1_getnumconnected n=10`, `task8_join_window closed t=49450 ...
+  n=10/10 flag=1`, `task8_spawn ... n=10 ... s9=Player 10 e=10`,
+  `start_of_round t=59650 rn=1 n=10 unfrozen=10`, probes at
+  t=52050/54050/56050 all ten `h=100 ss=playing`, `bo1_laststand active=10
+  ... max=32` on the downs, `Timing out client 0`, `Com_ERROR 0`.
+- **Mode B `t63-mb3`:** CREATE MATCH listen host + 9 joiners,
+  `sv_maxclients 10`, slots 0..9: `task8_strict_wait close ... reason=full
+  n=10/10`, `start_of_round t=86550 rn=1 n=10`, probes at 87.2 s / 97.2 s
+  all ten `h=100 ss=playing`. Task 60's listen policy unchanged.
+- **HTA `t63-hta2`:** dedicated `zombie_pentagon`, `sv_maxclients 10`;
+  `SV_DirectConnect: 1`, client `CL_InitCGame: 9.29 seconds`, host
+  `CS_CONNECTED -> CS_CLIENTLOADING`; no `CS_ACTIVE` in 120 s (known
+  client-load stall). `launcher_server.json` restored.
+- **Limits:** the control's known load stall timed out Player 1 (relaunched)
+  and Player 10 after the round started; fixed had zero timeouts. The
+  last-stand "tenth is last standing" case was not forced (nine downs show
+  `active=10`). `bo1_getplayers` also logs team-filtered calls from retail
+  scripts, so n=9 lines can sit between the unfiltered n=10 probes. Mode B
+  used the extended Task 60 harness (per-PID focus + front-end marker wait);
+  `bo1-private-input.ps1` does not click Start Match. No new
+  `Com_ERROR`/assert/crash folder. JPGs `docs/shots/task63-fixed-10p-*.jpg`;
+  logs `%TEMP%\opencode\t63-{ctl1,fix1,mb3,hta2}-*`, runs `build\run\t63-*`.
+
 ## 2026-11-30 — Task 62 DONE — game-over R restart starts the restarted level with the clients already in
 
 Build `BO1 d646acc-dirty 2026-11-30T08:11:12Z Release Win32`, exe

@@ -142,7 +142,11 @@ bool G_SP_ShouldEnterLastStand()
     if (zombietron && zombietron->current.enabled)
         return false;
     int active = 0, standing = 0;
-    for (int i = 0; i < sv_maxclients->current.integer; ++i)
+    // Task 63: scan the whole game-side client array (level.maxclients = com_maxclients 32),
+    // not sv_maxclients. A dedicated demo-enabled server can put the tenth player on slot 10
+    // with sv_maxclients 10; the old 0..sv_maxclients-1 bound hid that player from the
+    // last-stand decision (and from the "everyone else is down" check below).
+    for (int i = 0; i < level.maxclients; ++i)
     {
         // SP client state 4 is KB's CS_ACTIVE (as in getnumconnectedplayers).
         if (svs.clients[i].header.state != CS_ACTIVE)
@@ -151,9 +155,12 @@ bool G_SP_ShouldEnterLastStand()
         if (!svs.clients[i].gentity->client->lastStand)
             ++standing;
     }
+    // Task 63 evidence: fires on a damage/death decision, not per frame; shows that the
+    // scan saw all ten clients with sv_maxclients 10.
+    Com_Printf(15, "bo1_laststand active=%d standing=%d max=%d\n", active, standing, level.maxclients);
     if (active == 1 && standing == 1)
         return true;
-    for (int i = 0; i < sv_maxclients->current.integer; ++i)
+    for (int i = 0; i < level.maxclients; ++i)
     {
         if (svs.clients[i].header.state == CS_ACTIVE && !svs.clients[i].gentity->client->lastStand)
             ++standing;

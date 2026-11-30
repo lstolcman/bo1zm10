@@ -2,7 +2,39 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 62 DONE (game-over R restart black screen, one commit)** -
+- Updated: 2026-11-30, **Task 63 DONE (GSC player scans see slot 10, one commit)** -
+  `getplayers()`, `getnumconnectedplayers()`, `getnumexpectedplayers()` and the
+  last-stand count looped `i < sv_maxclients` (10), so a tenth client admitted by the
+  dedicated demo path on slot 10 was accepted and `CS_ACTIVE` but invisible to scripts:
+  control `t63-ctl1` (Task 62 exe `BA9A4E87...EA6EAA`, `demo_usefilesystem 1
+  demo_enabled 1`) logged `SV_DirectConnect: 10`, `bo1_slots join slot=10 state=3
+  name='Player 10'`, then `task8_spawn n=9`, `task8_join_window expired ... n=9/10
+  flag=0` and `start_of_round n=9`; `Timing out client #10 ... state was 5` proves it
+  was active while omitted. All six loops now use `level.maxclients`
+  (`com_maxclients` 32) in `src/game_sp/g_scr_sp_players.cpp` and
+  `src/game_sp/g_sp_player_state.cpp`; filters/branches unchanged, no
+  `sv_maxclients 11`, no `bIsDemoClient` filter (slot 0 was already scanned). New
+  change-only `bo1_getplayers n=... max=... sv_maxclients=...`,
+  `bo1_getnumconnected n=... max=...` and per-decision `bo1_laststand active=...
+  standing=... max=...`. Release `dist\game` SHA256
+  `B21A0ABAFAC85A39DD11D479188CF89808C2F825937F9073E23EB925638D5749`, `version.txt`
+  `f384dee...-dirty`, build `2026-11-30T08:49:43.3+00:00`. Fixed `t63-fix1`:
+  `bo1_getplayers n=10 max=32 sv_maxclients=10`, `bo1_getnumconnected n=10`,
+  `task8_join_window closed ... n=10/10 flag=1` at t=49450, `task8_spawn n=10 ...
+  s9=Player 10 e=10`, `start_of_round t=59650 n=10`, probes at t=52050/54050/56050
+  all ten `h=100 ss=playing`, `bo1_laststand active=10 ... max=32`, no timeouts.
+  Mode B `t63-mb3` CREATE MATCH listen host + 9 joiners (`sv_maxclients 10`, slots
+  0..9): `task8_strict_wait close reason=full n=10/10`, `start_of_round n=10`, probes
+  all ten playing. HTA `t63-hta2`: dedicated `zombie_pentagon`, join
+  `SV_DirectConnect: 1`, `CL_InitCGame 9.29 s`, host saw `CS_CONNECTED ->
+  CS_CLIENTLOADING`, no `CS_ACTIVE` in 120 s (known stall), `launcher_server.json`
+  restored. No new `Com_ERROR`/assert/crash folder. Write-up
+  `docs/task63-getplayers-off-by-one.md`; JPGs `docs/shots/task63-fixed-10p-*.jpg`;
+  logs `%TEMP%\opencode\t63-{ctl1,fix1,mb3,hta2}-*`, runs `build\run\t63-*`. Limits:
+  control lost Player 1 (load timeout, relaunched) and Player 10 after round start;
+  last-stand "tenth is last standing" not forced; Mode B used the extended Task 60
+  harness (per-PID focus + front-end wait). `main`, not pushed.
+- Previous: 2026-11-30, **Task 62 DONE (game-over R restart black screen, one commit)** -
   after R the `fast_restart` keeps every client, but the restarted level re-opened the
   join window: `task8_spawn` runs inside `G_InitGame` before `SV_ReconnectClients` (n=0 at
   arm on both a fresh server and the restart; the group appears at the first 50 ms poll)

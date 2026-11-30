@@ -71,6 +71,15 @@ static void G_f_missionfailed()
     g_spLevelExit.loadGameContinue = 1;
 }
 
+// Task 63: every player-slot scan in this file walks the whole game-side client array, not
+// sv_maxclients. Dedicated demo/recorded-client admission reserves slot 0 and starts players
+// at 1, so with sv_maxclients 10 SV_DirectConnect admits the tenth player on slot 10
+// (endIndex = sv_maxclients + 1); the old 0..sv_maxclients-1 scan could not see it.
+// level.maxclients is com_maxclients (32), the size of g_clients, g_entities and svs.clients
+// on this port, and G_GetPlayer asserts clientNum < 32 (g_active_mp.cpp:2897). Slot 0 was
+// already inside the old range (it holds the dedicated demo client), so no demo client is
+// newly counted and no bIsDemoClient filter is needed.
+//
 // zombies: getplayers (SP 0x007f0a10). The exported C is absent; checked against exe bytes.
 static void G_f_getplayers()
 {
@@ -98,7 +107,8 @@ static void G_f_getplayers()
         }
     }
     Scr_MakeArray(SCRIPTINSTANCE_SERVER);
-    for (int i = 0; i < sv_maxclients->current.integer; ++i)
+    int count = 0;
+    for (int i = 0; i < level.maxclients; ++i)
     {
         gentity_s *ent = G_GetPlayer(i);
         if (!ent->client || ent->client->sess.connected != CON_CONNECTED)
@@ -107,6 +117,16 @@ static void G_f_getplayers()
             continue;
         Scr_AddEntity(ent, SCRIPTINSTANCE_SERVER);
         Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        ++count;
+    }
+    // Task 63 evidence: one line when the visible group changes (not per call). Shows the
+    // scan limit next to the server's player cap, which is the actual defect signature.
+    static int lastCount = -1;
+    if (count != lastCount)
+    {
+        lastCount = count;
+        Com_Printf(15, "bo1_getplayers n=%d max=%d sv_maxclients=%d\n", count, level.maxclients,
+            sv_maxclients->current.integer);
     }
 }
 
@@ -114,7 +134,7 @@ static void G_f_getplayers()
 static void G_f_getnumconnectedplayers()
 {
     int count = 0;
-    for (int i = 0; i < sv_maxclients->current.integer; ++i)
+    for (int i = 0; i < level.maxclients; ++i)
     {
         // SP state 4 is KB's CS_ACTIVE (5); SP substate (client_t +4) 10 is the connect state the client
         // reports in its packets (connectState, set by SV_PacketEvent): CA_ACTIVE once the client has
@@ -123,6 +143,14 @@ static void G_f_getnumconnectedplayers()
         const client_t *cl = &svs.clients[i];
         if (cl->header.state == CS_ACTIVE && cl->connectState == 10 /*CA_ACTIVE*/)
             ++count;
+    }
+    // Task 63 evidence, change-only: the retail all_players_connected gate compares this
+    // count with getnumexpectedplayers(); a hidden slot 10 kept it at 9.
+    static int lastConnectedCount = -1;
+    if (count != lastConnectedCount)
+    {
+        lastConnectedCount = count;
+        Com_Printf(15, "bo1_getnumconnected n=%d max=%d\n", count, level.maxclients);
     }
     Scr_AddInt(count, SCRIPTINSTANCE_SERVER);
 }
@@ -148,7 +176,7 @@ static void G_f_getnumexpectedplayers()
     if (SP_IsFrontendMap())
     {
         int frontendCount = 0;
-        for (int i = 0; i < sv_maxclients->current.integer; ++i)
+        for (int i = 0; i < level.maxclients; ++i)
         {
             if (svs.clients[i].header.state > CS_ZOMBIE)
                 ++frontendCount;
@@ -172,7 +200,7 @@ static void G_f_getnumexpectedplayers()
         return;
     }
     int count = 0;
-    for (int i = 0; i < sv_maxclients->current.integer; ++i)
+    for (int i = 0; i < level.maxclients; ++i)
     {
         if (svs.clients[i].header.state > CS_ZOMBIE)
             ++count;
