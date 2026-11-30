@@ -877,6 +877,31 @@ int __cdecl G_EntLinkToInternal(gentity_s *ent, gentity_s *parent, unsigned int 
         else
         {
             ent->client->ps.pm_type = 1;
+            if ( Com_IsSPFrontEndRunning() )
+            {
+                // bo1: the seated SP front end is linked to the chair and retail clamps the look
+                // through the link (PM_UpdateViewAngles_RangeLimited). This port never set the
+                // clamp base/range, so the range stayed 180 (unlimited): the head camera could
+                // spin 360 and stare at the model's neck. Set it here, at the yaw/pitch the link
+                // starts with, and let bo1_frontend_look* tune it (0 = that axis free).
+                static const dvar_s *yawLimit, *pitchLimit;
+                if ( !yawLimit )
+                {
+                    yawLimit = _Dvar_RegisterFloat("bo1_frontend_lookyaw", 75.0f, 0.0f, 180.0f, 0,
+                        "SP front end: max yaw either side of the chair");
+                    pitchLimit = _Dvar_RegisterFloat("bo1_frontend_lookpitch", 30.0f, 0.0f, 90.0f, 0,
+                        "SP front end: max pitch either way from the chair's view");
+                }
+                ent->client->ps.viewAngleClampBase[0] = ent->client->ps.viewangles[0];
+                ent->client->ps.viewAngleClampBase[1] = ent->client->ps.viewangles[1];
+                ent->client->ps.viewAngleClampRange[0] = pitchLimit->current.value > 0.0f
+                    ? pitchLimit->current.value : 180.0f;
+                ent->client->ps.viewAngleClampRange[1] = yawLimit->current.value > 0.0f
+                    ? yawLimit->current.value : 180.0f;
+                Com_Printf(0, "bo1_frontend: chair look clamp base %.1f,%.1f range %.1f,%.1f\n",
+                    ent->client->ps.viewAngleClampBase[0], ent->client->ps.viewAngleClampBase[1],
+                    ent->client->ps.viewAngleClampRange[0], ent->client->ps.viewAngleClampRange[1]);
+            }
             if ( parent->scr_vehicle && ent->client->ps.vehicleAnimStage > 0 )
             {
                 if ( index + 1 >= 256

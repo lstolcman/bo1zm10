@@ -48,7 +48,7 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
     }
     if ( isDemoSnapshot )
         return Demo_GetStateFieldListForEntityType(eType);
-    if (eType == ET_SCRIPTMOVER && zombiemode && zombiemode->current.enabled)
+    if (eType == ET_SCRIPTMOVER && Com_IsSPLevel())
     {
         // zombies: SP sends animtreeIndex (es+0xd0, netfield name SP 0x009d8538, 4 bits) in every entity table;
         // the client builds a script model's anim tree from it (CG_GetAnimations SP 0x007766e0). KB appends it
@@ -66,7 +66,7 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
         }
         return &moverList;
     }
-    if (eType == ET_ACTOR && zombiemode && zombiemode->current.enabled)
+    if (eType == ET_ACTOR && Com_IsSPLevel())
     {
         // zombies: actor un3 is mutable and 32 bits (SP netfield 0x00A58AE0).
         // A freed trigger's hintString can remain in the archive baseline when its
@@ -108,7 +108,7 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
         }
         return &actorList;
     }
-    if (eType == ET_ACTOR_CORPSE && zombiemode && zombiemode->current.enabled)
+    if (eType == ET_ACTOR_CORPSE && Com_IsSPLevel())
     {
         // zombies: an SP actor corpse is the actor entity itself (G_CorpseFromActor SP 0x00642B80) and carries the
         // actor's un3. SP's corpse un3 field (.rdata 0x00A591C0) is 32 bits and still NEVER_CHANGES (hint 1); MP's is

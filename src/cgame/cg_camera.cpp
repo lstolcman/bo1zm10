@@ -707,11 +707,6 @@ CameraMode __cdecl CG_UpdateExtraCamMode(int localClientNum)
     newMode = CAM_NORMAL;
     if ( CG_ExtraCamViewActive(localClientNum) )
         newMode = CAM_EXTRACAM;
-    // zombies: SP's non-missile order is the MP-style cam first, then the script camera entity
-    // (isextracam, extraCamEntity != 1023). The SP front end runs with zombiemode 0, so the
-    // zombie-map branch above never saw it: the seated-player room camera stayed the first-person view.
-    else if ( CG_GetLocalClientGlobals(localClientNum)->extraCamEntity != 1023 )
-        newMode = CAM_EXTRACAM_ENTITY;
     if ( CG_RenderPlayerFromMissilePOV(localClientNum) )
         return CAM_MISSILE;
     return newMode;
@@ -3004,10 +2999,6 @@ void __cdecl CG_CalcFov_ExtraCam(int localClientNum)
     // zombies: SP CG_CalcFov_ExtraCam (SP 0x0056a950) uses the script camera's fov (isextracam / setextracamfov)
     if ( zombiemode && zombiemode->current.enabled && cgameGlob->extraCamEntity != 1023 )
         fov_x = cgameGlob->cameraData.extraCamFov;
-    // zombies: the SP front end runs with zombiemode 0 and still sets the script camera (and its fov).
-    // The fov is 0 until setextracamfov runs, so fall back to cg_fovExtraCam in that case.
-    else if ( cgameGlob->extraCamEntity != 1023 && cgameGlob->cameraData.extraCamFov > 0.0f )
-        fov_x = cgameGlob->cameraData.extraCamFov;
     //__libm_sse2_tan(v1);
     // KB decompilation fix: tan(fov * pi/180 * 0.5) as SP 0x0056a950 (was tan(fov) * pi/180 * 0.5)
     dxDzAtDefaultAspectRatio = (float)tan(fov_x * 0.017453292 * 0.5);
@@ -3056,13 +3047,6 @@ void __cdecl CG_ExtraCam_GetViewOrigin(int localClientNum, float *out)
             CG_GetExtraCamOrigin(localClientNum, out);
             return;
         }
-        if ( CG_GetLocalClientGlobals(localClientNum)->extraCamEntity != 1023 )
-        {
-            const centity_s *cent = CG_ExtraCamEntity(localClientNum);
-            out[0] = cent->pose.origin[0];
-            out[1] = cent->pose.origin[1];
-            out[2] = cent->pose.origin[2];
-        }
         return;
     }
     if ( CG_ExtraCamViewActive(localClientNum) )
@@ -3070,14 +3054,6 @@ void __cdecl CG_ExtraCam_GetViewOrigin(int localClientNum, float *out)
     if ( CG_RenderPlayerFromMissilePOV(localClientNum) )
     {
         CG_GetMissileViewOrigin(localClientNum, out);
-    }
-    else if ( CG_GetLocalClientGlobals(localClientNum)->extraCamEntity != 1023 )
-    {
-        // zombies: SP front end script camera entity (isextracam). MP never sets it here (1023).
-        const centity_s *cent = CG_ExtraCamEntity(localClientNum);
-        out[0] = cent->pose.origin[0];
-        out[1] = cent->pose.origin[1];
-        out[2] = cent->pose.origin[2];
     }
     else if ( r_missile_cam_debug_display->current.integer == 3 )
     {
@@ -3107,10 +3083,6 @@ bool __cdecl CG_ExtraCamIsActive(int localClientNum)
     if ( CG_GetLocalClientGlobals(localClientNum)->cameraMode == 1 )
         return 0;
     if ( CG_ExtraCamViewActive(localClientNum) )
-        return 1;
-    // zombies: the SP front end's script camera entity (isextracam) has no extraCamActive /
-    // weapon-flag state; it is active from the moment the client script sets it.
-    if ( CG_GetLocalClientGlobals(localClientNum)->extraCamEntity != 1023 )
         return 1;
     return r_missile_cam_debug_display->current.integer != 0;
 }

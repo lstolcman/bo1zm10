@@ -30,6 +30,7 @@
 #include <EffectsCore/fx_system.h>
 #include <qcommon/com_bsp.h>
 #include <win32/win_main.h>
+#include <win32/win_shared.h>
 #include <client/splitscreen.h>
 #include <ragdoll/ragdoll.h>
 #include <server_mp/sv_init_mp.h>
@@ -3408,7 +3409,7 @@ DObj *__cdecl CG_PreProcess_GetDObj(int localClientNum, int entIndex, int entTyp
     // es.animtreeIndex (CG_GetAnimations 0x007766e0), a changed index rebuilds the DObj (CG_CheckDObjInfoMatches
     // 0x0055c240 compares it), the client tree survives a rebuild that keeps the anims, and a new tree replays the
     // entity's buffered anim commands (0x004b8d80). KB keeps MP's path for every other entity.
-    const bool spAnimMover = zombiemode && zombiemode->current.enabled && entType == ET_SCRIPTMOVER
+    const bool spAnimMover = Com_IsSPLevel() && entType == ET_SCRIPTMOVER
         && !EntNum_IsCsc(entIndex); // mod (L49): was entIndex < MAX_GENTITIES; networked 1537+
     XAnimTree_s *keptTree = 0;
     bool newTree = false;
@@ -3603,9 +3604,11 @@ XAnim_s *__cdecl CG_GetAnimations(int localClientNum, int entIndex, int entType)
         cent = CG_GetEntity(localClientNum, entIndex);
         return CG_GetMG42Anims(cent);
     }
-    else if ( entType == ET_SCRIPTMOVER && zombiemode && zombiemode->current.enabled )
+    else if ( entType == ET_SCRIPTMOVER && Com_IsSPLevel() )
     {
-        // zombies: SP CG_GetAnimations (0x007766e0) for a script model: the anims of es.animtreeIndex, from the
+        // bo1: was zombiemode-only; the SP front end (zombiemode 0) needs the script model's
+        // anim tree from es.animtreeIndex too (CG_GetAnimations SP 0x007766e0), otherwise every
+        // scripted anim command for the seated front-end guy is dropped as no_tree.
         // server's anim tree list while sv_running (Scr_GetAnims 0x00519160), else the client's (0x00583c90).
         // SP does this for eTypes 11 and 13 too; KB keeps MP's MG42 anims.
         cent = CG_GetEntity(localClientNum, entIndex);

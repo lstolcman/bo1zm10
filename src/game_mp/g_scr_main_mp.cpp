@@ -17182,7 +17182,11 @@ LABEL_10:
         // zombies: SP G_SetAnimTree (0x00502830) ends by storing the tree's script anim-tree index in the entity state
         // (Scr_GetAnimsIndex 0x006976b0 of G_GetEntAnimTree's anims, 0 without a tree) for the client's
         // CG_GetAnimations (0x007766e0). Before it SP frees the entity's stored anim commands (0x004fdf30).
-        if ( zombiemode && zombiemode->current.enabled )
+        // bo1: was zombiemode-only, which left the SP front end (zombiemode 0) with no
+        // animtreeIndex on the wire, so the client could build no tree and dropped every
+        // scripted anim command (bo1_animcmd_drop reason=no_tree). Com_IsSPLevel covers the
+        // front end as well as the zombie maps.
+        if (Com_IsSPLevel())
         {
             G_SP_FreeEntityAnimCommands(ent);
             XAnimTree_s *tree = G_GetEntAnimTree(ent);

@@ -111,6 +111,7 @@ numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51
 | Task 14 - heavy loading screen | MOVED off `main` | `dev/tasks/task14-loading-screen/task14-loading-screen.md` | branch `task14-loading-screen` (`d5467d1`) |
 | Task 18 - points persistence | STOPPED / parked future feature | `dev/tasks/task18-points-persistence/task18-points-persistence.md` | branch `task18-points-persistence` (`e56df26`); `todos/feature/points-persistence-and-loadout.md` is reference-only |
 | Task 50 - parked plan entry | PARKED on another branch | `dev/tasks/task50-parked-plan/task50-parked-plan.md` | no spec available here |
+| Task 53 - SP front-end chair cuffs and seated hands | ON HOLD (not queued) | `dev/tasks/task53-frontend-chair-cuffs/task53-frontend-chair-cuffs.md` | promoted from `todos/feature/frontend-chair-cuff-hands.md` (2026-11-29); intentionally kept out of section A; do not start until the owner explicitly un-holds it |
 
 Nothing in sections B or C is a work item. Headless mode never overrides this:
 do not start a parked task without an explicit user request.

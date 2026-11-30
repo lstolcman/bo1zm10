@@ -58,6 +58,12 @@ namespace
         // watermark dropped a command this client had not applied for that entity whenever another
         // entity had already replayed a later one, leaving the pose stuck on both host and client.
         int entityTime[MAX_CL_ENTNUM];
+        // bo1: entities that applied at least one command in this frame's replay. The one-tick
+        // advance of entityTime happens once per frame for these (after both snapshot passes),
+        // not per batch: a script that starts several anims at the same server time (the front
+        // end seated guy: enter + body + loop at one t) had every command after the first
+        // dropped as out_of_order, because the first one had already moved the watermark to t+1.
+        bool passApplied[MAX_CL_ENTNUM];
         int readCount;
         int replayCount;
         int lastLogTime;
@@ -646,25 +652,21 @@ namespace
             {
                 if (command.startTime > client.lastTime)
                     client.lastTime = command.startTime;
-                if (command.entnum >= 0 && command.entnum < MAX_CL_ENTNUM
-                    && command.startTime > client.entityTime[command.entnum])
-                    client.entityTime[command.entnum] = command.startTime;
+                if (command.entnum >= 0 && command.entnum < MAX_CL_ENTNUM)
+                {
+                    if (command.startTime > client.entityTime[command.entnum])
+                        client.entityTime[command.entnum] = command.startTime;
+                    client.passApplied[command.entnum] = true;
+                }
             }
             ++applied;
         }
         if (entnum < 0)
         {
-            // Task 47: hold each replayed entity one tick ahead of the commands replayed in this
-            // pass, so the send window a later snapshot repeats is not applied twice (the old
-            // global ++lastTime did this for every entity at once, which is what lost commands).
-            for (int i = 0; i < batch->count; ++i)
-            {
-                const AnimCommand &command = batch->commands[i];
-                if (!batch->done[i] || command.entnum < 0 || command.entnum >= MAX_CL_ENTNUM)
-                    continue;
-                if (client.entityTime[command.entnum] <= command.startTime)
-                    client.entityTime[command.entnum] = command.startTime + 1;
-            }
+            // bo1: the one-tick advance (Task 47: hold a replayed entity one tick ahead so the
+            // send window a later snapshot repeats is not applied twice) now happens once per
+            // frame in CG_SP_ReplayAnimCommands, after both snapshot passes, so commands a
+            // script issues at the same server time for one entity are all applied.
         }
         return applied;
     }
@@ -682,7 +684,9 @@ void CL_SP_ResetAnimCommands(int localClientNum)
 // zombies: read snapshot command list into the 4096-command parse ring (SP 0x008851F0).
 void CL_SP_ParseAnimCommands(int localClientNum, msg_t *msg, int messageNum, int serverTime)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: was zombiemode-only; the SP front end runs with zombiemode 0 and needs the
+    // SP scripted-anim pipeline too (Com_IsSPLevel = zombie map or the SP front end).
+    if (!Com_IsSPLevel())
         return;
     ClientCommands &client = clients[localClientNum];
     ParsedCommands &parsed = client.parsed[messageNum & 31];
@@ -708,7 +712,9 @@ void CL_SP_ParseAnimCommands(int localClientNum, msg_t *msg, int messageNum, int
 // zombies: copy the parsed commands and clear applied flags (SP 0x005D7A30).
 bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snapshot)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: was zombiemode-only; the SP front end runs with zombiemode 0 and needs the
+    // SP scripted-anim pipeline too (Com_IsSPLevel = zombie map or the SP front end).
+    if (!Com_IsSPLevel())
         return true;
     ClientCommands &client = clients[localClientNum];
     const ParsedCommands &parsed = client.parsed[messageNum & 31];
@@ -738,7 +744,9 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
 // (SP 0x004DEB90). This prevents equal-time commands being replayed in later snapshots.
 void CG_SP_ReplayAnimCommands(int localClientNum)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: was zombiemode-only; the SP front end runs with zombiemode 0 and needs the
+    // SP scripted-anim pipeline too (Com_IsSPLevel = zombie map or the SP front end).
+    if (!Com_IsSPLevel())
         return;
     cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
     ClientCommands &client = clients[localClientNum];
@@ -746,6 +754,15 @@ void CG_SP_ReplayAnimCommands(int localClientNum)
     // ++lastTime (which dropped commands another entity had not replayed yet) is gone.
     Replay(localClientNum, cg->snap, -1);
     Replay(localClientNum, cg->nextSnap, -1);
+    // bo1: one-tick watermark advance per entity per frame (Task 47's dedupe of the re-sent send
+    // window), applied after both passes so same-time sibling commands are not dropped.
+    for (int ent = 0; ent < MAX_CL_ENTNUM; ++ent)
+    {
+        if (!client.passApplied[ent])
+            continue;
+        client.passApplied[ent] = false;
+        ++client.entityTime[ent];
+    }
     // L12 (TEST, bo1_measure_animents): the client DObj of every snapshot entity whose server twin has an anim
     // tree (listen server only) and is not a player / actor: does the client animate it, and which anims.
     static int s_nextAnimEntLog;
@@ -859,7 +876,9 @@ void CG_SP_MeasureAnimScripted(int localClientNum, const centity_s *cent)
 // called by CG_ResetActorEntity 0x0050E3D0 after updating its DObj).
 void CG_SP_ReplayEntityAnimCommands(int localClientNum, int entnum)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: was zombiemode-only; the SP front end runs with zombiemode 0 and needs the
+    // SP scripted-anim pipeline too (Com_IsSPLevel = zombie map or the SP front end).
+    if (!Com_IsSPLevel())
         return;
     cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
     Replay(localClientNum, cg->snap, entnum);
