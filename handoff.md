@@ -2,7 +2,35 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 61 DONE (connecting-player gate, one commit)** - a client
+- Updated: 2026-11-30, **Task 62 DONE (game-over R restart black screen, one commit)** -
+  after R the `fast_restart` keeps every client, but the restarted level re-opened the
+  join window: `task8_spawn` runs inside `G_InitGame` before `SV_ReconnectClients` (n=0 at
+  arm on both a fresh server and the restart; the group appears at the first 50 ms poll)
+  and retail `all_players_connected()` never matches 9 against the launcher's
+  `bo1_expectedplayers 1`, so `bo1_join_freeze_ms 120000` parked every client in the
+  pre-round spectator/black state. `G_InitGame` now publishes `bo1_level_restart` (1 only
+  for `SV_RestartGameProgs`); `task8_spawn` waits for the reconnected batch, logs
+  `task8_join_window restart t=... n=.../... expected_kept=... skipped=1`, raises
+  `all_players_connected` once and skips the strict/join-window wait. Release `dist\game`
+  SHA256 `BA9A4E8715488E5F27B6B924FA02E01FD83E875735592246F567590F16EA6EAA`, `version.txt`
+  `d646acc...-dirty`. Control (Task 61 exe `DDEF4AB6...`, 120000, 6 clients) matched the
+  owner: `task8_join_window open t=499200 n=6/1 freeze_ms=120000`, probes
+  `ss=spectator h=0 o=(0,0,8.125)`, `expired t=619200`, `start_of_round t=629450 n=6`
+  (121 s after R), black JPG `task62-control-black.jpg`. Fixed `t62-fix1`:
+  `restart t=293950 n=7/1 ... skipped=1`, `start_of_round t=304200 rn=1 n=7 unfrozen=7`,
+  probes `h=100 ss=playing`, world JPG `task62-fixed-post-restart.jpg`. A/B 20000 ms
+  (`t62-fix20`) and non-dedicated CREATE MATCH host + 5 (`t62-mb`) both
+  `restart ... skipped=1` + `start_of_round n=7`/`n=6`; fresh join unchanged
+  (`open n=1/1` -> `closed flag=1`, `bo1_expectedplayers` stays 1); HTA host/join booted
+  (`bo1_level_restart "0"`, `CL_InitCGame 6.37 s`, round 1 playing; the host still does
+  not log the `CS_CLIENTLOADING to CS_ACTIVE` string); no `Com_ERROR`/assert/new crash.
+  Write-up `docs/task62-black-screen-restart.md`; logs `%TEMP%\opencode\t62-*`, runs
+  `build\run\t62-*`. Limits: the known client-load stall cost 1-2 clients per run (groups
+  6-7, not the owner's 9); the restarted level takes ~10 s to `start_of_round` (map
+  re-init hitch); `bo1_restart_full 1` still takes the normal window; the pre-existing
+  `_gameskill.gsc(577)` `difficulty_func` client Error dialog (Task 54/55 class) also
+  shows on the non-dedicated host, not a Task 62 regression. `main`, not pushed.
+- Previous: 2026-11-30, **Task 61 DONE (connecting-player gate, one commit)** - a client
   below `CS_ACTIVE` was still on its `MENU_INTEL LOADING...` screen while the server had
   already spawned its body: the retail `Callback_PlayerConnect` defers `kbcoop`
   `spawn_client` to `begin` (`ClientBegin`), and `CL_FirstSnapshot` arms a 500 ms black

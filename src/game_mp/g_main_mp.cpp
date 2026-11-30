@@ -865,6 +865,19 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
         G_SP_UpdateSkillDvars();
     if ( gameskill && !restart )
         Dvar_SetInt(const_cast<dvar_s *>(gameskill), savedGameskill);
+    // Task 62: publish the engine's restart state for the level scripts. restart == 1 is exactly
+    // SV_RestartGameProgs (fast_restart: the game-over R path, a same-map retained reload); a full
+    // map load (SV_InitGameProgs, the first level of the process, the empty-server reset, `map`)
+    // has restart == 0. The zombie scripts need this because a fast restart keeps every client
+    // connected: task8_spawn runs before SV_ReconnectClients restores them, so the scripts cannot
+    // tell "clients survived into this level" from "a fresh server with no clients yet" by
+    // getplayers() at arm time (measured: n=0 at arm on both, n=9 one 50 ms poll later on the
+    // restart). Set after the not-a-restart dvar reset above and before Scr_SP_StartLevelMain.
+    static const dvar_t *g_bo1LevelRestart;
+    if (!g_bo1LevelRestart)
+        g_bo1LevelRestart = _Dvar_RegisterInt("bo1_level_restart", 0, 0, 1, 0,
+            "server: 1 when this level was entered by a fast restart with the clients kept, 0 on a full map load");
+    Dvar_SetInt(const_cast<dvar_s *>(g_bo1LevelRestart), restart ? 1 : 0);
     GScr_LoadConsts();
     // zombies: SP 0x0051E9EA..0x0051EA17. KB keeps the MP arguments; SP's argument 3 is
     // mapChecksum, not randomSeed. This path supports the same-map, retained-script memory save.

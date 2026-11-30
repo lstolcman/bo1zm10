@@ -103,6 +103,20 @@
 //    logs arm / wait / close / timeout / force with t=, n=, expected=, force=.
 //    bo1_strict_wait 0 (default) keeps 1b/1c exactly as before.
 //
+// 1e) FAST-RESTART GATE (Task 62): after a game-over R restart (bo1_quickrestart ->
+//    fast_restart) the server keeps every client connected and reconnects them to the
+//    new level itself (ClientConnect/ClientBegin for each active slot). task8_spawn runs
+//    inside G_InitGame before that pass, so the old "players at arm time" test cannot
+//    tell a restart from a fresh server (measured: n=0 at arm on both, n=9 one 50 ms
+//    poll later on the restart). G_InitGame publishes bo1_level_restart 1 for the fast
+//    restart only; task8_spawn then waits for the reconnected batch, logs
+//    "task8_join_window restart t=... n=.../... freeze_ms=... skipped=1" and raises
+//    "all_players_connected" once for the level instead of opening the join window.
+//    Without it retail all_players_connected() never matches n=9 against a launcher's
+//    bo1_expectedplayers 1, and the 120 s bo1_join_freeze_ms parks every client in the
+//    pre-round spectator/black state (owner: "server failed black screen"). The normal
+//    first-join window and bo1_expectedplayers are unchanged (bo1_level_restart 0).
+//
 // 2) DISTINCT WALK DIRECTIONS (Task 54) - players sharing a struct face outward
 //    along their ring offset (2*pi*k/cnt + the struct's own yaw), so the
 //    "+forward" walkers leave the spawn point in different directions and never
@@ -1029,7 +1043,53 @@ task8_spawn()
 	tprog = GetTime();
 	window_start = -1;
 	lastlog = GetTime() - 100000;
-	if ( strict != 0 )
+	// FAST-RESTART GATE (Task 62): a game-over R restart is a fast_restart that keeps every
+	// client connected (SV_MapRestart keeps the slot state and SV_ReconnectClients runs
+	// ClientConnect/ClientBegin for each active slot right after G_InitGame). This function
+	// runs inside G_InitGame, before that pass, so getplayers() is 0 here on a fresh server
+	// AND on a restart (measured: t=201800 n=0, first 50 ms poll t=201900 n=9). The engine
+	// publishes bo1_level_restart=1 only for the fast restart, so no timer/player count can
+	// mistake a genuine first join for a restart. Without this, the restarted level re-opens
+	// the join window: no client reconnects from the network, retail
+	// _load_common::all_players_connected() waits for getnumconnectedplayers() ==
+	// getnumexpectedplayers() (9 vs the launcher's bo1_expectedplayers 1 never matches), and
+	// the 120 s bo1_join_freeze_ms parks every client in the pre-round spectator state - the
+	// owner's "server failed black screen". Wait for the reconnected batch, raise the retail
+	// gate once for this level, and start the round with the clients that are already in.
+	restart = GetDvarInt( "bo1_level_restart" );
+	restart_n = 0;
+	if ( restart != 0 )
+	{
+		t0 = GetTime();
+		players = getplayers();
+		while ( players.size <= 0 && GetTime() - t0 < 5000 )
+		{
+			wait 0.05;
+			players = getplayers();
+		}
+		if ( players.size > 0 )
+		{
+			// One more poll so the whole SV_ReconnectClients batch is visible before the
+			// flag wakes difficulty_init (it grants the starting points per player).
+			wait 0.1;
+			players = getplayers();
+			restart_n = players.size;
+			SetDvar( "task8_join_window", "restart t=" + GetTime() + " n=" + players.size
+				+ "/" + expected + " freeze_ms=" + freeze + " expected_kept=" + configured_expected
+				+ " skipped=1" );
+			flag_set( "all_players_connected" );
+		}
+		else
+			SetDvar( "task8_join_window", "restart_empty t=" + GetTime() + " expected="
+				+ expected + " freeze_ms=" + freeze + " waited_ms=" + ( GetTime() - t0 ) );
+	}
+	if ( restart_n != 0 )
+	{
+		// The restarted level's group is already in; the gate above is the whole wait.
+		SetDvar( "task8_wait", "restart t=" + GetTime() + " n=" + restart_n + "/" + expected
+			+ " flag=1 window=-1 freeze_ms=" + freeze + " skipped=1" );
+	}
+	else if ( strict != 0 )
 	{
 		tstrict = GetTime();
 		laststrict = GetTime() - 100000;

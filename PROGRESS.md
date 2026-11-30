@@ -3,6 +3,86 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-11-30 — Task 62 DONE — game-over R restart starts the restarted level with the clients already in
+
+Build `BO1 d646acc-dirty 2026-11-30T08:11:12Z Release Win32`, exe
+`BA9A4E8715488E5F27B6B924FA02E01FD83E875735592246F567590F16EA6EAA`.
+Write-up `docs/task62-black-screen-restart.md`. Branch `main`, one commit,
+**not pushed**.
+
+- **Symptom (owner notes `todos/bugs/server-black-screen-after-gameover-restart.md`,
+  `gameover-r-restart-black-screen.md`):** after the game-over `Press R` restart every
+  client is black. The restarted level re-runs `task8_spawn` and opens the join window
+  `n=9/1 freeze_ms=120000`; no client reconnects from the network, so retail
+  `all_players_connected()` never matches and the clients stay spectators at
+  `(0,0,8.125) h=0` until the 120 s window expires. The owner stopped the server at 45 s.
+- **Measured arm ordering (the spec's "players visible at arm" premise was wrong):**
+  `_zombiemode::main()` runs synchronously in `G_InitGame` via `Scr_SP_StartLevelMain`
+  (`g_main_mp.cpp:1154-1160`), before `SV_MapRestart` → `SV_ReconnectClients`
+  (`sv_ccmds_mp.cpp:36-61`) calls `ClientConnect`/`ClientBegin` for the kept slots. The
+  owner's log and every control show `n=0` at `task8_spawn begin` and at the first
+  `task8_probe`, then the whole group at the first 50 ms poll (`n=9` at t=+100 ms). A
+  restart therefore cannot be detected by `getplayers()` at arm time, and a
+  "group appeared quickly" timer would race a genuine first join (a listen host is
+  already connected while a new match loads).
+- **Fix:** `src/game_mp/g_main_mp.cpp` `G_InitGame` publishes `bo1_level_restart` = the
+  engine `restart` argument (1 only for `SV_RestartGameProgs`/`fast_restart`, 0 for
+  `SV_InitGameProgs`/`map`/`devmap`/first level) before the scripts start.
+  `mods/task8shots/.../_shots.gsc` `task8_spawn`, when it is 1, waits (bounded 5 s) for
+  the `SV_ReconnectClients` batch, takes one more 100 ms poll, logs
+  `task8_join_window restart t=... n=.../... freeze_ms=... expected_kept=... skipped=1`,
+  raises `all_players_connected` once with the same `flag_set` the existing timeout path
+  uses, and skips the strict/join-window wait. `bo1_expectedplayers`,
+  `bo1_join_freeze_ms`, the normal first-join window and `task8_spawn_timeout` are
+  unchanged.
+- **Control (`t62-ctl2`, Task-61 exe `DDEF4AB6...`, 120000, 6 clients):** exact owner
+  chain — `open t=499200 n=6/1 freeze_ms=120000`; probes `t=509150..619150`
+  `ss=spectator h=0 o=(0,0,8.125)`; `task8_wait ... flag=0 window=499200` every 5 s;
+  `expired t=619200`; `start_of_round t=629450 rn=1 n=6` (121 s after R). A client JPG at
+  +8 s is pure black (`docs/shots/task62-control-black.jpg`); the post-expiry frame is
+  the world.
+- **Fixed (`t62-fix1`, 120000, 7 clients):** `bo1_level_restart 1`;
+  `task8_join_window restart t=293950 n=7/1 freeze_ms=120000 expected_kept=1 skipped=1`;
+  `task8_wait restart ... flag=1 window=-1 ... skipped=1`; `task8_spawn t=293950 n=7`;
+  `kbcoop_join_mode t=295400 n=7 mode=1 path=normal`; probes `t=303800` all
+  `h=100 ss=playing`; `start_of_round t=304200 rn=1 n=7 unfrozen=7 invuln_off=7`
+  (~10 s after R, map re-init hitch, no 120 s window); world/HUD JPG
+  `docs/shots/task62-fixed-post-restart.jpg`.
+- **A/B:** `t62-fix20` (`bo1_join_freeze_ms 20000`) →
+  `restart t=294650 n=7/1 ... skipped=1`, `start_of_round t=304900 n=7`; `t62-mb`
+  (non-dedicated listen host, CREATE MATCH + 5 joiners, default 20000) →
+  `restart t=216100 n=6/1 ... skipped=1`, `start_of_round t=226350 n=6`; probes all
+  `ss=playing h=100` in both. Fresh join unchanged in `t62-fix1` level 1:
+  `open t=16000 n=1/1` -> `closed ... flag=1`, `bo1_expectedplayers "1"` (no lowering,
+  no `task8_spawn_timeout`).
+- **HTA (`t62-hta`):** `dist\Server Host.hta` dedicated booted
+  `Server: zombie_cod5_prototype` with `bo1_level_restart "0"`; `dist\Server Join.hta`
+  connected (`CS_CONNECTED -> CS_CLIENTLOADING`, `CL_InitCGame 6.37 s`) and round 1
+  started with it (`open t=21450 n=1/1` -> `closed`; `start_of_round t=31750 n=1`;
+  probe `ss=playing h=100`). The host still does not log the
+  `CS_CLIENTLOADING to CS_ACTIVE` string (known); `launcher_server.json` restored.
+- **No `Com_ERROR`/assert/new crash folder** in any run (crashdumps newest
+  `20261130-054323-adf3293-dirty-client`, before these runs); the remaining script
+  runtime errors are the known `_zombiemode.gsc` stats/leaderboard and `_gameskill`
+  game-over classes.
+- **Owner input during the run:** `dev/bugs/errrr.png` (kept untouched, not staged)
+  shows the pre-existing `_gameskill.gsc(577)` `player_deathInvulnerableTime` /
+  `difficulty_func` client Error dialog (the Task 54/55 retail class). It is in the
+  control (`t62-ctl2`, Task 61 exe) and the fixed runs (`t62-fix1`/`t62-fix20` raw
+  lines 573/578; `t62-mb` also sets `com_errorMessage` at 572/577 and shows the modal
+  dialog on the listen host, `build\run\t62-mb\host-post-restart-round.jpg`). It is
+  non-fatal: the server catches the exception and the round/probes continue, and Mode B
+  still forwarded R and logged `start_of_round t=226350 n=6`. Not a regression versus
+  Task 60 and out of scope for Task 62.
+- **Evidence:** logs `%TEMP%\opencode\t62-{ctl2,fix1,fix20,mb,hta}-*`, run folders
+  `build\run\t62-{ctl,ctl1,ctl2,fix1,fix20,mb,hta}` (per-client logs/JPGs), harnesses
+  `%TEMP%\opencode\t62-{restart,hta,modeb}.ps1`.
+- **Limitations:** the intermittent client-load stall (`CL_InitCGame` done, never
+  `CS_ACTIVE`) cost 1-2 clients per run, so the reproduced groups were 6-7, not the
+  owner's 9 (the mechanism is count-independent; the restart carries every
+  `CON_CONNECTED` slot). `bo1_restart_full 1` still takes the normal join window. The
+  client-load stall and the owner's Debug-build rawfile errors are not addressed here.
+
 ## 2026-11-30 — Task 61 DONE — connecting-player gate (no body before the reveal, `CONN` not 999)
 
 Build `BO1 cd70545-dirty 2026-11-30T06:03:30Z Release Win32`, exe 11,394,560 B,
