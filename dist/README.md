@@ -1,6 +1,6 @@
 # BO1 Zombies — 640x480 windowed, ultra minimal launchers
 
-The three `.hta` launchers start the local build at `build-dist\Release` with the verified argument groups and the low-spec settings. Game assets are read from the relative path `..\..\pluto_t5_full_game` (one level above the repo folder). Clients join with `+connect`, so the `task10lobby` mod is not loaded.
+The three `.hta` launchers start the staged build in `dist\game` with the verified argument groups and the low-spec settings. Game assets are read from `dist\pluto_t5_full_game` (`fs_cdpath`), and the game keeps its config, logs and saves in `Documents\BO1Zombies` (`fs_h`), the same folder as the launcher settings. Clients join with `+connect`, so the `task10lobby` mod is not loaded.
 
 They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
 
@@ -16,9 +16,20 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 
 ### Builds
 
-`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds.
+`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds. Start them from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` or a double-click: the scripts set `UseEnv=true` themselves, but the compiler and MSBuild come from that developer environment.
 
-The launchers' built-in game folder is `..\build-dist\Release`, which is CMake's raw output: the exe and PDB, but not those DLLs. So after a build, set **Game folder** in a launcher to `dist\game` (browse to it or paste `game`) — the choice is saved per launcher, and the launch check then finds the exe where the DLLs are.
+The launchers' built-in game folder is `game` (`dist\game`), the staged copy with the exe and the engine DLLs. `build-dist\Release` is CMake's raw output: the exe and PDB, but not those DLLs, so the launchers point at `dist\game` instead.
+
+### `fs_*` launch values
+
+| Dvar | Registered as | Points at | Job |
+|---|---|---|---|
+| `fs_b` | `fs_basepath` (`src/universal/com_files.cpp:2663`) | `dist\game` | **Where the program lives.** The folder with `BO1Zombies.exe`, the engine DLLs, the runtimes and `mods\`. It is the base for `main\`, `zone\` and for `fs_mods` (`mods\<name>`). |
+| `fs_h` | `fs_homepath` (`com_files.cpp:2681`) | `Documents\BO1Zombies` | **Where the game writes.** `players\config*.cfg` (writes use `fs_homepath`, `com_files.cpp:594`), `main\console_mp.log` and the saves. Reads from `fs_h` are added last, so they win over the same file in `fs_b` (`com_files.cpp:2494`). The launcher creates it next to the `launcher_*.json`. |
+| `fs_cdpath` | `fs_cdpath` (`com_files.cpp:2661`) | `dist\pluto_t5_full_game` | **The original installed assets, read-only.** Supplies `main\` (iwds), `zone\` (fastfiles), `main\video` and `localization.txt`. Added before `fs_b`/`fs_h` (`com_files.cpp:2482`), so a file in the game folder shadows the install. Nothing is ever copied from it. |
+| `fs_mods` | `fs_mods` (`com_files.cpp:2671`) | `kbcoop task8shots` | **The mod stack, space-separated.** Adds `fs_b\mods\kbcoop`, then `fs_b\mods\task8shots`, then the automatic `mods\_stack` (`com_files.cpp:2527-2537`), so later mods win for plain files. It must be on the command line (read before any `exec`) and only applies while the engine boots `main`. |
+
+`fs_b` and `fs_h` are the registered names; the source variables are `fs_basepath` and `fs_homepath`. Retail shipped with `fs_h == fs_b`; here they differ on purpose: the program folder stays replaceable by any rebuild, while `Documents\BO1Zombies` keeps settings, `players\config*.cfg`, logs and saves across `dist` copies. Delete that folder to reset the game and the launchers to defaults.
 
 ### `Server Host.hta` and `Server Join.hta`
 
@@ -32,9 +43,9 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
 | Minimum players to start a round (1-10, default 1) | `+set bo1_expectedplayers <n>` |
 | Late joiners (host) | `+set bo1_late_join_mode 1` (**the default here**) = a player who connects after the round started is spawned into that round; `0` = they spectate until the next round end (the mod's own default). See `docs/task56-late-join-mode.md` |
-| Game folder / Assets folder (both) | `+set fs_b "<game>"` + `+set fs_h "<game>"` and `+set fs_cdpath "<assets>"`. The game folder must contain `BO1Zombies.exe`. Defaults are `..\build-dist\Release` and `..\..\pluto_t5_full_game`, read from the HTA's own folder |
+| Game folder / Assets folder (both) | `+set fs_b "<game>"`, `+set fs_h "<Documents>\BO1Zombies"` and `+set fs_cdpath "<assets>"`. The game folder must contain `BO1Zombies.exe`; the home path is where the game writes its config, logs and saves, and the launcher creates it. Defaults are `game` and `pluto_t5_full_game`, relative to the HTA's own folder; `fs_h` comes from the Windows Documents folder, so it survives a moved `dist` |
 | Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join.hta` |
-| Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`). Medium is the default in `Server Join.hta` until you pick a quality |
+| Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `Documents\BO1Zombies\players\config.cfg`). Medium is the default in `Server Join.hta` until you pick a quality |
 | Resolution: 640x480 / 800x600 / 1024x768 / 1366x768 / 1920x1080 / Native | the `r_customMode` or `r_mode` value; Native (the default) is the screen size the HTA reports (3840x2160 on the 4K test box) |
 | Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:3074` (this PC); use the host's LAN address from another machine |
 
@@ -42,7 +53,7 @@ The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<pictu
 
 #### Game and assets folders
 
-Both launchers have **Game folder** (the one containing `BO1Zombies.exe`) and **Assets folder** (`pluto_t5_full_game`) boxes. The built-in defaults are `..\build-dist\Release` and `..\..\pluto_t5_full_game` **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; the resolved absolute paths are what the boxes show and what is saved.
+Both launchers have **Game folder** (where the program lives) and **Assets folder** (the original installed assets) boxes. The built-in defaults are `game` (`dist\game`) and `pluto_t5_full_game` (`dist\pluto_t5_full_game`) **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; the resolved absolute paths are what the boxes show and what is saved. The game's own home path is not a box: it is always `Documents\BO1Zombies`, the same folder as the settings.
 
 - **Browse…** opens the Windows folder dialog: the resizable variant, folders only, with the whole machine visible (Desktop, every drive, Libraries, Network) and a **Folder:** box at the bottom where a path can be typed or pasted. Cancelling leaves the box as it was.
 - A path can also be typed or pasted straight into a box. A path copied from Explorer's *Copy as path* keeps its quotes — they are stripped, a trailing `\` is dropped, and a relative path is read from the HTA's folder, so `..\build-dist\Release` still works.
@@ -51,7 +62,7 @@ Both launchers have **Game folder** (the one containing `BO1Zombies.exe`) and **
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json` and `Documents\BO1Zombies\launcher_client.json`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json` and `Documents\BO1Zombies\launcher_client.json`. That is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
@@ -80,7 +91,7 @@ Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.
 
 The join player name starts as the Windows account name (`%USERNAME%`, `Ryzen3600` here) whenever there is no saved name yet; the field stays editable and the next save keeps whatever you put there.
 
-The first join run — no `launcher_client.json` yet — opens **not windowed (fullscreen)** at **medium** quality. From the first save onwards the file is what counts: click another quality or window mode once and every later launch starts with that, including after a launcher update. Quality you tune in the game itself lives in `players\config.cfg`; pick **High** to pass no graphics cvars at all, so that file decides.
+The first join run — no `launcher_client.json` yet — opens **not windowed (fullscreen)** at **medium** quality. From the first save onwards the file is what counts: click another quality or window mode once and every later launch starts with that, including after a launcher update. Quality you tune in the game itself lives in `Documents\BO1Zombies\players\config.cfg`; pick **High** to pass no graphics cvars at all, so that file decides.
 
 A file from an older build is read for whatever still applies: missing keys, unknown keys and values the launcher does not know — a port outside 1-65535, a resolution that is not in the list, an unknown quality — are dropped, and the file is then rewritten in the current form. A file that cannot be read at all is ignored and the built-in defaults apply. Delete the file to go back to the defaults.
 
@@ -93,7 +104,7 @@ Replaces the removed `dev\Run All Clients.bat` and `dev\grid_runs\` scripts with
 | Clients to start (1-10, default 1) | one process per player, `+set name "Player N"` for each; there is no name box, the number is the name |
 | Grid | `COLS=5`, `DECOR_W=20`, `DECOR_H=55`, `MARGIN=25` as in the old `dev\grid_runs\Run.bat`: `STEP_X = width + 20 + 25`, `STEP_Y = height + 55 + 25`, first window at `(0,0)` |
 | Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (685x560 or 845x680) |
-| Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `players\config.cfg` decides |
+| Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `Documents\BO1Zombies\players\config.cfg` decides |
 | Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
 | Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the removed dev scripts used `192.168.1.21` |
 | Game / assets folders | the same two boxes as the other launchers, feeding `+set fs_b` / `fs_h` / `fs_cdpath` |
@@ -173,12 +184,12 @@ With `task8shots` loaded, a join window gives a group time to connect: once the 
 
 ## Manual commands (equivalent to the launchers)
 
-These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t5_full_game` resolves to the game assets folder.
+These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t5_full_game` resolves to the game assets folder. `fs_h` is the launcher's `Documents\BO1Zombies` home folder; any other writable folder works instead.
 
 Host, straight into a map:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_expectedplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_expectedplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
 Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype`.
@@ -186,7 +197,7 @@ Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype
 Client:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
 ```
 
 `3074` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap` or `+connect` last.

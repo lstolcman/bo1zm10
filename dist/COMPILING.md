@@ -1,6 +1,6 @@
 # Compiling
 
-Run these commands from the repository root (the folder that contains `setup.ps1` and `dist\`), not from `dist\`. Use a **cmd.exe** prompt so `set UseEnv=true` applies to the same process as the CMake commands.
+Run these commands from the repository root (the folder that contains `setup.ps1` and `dist\`), not from `dist\`. Use an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), the environment the build was verified with. It is a `cmd.exe` prompt, so `set UseEnv=true` applies to the same process as the CMake commands; on this machine that variable is what fixes the Windows SDK lookup (see [Build failures worth knowing](#build-failures-worth-knowing)).
 
 ## One-shot scripts
 
@@ -10,6 +10,8 @@ Run these commands from the repository root (the folder that contains `setup.ps1
 | `dist\_COMPILE_DEBUG.bat` | `Debug` | `build-dist\Debug\BO1Zombies.exe` + `BO1Zombies.pdb` |
 
 Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB, the DLLs / runtimes / `localization.txt` that `setup.ps1` puts next to it, and `mods\` plus `main\playlists_sp.info` (what CMake's `copy_mods` / `copy_base_data` targets put next to the exe in `build-dist\%CFG%`). Without `mods\` the launcher's `fs_mods "kbcoop task8shots"` finds nothing and the zombies round logic is missing. Whichever script you ran last is what `dist\game` holds.
+
+Start either script from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` and not by double-clicking: a session that never ran `VsDevCmd` has no compiler toolchain set up. The scripts do set `UseEnv=true` themselves (line 15) and change to the repository root, so the prompt only has to be the developer one — no extra arguments are needed.
 
 They change to the repository root with `%~dp0..`, drop their old build folder with `rmdir /s /q` (the Windows replacement for `rm -rf`), configure once with `cmake -S . -B build-dist` and then build one configuration, so either works from any current directory.
 

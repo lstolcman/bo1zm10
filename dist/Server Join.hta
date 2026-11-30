@@ -250,14 +250,20 @@
   var lastSaved = ""; // last text written, so the poll skips unchanged values
   var pollTimer = null;
 
-  function settingsPath() {
+  // Game home path (fs_h) and settings folder: Documents\BO1Zombies. The settings JSON already lives
+  // there, so the game's config, logs and saves join it instead of writing into the program folder.
+  function homeDir() {
     var base = "";
     try { base = new ActiveXObject("WScript.Shell").SpecialFolders("MyDocuments"); } catch (e) { }
     if (!base) {
       try { base = new ActiveXObject("WScript.Shell").ExpandEnvironmentStrings("%USERPROFILE%") + "\\Documents"; } catch (e2) { }
     }
-    if (!base) return "";
-    return base + "\\BO1Zombies\\" + SETTINGS_FILE;
+    return base ? base + "\\BO1Zombies" : "";
+  }
+
+  function settingsPath() {
+    var home = homeDir();
+    return home ? home + "\\" + SETTINGS_FILE : "";
   }
 
   function toJson(o) {
@@ -405,6 +411,8 @@
     el("pname").value = pname;
 
     var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
+    var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
+    try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
     var p = [];
     p.push("bo1_zombies 1");
@@ -413,7 +421,7 @@
     p.push("bo1_pureclient 1");
     p.push("bo1_assert_nonfatal 1");
     p.push("fs_b \"" + GAME + "\"");
-    p.push("fs_h \"" + GAME + "\"");
+    p.push("fs_h \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
     p.push("fs_mods \"" + MODS + "\"");
     p.push("sv_maxclients 10");
@@ -516,17 +524,17 @@
 
   <fieldset>
     <legend>Game and assets folders</legend>
-    <label class="field" for="game">Game folder (contains BO1Zombies.exe)</label>
+    <label class="field" for="game">Game folder (where the program lives)</label>
     <table class="paths"><tr>
       <td><input type="text" id="game" onkeyup="update()"></td>
-      <td class="btn"><button class="mini" onclick="browseFolder('game', 'Select the folder that contains BO1Zombies.exe')">Browse...</button></td>
+      <td class="btn"><button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse...</button></td>
     </tr></table>
-    <label class="field" for="assets">Assets folder (pluto_t5_full_game)</label>
+    <label class="field" for="assets">Assets folder (the original installed assets)</label>
     <table class="paths"><tr>
       <td><input type="text" id="assets" onkeyup="update()"></td>
-      <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder (pluto_t5_full_game)')">Browse...</button></td>
+      <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
     </tr></table>
-    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if BO1Zombies.exe or the assets folder is missing.</div>
+    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings.</div>
   </fieldset>
 
   <div id="summary" class="summary"></div>
