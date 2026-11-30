@@ -61,6 +61,22 @@
   var DEF_GAME = "game";
   var DEF_ASSETS = "pluto_t5_full_game";
 
+  // --- what the launcher remembers ---------------------------------------------------------------
+  // SAVE_SETTINGS = false: no launcher_client.json is read or written; every start uses the defaults.
+  // SAVE_KEYS = which values are stored (and loaded back), one per row. A name that is commented out
+  // (or removed) is neither saved nor loaded, so its control keeps the built-in default.
+  var SAVE_SETTINGS = true;
+  var SAVE_KEYS = [
+    "pname",
+    "hostip",
+    "port",
+    // "game",
+    // "assets",
+    "win",
+    "quality",
+    "res"
+  ];
+
   var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
   var BASE_W = 1120, BASE_H = 1140; // tall enough for all six panels without a scrollbar
   var SCALE = 1;
@@ -249,6 +265,19 @@
   var saveArmed = false;
   var lastSaved = ""; // last text written, so the poll skips unchanged values
   var pollTimer = null;
+  var settingsStale = false; // the file holds a key SAVE_KEYS no longer lists
+
+  function savedKey(k) {
+    for (var i = 0; i < SAVE_KEYS.length; i++) if (SAVE_KEYS[i] === k) return true;
+    return false;
+  }
+
+  // Only the listed values, so a key removed from SAVE_KEYS is neither written nor applied.
+  function saveObject(o) {
+    var out = {};
+    for (var k in o) if (savedKey(k)) out[k] = o[k];
+    return out;
+  }
 
   // Game home path (fs_h) and settings folder: Documents\BO1Zombies. The settings JSON already lives
   // there, so the game's config, logs and saves join it instead of writing into the program folder.
@@ -279,12 +308,20 @@
   }
 
   function loadSettings() {
+    if (!SAVE_SETTINGS) return null;
     var path = settingsPath();
     if (!path || !FSO.FileExists(path)) return null;
     try {
       var text = readUtf8(path).replace(/^\uFEFF/, "");
-      var o = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
-      return (o && typeof o === "object") ? o : null;
+      var raw = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
+      if (!raw || typeof raw !== "object") return null;
+      var o = {}, dropped = false;
+      for (var k in raw) {
+        if (savedKey(k)) o[k] = raw[k];
+        else dropped = true;
+      }
+      settingsStale = dropped; // a key switched off in SAVE_KEYS: rewrite the file without it
+      return o;
     } catch (e) {
       return null;
     }
@@ -305,15 +342,16 @@
 
   // Twice a second: build the current settings, and write only if they differ from the last write.
   function pollSettings() {
-    if (!saveArmed) return;
+    if (!SAVE_SETTINGS || !saveArmed) return;
     try {
-      var text = toJson(collectSettings());
+      var text = toJson(saveObject(collectSettings()));
       if (text !== lastSaved) writeSettings(text);
     } catch (e) { }
   }
 
   function saveSettings() {
-    try { writeSettings(toJson(collectSettings())); } catch (e) { }
+    if (!SAVE_SETTINGS) return;
+    try { writeSettings(toJson(saveObject(collectSettings()))); } catch (e) { }
   }
 
   function writeTextFile(path, text) {
@@ -353,35 +391,34 @@
     return false;
   }
 
-  var SETTINGS_KEYS = ["pname", "hostip", "port", "game", "assets", "win", "quality", "res"];
-
-  // A file from an older build (missing keys) or one with unknown keys is rewritten in the current form.
+  // A file missing a saved key, or holding one SAVE_KEYS no longer lists, is rewritten in this form.
   function settingsOutdated(st) {
-    var i, k;
-    for (i = 0; i < SETTINGS_KEYS.length; i++) if (!(SETTINGS_KEYS[i] in st)) return true;
-    for (k in st) {
-      var known = false;
-      for (i = 0; i < SETTINGS_KEYS.length; i++) if (SETTINGS_KEYS[i] === k) { known = true; break; }
-      if (!known) return true;
-    }
-    return false;
+    var i;
+    for (i = 0; i < SAVE_KEYS.length; i++) if (!(SAVE_KEYS[i] in st)) return true;
+    return settingsStale;
   }
 
-  // Applies what is usable and returns false when something had to be dropped.
+  // Applies what is usable and returns false when a present value had to be dropped.
+  // A key that is not in the file (because SAVE_KEYS omits it) is left at its default, not an error.
   function applySettings(st) {
     var all = true;
-    if (typeof st.hostip === "string" && st.hostip !== "") el("hostip").value = st.hostip; else all = false;
+    if (typeof st.hostip === "string" && st.hostip !== "") el("hostip").value = st.hostip;
+    else if (st.hostip !== undefined) all = false;
     var p = parseInt(st.port, 10);
-    if (p >= 1 && p <= 65535) el("port").value = p; else all = false;
-    if (typeof st.game === "string" && st.game !== "") el("game").value = st.game; else all = false;
-    if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets; else all = false;
-    if (!st.win || !setRadio("win", st.win)) all = false;
-    if (!st.quality || !setRadio("quality", st.quality)) all = false;
-    if (!st.res || !setRadio("res", st.res)) all = false;
+    if (p >= 1 && p <= 65535) el("port").value = p;
+    else if (st.port !== undefined) all = false;
+    if (typeof st.game === "string" && st.game !== "") el("game").value = st.game;
+    else if (st.game !== undefined) all = false;
+    if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
+    else if (st.assets !== undefined) all = false;
+    if (st.win !== undefined && !setRadio("win", st.win)) all = false;
+    if (st.quality !== undefined && !setRadio("quality", st.quality)) all = false;
+    if (st.res !== undefined && !setRadio("res", st.res)) all = false;
     return all;
   }
 
   function settingsHint() {
+    if (!SAVE_SETTINGS) return "\r\nSettings: saving is off in this launcher (SAVE_SETTINGS = false)";
     var p = settingsPath();
     return p ? "\r\nSettings: " + p : "";
   }
@@ -458,10 +495,10 @@
     window.onresize = applyScale;
     setTimeout(applyScale, 0); // the window size is only known after the resize above
     var st = loadSettings();
-    var normalise = false, haveName = false;
+    var normalise = settingsStale, haveName = false;
     if (st) {
       if (typeof st.pname === "string" && st.pname !== "") { el("pname").value = st.pname; haveName = true; }
-      else normalise = true;
+      else if (savedKey("pname")) normalise = true;
       if (!applySettings(st)) normalise = true;
       if (settingsOutdated(st)) normalise = true;
     }
@@ -470,8 +507,8 @@
     el("assets").value = loadFolder(st ? st.assets : "", DEF_ASSETS, "Assets folder");
     update();
     saveArmed = true; // from here on the current values are the user's and get written back
-    lastSaved = toJson(collectSettings()); // opening and closing without a change writes nothing
-    pollTimer = setInterval(pollSettings, 500);
+    lastSaved = toJson(saveObject(collectSettings())); // opening and closing without a change writes nothing
+    if (SAVE_SETTINGS) pollTimer = setInterval(pollSettings, 500);
     window.onbeforeunload = saveOnClose; // closing keeps the last edit too
     if (normalise) saveSettings(); // an outdated file is rewritten in the current form
     var bad = pathProblem();
