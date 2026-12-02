@@ -3447,7 +3447,14 @@ static bool Com_IsBootJoinPending()
     return clc && clc->serverAddress.type == NA_IP;
 }
 
-void __cdecl Com_LoadFrontEnd()
+// zombies: the SP front end is a level, and two callers need different behavior here.
+// Com_Init calls this at boot (common.cpp:1807), where a "+connect" may still be in flight: a local
+// front-end listen server shares the process's UDP socket and takes the remote server's
+// challengeResponse (see Com_IsBootJoinPending), and a pure client was started with no local server at
+// all. Both skips are boot-only. A return from a level (clean end, killserver, or the error popup that
+// cleared com_errorMessage) has no pending join and must queue "map frontend" even for bo1_pureclient,
+// otherwise UI_SetActiveMenu(UIMENU_MAIN) draws the menu over no level and the screen stays black.
+static void Com_LoadFrontEnd_Internal(bool fromBoot)
 {
     Dvar_SetBool((dvar_s *)xblive_matchEndingSoon, 0);
     if (!IsDedicatedServer())
@@ -3455,15 +3462,28 @@ void __cdecl Com_LoadFrontEnd()
         CL_SetupClientsForFrontend();
         if ( bo1_zombies && bo1_zombies->current.enabled ) // zombies
         {
-            if ( bo1_pureclient && bo1_pureclient->current.enabled )
+            if ( fromBoot && bo1_pureclient && bo1_pureclient->current.enabled )
                 Com_Printf(16, "bo1_pureclient: no local server at boot (the client joins a remote server via +connect)\n");
-            else if ( Com_IsBootJoinPending() )
+            else if ( fromBoot && Com_IsBootJoinPending() )
                 Com_Printf(16, "bo1_joinclient: %s is pending; no front-end level at boot (the client joins a remote server)\n",
                     cls.servername);
             else
                 Com_LoadFrontEnd_SP();
         }
     }
+}
+
+// zombies: the boot entry, kept for Com_Init and for any caller that has no level behind it.
+void __cdecl Com_LoadFrontEnd()
+{
+    Com_LoadFrontEnd_Internal(true);
+}
+
+// zombies: every return from a level. The bo1_pureclient skip does not apply: the dvar describes the
+// boot, and the main menu still needs its level.
+static void Com_LoadFrontEndFromLevel()
+{
+    Com_LoadFrontEnd_Internal(false);
 }
 
 // zombies: set by Com_AfterLevel_SP when a level ended with an error message: SP's UI_SetActiveMenu(main)
@@ -3483,7 +3503,7 @@ static void Com_AfterLevel_SP(const char *finalmsg, bool openErrorMenu)
         return;
     if ( !*Dvar_GetString("com_errorMessage") )
     {
-        Com_LoadFrontEnd();
+        Com_LoadFrontEndFromLevel();
         return;
     }
     // SP 0x00679007: UI_SetActiveMenu(Com_LocalClients_GetPrimary(), UIMENU_MAIN); KB's UIMENU_MAIN opens
@@ -3502,7 +3522,7 @@ static void Com_CheckFrontEndAfterError()
     UI_CloseAll(0);
     com_frontEndAfterError = false;
     Com_SPFrontEndSkipSplash(); // zombies: the menu after an aborted level, not the boot splash
-    Com_LoadFrontEnd();
+    Com_LoadFrontEndFromLevel();
 }
 
 static bool Com_UseSPFrontEnd()
@@ -3553,7 +3573,7 @@ static void Com_AssetLoadUIWithMsg(const char *finalmsg)
     if ( Com_UseSPFrontEnd() ) // zombies: SP 0x00678F80
         Com_AfterLevel_SP(finalmsg, true);
     else
-        Com_LoadFrontEnd();
+        Com_LoadFrontEndFromLevel();
 }
 
 void __cdecl Com_AssetLoadUI()
