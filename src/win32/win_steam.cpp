@@ -257,13 +257,16 @@ bool Steam_UpdateClientAuthTicket(netadr_t serverIpv4)
 
 bool Steam_CheckClientTicket(const void* pAuthTicket, uint32 authTicketLen, uint64_t steamID64)
 {
-	iassert(steamID64);
-
 	if (!g_steamInitialized)
 	{
 		Com_Printf(0, "[BO1] Steam_CheckClientTicket() - Steam is not Initialized! Returning False");
 		return false;
 	}
+
+	// no-steam: the precondition comes first; the old iassert(steamID64) sat above the guard, so a Debug server with
+	// Steam but a client that sent no usable ID (steamID 0) aborted instead of refusing the ticket.
+	if (!steamID64)
+		return false;
 
 	CSteamID id;
 	id.SetFromUint64(steamID64);
@@ -281,12 +284,16 @@ bool Steam_CheckClientTicket(const void* pAuthTicket, uint32 authTicketLen, uint
 
 void Steam_OnClientDropped(uint64_t steamID64)
 {
-	iassert(steamID64);
-
 	// no-steam: SteamUser() is NULL when the Steam client is not running (SteamAPI_InitEx failed). This crashed
 	// the dedicated server at every client drop, e.g. SV_FastRestart_f -> SV_MapRestart -> SV_DropClient after
 	// a Five game over. There is no auth session to end without Steam.
 	if (!g_steamAPIInitialized)
+		return;
+
+	// no-steam: a client without Steam was admitted with steamID 0 (SV_ConnectClient allows it when Steam is off,
+	// sv_client_mp.cpp:1175) and SV_DropClient calls this for every dedicated client, so a zero ID is a normal leave.
+	// The old iassert(steamID64) sat above the guard and aborted a Debug dedicated server on that drop.
+	if (!steamID64)
 		return;
 
 	CSteamID sid;
