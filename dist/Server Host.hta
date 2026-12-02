@@ -199,7 +199,7 @@
 
   function readMin() {
     var n = parseInt(el("minplayers").value, 10);
-    if (isNaN(n) || n < 1) n = 1;
+    if (isNaN(n) || n < 0) n = 1;
     if (n > 10) n = 10;
     return n;
   }
@@ -494,7 +494,7 @@
     if (p >= 1 && p <= 65535) el("port").value = p;
     else if (st.port !== undefined) all = false;
     var n = parseInt(st.minplayers, 10);
-    if (n >= 1 && n <= 10) el("minplayers").value = n;
+    if (n >= 0 && n <= 10) el("minplayers").value = n;
     else if (st.minplayers !== undefined) all = false;
     if (typeof st.game === "string" && st.game !== "") el("game").value = st.game;
     else if (st.game !== undefined) all = false;
@@ -662,7 +662,7 @@
     p.push("net_port " + port);
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
-    p.push("bo1_expectedplayers " + n);
+    p.push("bo1_roundminplayers " + n);
     p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
     p.push("g_inactivity 0");  // important - dont kick for inactivity
     if (dedicated) p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
@@ -759,10 +759,10 @@
         <fieldset>
           <legend>Minimum players to start a round</legend>
           <div>
-            <input type="number" id="minplayers" value="1" min="1" max="10" onkeyup="update()" onchange="clampMin()">
-            <span class="noteInline">1 - 10, default 1</span>
+            <input type="number" id="minplayers" value="1" min="0" max="10" onkeyup="update()" onchange="clampMin()">
+            <span class="noteInline">0 - 10, default 1 (0 = off)</span>
           </div>
-          <div class="note">Sets bo1_expectedplayers: the round starts when this many players are connected. The loaded join-window mod can still start the round earlier, so this is a soft gate.</div>
+          <div class="note">Sets bo1_roundminplayers, the minimum players to start a round. The round starts when that many players are fully in the map, even while more are still joining. 0 turns the minimum off. The join window is only the fallback for a group that never reaches the minimum.</div>
         </fieldset>
 
         <fieldset>

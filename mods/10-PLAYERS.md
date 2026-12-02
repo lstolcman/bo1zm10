@@ -61,7 +61,7 @@ What it fixes:
   fires, so `wait_network_frame()` does not stall round spawning at one
   zombie.
 - **No deadlock from a failed client.** Connect timeout, lowered
-  `bo1_expectedplayers`, first-join window, and related gates keep a hung
+  `bo1_roundminplayers`, first-join window, and related gates keep a hung
   client from freezing the whole lobby.
 - Later tasks added round-relative shots, invulnerability, headshot logging
   and other soak/verification features. Most subsequent 10-player work runs

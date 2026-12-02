@@ -41,7 +41,7 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, minimized console (the removed `Host Dedicated.bat` behaviour) |
 | Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
 | Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
-| Minimum players to start a round (1-10, default 1) | `+set bo1_expectedplayers <n>` |
+| Minimum players to start a round (0-10, default 1, `0` = off) | `+set bo1_roundminplayers <n>` |
 | Late joiners (host) | `+set bo1_late_join_mode 1` (**the default here**) = a player who connects after the round started is spawned into that round; `0` = they spectate until the next round end (the mod's own default). See `docs/task56-late-join-mode.md` |
 | Game folder / Assets folder (both) | `+set fs_b "<game>"`, `+set fs_h "<Documents>\BO1Zombies"` and `+set fs_cdpath "<assets>"`. The game folder must contain `BO1Zombies.exe`; the home path is where the game writes its config, logs and saves, and the launcher creates it. Defaults are `game` and `pluto_t5_full_game`, relative to the HTA's own folder; `fs_h` comes from the Windows Documents folder, so it survives a moved `dist` |
 | Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join.hta` |
@@ -152,13 +152,13 @@ Two notes that matter in practice:
 
 If a script error ever happens, its message, line and character are written to `Documents\BO1Zombies\launcher-error.txt` as well as shown in the usual dialog, so a report does not have to rely on a screenshot of the line number.
 
-The minimum-players box is a soft gate: `bo1_expectedplayers` is the exact connected count the round waits for (`src/qcommon/common.cpp:2408`, default 1), but with `task8shots` the join-freeze window can start the round with whoever is connected (see the `sp_minplayers` section below). There is no cvar for a strict "never start under N" rule.
+The minimum-players box is a real minimum for round 1. `bo1_roundminplayers` (`src/qcommon/common.cpp:2408`, default 1) is the count the round waits for, and the port answers `getnumexpectedplayers()` with the players that are fully in the level, never fewer than that minimum (`src/game_sp/g_scr_sp_players.cpp`), so the stock start gate is satisfied at 3 connected with a minimum of 1. Before, that comparison needed an exact match and three clients could wait out the whole window. `0` turns the minimum off. The join-freeze window is only the fallback for a group that never reaches the minimum.
 
 The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. All three windows are sized to their content (1120x1140 base for the join, 1120x1180 for the debug launcher, 1540x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
 
 ## How the launchers are built
 
-Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, client flags), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` 10, `bo1_expectedplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()`; everything else comes from the panels.
+Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, client flags), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` 10, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()`; everything else comes from the panels.
 
 | Launcher | Covers |
 |---|---|
@@ -211,9 +211,9 @@ sm_enable 0
 
 ## `sp_minplayers`?
 
-It does not exist here. `party_minplayers` is registered (`src/game_mp/pregame.cpp:84-95`, default 2) but belongs to the MP pregame, not the zombies start gate. The actual gate is `bo1_expectedplayers` (`src/qcommon/common.cpp:2402-2408`, default 1): the round starts when the number of connected players equals that exact value. The **Minimum players** box exists to set this count quickly.
+It does not exist here. `party_minplayers` is registered (`src/game_mp/pregame.cpp:84-95`, default 2) but belongs to the MP pregame, not the zombies start gate. The actual gate is `bo1_roundminplayers` (`src/qcommon/common.cpp:2402-2408`, default 1): the round starts when at least that many players are fully connected. The **Minimum players** box exists to set this count quickly, and `0` turns the minimum off.
 
-With `task8shots` loaded, a join window gives a group time to connect: once the first player joins, `bo1_join_freeze_ms` (default 20000 ms) is the window, and the round then starts with whoever is connected; the mod lowers `bo1_expectedplayers` to the connected count and sets `all_players_connected` (`mods/task8shots/maps/task8shots/_shots.gsc:856-963`). `bo1_join_freeze_ms 0` switches back to the legacy `task8_connect_timeout_ms` timer (default 30000 ms). There is no existing cvar for a strict "never start before N players" rule.
+With `task8shots` loaded, a join window gives a group time to connect: once the first player joins, `bo1_join_freeze_ms` (default 20000 ms) is the window, and the round then starts with whoever is connected; the mod lowers `bo1_roundminplayers` to the connected count and sets `all_players_connected` (`mods/task8shots/maps/task8shots/_shots.gsc`). The window is only the fallback: a group of at least `bo1_roundminplayers` fully connected players ends it at once, even if more clients are still joining. `bo1_join_freeze_ms 0` switches back to the legacy `task8_connect_timeout_ms` timer (default 30000 ms). A strict "never start before N players" rule is `bo1_strict_wait 1` (see `mods/README.md`).
 
 ## Manual commands (equivalent to the launchers)
 
@@ -222,7 +222,7 @@ These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t
 Host, straight into a map:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_expectedplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
 Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype`.

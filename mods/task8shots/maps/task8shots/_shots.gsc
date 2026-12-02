@@ -73,7 +73,7 @@
 //    scoreboard drew). task8_spawn now waits at most task8_connect_timeout_ms
 //    (default 30 s, restarted whenever a new player joins) and then continues
 //    with the connected players: it logs "task8_spawn_timeout" with the missing
-//    Player N names, lowers bo1_expectedplayers to the connected count (the
+//    Player N names, lowers bo1_roundminplayers to the connected count (the
 //    retail all_players_connected() compares getnumconnectedplayers()), raises
 //    "all_players_connected" itself and, if needed, "all_players_spawned" (the
 //    introscreen fade-in gate) 15 s later. "task8_wait" logs the wait every 5 s.
@@ -83,9 +83,13 @@
 //    (default 20000) for the rest of the group, then starts round 1 with the
 //    connected players. Players already inside the window start round 1
 //    together; a later joiner goes through kbcoop's late-join spectator path.
-//    The retail all_players_connected flag still ends the wait early when the
-//    full bo1_expectedplayers group is in, so a complete group starts at once.
-//    One player alone starts round 1 when the window expires (no deadlock).
+//    The retail all_players_connected flag ends the wait earlier: the port
+//    answers getnumexpectedplayers() with the clients that are fully in, never
+//    fewer than bo1_roundminplayers (g_scr_sp_players.cpp), so the stock exact
+//    comparison is true as soon as the minimum is fully connected, even while
+//    more clients are still joining (issue #2). bo1_roundminplayers 0 = no
+//    minimum, and then the counts always agree. One player alone starts round 1
+//    when the window expires (no deadlock).
 //    "task8_join_window" logs open / expired / closed / legacy_timeout.
 //    Explicit bo1_join_freeze_ms 0 restores the 1b timer behaviour; a larger
 //    value (e.g. 120000) covers slow 10-client loads in Task 8/9-style runs.
@@ -93,10 +97,10 @@
 // 1d) STRICT EXPECTED-PLAYER GATE (Task 55): bo1_strict_wait 1 replaces 1b/1c
 //    with a real gate for a controlled group. There is no window and no
 //    timeout: task8_spawn waits until getplayers().size reaches
-//    bo1_expectedplayers or the retail all_players_connected flag is raised.
-//    The mod does not lower bo1_expectedplayers and does not raise the flag in
+//    bo1_roundminplayers or the retail all_players_connected flag is raised.
+//    The mod does not lower bo1_roundminplayers and does not raise the flag in
 //    this wait. Two admin escapes are polled every 50 ms: lowering
-//    bo1_expectedplayers on the dedicated console to the connected count (the
+//    bo1_roundminplayers on the dedicated console to the connected count (the
 //    loop re-reads the dvar every poll), or `set task8_strict_force 1`.
 //    task8_strict_wait_ms > 0 bounds the gate; when it expires the 1b timeout
 //    path runs (lower expected, raise the flag, start). "task8_strict_wait"
@@ -112,10 +116,11 @@
 //    restart only; task8_spawn then waits for the reconnected batch, logs
 //    "task8_join_window restart t=... n=.../... freeze_ms=... skipped=1" and raises
 //    "all_players_connected" once for the level instead of opening the join window.
-//    Without it retail all_players_connected() never matches n=9 against a launcher's
-//    bo1_expectedplayers 1, and the 120 s bo1_join_freeze_ms parks every client in the
-//    pre-round spectator/black state (owner: "server failed black screen"). The normal
-//    first-join window and bo1_expectedplayers are unchanged (bo1_level_restart 0).
+//    Without it the restarted level re-opens the join window, and the 120 s
+//    bo1_join_freeze_ms parks every client in the pre-round spectator/black
+//    state (owner: "server failed black screen"). The branch also raises the
+//    flag after the batch, so difficulty_init sees every player. The normal
+//    first-join window and bo1_roundminplayers are unchanged (bo1_level_restart 0).
 //
 // 2) DISTINCT WALK DIRECTIONS (Task 54) - players sharing a struct face outward
 //    along their ring offset (2*pi*k/cnt + the struct's own yaw), so the
@@ -793,8 +798,8 @@ task8_report()
 // Zombie-pressure bug fix (live 6-player run, 2026-11-25): the round spawner
 // (_zombiemode::round_spawning) spawns one zombie, waits the spawn delay and then
 // calls maps\_utility::wait_network_frame(). That function waits for the level
-// notify "snapacknowledged" whenever NumRemoteClients() is true (it is: the party
-// size from bo1_expectedplayers), and THIS PORT NEVER RAISES THAT NOTIFY
+// notify "snapacknowledged" whenever NumRemoteClients() is true (it is in a
+// multi-player game: the port reports the party in the level), and THIS PORT NEVER RAISES THAT NOTIFY
 // (scr_const.snapacknowledged is declared in scr_const.cpp, no Scr_Notify calls
 // it). Result: exactly ONE zombie per round in every multi-player run (measured:
 // task8_zombies zt=12 ec=1 for 50+ s). Raising the notify every 50 ms makes the
@@ -998,7 +1003,7 @@ task8_spawn()
 	// player for task8_connect_timeout_ms, default 30 s) trips it. On the stall:
 	//   - log task8_spawn_timeout with the expected/connected counts and the
 	//     missing Player N names,
-	//   - lower bo1_expectedplayers to the connected count, because retail
+	//   - lower bo1_roundminplayers to the connected count, because retail
 	//     _load_common::all_players_connected() compares getnumconnectedplayers()
 	//     (CA_ACTIVE clients only) with getnumexpectedplayers(),
 	//   - flag_set( "all_players_connected" ) so the retail waiters continue
@@ -1008,14 +1013,16 @@ task8_spawn()
 	// A client that reconnects later can still late-join through kbcoop.
 	// FIRST-JOIN FREEZE / JOIN WINDOW (Task 11b Part A): once the first player has joined an empty
 	// server, give a group bo1_join_freeze_ms (default 20000) to connect together, then start round 1
-	// with whoever is in. The retail all_players_connected flag still wins when the expected group
-	// fills first (a full 10-player group is not delayed by the window). With explicit
+	// with whoever is in. The retail all_players_connected flag opens the gate as soon as at
+	// least bo1_roundminplayers players are fully in, even when more clients are still joining
+	// (issue #2: the port answers getnumexpectedplayers() with the party in the level). With
+	// explicit
 	// bo1_join_freeze_ms 0 the old task8_connect_timeout_ms behaviour is kept (timer restarts on
 	// every new join). A player that joins after the window expired is a kbcoop late joiner and
 	// spectates until the next round; one player alone can therefore never deadlock the lobby.
-	expected = GetDvarInt( "bo1_expectedplayers" );
-	if ( expected < 1 )
-		expected = 1;
+	// Raw value: 0 is the documented "no minimum" and must stay 0 here, or the timeout path
+	// would restore 1 after lowering the party for a group that never filled.
+	expected = GetDvarInt( "bo1_roundminplayers" );
 	configured_expected = expected;
 	tmo = GetDvarInt( "task8_connect_timeout_ms" );
 	if ( tmo <= 0 )
@@ -1027,9 +1034,9 @@ task8_spawn()
 		freeze = 0;
 	// STRICT EXPECTED-PLAYER GATE (Task 55, header 1d). bo1_strict_wait 1 replaces
 	// the window/timer above with a real gate: wait for getplayers().size >= the
-	// live bo1_expectedplayers or the retail all_players_connected flag. Nothing
+	// live bo1_roundminplayers or the retail all_players_connected flag. Nothing
 	// is lowered and the flag is not raised during this wait. The two admin
-	// escapes are polled every 50 ms: the console lowering bo1_expectedplayers to
+	// escapes are polled every 50 ms: the console lowering bo1_roundminplayers to
 	// the connected count, or `set task8_strict_force 1`. task8_strict_wait_ms > 0
 	// bounds the gate and then uses the timeout path below. Bo1_strict_wait 0
 	// keeps 1b/1c byte-for-byte.
@@ -1050,12 +1057,10 @@ task8_spawn()
 	// AND on a restart (measured: t=201800 n=0, first 50 ms poll t=201900 n=9). The engine
 	// publishes bo1_level_restart=1 only for the fast restart, so no timer/player count can
 	// mistake a genuine first join for a restart. Without this, the restarted level re-opens
-	// the join window: no client reconnects from the network, retail
-	// _load_common::all_players_connected() waits for getnumconnectedplayers() ==
-	// getnumexpectedplayers() (9 vs the launcher's bo1_expectedplayers 1 never matches), and
-	// the 120 s bo1_join_freeze_ms parks every client in the pre-round spectator state - the
-	// owner's "server failed black screen". Wait for the reconnected batch, raise the retail
-	// gate once for this level, and start the round with the clients that are already in.
+	// the join window: no client reconnects from the network, so the window parks every client
+	// in the pre-round spectator state for the 120 s bo1_join_freeze_ms - the owner's "server
+	// failed black screen". Wait for the reconnected batch, raise the retail gate once for this
+	// level, and start the round with the clients that are already in.
 	restart = GetDvarInt( "bo1_level_restart" );
 	restart_n = 0;
 	if ( restart != 0 )
@@ -1106,7 +1111,7 @@ task8_spawn()
 			}
 			// The dedicated console can lower the party at any time: read the dvar
 			// on every poll, not the value captured at arm time.
-			expnow = GetDvarInt( "bo1_expectedplayers" );
+			expnow = GetDvarInt( "bo1_roundminplayers" );
 			if ( expnow < 1 )
 				expnow = 1;
 			if ( task8_flag_on( "all_players_connected" ) )
@@ -1245,19 +1250,19 @@ task8_spawn()
 			+ " window_start=" + window_start + " freeze_ms=" + freeze
 			+ " restore_expected=" + configured_expected );
 		if ( players.size > 0 )
-			SetDvar( "bo1_expectedplayers", "" + players.size );
+			SetDvar( "bo1_roundminplayers", "" + players.size );
 		flag_set( "all_players_connected" );
 		// The lowered party size is only needed for the current gate. Restore the configured
 		// group size at once, or the next game (after the empty-server map restart) would start
 		// as soon as ONE client connects and every other player would be a late joiner.
-		// Exception (Task 55 strict): when the admin lowered bo1_expectedplayers on the server
+		// Exception (Task 55 strict): when the admin lowered bo1_roundminplayers on the server
 		// console to break the strict gate, that value is deliberate and stays.
 		restore_ok = true;
 		if ( strict != 0 && strict_reason == "lowered" )
 			restore_ok = false;
 		if ( configured_expected > players.size && restore_ok )
 		{
-			SetDvar( "bo1_expectedplayers", "" + configured_expected );
+			SetDvar( "bo1_roundminplayers", "" + configured_expected );
 			SetDvar( "task8_spawn_timeout", "restored_expected t=" + GetTime()
 				+ " value=" + configured_expected + " n=" + players.size );
 		}
@@ -1265,7 +1270,7 @@ task8_spawn()
 	}
 
 	players = getplayers();
-	want = GetDvarInt( "bo1_expectedplayers" );
+	want = GetDvarInt( "bo1_roundminplayers" );
 	if ( want < 1 )
 		want = players.size;
 	t0 = GetTime();

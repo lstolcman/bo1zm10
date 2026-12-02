@@ -155,6 +155,41 @@ static void G_f_getnumconnectedplayers()
     Scr_AddInt(count, SCRIPTINSTANCE_SERVER);
 }
 
+// zombies: the party a zombies level is for = the clients that are IN the level, never fewer than
+// bo1_roundminplayers. Stock _load_common::all_players_connected() compares
+// getnumconnectedplayers() == getnumexpectedplayers(), so returning the connected count once the
+// minimum is in turns that exact test into "at least the minimum". That is the fix for issue #2:
+// three clients against a minimum of one used to be 3 != 1, and the only exit was the join window.
+// A client that is still connecting (CS_CONNECTED / CS_CLIENTLOADING) is not counted, so a joining
+// player never satisfies the gate early. bo1_roundminplayers 0 = no minimum: the two counts are
+// always equal. The front-end map keeps its own branch in getnumexpectedplayers, because a menu is
+// not a round.
+static int BO1_PartySize()
+{
+    const int minPlayers = Dvar_GetInt("bo1_roundminplayers");
+    int connected = 0;
+    for (int i = 0; i < level.maxclients; ++i)
+    {
+        // Same rule as getnumconnectedplayers(): CS_ACTIVE plus the CA_ACTIVE connect state the
+        // client reports after it parsed its first snapshot.
+        const client_t *cl = &svs.clients[i];
+        if (cl->header.state == CS_ACTIVE && cl->connectState == 10 /*CA_ACTIVE*/)
+            ++connected;
+    }
+    const int party = connected > minPlayers ? connected : minPlayers;
+    // Evidence, change-only (same style as bo1_getconnected): the two numbers the stock start gate
+    // compares. min=1, three players in the level -> party=3, which is the issue #2 fix.
+    static int lastParty = -1;
+    static int lastMin = -1;
+    if (party != lastParty || minPlayers != lastMin)
+    {
+        lastParty = party;
+        lastMin = minPlayers;
+        Com_Printf(15, "bo1_getexpected party=%d min=%d connected=%d\n", party, minPlayers, connected);
+    }
+    return party;
+}
+
 static bool SP_IsFrontendMap()
 {
     // SP 0x00684eb0: this is a frontend-map test, not a zombiemode test.
@@ -166,10 +201,10 @@ static bool SP_IsFrontendMap()
 static void G_f_getnumexpectedplayers()
 {
     // zombies: the SP front end is a menu map, not a round. Only the local client that shows the
-    // menu spawns there, so bo1_expectedplayers (the co-op party/round count, default 4) must not
-    // be honoured here: spawnPlayer's synchronize_players compares it with
+    // menu spawns there, so bo1_roundminplayers (the minimum for a zombies round, default 1) must
+    // not be honoured here: spawnPlayer's synchronize_players compares it with
     // getnumconnectedplayers and then waits for all_players_connected, which needs the same two
-    // counts to match. With the default 4 the front end waited for 3 players that never join it,
+    // counts to match. A larger value left the front end waiting for players that never join it,
     // never spawned, and stayed on a black screen with no menu (2026-11-26). Count the front
     // end's own clients instead; 1 before the local client is CON_CONNECTED keeps the count
     // non-zero, so all_players_connected can still reach 1 == 1.
@@ -184,43 +219,23 @@ static void G_f_getnumexpectedplayers()
         Scr_AddInt(frontendCount > 0 ? frontendCount : 1, SCRIPTINSTANCE_SERVER);
         return;
     }
-    // zombies: bo1_expectedplayers is the party count retail reads from Party_CountMembers
-    // (SP 0x005ae190), which KB has not ported: with it set, 10-player rounds scale and the
-    // onlinegame/systemlink branch below is no longer reached from a co-op game.
-    const int expected = Dvar_GetInt("bo1_expectedplayers");
-    if (expected > 0)
-    {
-        Scr_AddInt(expected, SCRIPTINSTANCE_SERVER);
-        return;
-    }
-    if (Dvar_GetBool("onlinegame") || Dvar_GetBool("systemlink"))
-    {
-        // SP uses max(Party_CountMembers(&g_partyData), 1) here. KB has no party implementation.
-        Scr_Error("getnumexpectedplayers: SP party count is not ported (SP 0x005ae190)", false);
-        return;
-    }
-    int count = 0;
-    for (int i = 0; i < level.maxclients; ++i)
-    {
-        if (svs.clients[i].header.state > CS_ZOMBIE)
-            ++count;
-    }
-    Scr_AddInt(count, SCRIPTINSTANCE_SERVER);
+    // zombies: bo1_roundminplayers is the minimum players a zombies round waits for. Stock
+    // all_players_connected() compares this value with getnumconnectedplayers(), so reporting the
+    // party in the level (never below the minimum) makes that exact comparison an "at least" test.
+    // Retail read the party count from Party_CountMembers (SP 0x005ae190); KB has no party, so the
+    // same value is the party. bo1_roundminplayers 0 answers the connected count, so the gate is
+    // always satisfied.
+    Scr_AddInt(BO1_PartySize(), SCRIPTINSTANCE_SERVER);
 }
 
 // zombies: numremoteclients (SP 0x00642850).
 static void G_f_numremoteclients()
 {
-    int count = 0;
-    // zombies: bo1_expectedplayers is the party the round is started for (retail:
-    // max(Party_CountMembers(&g_partyData), 1) - 1, SP 0x005ae190). KB has no party: the dvar
-    // is the party, so a 10-player round reports 9 remote clients, as SP would for a full party.
-    const int partyMembers = Dvar_GetInt("bo1_expectedplayers");
-    if (partyMembers > 0)
-    {
-        count = (partyMembers > 1 ? partyMembers : 1) - 1;
-    }
-    Scr_AddInt(count, SCRIPTINSTANCE_SERVER);
+    // zombies: retail returns max(Party_CountMembers(&g_partyData), 1) - 1 (SP 0x005ae190). KB has
+    // no party: the party is the clients in the level, never below bo1_roundminplayers, so a
+    // 10-player round reports 9 remote clients and three players against a minimum of one report 2
+    // (zombie scaling and wait_network_frame follow the players who are actually in).
+    Scr_AddInt(BO1_PartySize() - 1, SCRIPTINSTANCE_SERVER);
 }
 
 // zombies: issaverecentlyloaded (SP 0x007fb020). KB has no SP save loading; solo starts fresh.
