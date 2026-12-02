@@ -92,7 +92,8 @@ the canonical `BO1Zombies.exe` after the relink.
 
 - The main menu is still the retail 3D TV UI; the fallback only covers a
   missing menu, not a broken 3D render.
-- `bo1_pureclient` clients still do not load the SP front end on disconnect
-  (unchanged; they need a host).
+- The `bo1_pureclient` limitation that was listed here is fixed on 2026-12-03
+  (issue #4). A pure client now loads the SP front end on disconnect; see
+  `docs/bug-pureclient-disconnect-menu.md`.
 - The Task 21 package (`2026-11-26-16-43-48-0b329ed`) predates this fix and
   the new `task10lobby.iwd`; a repackage is needed to ship it.
