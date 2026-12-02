@@ -171,7 +171,7 @@ const dvar_t *bo1_skip_press_any_key; // Task 43: open main_text at boot instead
 const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = retail cg_fov handling)
 const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes the player config (restart test)
 const dvar_t *bo1_pureclient; // zombies: headless client without a local (listen) server; joins a remote server via +connect
-const dvar_t *bo1_expectedplayers; // zombies: the party size the round is started for (retail: SP party count)
+const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (0 = no minimum)
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
 const dvar_t *zombietron;
@@ -2398,14 +2398,17 @@ void Com_InitDvars()
     // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to
     // "localhost" after a +connect to a remote server. The client joins the remote server it is told to.
     bo1_pureclient = _Dvar_RegisterBool("bo1_pureclient", 0, 0x10u, "zombies: headless client without a local server (joins a remote one via +connect)");
-    // zombies: the party size the round is started for. Retail reads it from the SP party
-    // (Party_CountMembers, SP 0x005ae190) in getnumexpectedplayers / numremoteclients; KB has no
-    // party, so the dvar stands in for it. Default 1: a bare launch (and Play.bat) is solo; the
-    // launchers pass the party size (4 is the retail co-op lobby size, 10 for 10-player co-op; the
-    // engine client arrays are 32 wide, sv_maxclients 30 / com_maxclients 32). A larger default left
-    // a solo run waiting for party members that never joined (spawnPlayer's synchronize_players:
-    // no spawn, black screen / no menu).
-    bo1_expectedplayers = _Dvar_RegisterInt("bo1_expectedplayers", 1, 1, 32, 0, "zombies: player count the round is started for (retail: SP party); the launchers set it (1 solo, 10 for 10-player co-op)");
+    // zombies: minimum players to start a round. The stock start gate
+    // (_load_common::all_players_connected) compares getnumconnectedplayers() with
+    // getnumexpectedplayers(), and the port answers both (g_scr_sp_players.cpp); the second one
+    // returns the party in the level, never fewer than this minimum, so the exact comparison
+    // becomes "at least the minimum". 0 turns the minimum off (the two counts always agree).
+    // Default 1: a bare launch (and Play.bat) is solo; the launchers set it from the "Minimum
+    // players" box (1 solo, 10 for 10-player co-op; the engine client arrays are 32 wide,
+    // sv_maxclients 30 / com_maxclients 32). A larger default left a solo run waiting for party
+    // members that never joined (spawnPlayer's synchronize_players: no spawn, black screen / no
+    // menu).
+    bo1_roundminplayers = _Dvar_RegisterInt("bo1_roundminplayers", 1, 0, 32, 0, "zombies: minimum players to start a round (0 = no minimum); the party size follows the connected players");
     // Task 35: marker for a map command that a script (not the user at the console) queued - the solo
     // menu start, campaign/game-over changelevel and the empty-server auto reload. SV_Map_f consumes it
     // (sets it back to 0) and then keeps the current session type instead of treating the map as a new

@@ -430,7 +430,7 @@ task7_spawn()
 	flag_wait( "all_players_connected" );
 
 	players = getplayers();
-	want = GetDvarInt( "bo1_expectedplayers" );
+	want = GetDvarInt( "bo1_roundminplayers" );
 	if ( want < 1 )
 		want = players.size;
 	t0 = GetTime();
