@@ -46,6 +46,7 @@
 #include <live/live_steam.h>
 #include <qcommon/legacyhacks.h>
 #include "cl_main_pc_mp.h"
+#include "bo1_masterlist.h"
 #include <DynEntity/DynEntity_client.h>
 #include <client/cl_cin.h>
 #include "cl_input_mp.h"
@@ -4780,6 +4781,11 @@ void __cdecl CL_ResetStats_f()
 void __cdecl CL_Init(int localClientNum)
 {
     Com_Printf(14, "----- Client Initialization -----\n");
+
+    // Issue #21: bo1_master_test / bo1_serverlist and the on-demand master
+    // refresh live in client_mp/bo1_masterlist.cpp. Register once, before the
+    // startup command buffer runs.
+    BO1_MasterList_Init();
 
     CL_ClearState(localClientNum);
 

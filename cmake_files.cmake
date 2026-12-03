@@ -522,6 +522,8 @@ set(CLIENT_FILES
 
 # ----- src/client_mp -----
 set(SRC_CLIENT_MP
+	"${SRC_DIR}/client_mp/bo1_masterlist.cpp"
+	"${SRC_DIR}/client_mp/bo1_masterlist.h"
 	"${SRC_DIR}/client_mp/cl_cgame_mp.cpp"
 	"${SRC_DIR}/client_mp/cl_cgame_mp.h"
 	"${SRC_DIR}/client_mp/cl_input_mp.cpp"
