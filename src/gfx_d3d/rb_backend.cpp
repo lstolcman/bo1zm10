@@ -5222,6 +5222,12 @@ static void RB_BO1FocusLossFrame(HRESULT presentHr)
     s_bo1FocusPhase = 2;
 }
 
+// issue #6: true while the render thread holds CRITSECT_DBHASH for a remote screen update (the loading screen).
+// RB_SwapBuffers releases that lock for the Present call so a stalled driver wait cannot starve the loading thread.
+static bool s_bo1RemoteUpdateHoldsDbHash;
+
+extern const dvar_t *bo1_remote_render;
+
 void RB_SwapBuffers()
 {
     unsigned __int8 stereoActivated; // [esp+2Fh] [ebp-2Dh] BYREF
@@ -5245,7 +5251,23 @@ void RB_SwapBuffers()
         else if (Sys_IsHeadlessClient())
             hr = 0; // zombies (Task 16): no window is ever shown; see the comment below
         else
+        {
+            // Issue #6 (headed client, 2026-12-03): the remote screen update branch below holds CRITSECT_DBHASH
+            // while it draws the loading screen. A Present inside that window waited in the driver on a GPU fence
+            // that never retired (MEASURED: d3d9!CSwapChain::PresentMain -> DdBltLH -> Flush -> nvd3dum ->
+            // WaitForSingleObject) while CG_Init on the main thread waited for the same lock in
+            // DB_FindXAssetHeader <- FX_Register, so the server timed the client out with "state was 4". The frame
+            // is already submitted at this point, so drop the database lock for the Present call only and take it
+            // back afterwards. PresentEx + D3DPRESENT_DONOTWAIT is not an option: this device/driver rejects it
+            // with D3DERR_INVALIDCALL (-2005530516, a fatal "Direct3DDevice9::Present failed" popup), and skipping
+            // Present starves the driver's frame ring until Lock on a vertex buffer fails.
+            const bool bo1DropsDbHash = s_bo1RemoteUpdateHoldsDbHash;
+            if (bo1DropsDbHash)
+                Sys_LeaveCriticalSection(CRITSECT_DBHASH);
             hr = dx.windows[dx.targetWindowIndex].swapChain->Present(0, 0, 0, 0, 0);
+            if (bo1DropsDbHash)
+                Sys_EnterCriticalSection(CRITSECT_DBHASH);
+        }
         if ( bo1Perf )
             RB_BO1PresentEnd(bo1PresentStart);
         // zombies: a headless client's 9Ex swap chain (r_init.cpp) sits on a desktop that is never shown, so every
@@ -5255,7 +5277,10 @@ void RB_SwapBuffers()
         // and the render thread held CRITSECT_DBHASH around the remote screen update), which stalled the client
         // load until the server timed it out. Nothing can see a headless client's frames - its screenshots read
         // the back buffer directly (r_screenshot.cpp GetBackBuffer/GetRenderTargetData) - so skip Present there.
-        // Headed clients still Present exactly as before.
+        //
+        // Issue #6: a headed client hit the same block while it loaded a map, because the remote screen update
+        // holds CRITSECT_DBHASH and the main thread needs that same lock to load assets. The present branch above
+        // releases the lock for the Present call only; the comment there has the measured stacks.
         if ( hr == S_PRESENT_OCCLUDED && Sys_IsHeadlessClient() )
             hr = 0;
         if ( !hr && RB_BO1TestLostDeviceBegin() )
@@ -5906,18 +5931,35 @@ void     RB_RenderThread(unsigned int threadContext)
             r_glob.isRenderingRemoteUpdate = 1;
             do
             {
+                const int bo1FrameStart = Sys_Milliseconds();
                 R_StreamAlloc_Lock();
                 R_StreamUpdate_ProcessFileCallbacks();
                 R_StreamAlloc_Unlock();
                 RB_Resource_Update(8);
                 if ( Sys_TryEnterCriticalSection(CRITSECT_DBHASH) )
                 {
-                    SCR_UpdateScreen();
+                    // issue #6 test switch: bo1_remote_render 0 stops the render thread from drawing/presenting the
+                    // loading screen for the length of the load, so it cannot block in the driver while the loading
+                    // thread creates device resources. The last frame stays on screen.
+                    if ( !bo1_remote_render || bo1_remote_render->current.enabled )
+                    {
+                        s_bo1RemoteUpdateHoldsDbHash = true;
+                        SCR_UpdateScreen();
+                        s_bo1RemoteUpdateHoldsDbHash = false;
+                    }
                     Sys_LeaveCriticalSection(CRITSECT_DBHASH);
                     if ( Sys_IsDatabaseReady() )
                         NET_Sleep(5u);
                 }
-                NET_Sleep(1u);
+                // Issue #6: this loop used to run at roughly 1 ms per iteration, so it presented the loading screen
+                // up to ~1000 times a second. MEASURED (headed client, t6h8): the D3D9Ex present fence occasionally
+                // never retired inside the driver (d3d9!Flush -> nvd3dum waiting on a semaphore with count 0), and
+                // the loading thread then waited forever in RB_Resource_Flush. Pace the loop like a normal frame so
+                // the driver queue cannot back up; the loading screen still updates at 60 fps.
+                {
+                    const int bo1FrameMs = Sys_Milliseconds() - bo1FrameStart;
+                    NET_Sleep(bo1FrameMs < 16 ? 16 - bo1FrameMs : 1u);
+                }
             }
             while ( r_glob.remoteScreenUpdateNesting );
             if ( !r_glob.isRenderingRemoteUpdate

@@ -171,6 +171,8 @@ const dvar_t *bo1_skip_press_any_key; // Task 43: open main_text at boot instead
 const dvar_t *bo1_mod_fov; // mod: field of view shared by every mode (0 = retail cg_fov handling)
 const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes the player config (restart test)
 const dvar_t *bo1_pureclient; // zombies: headless client without a local (listen) server; joins a remote server via +connect
+const dvar_t *bo1_loading_video; // zombies: play the map loading video (0 keeps the still loading art); issue #6 test switch
+const dvar_t *bo1_remote_render; // zombies: draw/present the loading screen from the render thread during a load (issue #6 test switch)
 const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (0 = no minimum)
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
@@ -2394,6 +2396,15 @@ void Com_InitDvars()
     // cfg would be ignored.
     bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
+    // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
+    // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the
+    // driver, so 0 keeps the still loading art and skips the video entirely (the headless path always does this).
+    bo1_loading_video = _Dvar_RegisterBool("bo1_loading_video", 1, 0, "zombies: play the map loading video (0 keeps the still loading art instead)");
+    // Issue #6: during a map load the render thread draws and presents the loading screen in a remote screen update
+    // while the loading thread creates device resources. Those D3D9 calls sometimes wait forever inside the driver
+    // (MEASURED: Present -> Flush -> nvd3dum on a semaphore that never retires). 0 keeps the last frame on screen and
+    // stops the render thread from touching the device until the load ends.
+    bo1_remote_render = _Dvar_RegisterBool("bo1_remote_render", 1, 0, "zombies: render the loading screen from the render thread during a map load (0 keeps the last frame)");
     // zombies: with bo1_pureclient a headless -Client run is a client only - no local (listen) server, so no
     // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to
     // "localhost" after a +connect to a remote server. The client joins the remote server it is told to.
@@ -3039,9 +3050,9 @@ static void Com_StartMapLoadCinematic(const char *mapName)
     // render thread blocks in IDirect3DTexture9::LockRect while the main thread blocks in CreateVertexBuffer
     // (R_LoadWorld) or waits for the resource lock in DB_EnumXAssets, so the client never reaches CA_ACTIVE. Keep
     // the still loading art instead. Headed clients still play the video exactly as before.
-    if (Sys_IsHeadless())
+    if (Sys_IsHeadless() || (bo1_loading_video && !bo1_loading_video->current.enabled))
     {
-        Com_Printf(16, "headless: not playing the loading video '%s_load' (no window); keeping the still loading art\n",
+        Com_Printf(16, "not playing the loading video '%s_load' (bo1_loading_video 0 or headless); keeping the still loading art\n",
             mapName);
         return;
     }

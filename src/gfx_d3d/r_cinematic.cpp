@@ -145,25 +145,27 @@ void __cdecl R_CinematicInitSound(const _GUID *guid)
 // the resource queue lock. MEASURED (t16-diag-p, Player 6): LockRect itself blocked there (EIP in ntdll, return
 // address after IDirect3DTexture9::LockRect) while the main thread held CRITSECT_DBHASH in DB_EnumXAssets and
 // waited for that resource lock in RB_Resource_CallbackParam (R_FinishLoadingModels) - the client never finished
-// CG_Init and the server timed it out. A headless client has no visible loading video, so its plane lock must never
-// wait: D3DLOCK_DONOTWAIT returns D3DERR_WASSTILLDRAWING instead of blocking and the plane is skipped. Every headed
-// run keeps the retail D3DLOCK_DISCARD-only flags.
+// CG_Init and the server timed it out.
+//
+// Issue #6 (headed client, 2026-12-03): the same stack on a headed client. The render thread held the resource
+// lock in LockRect and waited in the driver on a GPU fence semaphore (count 0, 1 s timeouts), while the main
+// thread spun in Sys_LockWrite and never pumped a message, so Windows showed "Not responding". Task 16 believed
+// the stall was headless only because a headed client keeps a visible window. It is not. The plane lock must
+// never wait on any client: D3DLOCK_DONOTWAIT returns D3DERR_WASSTILLDRAWING instead of blocking and the plane is
+// skipped, which leaves the previous video frame on screen for that frame.
 static void R_Cinematic_UnlockBinkPlane(IDirect3DTexture9 *texture, const BINKPLANE *plane, int width, int height)
 {
     _D3DLOCKED_RECT lr;
     HRESULT hr;
     int i;
     unsigned int lockFlags = 0x2000u; // D3DLOCK_DISCARD
-    unsigned int lockStart = 0;
+    unsigned int lockStart;
 
     if (!texture || !plane || !plane->Buffer || width <= 0 || height <= 0)
         return;
     memset(&lr, 0, sizeof(lr));
-    if (Sys_IsHeadless())
-    {
-        lockFlags |= 0x4000u; // D3DLOCK_DONOTWAIT
-        lockStart = Sys_Milliseconds();
-    }
+    lockFlags |= 0x4000u; // D3DLOCK_DONOTWAIT: never block the render thread while it holds the resource lock
+    lockStart = Sys_Milliseconds();
     hr = texture->LockRect(0, &lr, 0, lockFlags);
     if (hr < 0 || !lr.pBits)
     {
@@ -177,8 +179,10 @@ static void R_Cinematic_UnlockBinkPlane(IDirect3DTexture9 *texture, const BINKPL
                     "the loading video frame is dropped\n",
                     Sys_Milliseconds() - lockStart, lockFlags, (unsigned int)hr);
             else
-                Com_PrintWarning(8, "Unlock_Bink_textures2: LockRect failed (0x%08X); skipping the Bink plane copy\n",
-                    (unsigned int)hr);
+                Com_PrintWarning(8,
+                    "Unlock_Bink_textures2: LockRect skipped after %u ms (flags 0x%X, hr 0x%08X); "
+                    "the video frame is dropped\n",
+                    Sys_Milliseconds() - lockStart, lockFlags, (unsigned int)hr);
         }
         return;
     }
