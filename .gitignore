@@ -433,4 +433,6 @@ __BO1Zombies
 
 # debug build output copied next to the launchers by dist\_COMPILE_DEBUG.bat
 /dist/game/
+/dist/gamer/
+/dist/gamed/
 /dist/pluto_t5_full_game/
