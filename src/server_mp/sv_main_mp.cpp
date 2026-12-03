@@ -1704,6 +1704,9 @@ int __cdecl SV_Frame(int controllerIndex, int msec)
             return msec;
         SV_EmptyResetCheck();
         SV_BO1UpdateWaitNames();
+        // Issue #21: announce the running server to the configured masters. The call
+        // only formats the record and queues the POSTs through the HTTP worker thread.
+        BO1_MasterHeartbeat_Frame();
         if ( !sv_pure->current.enabled && fs_numServerIwds )
             FS_ShutdownServerIwdNames();
         if ( SV_CheckPaused() )

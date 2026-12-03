@@ -2401,6 +2401,16 @@ void Com_InitDvars()
     // cfg would be ignored.
     bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
+    // Issue #21: master server list. url1..url4 are the base URLs of the Cloudflare Worker
+    // (masterserver/cloudflare); the heartbeat appends /heartbeat. Flag 0x1 is archive, so a
+    // 'set bo1_master_url1' survives the exit-time config.cfg rewrite. Registered here, before
+    // config.cfg runs (Com_StartupConfigs at common.cpp:2038), so a cfg line is applied.
+    _Dvar_RegisterString("bo1_master_url1", (char *)"", 1u, "Master server base URL 1 (empty = unused)");
+    _Dvar_RegisterString("bo1_master_url2", (char *)"", 1u, "Master server base URL 2 (empty = unused)");
+    _Dvar_RegisterString("bo1_master_url3", (char *)"", 1u, "Master server base URL 3 (empty = unused)");
+    _Dvar_RegisterString("bo1_master_url4", (char *)"", 1u, "Master server base URL 4 (empty = unused)");
+    // Seconds between heartbeats. The Worker prunes a row after 900 s, so keep the default well below that.
+    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 1, 86400, 1u, "Seconds between master server heartbeats");
     // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
     // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the
     // driver, so 0 keeps the still loading art and skips the video entirely (the headless path always does this).
