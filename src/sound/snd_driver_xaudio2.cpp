@@ -32,6 +32,12 @@ char sd_xa2_device_guids[16][256];
 // Task 22 follow-up: the list index of the endpoint Windows has as the default multimedia
 // device. Kept only for the "saved device overrides the Windows default" log line.
 static int s_sdXAudio2WindowsDefaultListIndex = -1;
+// Issue 1: bo1_snd_devscan_trace makes every quiet scan print its cadence line. The failure
+// flags keep a repeated scan failure from flooding the log.
+static const dvar_t *s_sdDevscanTrace;
+static bool s_sdQuietScanFailedLogged;
+static bool s_sdQuietDetailFailLogged;
+static bool s_sdLastCapped;
 
 unsigned int g_xaudio27 = 1;
 const int sd_max_num_devices = 16;
@@ -610,6 +616,10 @@ bool __cdecl SD_XAudio2Init()
     // The dvar and the device list survive an SND restart; only register them once.
     if ( !sd_xa2_num_devices )
         sd_xa2_num_devices = _Dvar_RegisterInt("sd_xa2_num_devices", 0, 0, 16, 0, "Number of xaudio2 devices");
+    // Issue 1: every quiet Options -> Sound rescan prints one cadence line when this is on.
+    if ( !s_sdDevscanTrace )
+        s_sdDevscanTrace = _Dvar_RegisterBool("bo1_snd_devscan_trace", false, 0,
+            "Log every Options -> Sound device rescan - measurement only");
     // Enumerates on the first start and rescans on every snd_restart, so a device that was
     // plugged in (or unplugged) since the last start is reflected without an engine restart.
     SD_XAudio2EnumerateDevices();
@@ -729,7 +739,114 @@ static int SD_FindListIndexByName(const char *name, int count)
     return -1;
 }
 
-char __cdecl SD_XAudio2EnumerateDevices()
+// Issue 1: pure array-based resolver, shared by the full rescan and the quiet menu refresh.
+// Exact GUID text first, then the display name (exact, then the truncated prefix the menu
+// wrote), then the caller's fallback. Each dvar passes its own identity, so a dvar never
+// inherits another dvar's device through the name chain.
+static int SD_BO1ResolveDeviceIndex(const char *guidText, const char *name,
+    const char *const *newGuids, const char *const *newNames, int newCount, int fallbackIndex)
+{
+    int len;
+
+    if ( guidText && guidText[0] )
+    {
+        for ( int i = 0; i < newCount; ++i )
+        {
+            if ( newGuids[i][0] && !I_stricmp(guidText, newGuids[i]) )
+                return i;
+        }
+    }
+    if ( name && name[0] )
+    {
+        for ( int i = 0; i < newCount; ++i )
+        {
+            if ( newNames[i][0] && !I_stricmp(name, newNames[i]) )
+                return i;
+        }
+        len = (int)strlen(name);
+        for ( int i = 0; i < newCount; ++i )
+        {
+            if ( newNames[i][0] && !I_strnicmp(name, newNames[i], len) )
+                return i;
+        }
+    }
+    if ( fallbackIndex >= 0 && fallbackIndex < newCount )
+        return fallbackIndex;
+    return -1;
+}
+
+// Issue 1: exercise the resolver on local synthetic tables, so add/remove/reorder coverage
+// needs no hardware and no live XAudio2 object.
+static void SD_BO1SelfTestCount(const char *name, bool ok, int *pass, int *total)
+{
+    ++*total;
+    if ( ok )
+    {
+        ++*pass;
+        Com_Printf(0, "bo1_snd_selftest: PASS %s\n", name);
+    }
+    else
+    {
+        Com_Printf(0, "bo1_snd_selftest: FAIL %s\n", name);
+    }
+}
+
+void SD_BO1RemapSelfTest()
+{
+    const char *sameGuids[] = { "{g1}", "{g2}", "{g3}" };
+    const char *sameNames[] = { "Speakers", "Headphones", "HDMI" };
+    const char *insertGuids[] = { "{g0}", "{g1}", "{g2}", "{g3}" };
+    const char *insertNames[] = { "USB", "Speakers", "Headphones", "HDMI" };
+    const char *removeGuids[] = { "{g2}", "{g3}" };
+    const char *removeNames[] = { "Headphones", "HDMI" };
+    const char *goneGuids[] = { "{g2}" };
+    const char *goneNames[] = { "Headphones" };
+    const char *splitGuids[] = { "{g1}", "{g2}", "{g3}" };
+    const char *splitNames[] = { "Speakers", "Headphones", "HDMI" };
+    const char *dupGuids[] = { "{ga}", "{gb}" };
+    const char *dupNames[] = { "Same", "Same" };
+    const char *truncGuids[] = { "", "" };
+    const char *truncNames[] = { "Headphones (Realtek High Definition Audio)",
+                                 "Speakers (Realtek High Definition Audio)" };
+    const char *emptyGuids[] = { "" };
+    const char *emptyNames[] = { "" };
+    bool both;
+    int pass, total;
+
+    pass = 0;
+    total = 0;
+    SD_BO1SelfTestCount("unchanged list keeps the selection",
+        SD_BO1ResolveDeviceIndex("{g2}", "Headphones", sameGuids, sameNames, 3, 0) == 1,
+        &pass, &total);
+    SD_BO1SelfTestCount("inserted device remaps by GUID",
+        SD_BO1ResolveDeviceIndex("{g2}", "Headphones", insertGuids, insertNames, 4, 0) == 2,
+        &pass, &total);
+    SD_BO1SelfTestCount("removed device before the selection",
+        SD_BO1ResolveDeviceIndex("{g2}", "Headphones", removeGuids, removeNames, 2, 0) == 0,
+        &pass, &total);
+    SD_BO1SelfTestCount("selected device removed falls back",
+        SD_BO1ResolveDeviceIndex("{g1}", "Speakers", goneGuids, goneNames, 1, 0) == 0,
+        &pass, &total);
+    both = SD_BO1ResolveDeviceIndex("{g1}", "Speakers", splitGuids, splitNames, 3, 0) == 0
+        && SD_BO1ResolveDeviceIndex("{g3}", "HDMI", splitGuids, splitNames, 3, 1) == 2;
+    SD_BO1SelfTestCount("engine and UI on different devices both remap", both, &pass, &total);
+    SD_BO1SelfTestCount("duplicate names are decided by GUID",
+        SD_BO1ResolveDeviceIndex("{gb}", "Same", dupGuids, dupNames, 2, 0) == 1,
+        &pass, &total);
+    SD_BO1SelfTestCount("truncated name without GUID uses the prefix",
+        SD_BO1ResolveDeviceIndex("", "Headphones (Re", truncGuids, truncNames, 2, 1) == 0,
+        &pass, &total);
+    SD_BO1SelfTestCount("empty new list has no index",
+        SD_BO1ResolveDeviceIndex("{g1}", "Speakers", emptyGuids, emptyNames, 0, 0) == -1,
+        &pass, &total);
+    Com_Printf(0, "bo1_snd_selftest: %d/%d pass\n", pass, total);
+}
+
+// Issue 1: one scan, two modes. quiet=false is the boot / snd_restart path and keeps today's
+// behavior (a temporary IXAudio2, a test mastering voice per device, one log line per device).
+// quiet=true is the Options -> Sound refresh: it reuses the live engine, never creates a voice,
+// never calls SD_SwitchDevice, and logs only when the list or a selection changed.
+static char SD_XAudio2ScanDevices(bool quiet)
 {
     int n;
     int defaultDevice;
@@ -739,6 +856,9 @@ char __cdecl SD_XAudio2EnumerateDevices()
     int gameDevice;
     int oldCount;
     int oldSelected;
+    int oldGuid;
+    int oldName;
+    int oldUi;
     unsigned int deviceIndex;
     unsigned int rawDeviceCount;
     unsigned int deviceCount;
@@ -750,15 +870,23 @@ char __cdecl SD_XAudio2EnumerateDevices()
     int newIndices[16];
     int newRoles[16];
     char keepGuid[256];
+    char keepNameGuid[256];
     char keepName[256];
+    char keepUiGuid[256];
     char keepUiName[256];
     bool first;
+    bool listChanged;
 
     keepGuid[0] = 0;
+    keepNameGuid[0] = 0;
     keepName[0] = 0;
+    keepUiGuid[0] = 0;
     keepUiName[0] = 0;
     oldCount = sd_xa2_num_devices ? sd_xa2_num_devices->current.integer : 0;
     oldSelected = 0;
+    oldGuid = -1;
+    oldName = -1;
+    oldUi = -1;
     first = (sd_xa2_device_guid == 0);
     if ( !first )
     {
@@ -766,13 +894,25 @@ char __cdecl SD_XAudio2EnumerateDevices()
         int ni = sd_xa2_device_name ? sd_xa2_device_name->current.integer : -1;
         int ui = ui_sd_xa2_device_name ? ui_sd_xa2_device_name->current.integer : -1;
 
+        // Issue 1: capture each dvar's own GUID text before the arrays are overwritten. The name
+        // is only a fallback, and the UI index is remapped on its own so a pending menu choice
+        // survives a scan.
         oldSelected = gi;
+        oldGuid = gi;
+        oldName = ni;
+        oldUi = ui;
         if ( gi >= 0 && gi < oldCount )
             I_strncpyz(keepGuid, sd_xa2_device_guids[gi], sizeof(keepGuid));
         if ( ni >= 0 && ni < oldCount )
+        {
+            I_strncpyz(keepNameGuid, sd_xa2_device_guids[ni], sizeof(keepNameGuid));
             I_strncpyz(keepName, sd_xa2_device_names[ni], sizeof(keepName));
+        }
         if ( ui >= 0 && ui < oldCount )
+        {
+            I_strncpyz(keepUiGuid, sd_xa2_device_guids[ui], sizeof(keepUiGuid));
             I_strncpyz(keepUiName, sd_xa2_device_names[ui], sizeof(keepUiName));
+        }
     }
 
     memset(newNames, 0, sizeof(newNames));
@@ -791,14 +931,24 @@ char __cdecl SD_XAudio2EnumerateDevices()
     gameDevice = -1;
 
     xa2 = 0;
-    CoInitializeEx(0, 0);
-    hr = XAudio2Create(&xa2, 0, XAUDIO2_ANY_PROCESSOR);
-    if ( FAILED(hr) )
+    if ( quiet )
     {
-        Com_Printf(0, "bo1_snd: XAudio2Create for device enumeration failed (hr 0x%08x); keeping the previous device list\n", (unsigned int)hr);
-        if ( sd_xa2_num_devices )
-            Dvar_SetInt((dvar_s *)sd_xa2_num_devices, 0);
-        return 0;
+        // Issue 1: reuse the live engine. Nothing here may create, release or restart audio.
+        if ( !g_sd.xa2 )
+            return 0;
+        xa2 = g_sd.xa2;
+    }
+    else
+    {
+        CoInitializeEx(0, 0);
+        hr = XAudio2Create(&xa2, 0, XAUDIO2_ANY_PROCESSOR);
+        if ( FAILED(hr) )
+        {
+            Com_Printf(0, "bo1_snd: XAudio2Create for device enumeration failed (hr 0x%08x); keeping the previous device list\n", (unsigned int)hr);
+            if ( sd_xa2_num_devices )
+                Dvar_SetInt((dvar_s *)sd_xa2_num_devices, 0);
+            return 0;
+        }
     }
 
     rawDeviceCount = 0;
@@ -809,7 +959,24 @@ char __cdecl SD_XAudio2EnumerateDevices()
             deviceCount = sd_max_num_devices;
         else
             deviceCount = rawDeviceCount;
-        Com_Printf(0, "bo1_snd: XAudio2 reports %u device(s)\n", rawDeviceCount);
+        if ( quiet )
+        {
+            // Issue 1: report the cap only when its state changes.
+            bool capped = rawDeviceCount >= sd_max_num_devices;
+
+            if ( capped != s_sdLastCapped )
+            {
+                if ( capped )
+                    Com_Printf(0, "bo1_snd: menu rescan: %u device(s); list capped at %d\n", rawDeviceCount, sd_max_num_devices);
+                else
+                    Com_Printf(0, "bo1_snd: menu rescan: %u device(s); list no longer capped at %d\n", rawDeviceCount, sd_max_num_devices);
+                s_sdLastCapped = capped;
+            }
+        }
+        else
+        {
+            Com_Printf(0, "bo1_snd: XAudio2 reports %u device(s)\n", rawDeviceCount);
+        }
         for ( deviceIndex = 0; deviceIndex < deviceCount; ++deviceIndex )
         {
             XAUDIO2_DEVICE_DETAILS details;
@@ -820,20 +987,32 @@ char __cdecl SD_XAudio2EnumerateDevices()
             hr = xa2->GetDeviceDetails(deviceIndex, &details);
             if ( FAILED(hr) )
             {
-                Com_Printf(0, "bo1_snd: GetDeviceDetails(%u) failed (hr 0x%08x); skipped\n", deviceIndex, (unsigned int)hr);
+                if ( !quiet )
+                {
+                    Com_Printf(0, "bo1_snd: GetDeviceDetails(%u) failed (hr 0x%08x); skipped\n", deviceIndex, (unsigned int)hr);
+                }
+                else if ( !s_sdQuietDetailFailLogged )
+                {
+                    Com_Printf(0, "bo1_snd: menu rescan: GetDeviceDetails(%u) failed (hr 0x%08x); keeping the previous list\n",
+                        deviceIndex, (unsigned int)hr);
+                    s_sdQuietDetailFailLogged = true;
+                }
                 continue;
             }
             SD_XAudio2GetDeviceGUID(details.DeviceID, &newGuidValues[n], newGuids[n], 256);
             SD_XAudio2DeviceNameA(details.DisplayName, newNames[n], 256);
-            Com_Printf(0, "bo1_snd: XAudio2 device %u role=0x%x '%s' guid %s\n",
-                deviceIndex, details.Role, newNames[n], newGuids[n]);
-            usable = SD_XAudio2CheckDevice(xa2, &details, deviceIndex) != 0;
-            if ( !usable )
+            if ( !quiet )
             {
-                // Task 22: do not hide a device because one test voice failed. A busy or
-                // resetting endpoint is often fine a moment later, and the open path retries.
-                Com_Printf(0, "bo1_snd: mastering-voice test failed for XAudio2 device %u '%s'; keeping it in the list\n",
-                    deviceIndex, SD_XAudio2DeviceNameA(details.DisplayName, nameA, sizeof(nameA)));
+                Com_Printf(0, "bo1_snd: XAudio2 device %u role=0x%x '%s' guid %s\n",
+                    deviceIndex, details.Role, newNames[n], newGuids[n]);
+                usable = SD_XAudio2CheckDevice(xa2, &details, deviceIndex) != 0;
+                if ( !usable )
+                {
+                    // Task 22: do not hide a device because one test voice failed. A busy or
+                    // resetting endpoint is often fine a moment later, and the open path retries.
+                    Com_Printf(0, "bo1_snd: mastering-voice test failed for XAudio2 device %u '%s'; keeping it in the list\n",
+                        deviceIndex, SD_XAudio2DeviceNameA(details.DisplayName, nameA, sizeof(nameA)));
+                }
             }
             newIndices[n] = (int)deviceIndex;
             newRoles[n] = details.Role;
@@ -853,44 +1032,73 @@ char __cdecl SD_XAudio2EnumerateDevices()
             // Task 22 follow-up: follow the Windows default multimedia endpoint (the one Settings
             // -> System -> Sound shows as "Default"), not only a device that is default for every
             // role (GlobalDefaultDevice 0xf is rare when the communications device is separate).
-            // Fall back to console, game, then the first device.
+            // Fall back to console, game, then the first device. A quiet scan resolves the roles
+            // without the per-scan log lines.
             if ( multimediaDevice >= 0 )
             {
                 defaultDevice = multimediaDevice;
-                Com_Printf(0, "bo1_snd: Windows default device (multimedia role 0x%x): list %d '%s'\n",
-                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+                if ( !quiet )
+                    Com_Printf(0, "bo1_snd: Windows default device (multimedia role 0x%x): list %d '%s'\n",
+                        newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
             }
             else if ( consoleDevice >= 0 )
             {
                 defaultDevice = consoleDevice;
-                Com_Printf(0, "bo1_snd: Windows default device (console role 0x%x): list %d '%s'\n",
-                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+                if ( !quiet )
+                    Com_Printf(0, "bo1_snd: Windows default device (console role 0x%x): list %d '%s'\n",
+                        newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
             }
             else if ( globalDevice >= 0 )
             {
                 defaultDevice = globalDevice;
-                Com_Printf(0, "bo1_snd: Windows default device (global role 0x%x): list %d '%s'\n",
-                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+                if ( !quiet )
+                    Com_Printf(0, "bo1_snd: Windows default device (global role 0x%x): list %d '%s'\n",
+                        newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
             }
             else if ( gameDevice >= 0 )
             {
                 defaultDevice = gameDevice;
-                Com_Printf(0, "bo1_snd: Windows default device (game role 0x%x): list %d '%s'\n",
-                    newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
+                if ( !quiet )
+                    Com_Printf(0, "bo1_snd: Windows default device (game role 0x%x): list %d '%s'\n",
+                        newRoles[defaultDevice], defaultDevice, newNames[defaultDevice]);
             }
             else
             {
                 defaultDevice = 0;
-                Com_Printf(0, "bo1_snd: no Windows default role; using the first XAudio2 device, list 0 '%s'\n",
-                    newNames[0]);
+                if ( !quiet )
+                    Com_Printf(0, "bo1_snd: no Windows default role; using the first XAudio2 device, list 0 '%s'\n",
+                        newNames[0]);
             }
         }
     }
     else
     {
+        if ( quiet )
+        {
+            // Issue 1: a failed count keeps the previous list, the count dvar and the domains.
+            if ( !s_sdQuietScanFailedLogged )
+            {
+                Com_Printf(0, "bo1_snd: menu rescan: GetDeviceCount failed (hr 0x%08x); keeping the previous list of %d\n",
+                    (unsigned int)hr, oldCount);
+                s_sdQuietScanFailedLogged = true;
+            }
+            return 0;
+        }
         Com_Printf(0, "bo1_snd: GetDeviceCount failed (hr 0x%08x); keeping the previous device list\n", (unsigned int)hr);
     }
-    xa2->Release();
+    if ( !quiet )
+        xa2->Release();
+
+    if ( quiet && n == 0 )
+    {
+        // Issue 1: an empty or failed quiet scan must not zero the live list.
+        if ( !s_sdQuietScanFailedLogged )
+        {
+            Com_Printf(0, "bo1_snd: menu rescan: no XAudio2 devices visible; keeping the previous list of %d\n", oldCount);
+            s_sdQuietScanFailedLogged = true;
+        }
+        return 0;
+    }
 
     if ( n == 0 && !first )
     {
@@ -903,8 +1111,17 @@ char __cdecl SD_XAudio2EnumerateDevices()
 
     s_sdXAudio2WindowsDefaultListIndex = (n > 0) ? defaultDevice : -1;
 
+    listChanged = false;
     if ( n > 0 )
     {
+        // Issue 1: compare before overwriting, so a quiet scan can log one summary line only.
+        listChanged = (n != oldCount);
+        for ( int i = 0; i < n; ++i )
+        {
+            if ( !listChanged
+                && ( I_stricmp(sd_xa2_device_names[i], newNames[i]) || I_stricmp(sd_xa2_device_guids[i], newGuids[i]) ) )
+                listChanged = true;
+        }
         for ( int i = 0; i < n; ++i )
         {
             memcpy(sd_xa2_device_names[i], newNames[i], 256);
@@ -914,12 +1131,16 @@ char __cdecl SD_XAudio2EnumerateDevices()
             sd_xa2_devices_value_list[i] = sd_xa2_device_names[i];
             sd_xa2_device_guids_value_list[i] = sd_xa2_device_guids[i];
         }
-        sd_xa2_devices_value_list[n] = 0;
-        sd_xa2_device_guids_value_list[n] = 0;
+        if ( n < sd_max_num_devices )
+        {
+            sd_xa2_devices_value_list[n] = 0;
+            sd_xa2_device_guids_value_list[n] = 0;
+        }
     }
 
     if ( sd_xa2_num_devices )
         Dvar_SetInt((dvar_s *)sd_xa2_num_devices, n);
+    s_sdQuietScanFailedLogged = false;
 
     if ( first )
     {
@@ -943,6 +1164,59 @@ char __cdecl SD_XAudio2EnumerateDevices()
                                                      sd_xa2_device_guid->current.integer,
                                                      0,
                                                      "UI selected sound device");
+    }
+    else if ( quiet )
+    {
+        dvar_s *guidDvar = (dvar_s *)sd_xa2_device_guid;
+        dvar_s *nameDvar = (dvar_s *)sd_xa2_device_name;
+        dvar_s *uiDvar = (dvar_s *)ui_sd_xa2_device_name;
+        const char *guidPtrs[16];
+        const char *namePtrs[16];
+        int guidIndex, nameIndex, uiIndex, engineIndex;
+
+        // The enum domains keep a pointer to the value-list arrays (domain.integer.max aliases
+        // the strings pointer), so only stringCount is written.
+        guidDvar->domain.enumeration.stringCount = n;
+        nameDvar->domain.enumeration.stringCount = n;
+        uiDvar->domain.enumeration.stringCount = n;
+
+        for ( int i = 0; i < n; ++i )
+        {
+            guidPtrs[i] = newGuids[i];
+            namePtrs[i] = newNames[i];
+        }
+
+        // Issue 1: each dvar follows its own endpoint by GUID. The UI fallback is the resolved
+        // engine index, so a pending menu choice is never reset just because the list moved.
+        guidIndex = SD_BO1ResolveDeviceIndex(keepGuid, 0, guidPtrs, namePtrs, n, defaultDevice);
+        nameIndex = SD_BO1ResolveDeviceIndex(keepNameGuid, keepName, guidPtrs, namePtrs, n, defaultDevice);
+        engineIndex = (nameIndex >= 0) ? nameIndex : guidIndex;
+        uiIndex = SD_BO1ResolveDeviceIndex(keepUiGuid, keepUiName, guidPtrs, namePtrs, n, engineIndex);
+
+        if ( guidIndex < 0 || guidIndex >= n )
+            guidIndex = 0;
+        if ( nameIndex < 0 || nameIndex >= n )
+            nameIndex = 0;
+        if ( uiIndex < 0 || uiIndex >= n )
+            uiIndex = 0;
+
+        if ( s_sdDevscanTrace && s_sdDevscanTrace->current.enabled )
+            Com_Printf(0, "bo1_snd: menu rescan: %d device(s)\n", n);
+        if ( listChanged )
+            Com_Printf(0, "bo1_snd: menu rescan: device list changed: %d device(s)\n", n);
+        if ( guidIndex != oldGuid )
+            Com_Printf(0, "bo1_snd: sd_xa2_device_guid: '%s' moved %d -> %d\n",
+                newNames[guidIndex], oldGuid, guidIndex);
+        if ( nameIndex != oldName )
+            Com_Printf(0, "bo1_snd: sd_xa2_device_name: '%s' moved %d -> %d\n",
+                newNames[nameIndex], oldName, nameIndex);
+        if ( uiIndex != oldUi )
+            Com_Printf(0, "bo1_snd: ui_sd_xa2_device_name: '%s' moved %d -> %d\n",
+                newNames[uiIndex], oldUi, uiIndex);
+
+        Dvar_SetIntIfChanged(guidDvar, guidIndex);
+        Dvar_SetIntIfChanged(nameDvar, nameIndex);
+        Dvar_SetIntIfChanged(uiDvar, uiIndex);
     }
     else
     {
@@ -980,6 +1254,18 @@ char __cdecl SD_XAudio2EnumerateDevices()
         Dvar_SetInt(uiDvar, keepIndex);
     }
     return 1;
+}
+
+// Issue 1: the boot and snd_restart entry point. Unchanged behavior.
+char __cdecl SD_XAudio2EnumerateDevices()
+{
+    return SD_XAudio2ScanDevices(false);
+}
+
+// Issue 1: called from CL_BO1ObserveSoundUI while Options -> Sound is open. Quiet: no audio restart.
+void SD_BO1RefreshAudioDevices()
+{
+    SD_XAudio2ScanDevices(true);
 }
 
 // Task 15: parse the Options -> Audio dropdown value into an engine device index. Returns false when

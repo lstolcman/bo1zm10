@@ -181,7 +181,8 @@ menu entry that follows Windows changes remains option B and is not implemented.
 
 - The menu list refreshes on `snd_restart`, not on a timer. A device plugged in
   while playing appears after the next `snd_restart` (or the level-load apply
-  path if a UI change is pending).
+  path if a UI change is pending). Issue #1 adds a quiet rescan while
+  Options > Sound is open; see `docs/bug-sound-device-hotplug.md`.
 - If a scan returns zero devices, the previous list is kept for the menu and
   sound stays off for that restart; the next restart rescan recovers.
 - No listening test: the runs are headless with mastering volume 0. The engine's
