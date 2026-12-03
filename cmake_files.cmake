@@ -2328,6 +2328,8 @@ set(SRC_QCOMMON
 	"${SRC_DIR}/qcommon/bitarray.h"
 	"${SRC_DIR}/qcommon/blackbox.cpp"
 	"${SRC_DIR}/qcommon/blackbox.h"
+	"${SRC_DIR}/qcommon/bo1_http.cpp"
+	"${SRC_DIR}/qcommon/bo1_http.h"
 	"${SRC_DIR}/qcommon/cm_load.cpp"
 	"${SRC_DIR}/qcommon/cm_load.h"
 	"${SRC_DIR}/qcommon/cm_load_obj.cpp"

@@ -42,6 +42,7 @@
 #include <aim_assist/aim_assist.h>
 #include <EffectsCore/fx_load_obj.h>
 #include "com_profilemapload.h"
+#include "bo1_http.h"
 #include "files.h"
 #include <ui/ui_shared.h>
 #include <ui/ui_main.h>
@@ -2104,6 +2105,9 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     Cmd_AddCommandInternal("bo1_buildinfo", Com_BO1BuildInfo_f, &Com_BO1BuildInfo_f_VAR);
     // Task 16b: bo1_crash_* dvars, bo1_crashreport_open/zip, bo1_crash_test.
     Sys_CrashDump_Register();
+    // Issue #21: non-blocking HTTPS client. Registers bo1_http_test before the
+    // + commands run (Com_AddStartupCommands is called after this function).
+    BO1_Http_Init();
 
     version = _Dvar_RegisterString("version", (char *)"", 0x40u, "Game version");
     if (bo1_zombies->current.enabled)
@@ -3650,6 +3654,9 @@ void __cdecl Com_Frame()
     {
         Com_CheckSyncFrame();
         Com_Frame_Try_Block_Function();
+        // Issue #21: deliver finished HTTP requests on the main thread. Cheap
+        // (one volatile read) when nothing completed.
+        BO1_Http_Poll();
         ++com_frameNumber;
     }
 
