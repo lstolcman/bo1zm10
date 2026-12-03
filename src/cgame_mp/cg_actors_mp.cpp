@@ -1,4 +1,5 @@
 #include <qcommon/actor_model_state.h>
+#include <qcommon/common.h>
 #include <clientscript/cscr_stringlist.h>
 #include <cgame_mp/cg_anim_commands.h>
 #include <game_sp/actor_sp_ext.h>
@@ -255,7 +256,9 @@ void __cdecl CG_UpdateActorDObj(int localClientNum, centity_s *cent, actorInfo_t
         objExists = pDObj != 0;
         // zombies: SP CG_UpdateActorDObj (0x005F9920) takes the tree from 0x00454430, which rebuilds it for
         // es.animtreeIndex (dogs); ai is that same slot.
-        pAnimTree = zombiemode && zombiemode->current.enabled ? CG_SP_GetActorClientTree(localClientNum, cent) : ai->pXAnimTree;
+        // bo1: every SP level, the front end included (zombiemode 0 there): use the SP actor
+        // tree path so the front-end interrogator's attached head DObj is built.
+        pAnimTree = Com_IsSPLevel() ? CG_SP_GetActorClientTree(localClientNum, cent) : ai->pXAnimTree;
         model = CG_WhatModelShouldLocalPlayerSee(
                             localClientNum,
                             cgameGlob,
@@ -295,7 +298,10 @@ void __cdecl CG_UpdateActorDObj(int localClientNum, centity_s *cent, actorInfo_t
         dobjModels[0].boneName = 0;
         dobjModels[0].ignoreCollision = 0;
         // zombies: CG_UpdateActorDObj attachment loop (SP 0x005F9A3E..0x005F9A85).
-        if ( zombiemode && zombiemode->current.enabled )
+        // bo1: every SP level, the front end included (zombiemode 0 there): the interrogator's
+        // head is this attached model, and gating it on zombiemode left the main menu actor
+        // headless until the ZOMBIES menu raised zombiemode.
+        if ( Com_IsSPLevel() )
         {
             const SPActorModelInfo *info = CG_SP_GetActorModels(localClientNum, ai);
             for ( int i = 0; i < 6 && info->attachModelNames[i][0]; ++i )
