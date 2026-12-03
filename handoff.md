@@ -2,7 +2,28 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-11-30, **Task 51 DONE (one commit on `main`, cherry-picked from `e873a4a`)** - INTZ depth buffer enabled on
+- Updated: 2026-12-03, **Issue #11 DONE (headed load nvd3dum wedge, one commit on `main`, not pushed)** -
+  the remaining headed join stall is the driver `Present` wait, not a game lock: Frida on a fixed-build
+  stall with the old switches shows the render thread in `RB_SwapBuffers <- RB_EndFrame <-
+  R_IssueRenderCommands <- SCR_UpdateScreen <- RB_RenderThread`, the main thread in `RB_Resource_Flush <-
+  DB_EnumXAssets <- CG_Init <- CL_InitCGame`, and ten `nvd3dum` helper threads in `+0x14fb102/+0x14d0a59/
+  +0x16123d4`. Fix: `bo1_remote_render` default 1->0 (no draw/present during a load; the last frame is the
+  static loading art), `bo1_loading_video` 1->0, new `bo1_defer_stream2` 1 (stream2 create+zero on the
+  render thread in `R_VertexStream2_ProcessPending` at the top of `RB_Resource_Update_Internal`), and
+  `sys_cmdline` 1024->8192 (the 1155-character harness line cut `+connect`; that was the profile-loop
+  no-connect failure, not the stall). Repro on `b2cba54`: 4 stalls in 5 headed two-client loads (`t11-q1`,
+  `r2`, `r3`, `r4`; endings `vertex stream 2: needs 150620 bytes` / `headicon_american`). Fixed:
+  `t11-f1..f10` 10/10 `both=loaded hold=60s ok`, both `Responding`, no real `EXE_TIMEDOUT` (`EXE_TIMEDOUT`
+  only as a `localize` asset line), `CL_InitCGame` 12.8-13.2 s, every client log has both `bo1_stream2`
+  lines; the same build with `bo1_remote_render 1` still stalls (`t11-fix2`). Headless `-Client` 3/3 fix +
+  3/3 control exit 0, `CL_InitCGame` 6.57-6.58 s, shots 106.6-106.9 KB, 0 `nvd3dum` in the 20 s
+  `-ThreadDumpMs`; dedicated 3/3 exit 0. Release `build-dist\Release\BO1Zombies.exe` 11,399,680 B SHA-256
+  `A8AD33B9...F1B2C56`, banner `b2cba54-dirty 2026-12-03T12:28:00Z` (dirty is the owner's `.gitignore` plus
+  untracked `todos/`/`dev/bugs/`); `dist\game` staged with the same exe. Write-up
+  `docs/bug-headed-client-load-nvd3dum.md`; logs `%TEMP%\opencode\t11\*`, `%TEMP%\opencode\t6-run\t11-*`,
+  `build\run\t11-*`. Limits: static loading screen (no video/animation); the root cause is still the NVIDIA
+  UMD; driver still 610.88, so the driver report / threaded-optimization / DXVK checks remain.
+- Previous: 2026-11-30, **Task 51 DONE (one commit on `main`, cherry-picked from `e873a4a`)** - INTZ depth buffer enabled on
   modern GPUs plus a headed FPS A/B. Diagnosis on the RTX 3090 / 32.0.16.1088: INTZ
   `CheckDeviceFormat` `0x00000000`, RESZ `CheckDeviceFormat` `0x8876086A` (D3DERR_NOTAVAILABLE),
   `CreateTexture(INTZ, D3DUSAGE_DEPTHSTENCIL)` `0x00000000` (and usable as a depth-stencil surface);

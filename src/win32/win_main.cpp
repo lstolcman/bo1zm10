@@ -2500,7 +2500,11 @@ int __cdecl PrivateUnhandledExceptionFilter(_EXCEPTION_POINTERS *ExceptionInfo)
     return 1;
 }
 
-char sys_cmdline[1024];
+// Issue #11: 1024 silently truncated a long headed harness line (the +set quality block + all of the
+// other +set lines) and the cut fell exactly on the trailing "+wait 300 +connect <host>", so the client
+// never joined and the log looped on the profile with no getchallenge. Keep enough room for the 64 console
+// lines Com_ParseCommandLine accepts; the headless suffix below is appended to this same buffer.
+char sys_cmdline[8192];
 char g_open_automate_benchmark[260];
 int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *lpCmdLine, int nCmdShow)
 {
@@ -2587,11 +2591,11 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
             InitTiming();
             Sys_FindInfo();
             g_wv.hInstance = hInstance;
-            I_strncpyz(sys_cmdline, lpCmdLine, 1024);
+            I_strncpyz(sys_cmdline, lpCmdLine, sizeof(sys_cmdline));
             // x6: the headless settings below must always fit (a cut '+set dedicated 1' or '+set r_aaSamples 1' changes
             // what runs); a caller line too long for them loses its tail instead (headless.ps1 refuses such lines)
-            if ( s_headless && strlen(sys_cmdline) > 1024 - 1 - 96 )
-                sys_cmdline[1024 - 1 - 96] = 0;
+            if ( s_headless && strlen(sys_cmdline) > sizeof(sys_cmdline) - 1 - 96 )
+                sys_cmdline[sizeof(sys_cmdline) - 1 - 96] = 0;
             // c2: the same for Com_ParseCommandLine's 64 (L43; retail 32) console lines (one per '+' or newline after the leading text):
             // past line 32 the rest of the line, suffix included, joins line 32 (c8: '+set r_aaSamples 1' ended up
             // inside net_ip, the back buffer stayed 4x multisampled and GetRenderTargetData failed)
@@ -2622,18 +2626,18 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
                 char suffix[96];
                 sprintf_s(suffix, " +set logfile 2 +set net_ip 127.0.0.1 +set r_fullscreen 0 +set r_aaSamples %i",
                     aa >= 2 && aa <= 16 ? aa : 1);
-                I_strncat(sys_cmdline, 1024, suffix);
+                I_strncat(sys_cmdline, sizeof(sys_cmdline), suffix);
             }
             else if ( s_headless )
             {
                 // zombies: headless is a dedicated LAN server on loopback (no renderer, no sound, no firewall
                 // prompt), logging every line; appended last so these win over the caller's values
-                I_strncat(sys_cmdline, 1024, " +set dedicated 1 +set logfile 2 +set net_ip 127.0.0.1");
+                I_strncat(sys_cmdline, sizeof(sys_cmdline), " +set dedicated 1 +set logfile 2 +set net_ip 127.0.0.1");
             }
             if ( g_open_automate_benchmark[0] )
             {
-                I_strncat(sys_cmdline, 1024, " +set r_open_automate 1 +set com_introPlayed 1 +set ui_autoContinue 1 +devmap ");
-                I_strncat(sys_cmdline, 1024, g_open_automate_benchmark);
+                I_strncat(sys_cmdline, sizeof(sys_cmdline), " +set r_open_automate 1 +set com_introPlayed 1 +set ui_autoContinue 1 +devmap ");
+                I_strncat(sys_cmdline, sizeof(sys_cmdline), g_open_automate_benchmark);
             }
             Win_RegisterClass();
             if ( !s_headless ) // zombies: headless keeps its error mode (set above)

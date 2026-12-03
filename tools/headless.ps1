@@ -362,11 +362,11 @@ if ($Client) {
 if ($ThreadDumpMs -gt 0) { $argLine += " +set bo1_threaddump $ThreadDumpMs" }
 $argLine += " +set net_port $(29060 + 100 * $slot) $Commands"
 if ($slot -gt 0) { [BO1Headless]::DesktopName = "bo1_headless$slot" }
-# the exe keeps 1024 bytes of command line (sys_cmdline) and appends its own headless settings (dedicated 1, or
-# r_aaSamples 1 with -Client) after it; a longer line used to cut those off (x6: r_aaSamples stayed 4 and every
-# back buffer screenshot failed). 900 leaves room for the longest suffix.
+# the exe keeps 8192 bytes of command line (sys_cmdline, issue #11; it was 1024) and appends its own headless
+# settings (dedicated 1, or r_aaSamples 1 with -Client) after it; a longer line used to cut those off (x6:
+# r_aaSamples stayed 4 and every back buffer screenshot failed). 900 is still the safe limit for the suffix.
 if ($argLine.Length -gt 900) {
-    Write-Output ("REFUSED: command line is {0} characters; the exe keeps 1024 including its own headless settings (limit here 900). Use fewer -ShotsAtMs." -f $argLine.Length)
+    Write-Output ("REFUSED: command line is {0} characters; the exe keeps 8192 including its own headless settings (limit here 900). Use fewer -ShotsAtMs." -f $argLine.Length)
     exit 11
 }
 # c2: Com_ParseCommandLine keeps 32 console lines (the text before the first '+', then one per '+' or newline); the

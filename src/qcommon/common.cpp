@@ -173,6 +173,7 @@ const dvar_t *bo1_writeconfig; // p1 TEST SWITCH: a headless -Client run writes 
 const dvar_t *bo1_pureclient; // zombies: headless client without a local (listen) server; joins a remote server via +connect
 const dvar_t *bo1_loading_video; // zombies: play the map loading video (0 keeps the still loading art); issue #6 test switch
 const dvar_t *bo1_remote_render; // zombies: draw/present the loading screen from the render thread during a load (issue #6 test switch)
+const dvar_t *bo1_defer_stream2; // zombies: create the world stream 2 vertex buffer on the render thread (issue #11)
 const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (0 = no minimum)
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
@@ -2399,12 +2400,25 @@ void Com_InitDvars()
     // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
     // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the
     // driver, so 0 keeps the still loading art and skips the video entirely (the headless path always does this).
-    bo1_loading_video = _Dvar_RegisterBool("bo1_loading_video", 1, 0, "zombies: play the map loading video (0 keeps the still loading art instead)");
+    // Issue #11: the decode + upload path also runs on the render/worker threads during the load and was in the
+    // same nvd3dum wait. Default 0: the still loading art stays on screen; 1 (old default) is the A/B control.
+    bo1_loading_video = _Dvar_RegisterBool("bo1_loading_video", 0, 0, "zombies: play the map loading video (0 keeps the still loading art instead)");
     // Issue #6: during a map load the render thread draws and presents the loading screen in a remote screen update
     // while the loading thread creates device resources. Those D3D9 calls sometimes wait forever inside the driver
     // (MEASURED: Present -> Flush -> nvd3dum on a semaphore that never retires). 0 keeps the last frame on screen and
     // stops the render thread from touching the device until the load ends.
-    bo1_remote_render = _Dvar_RegisterBool("bo1_remote_render", 1, 0, "zombies: render the loading screen from the render thread during a map load (0 keeps the last frame)");
+    // Issue #11: MEASURED on the RTX 3090 / 610.88 driver: the render thread wedges in
+    // RB_SwapBuffers -> nvd3dum waiting on a user-mode semaphore that never retires (GPU queue empty,
+    // no TDR) while the loading thread waits in RB_Resource_Flush. Default 0: no draw/present from the
+    // render thread during a map load; the last frame is the loading art (a static loading screen). 1 is
+    // the old live loading screen, kept for the A/B control.
+    bo1_remote_render = _Dvar_RegisterBool("bo1_remote_render", 0, 0, "zombies: render the loading screen from the render thread during a map load (0 keeps the loading art frame)");
+    // Issue #11: R_VertexStream2_Init ran on the loading thread and called IDirect3DDevice9::CreateVertexBuffer
+    // there while the render thread was inside a D3D9 call. On the NVIDIA driver the two calls can park on the
+    // same user-mode semaphore forever (the GPU queue is empty, no TDR). 1 parks the requested size and the
+    // render thread performs the create + zero fill at the top of RB_Resource_Update_Internal; 0 is the old
+    // loading-thread create, kept for the A/B control.
+    bo1_defer_stream2 = _Dvar_RegisterBool("bo1_defer_stream2", 1, 0, "zombies: create the world stream 2 vertex buffer on the render thread during a map load (0 = create it on the loading thread)");
     // zombies: with bo1_pureclient a headless -Client run is a client only - no local (listen) server, so no
     // "map frontend" at boot (Com_LoadFrontEnd_SP) and no CL_MapLoading to pull the local client back to
     // "localhost" after a +connect to a remote server. The client joins the remote server it is told to.

@@ -7,6 +7,7 @@
 #include "r_image_load_obj.h"
 #include "r_init.h"
 #include "r_buffers.h"
+#include "r_vertexstream2.h"
 
 FastCriticalSection resourceLock;
 r_resource_action resourceActions[16384];
@@ -254,6 +255,10 @@ void RB_Resource_Update_Internal()
     int resourceIndex; // [esp+BCh] [ebp-4h]
 
     PROF_SCOPED("RB_Resource_Update");
+
+    // Issue #11: a world load parks the stream 2 vertex buffer size instead of creating it on the loading
+    // thread; create it here, on the render thread, before this frame draws the world.
+    R_VertexStream2_ProcessPending();
 
     RB_Resource_Lock();
     resourceIndex = 0;
