@@ -110,6 +110,27 @@ static int Sys_CmdlineIntValue(const char *cmdline, const char *name)
     return value;
 }
 
+// Issue #11 follow-up: a map load blocks the main thread for ~13 s by design. Windows Vista+ then replaces the
+// window with a ghost copy titled "(Not responding)" and offers to close the process, although the load
+// finishes normally. Turn the host feature off once for this process; the window keeps showing the static
+// loading art and repaints when the load ends. Resolved dynamically because the entry point does not exist
+// before Vista.
+static bool Sys_DisableWindowsGhosting()
+{
+    HMODULE user32 = GetModuleHandleA("user32.dll");
+    if ( !user32 )
+        user32 = LoadLibraryA("user32.dll");
+    if ( !user32 )
+        return false;
+    typedef VOID (WINAPI *DisableProcessWindowsGhosting_t)(VOID);
+    DisableProcessWindowsGhosting_t disable =
+        (DisableProcessWindowsGhosting_t)(void *)GetProcAddress(user32, "DisableProcessWindowsGhosting");
+    if ( !disable )
+        return false;
+    disable();
+    return true;
+}
+
 // x6c38: <exe directory>\main\<name>. The emergency copy is found next to the exe in every run (a normal launch may
 // start in another working directory; headless runs start in the exe's directory, so nothing changes there).
 static void Sys_EmergencyPath(const char *name, char *path, size_t size)
@@ -2533,6 +2554,9 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     }
     if ( !StartingDedicatedServer(lpCmdLine) && !s_headless && CheckRemoteSession() )
         return 0;
+    // Issue #11 follow-up: the headed client blocks its window thread during a map load, and Windows would
+    // show the "not responding" ghost window during that (healthy) load. See Sys_DisableWindowsGhosting.
+    const bool windowsGhostingDisabled = !s_headless && Sys_DisableWindowsGhosting();
     g_allowMature = 1;
     if ( I_stristr(lpCmdLine, "minidump") || !I_stristr(lpCmdLine, "nodump") )
         Sys_StartMiniDump(1);
@@ -2659,6 +2683,9 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
 
             Com_Init(sys_cmdline);
             Steam_PrintInitStatus(); // zombies: Steam_Init ran before the console existed
+            if ( !s_headless )
+                Com_Printf(16, "bo1_ghosting: DisableProcessWindowsGhosting %s (a map load keeps the window instead of the ghost 'not responding' copy)\n",
+                    windowsGhostingDisabled ? "ok" : "unavailable");
 
             if (!IsDedicatedServer())
             {
