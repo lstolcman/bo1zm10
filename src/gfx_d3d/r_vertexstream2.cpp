@@ -1,13 +1,32 @@
 #include "r_vertexstream2.h"
 #include <qcommon/common.h>
+#include <qcommon/threads.h>
 
 #include <cstring>
 #include "r_buffers.h"
+#include "r_dvars.h"
+#include "r_init.h"
+
+extern const dvar_t *bo1_defer_stream2; // issue #11: create on the render thread instead of the loading thread
 
 IDirect3DVertexBuffer9 *stream2VertexBuffer;
 unsigned int stream2AllocatedSize;
 
-void __cdecl R_VertexStream2_Init(unsigned int stream2ByteSize)
+// Issue #11: the loading thread used to create this buffer while the render thread was inside a D3D9 call.
+// On the NVIDIA user-mode driver the two calls can wait on the same semaphore forever. When the deferral is
+// on, a caller that is not the render thread only parks the size; the render thread creates and zero-fills it
+// in R_VertexStream2_ProcessPending (called at the top of RB_Resource_Update_Internal).
+static volatile unsigned int s_pendingStream2ByteSize;
+
+static bool R_VertexStream2_DeferCreate()
+{
+    return dx.device
+        && bo1_defer_stream2
+        && bo1_defer_stream2->current.enabled
+        && !Sys_IsRenderThread();
+}
+
+static void R_VertexStream2_InitNow(unsigned int stream2ByteSize)
 {
     float *vbPtr; // [esp+0h] [ebp-8h]
 
@@ -40,6 +59,36 @@ void __cdecl R_VertexStream2_Init(unsigned int stream2ByteSize)
     Com_Printf(8, "vertex stream 2: --------------------------\n");
 }
 
+void __cdecl R_VertexStream2_Init(unsigned int stream2ByteSize)
+{
+    if ( R_VertexStream2_DeferCreate() )
+    {
+        if ( stream2ByteSize && stream2ByteSize != stream2AllocatedSize )
+        {
+            s_pendingStream2ByteSize = stream2ByteSize;
+            Com_Printf(8, "bo1_stream2: defer create size=%u (allocated=%u, the render thread creates it)\n",
+                stream2ByteSize, stream2AllocatedSize);
+        }
+        else
+        {
+            Com_Printf(8, "bo1_stream2: defer create skipped size=%u (allocated=%u)\n",
+                stream2ByteSize, stream2AllocatedSize);
+        }
+        return;
+    }
+    R_VertexStream2_InitNow(stream2ByteSize);
+}
+
+void __cdecl R_VertexStream2_ProcessPending()
+{
+    if ( !s_pendingStream2ByteSize || !Sys_IsRenderThread() )
+        return;
+    unsigned int stream2ByteSize = s_pendingStream2ByteSize;
+    s_pendingStream2ByteSize = 0;
+    Com_Printf(8, "bo1_stream2: deferred create size=%u on the render thread\n", stream2ByteSize);
+    R_VertexStream2_InitNow(stream2ByteSize);
+}
+
 bool __cdecl AllocateVertexStream2Buffer(unsigned int stream2ByteSize)
 {
     R_AllocDynamicVertexBuffer(&stream2VertexBuffer, stream2ByteSize);
@@ -48,6 +97,7 @@ bool __cdecl AllocateVertexStream2Buffer(unsigned int stream2ByteSize)
 
 void __cdecl R_VertexStream2_Shutdown()
 {
+    s_pendingStream2ByteSize = 0;
     if ( stream2AllocatedSize )
         FreeVertexStream2Buffer();
     stream2AllocatedSize = 0;

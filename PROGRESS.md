@@ -3,6 +3,37 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-12-03 — Issue #11 DONE — headed client load wedge in nvd3dum (static loading screen during a load)
+
+`main` `b2cba54`, one commit, not pushed. Repro: 4 stalls in 5 headed two-client loads on a dedicated
+`zombie_cod5_prototype` (`t11-q1`, `t11-r2`, `t11-r3`, `t11-r4`; `Responding = False`, frozen logs at
+814,830-818,032 B). `t11-r2`/`r3` end on the issue's exact `vertex stream 2: needs 150620 bytes` +
+`Unlock_Bink_textures2: LockRect skipped`; `q1`/`r4` end on `headicon_american`.
+
+Frida (REA, accurate backtrace, PDB symbolization) on a stalled client of the fixed build with the old
+switches (`t11-fix2`, `bo1_remote_render 1`, `bo1_loading_video 1`, `bo1_defer_stream2 1`, PID 29584):
+render thread waits in `RB_SwapBuffers` (`Present`), main thread in `RB_Resource_Flush <- DB_EnumXAssets <-
+CG_Init <- CL_InitCGame`, worker in `RB_Resource_Flush <- R_Cinematic_Advance`, ten `nvd3dum` helper
+threads. So the remaining stall is the UMD's `Present` wait; the stream2 deferral alone does not fix it.
+
+Fix: `bo1_remote_render` default 1 -> 0 (no `SCR_UpdateScreen`/`Present` from the render thread during a
+map load; the last presented frame is the loading art), `bo1_loading_video` 1 -> 0 (no Bink decode/upload
+during the load), new `bo1_defer_stream2` 1 (a non-render-thread `R_VertexStream2_Init` parks the size;
+`R_VertexStream2_ProcessPending` at the top of `RB_Resource_Update_Internal` creates and zero-fills on the
+render thread; 0 = old loading-thread create), and `sys_cmdline` 1024 -> 8192 (the 1155-character harness
+line was cut exactly at `+wait 300 +connect ...`, producing the separate profile-loop no-connect failure).
+
+Validation: headed `t11-f1..f10` 10/10 `both=loaded hold=60s ok`, both clients `Responding`, no real
+`EXE_TIMEDOUT`, `CL_InitCGame` 12.8-13.2 s, both `bo1_stream2` lines in every client log; the same build
+with `bo1_remote_render 1` still stalls. Headless `-Client` 3/3 fix + 3/3 control exit 0, `CL_InitCGame`
+6.57-6.58 s, 106.6-106.9 KB shots, 0 `nvd3dum` in the 20 s `-ThreadDumpMs`; dedicated 3/3 exit 0. Build
+`build-dist\Release\BO1Zombies.exe` 11,399,680 B, SHA-256
+`A8AD33B96001ABABF139C46AB8FBFB823DB04C9CECE656399AFE271C0F1B2C56`, banner
+`b2cba54-dirty 2026-12-03T12:28:00Z` (dirty = owner `.gitignore` + untracked `todos/`/`dev/bugs/`).
+Write-up `docs/bug-headed-client-load-nvd3dum.md`; evidence `%TEMP%\opencode\t11\*`,
+`%TEMP%\opencode\t6-run\t11-*`, `build\run\t11-*`. Limits: static loading screen (no video/animation); the
+driver wedge still exists on 610.88 (driver report / threaded-optimization / DXVK checks remain).
+
 ## 2026-11-30 — Task 41 DONE (refreshed) — warning-free Release build + `/god` 3-minute soak
 
 Refreshed the old `a8261ca` Task 41 branch (based on `e3a96be`, not the spec's `806c6ac`)
