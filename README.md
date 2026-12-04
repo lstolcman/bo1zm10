@@ -62,8 +62,9 @@ Details and troubleshooting: [`COMPILING.md`](COMPILING.md).
 
 Or use the one-shot scripts in `dist\`: `dist\_COMPILE_RELEASE.bat` builds `build-dist\Release`,
 `dist\_COMPILE_DEBUG.bat` builds `build-dist\Debug`, and both then copy the runnable set — exe, PDB,
-engine DLLs, DirectX / VC++ runtimes, `localization.txt` — into `dist\game` (git-ignored). See
-[`dist/COMPILING.md`](dist/COMPILING.md) for the steps and for using a Debug build.
+engine DLLs, DirectX / VC++ runtimes, `localization.txt` — into `dist\game` (git-ignored).
+`dist\_CLEAN.bat` removes `build-dist\` and `dist\game\` again (it asks first; `-n` only lists them).
+See [`dist/COMPILING.md`](dist/COMPILING.md) for the steps and for using a Debug build.
 
 Run: `setup.ps1` points the exe at the game data (`-GameDir C:\dev\projects\github\pluto_t5_full_game`),
 then `Play.bat`. The launchers in `dist\` (`Server Host DEDICATED INTERNET.hta`,

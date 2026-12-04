@@ -13,11 +13,13 @@ Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB
 
 Start either script from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` and not by double-clicking: a session that never ran `VsDevCmd` has no compiler toolchain set up. The scripts do set `UseEnv=true` themselves (line 15) and change to the repository root, so the prompt only has to be the developer one — no extra arguments are needed.
 
-They change to the repository root with `%~dp0..`, drop their old build folder with `rmdir /s /q` (the Windows replacement for `rm -rf`), configure once with `cmake -S . -B build-dist` and then build one configuration, so either works from any current directory.
+They change to the repository root with `%~dp0..`, configure once with `cmake -S . -B build-dist` and then build one configuration, so either works from any current directory. A rerun is incremental: `build-dist\%CFG%` is kept, because it holds `BO1Zombies.iobj` and `BO1Zombies.ipdb`, the previous link's LTCG state. With them the linker only regenerates the functions that changed ("12 of 30266 functions were compiled, the rest were copied"); delete them and every run falls back to `Previous IPDB not found, fall back to full compilation`, a code-generation pass over all ~30,000 functions. Pass `clean` as the first argument (`dist\_COMPILE_RELEASE.bat clean`) to delete `build-dist\%CFG%` first, for example after a toolchain or CMake flag change.
+
+The only sources that still recompile when nothing else changed are `com_buildinfo.cpp` and `win_crashdump.cpp`: they embed the build wall-clock (`bo1_build_time.h`, regenerated on every build) in the window title and the crash report. Every other file that includes `com_buildinfo.h` depends on `bo1_build_info.h`, which is rewritten only when the git identity changes.
 
 The staging steps, identical in both scripts:
 
-1. `rmdir /s /q build-dist\%CFG%` — no stale object files.
+1. `rmdir /s /q build-dist\%CFG%` — only with the `clean` argument. It also removes `BO1Zombies.iobj` / `BO1Zombies.ipdb`, so the next link is a full one; a normal rerun keeps them and links incrementally.
 2. `cmake -S . -B build-dist ...` then `cmake --build build-dist --config %CFG%`.
 3. `rmdir /s /q dist\game` — and it stops with `Cannot remove ... close the game or a debugger` if the folder is still in use, instead of copying on top of a running game.
 4. `if not exist ... md dist\game` — `md` and `mkdir` are the same cmd built-in, and both fail when the folder already exists, so the call is guarded.
@@ -26,6 +28,15 @@ The staging steps, identical in both scripts:
 7. `copy /y` of `BO1Zombies.exe` and `BO1Zombies.pdb` (and `BO1Zombies_profile.exe` when it exists) from `build-dist\%CFG%` into `dist\game`.
 
 Every step checks `errorlevel`; a failed build prints `Build failed - see the messages above.` and leaves the previous `dist\game` alone.
+
+## Cleaning
+
+Double-click **`dist\_CLEAN.bat`** (it needs no developer prompt) to remove what the two compile scripts produced again. It lists `build-dist\` and `dist\game\` with their file counts and sizes, asks once, and then deletes them. `_CLEAN.bat -y` skips the question (unattended) and `_CLEAN.bat -n` only lists what would be removed.
+
+- It also offers the leftovers of older builds and staging folders when they exist (`build-t4\`, `dist\gamer\`, `dist\gamed\`, `dist\pluto_t5_full_game\`), behind a second question.
+- `build\` is kept on purpose: `Play.bat` starts `build\Release\BO1Zombies.exe`.
+- It re-checks that it is in the repository root before doing anything, only deletes the fixed list of paths inside that root, and refuses a folder that turns out to be a junction or symlink instead of recursing through it. A folder the game or a debugger still has open is reported and left alone.
+- Deleting `build-dist\` also deletes `BO1Zombies.iobj` / `BO1Zombies.ipdb`, so the next `_COMPILE_*.bat` run links from scratch. That is the point of a clean; the normal scripts keep those files.
 
 ## The commands by hand
 

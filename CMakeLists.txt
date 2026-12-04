@@ -22,14 +22,16 @@ include(cmake_files.cmake)
 
 # ----- Generated build info (Task 16c) -----
 # cmake/build_info.cmake queries git and writes <build>/generated/bo1_build_info.h
-# at configure time; the bo1_build_info target refreshes it on every build so a
-# commit or a tracked modification is reflected without a manual CMake re-run.
+# (stable identity) and bo1_build_time.h (build wall-clock) at configure time; the
+# bo1_build_info target refreshes both on every build so a commit, a tracked
+# modification or a new build time is reflected without a manual CMake re-run.
 # -DBO1_GIT_EXECUTABLE=<path> overrides the detected git; an empty value
 # (-DBO1_GIT_EXECUTABLE=) simulates a machine without git (SHA becomes "unknown").
 set(BO1_GIT_EXECUTABLE "AUTO" CACHE STRING
     "git.exe for the generated build info (AUTO = detect; empty = simulate no git)")
 include(cmake/build_info.cmake)
 set(BO1_BUILD_INFO_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_info.h")
+set(BO1_BUILD_TIME_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_time.h")
 
 # phys_gjk.cpp specific flag (experimental)
 set_source_files_properties(
@@ -90,16 +92,20 @@ target_include_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Include")
 
 # Task 16c: Release/Debug/Profile from the generator ($<CONFIG> cannot be expanded
 # by configure_file), and recompile the sources that expand the BO1_BUILD_* macros
-# when the generated header changes. MSBuild does not reliably track a header that a
+# when the generated headers change. MSBuild does not reliably track a header that a
 # custom target rewrites in the same build, so both com_buildinfo.cpp (the banner/title)
-# and win_crashdump.cpp (the crash folder name, crash.txt identity) list it explicitly;
+# and win_crashdump.cpp (the crash folder name, crash.txt identity) list them explicitly;
 # without the second entry an incremental rebuild keeps the previous commit's short in
-# crash reports. The custom target runs before the compiler reads the header.
+# crash reports. The custom target runs before the compiler reads the headers.
+# The wall-clock macros live in bo1_build_time.h, which changes on every build and is
+# included only by those two files. The other eight translation units that include
+# com_buildinfo.h depend on the stable bo1_build_info.h, so an unchanged rebuild
+# recompiles two files instead of ten.
 target_compile_definitions(BO1Zombies PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")
 set_source_files_properties(
     "${SRC_DIR}/universal/com_buildinfo.cpp"
     "${SRC_DIR}/win32/win_crashdump.cpp"
-    PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER}")
+    PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER};${BO1_BUILD_TIME_HEADER}")
 add_dependencies(BO1Zombies bo1_build_info)
 
 # ----- Library directories -----

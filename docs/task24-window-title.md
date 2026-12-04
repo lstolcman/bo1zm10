@@ -42,6 +42,10 @@ the runtime never slices the string.
   (`string(TIMESTAMP BO1_BI_DATE_TITLE "%Y-%m-%d %H:%M:%S")`, local time),
   exported with the other `BO1_BI_*` values from `bo1_build_info_collect()`.
 - `cmake/bo1_build_info.h.in` — emits `BO1_BUILD_DATE_TITLE`.
+  (Since the incremental-build change of 2026-12-04 the wall-clock macros are
+  emitted by `cmake/bo1_build_time.h.in` instead; `bo1_build_info.h` keeps the
+  git identity, so an unchanged rebuild only recompiles the two files that
+  include the time header.)
 - `src/universal/com_buildinfo.cpp` — `Com_GetBO1WindowTitle()`, a static
   128-byte buffer (same pattern as `Com_GetBO1BuildInfo()`), formats
   `"BO1Zombies Build %s (%s%s)"` with `BO1_BUILD_DATE_TITLE`,

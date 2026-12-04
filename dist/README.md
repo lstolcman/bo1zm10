@@ -4,7 +4,7 @@ The `.hta` launchers start the staged build in `dist\game` with the verified arg
 
 They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
 
-The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` stay: they are the one-shot builds, and both stage the runnable copy into `dist\game` (see [COMPILING.md](COMPILING.md)).
+The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat`, `_COMPILE_DEBUG.bat` and `_CLEAN.bat` stay: the two compile scripts are the one-shot builds and stage the runnable copy into `dist\game`, and the cleanup script removes that output again (see [COMPILING.md](COMPILING.md)).
 
 ## Files
 

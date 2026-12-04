@@ -4,12 +4,14 @@
 # This file is used twice:
 #   * include()d from CMakeLists.txt at configure time. It resolves git, queries
 #     the work tree and writes ${CMAKE_BINARY_DIR}/generated/bo1_build_info.h
-#     with configure_file(). The header lives in the build tree, never in the
-#     source tree, so it cannot make the working tree dirty.
+#     (the stable identity) and bo1_build_time.h (the build wall-clock) with
+#     configure_file(). The headers live in the build tree, never in the source
+#     tree, so they cannot make the working tree dirty.
 #   * run as `cmake -P cmake/build_info.cmake ...` by the bo1_build_info custom
-#     target on every build. It re-queries git and rewrites the header only when
+#     target on every build. It re-queries git and rewrites each header only when
 #     its content changed, so a commit or a tracked modification is picked up
-#     without a manual CMake re-run.
+#     without a manual CMake re-run. The wall-clock header does change on every
+#     build; that is why only the two sources that include it recompile.
 #
 # Dirty means tracked files only: `git status --porcelain --untracked-files=no`.
 # Untracked todos/, build outputs and the generated header never set -dirty.
@@ -116,7 +118,9 @@ function(bo1_build_info_collect source_dir git_exe)
 endfunction()
 
 # Expand @BO1_BI_*@ and write only when the content changed. Keeping the file
-# untouched when nothing changed avoids a needless com_buildinfo.cpp recompile.
+# untouched when nothing changed avoids a needless recompile of the sources that
+# include it. The optional third argument "quiet" suppresses the status line for
+# the wall-clock header, which by design changes on every build.
 function(bo1_build_info_write output template)
     file(READ "${template}" content)
     string(CONFIGURE "${content}" content @ONLY)
@@ -128,23 +132,31 @@ function(bo1_build_info_write output template)
         get_filename_component(out_dir "${output}" DIRECTORY)
         file(MAKE_DIRECTORY "${out_dir}")
         file(WRITE "${output}" "${content}")
-        set(dirty_suffix "")
-        if(BO1_BI_DIRTY)
-            set(dirty_suffix "-dirty")
+        if(NOT ARGV2 STREQUAL "quiet")
+            set(dirty_suffix "")
+            if(BO1_BI_DIRTY)
+                set(dirty_suffix "-dirty")
+            endif()
+            message(STATUS "bo1_build_info: updated ${output} (${BO1_BI_SHA}${dirty_suffix})")
         endif()
-        message(STATUS "bo1_build_info: updated ${output} (${BO1_BI_SHA}${dirty_suffix})")
     endif()
 endfunction()
 
 if(CMAKE_SCRIPT_MODE_FILE)
     # Build-time refresh, started by the bo1_build_info custom target.
     # BO1_BI_SOURCE_DIR / BO1_BI_GIT / BO1_BI_OUTPUT / BO1_BI_TEMPLATE /
-    # BO1_BI_ARCH / BO1_BI_COMPILER arrive as -D arguments.
+    # BO1_BI_TIME_OUTPUT / BO1_BI_TIME_TEMPLATE / BO1_BI_ARCH / BO1_BI_COMPILER
+    # arrive as -D arguments.
+    # Same value as the configure-time branch below. Without it the placeholder
+    # expands to "" here but to "unknown" there, so the stable header changed on
+    # every build and every source that included it recompiled each time.
+    set(BO1_BI_CONFIG_FALLBACK "unknown")
     bo1_build_info_collect("${BO1_BI_SOURCE_DIR}" "${BO1_BI_GIT}")
     if(NOT BO1_BI_AVAILABLE)
         message(STATUS "bo1_build_info: ${BO1_BI_STATUS}")
     endif()
     bo1_build_info_write("${BO1_BI_OUTPUT}" "${BO1_BI_TEMPLATE}")
+    bo1_build_info_write("${BO1_BI_TIME_OUTPUT}" "${BO1_BI_TIME_TEMPLATE}" quiet)
 else()
     # Configure time. BO1_GIT_EXECUTABLE defaults to AUTO (find git); an empty
     # value is the documented way to simulate a machine without git.
@@ -169,6 +181,10 @@ else()
 
     set(BO1_BI_OUTPUT "${CMAKE_BINARY_DIR}/generated/bo1_build_info.h")
     set(BO1_BI_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/bo1_build_info.h.in")
+    # The wall-clock values go into their own header. It changes on every build,
+    # so only the two .cpp files that include it recompile on an unchanged build.
+    set(BO1_BI_TIME_OUTPUT "${CMAKE_BINARY_DIR}/generated/bo1_build_time.h")
+    set(BO1_BI_TIME_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/bo1_build_time.h.in")
     set(BO1_BI_CONFIG_FALLBACK "unknown")
     if(CMAKE_SIZEOF_VOID_P EQUAL 4)
         set(BO1_BI_ARCH "Win32")
@@ -184,11 +200,14 @@ else()
     get_filename_component(BO1_BI_OUT_DIR "${BO1_BI_OUTPUT}" DIRECTORY)
     file(MAKE_DIRECTORY "${BO1_BI_OUT_DIR}")
     configure_file("${BO1_BI_TEMPLATE}" "${BO1_BI_OUTPUT}" @ONLY)
+    configure_file("${BO1_BI_TIME_TEMPLATE}" "${BO1_BI_TIME_OUTPUT}" @ONLY)
 
     add_custom_target(bo1_build_info ALL
         COMMAND ${CMAKE_COMMAND}
             "-DBO1_BI_OUTPUT=${BO1_BI_OUTPUT}"
             "-DBO1_BI_TEMPLATE=${BO1_BI_TEMPLATE}"
+            "-DBO1_BI_TIME_OUTPUT=${BO1_BI_TIME_OUTPUT}"
+            "-DBO1_BI_TIME_TEMPLATE=${BO1_BI_TIME_TEMPLATE}"
             "-DBO1_BI_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             "-DBO1_BI_GIT=${BO1_GIT_RESOLVED}"
             "-DBO1_BI_ARCH=${BO1_BI_ARCH}"
