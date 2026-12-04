@@ -11,7 +11,7 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 | File | What it does |
 |---|---|
 | `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, max players, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
-| `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master list choice, minimum players, late joiners, the folder boxes and an additional command line arguments box. No Dedicated tick and no window / quality / resolution panel: every start is a minimized console server that announces to `bo1_master_url1`. |
+| `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master list choice, minimum players, late joiners, the folder boxes and an additional command line arguments box. No Dedicated tick and no window / quality / resolution panel: every start is a console server in a normal window that announces to `bo1_master_url1`. |
 | `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master_url1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
 | `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, the same game / assets folder boxes and an additional command line arguments box. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
 | `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 5-per-row, 25 px-gap grid. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
@@ -42,7 +42,7 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Control | Value passed |
 |---|---|
 | Map picture click (host) | `+devmap <map>`, where `<map>` is the picture file name without `.jpg` (`zombie_theater` for Kino der Toten) |
-| Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, minimized console (the removed `Host Dedicated.bat` behaviour) |
+| Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, visible console window (the removed `Host Dedicated.bat` behaviour; the console used to be minimized) |
 | Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
 | Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
 | Max players (1-10, default 10) | `+set sv_maxclients <n>` and `+set com_maxclients <n>`; 10 is the 10-player co-op limit and the default |
@@ -148,11 +148,11 @@ A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutda
 
 ### `Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`
 
-Dedicated-only twins of the host launcher: the same map grid and folder boxes, without the **Dedicated server** tick, the player name, or the **Window** / **Quality** / **Resolution** panels. Every map click starts a minimized console server:
+Dedicated-only twins of the host launcher: the same map grid and folder boxes, without the **Dedicated server** tick, the player name, or the **Window** / **Quality** / **Resolution** panels. Every map click starts a console server in a normal window:
 
 | Control | Value passed |
 |---|---|
-| Every start (both) | `+set dedicated 1`, `+set bo1_join_freeze_ms 120000`, no `name` and no window / quality / resolution cvars; the window is the minimized console (`sh.Run(..., 7, ...)`) |
+| Every start (both) | `+set dedicated 1`, `+set bo1_join_freeze_ms 120000`, no `name` and no window / quality / resolution cvars; the window is the visible console (`sh.Run(..., 1, ...)`), resizable and maximizable |
 | Server name | `+set sv_hostname "<name>"`, the text the server list shows |
 | Bind IP / Port | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
 | Master (INTERNET) | `+set bo1_master_url1 "<public master>"`; the drop-down keeps the localhost master for a local `wrangler dev` on port 8787 |
@@ -211,8 +211,8 @@ Each launcher builds the same argument groups in the same order as the removed b
 | Launcher | Covers |
 |---|---|
 | `Server Host.hta`, a map picture click | the removed `Host Menu.bat` / `Host.bat` / `Host Auto Map.bat` / `dev\Host N Players.bat` (map = the picture, players = the Minimum players box) |
-| `Server Host.hta`, Dedicated server ticked | the removed `Host Dedicated.bat` (`+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console) |
-| `Server Host DEDICATED INTERNET.hta` | the removed `Host Dedicated.bat` plus the master announce: always `+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console, `bo1_master_url1` set to the public master |
+| `Server Host.hta`, Dedicated server ticked | the removed `Host Dedicated.bat` (`+set dedicated 1`, `bo1_join_freeze_ms 120000`, console window) |
+| `Server Host DEDICATED INTERNET.hta` | the removed `Host Dedicated.bat` plus the master announce: always `+set dedicated 1`, `bo1_join_freeze_ms 120000`, console window, `bo1_master_url1` set to the public master |
 | `Server Host DEDICATED LAN.hta` | the same dedicated run with `+set bo1_master_url1 ""` (no announce, LAN only) |
 | `Server Join via IP.hta` | the removed `Join.bat` / `dev\Join Ryzen.bat` (name, IP and port are boxes) |
 | `Join server DEBUG.hta` | the removed `dev\Run All Clients.bat` / `dev\grid_runs\Run*.bat` / `dev\Join Player N.bat` (client count and grid in one window) |
@@ -231,7 +231,7 @@ In the windowed launchers, video is chosen in the **Window** / **Quality** / **R
 
 ### Dedicated server
 
-`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta` always start the game as a minimized console server, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). There is no **Dedicated** tick to forget. The server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. The INTERNET launcher announces the server to `bo1_master_url1` (the public master by default), so it appears in the server list; forward UDP 3074 on the router for players outside the network. The LAN launcher passes `bo1_master_url1 ""`, so it announces nowhere and never appears in a list; LAN clients join directly with `Server Join via IP.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
+`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta` always start the game with a visible console window, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). There is no **Dedicated** tick to forget. The server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. The INTERNET launcher announces the server to `bo1_master_url1` (the public master by default), so it appears in the server list; forward UDP 3074 on the router for players outside the network. The LAN launcher passes `bo1_master_url1 ""`, so it announces nowhere and never appears in a list; LAN clients join directly with `Server Join via IP.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
 
 ## Why these cvars
 
