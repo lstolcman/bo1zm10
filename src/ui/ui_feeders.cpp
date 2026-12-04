@@ -65,7 +65,7 @@ static const char *BO1_LanTestServerText(int index, int column)
     static const char *const names[3] = { "ZOMBIE TEST 1", "ZOMBIE TEST 2", "ZOMBIE TEST 3" };
     static const char *const maps[3] = { "Kino der Toten", "Five", "Moon" };
     static const char *const players[3] = { "1/10", "2/10", "3/10" };
-    static const char *const pings[3] = { "30 ms", "40 ms", "50 ms" };
+    static const char *const pings[3] = { "30", "40", "50" };
     if ( column < 0 || column >= 5 )
         return "";
     if ( index == 0 )
@@ -509,7 +509,7 @@ char *__cdecl UI_FeederItemText_Servers(int localClientNum, int contextIndex, in
     case 5:
         v22 = Info_ValueForKey(info, "com_maxclients");
         v19 = Info_ValueForKey(info, "clients");
-        Com_sprintf(clientBuff, 0x26u, "%s (%s)", v19, v22);
+        Com_sprintf(clientBuff, 0x26u, "%s/%s", v19, v22);
         result = clientBuff;
         break;
     case 6:
