@@ -8,6 +8,11 @@
 WinConData s_wcd;
 unsigned int s_totalChars;
 
+// Task 68: keep the boot/startup lines in the console window much longer. The old 0x4000 (16 KB) wipe dropped
+// them as soon as the server finished loading. Keep 128 KB of text and give the edit control 256 KB of headroom.
+#define CONBUF_SCROLLBACK_BYTES (128 * 1024)
+#define CONBUF_EDIT_LIMIT (256 * 1024)
+
 LRESULT __stdcall InputLineWndProc(HWND__ *hWnd, UINT uMsg, HWND__ *wParam, LPARAM lParam)
 {
     char displayBuffer[1024]; // [esp+20h] [ebp-808h] BYREF
@@ -53,7 +58,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     unsigned int dwStyle; // [esp+4054h] [ebp-400Ch]
     char text[16388]; // [esp+4058h] [ebp-4008h] BYREF
 
-    dwStyle = -2134245376;
+    // Task 68: WS_THICKFRAME and WS_MAXIMIZEBOX join the original WS_MINIMIZEBOX/WS_SYSMENU/CAPTION so the
+    // console can be resized by mouse and maximized; the minimize dash stays. 0x80CF0000 is the same base as
+    // the old 0x80CA0000 plus WS_THICKFRAME (0x40000) and WS_MAXIMIZEBOX (0x10000).
+    dwStyle = 0x80CF0000u;
     lpClassName = "CoD Black Ops WinConsole";
     lpWindowName = "CoD Black Ops Console";
     WndClass.style = 0;
@@ -138,6 +146,8 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
                                                      (HMENU)0x64,
                                                      hInstance,
                                                      0);
+            // Task 68: the edit control's default text limit is smaller than the 128 KB scrollback; raise it.
+            SendMessageA(s_wcd.hwndBuffer, 0x00C5u, CONBUF_EDIT_LIMIT, 0); // EM_SETLIMITTEXT
             SendMessageA(s_wcd.hwndBuffer, 0x30u, (WPARAM)s_wcd.hfBufferFont, 0);
             s_wcd.SysInputLineWndProc = (int (__stdcall *)(HWND__ *, unsigned int, unsigned int, int))SetWindowLongA(
                                                                                                                                                                                                     s_wcd.hwndInputLine,
@@ -160,19 +170,62 @@ LRESULT __stdcall ConWndProc(HWND__ *hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
 
     switch ( uMsg )
     {
+        case WM_GETMINMAXINFO:
+        {
+            // Task 68: keep a usable client for the mouse resize. DefWindowProc fills the maximize size, so
+            // only clamp the minimum tracking size here.
+            MINMAXINFO *mmi = (MINMAXINFO *)lParam;
+            tagRECT rc;
+
+            DefWindowProcA(hWnd, uMsg, wParam, lParam);
+            rc.left = 0;
+            rc.top = 0;
+            rc.right = 400;
+            rc.bottom = 300;
+            AdjustWindowRect(&rc, (DWORD)GetWindowLongA(hWnd, GWL_STYLE), 0);
+            mmi->ptMinTrackSize.x = rc.right - rc.left;
+            mmi->ptMinTrackSize.y = rc.bottom - rc.top;
+            return 0;
+        }
         case WM_SIZE:
-            SetWindowPos(s_wcd.hwndBuffer, 0, 5, 70, (unsigned __int16)lParam - 15, HIWORD(lParam) - 100, 0);
-            SetWindowPos(s_wcd.hwndInputLine, 0, 5, HIWORD(lParam) - 100 + 78, (unsigned __int16)lParam - 15, 20, 0);
-            s_wcd.windowWidth = (unsigned __int16)lParam;
-            s_wcd.windowHeight = HIWORD(lParam);
+        {
+            // Task 68: WM_SIZE also arrives as SIZE_MINIMIZED, where the children must not move.
+            int clientWidth = (unsigned __int16)lParam;
+            int clientHeight = HIWORD(lParam);
+            int editWidth;
+            int editHeight;
+
+            if ( clientWidth <= 0 || clientHeight <= 0 )
+                return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+            editWidth = clientWidth - 15;
+            if ( editWidth < 1 )
+                editWidth = 1;
+            editHeight = clientHeight - 100;
+            if ( editHeight < 1 )
+                editHeight = 1;
+            if ( IsWindow(s_wcd.hwndBuffer) )
+                MoveWindow(s_wcd.hwndBuffer, 5, 70, editWidth, editHeight, TRUE);
+            if ( IsWindow(s_wcd.hwndInputLine) )
+                MoveWindow(s_wcd.hwndInputLine, 5, clientHeight - 22, editWidth, 20, TRUE);
+            s_wcd.windowWidth = clientWidth;
+            s_wcd.windowHeight = clientHeight;
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        }
         case WM_ACTIVATE:
             if ( (_WORD)wParam )
+            {
+                // Task 68: a restore from the taskbar/minimize button re-activates the console; keep it on top
+                // and put the caret back in the input line so it is ready to type.
+                BringWindowToTop(hWnd);
                 SetFocus(s_wcd.hwndInputLine);
+            }
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         case WM_CLOSE:
             if (IsDedicatedServer())
             {
+                // Task 68: hide the window at once so the X feels instant; the queued quit still runs the
+                // normal shutdown on the main thread.
+                ShowWindow(s_wcd.hWnd, SW_HIDE);
                 cmdString = (char *)Com_AllocEvent(5);
                 strcpy(cmdString, "quit");
                 Sys_QueEvent(0, SE_CONSOLE, 0, 0, strlen(cmdString) + 1, cmdString);
@@ -241,6 +294,29 @@ void __cdecl Sys_DestroyConsole()
     }
 }
 
+// Task 68: Windows blocks a background process from calling SetForegroundWindow, so the console opened behind
+// the launcher and stayed unfocused. Attach to the current foreground thread for the duration of the call, which
+// lets the freshly created console become the active window and puts the caret in the input line.
+static void Sys_ForceConsoleForeground()
+{
+    HWND fg;
+    DWORD fgThread;
+    DWORD myThread;
+    bool attached = false;
+
+    fg = GetForegroundWindow();
+    fgThread = fg ? GetWindowThreadProcessId(fg, 0) : 0;
+    myThread = GetCurrentThreadId();
+    if ( fgThread && fgThread != myThread )
+        attached = AttachThreadInput(myThread, fgThread, TRUE) != 0;
+    BringWindowToTop(s_wcd.hWnd);
+    SetForegroundWindow(s_wcd.hWnd);
+    SetActiveWindow(s_wcd.hWnd);
+    SetFocus(s_wcd.hwndInputLine);
+    if ( attached )
+        AttachThreadInput(myThread, fgThread, FALSE);
+}
+
 void __cdecl Sys_ShowConsole()
 {
     HMODULE ModuleHandleA; // eax
@@ -257,7 +333,11 @@ void __cdecl Sys_ShowConsole()
             __debugbreak();
         }
     }
-    ShowWindow(s_wcd.hWnd, 1);
+    // Task 68: a dedicated console opens as a normal, focusable window: restore it if the launcher or the user
+    // minimized it, raise it and put the caret in the input line. Headless returned above, so this never steals
+    // focus there.
+    ShowWindow(s_wcd.hWnd, SW_RESTORE);
+    Sys_ForceConsoleForeground();
     SendMessageA(s_wcd.hwndBuffer, 0xB6u, 0, 0xFFFF);
 }
 
@@ -298,9 +378,11 @@ void __cdecl Conbuf_AppendText(char *pMsg)
         source = &pMsg[strlen(pMsg) - 0x3FFF];
     v3 = Conbuf_CleanText(source, target, 0x8000);
     s_totalChars += (unsigned int)v3;
-    if ( s_totalChars <= 0x4000 )
+    if ( s_totalChars <= CONBUF_SCROLLBACK_BYTES )
     {
-        SendMessageA(s_wcd.hwndBuffer, 0xB1u, 0xFFFFu, 0xFFFF);
+        // Task 68: (WPARAM)-1 is the end-of-text marker; 0xFFFF is a real character index once the buffer is
+        // larger than 64 KB, which would insert the next message in the middle.
+        SendMessageA(s_wcd.hwndBuffer, 0xB1u, (WPARAM)-1, (LPARAM)-1);
     }
     else
     {
