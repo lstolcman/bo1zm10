@@ -29,6 +29,7 @@
 #include "ui_shared_obj.h"
 #include <client_mp/cl_ui_pc_mp.h>
 #include <live/live_leaderboard.h>
+#include <live/live_storage_pub.h>
 #include <client_mp/cl_main_pc_mp.h>
 #include "ui_feeders.h"
 #include <live/live_groups_dw.h>
@@ -910,6 +911,28 @@ MenuList *__cdecl Load_ScriptMenuInternal(const char *pszMenu, int imageTrack)
     return UI_LoadMenu(szMenuFile, imageTrack);
 }
 
+// BO1's zombie levels are SP maps, so the MP arena list in sharedUiInfo.mapList does not carry
+// them: UI_GetMapDisplayName would return the raw load name ("zombie_pentagon"). The front-end
+// level select shows these titles; use the same names here, after the stock arena lookup.
+static const struct bo1ZombieMapTitle_s
+{
+    const char *loadName;
+    const char *title;
+} s_bo1ZombieMapTitles[] =
+{
+    { "zombie_cod5_prototype", "Nacht der Untoten" },
+    { "zombie_cod5_asylum", "Verruckt" },
+    { "zombie_cod5_sumpf", "Shi No Numa" },
+    { "zombie_cod5_factory", "Der Riese" },
+    { "zombie_theater", "Kino der Toten" },
+    { "zombie_pentagon", "Five" },
+    { "zombie_cosmodrome", "Ascension" },
+    { "zombie_coast", "Call of the Dead" },
+    { "zombie_temple", "Shangri-La" },
+    { "zombie_moon", "Moon" },
+    { "zombietron", "Zombietron" },
+};
+
 char *__cdecl UI_GetMapDisplayName(const char *pszMap)
 {
     int i; // [esp+0h] [ebp-4h]
@@ -918,6 +941,14 @@ char *__cdecl UI_GetMapDisplayName(const char *pszMap)
     {
         if ( !I_stricmp(pszMap, sharedUiInfo.mapList[i].mapLoadName) )
             return UI_SafeTranslateString(&sharedUiInfo.joinGameTypes[32].gameType[304 * i]);
+    }
+    if ( pszMap )
+    {
+        for ( i = 0; i < (int)(sizeof(s_bo1ZombieMapTitles) / sizeof(s_bo1ZombieMapTitles[0])); ++i )
+        {
+            if ( !I_stricmp(pszMap, s_bo1ZombieMapTitles[i].loadName) )
+                return (char *)s_bo1ZombieMapTitles[i].title;
+        }
     }
     return (char *)pszMap;
 }
@@ -3803,7 +3834,15 @@ void __cdecl UI_OpenMenu(int localClientNum, const char *menuName)
 {
     int UIContextIndex; // eax
 
+    if ( Dvar_GetBool("bo1_lan_test") && menuName && !I_stricmp(menuName, "popup_gettingdata") )
+        Com_Printf(16, "bo1_lantest: popup_gettingdata OPEN t=%d playlists=%d top='%s'\n", Sys_Milliseconds(),
+            LiveStorage_DoWeHavePlaylists(), UI_GetTopActiveMenuName(0) ? UI_GetTopActiveMenuName(0) : "");
     UIContextIndex = Com_LocalClient_GetUIContextIndex(localClientNum);
+    // Issue #21: FIND MATCH is the server list and does not use the DemonWare playlists. Their
+    // loader would otherwise reopen the "Downloading Game Settings" modal over the list.
+    if ( !I_stricmp(menuName, "popup_gettingdata")
+         && Menu_IsMenuOpenAndVisible(UIContextIndex, "findgame_category") )
+        return;
     UI_UIContext_OpenMenu(localClientNum, UIContextIndex, menuName);
 }
 
@@ -3811,6 +3850,9 @@ void __cdecl UI_CloseMenu(int localClientNum, const char *menuName)
 {
     int UIContextIndex; // eax
 
+    if ( Dvar_GetBool("bo1_lan_test") && menuName && !I_stricmp(menuName, "popup_gettingdata") )
+        Com_Printf(16, "bo1_lantest: popup_gettingdata CLOSE t=%d playlists=%d\n", Sys_Milliseconds(),
+            LiveStorage_DoWeHavePlaylists());
     UIContextIndex = Com_LocalClient_GetUIContextIndex(localClientNum);
     UI_UIContext_CloseMenu(localClientNum, UIContextIndex, menuName);
 }

@@ -922,6 +922,14 @@ void BO1_MasterHeartbeat_Frame(void)
     if (!anyUrl)
         return;
 
+    // The SP front end is the local UI. It runs a local server with the UI client connected, so
+    // the client-slot test cannot tell it apart from a listen host. This port leaves sv_mapname
+    // empty in the front end, so test the loaded map with the engine's own front-end level rule
+    // (map "frontend" or menu_*): that level is a menu, never a joinable game, and is never
+    // announced.
+    if (Com_IsSPFrontEndLevel(Dvar_GetString("mapname")))
+        return;
+
     now = Sys_Milliseconds();
     heartbeatDvar = Dvar_FindVar("bo1_master_heartbeat");
     interval = heartbeatDvar && heartbeatDvar->current.integer > 0 ? heartbeatDvar->current.integer : 300;

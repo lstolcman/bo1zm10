@@ -13,6 +13,7 @@
 #include "win_input.h"
 #include <client/cl_keys.h>
 #include <ui/ui_main.h>
+#include <ui/ui_shared.h> // bo1_lan_test frame hook
 #include <client/client.h>
 #include <clientscript/cscr_stringlist.h>
 #include <qcommon/mem_track.h>
@@ -779,7 +780,8 @@ static void Sys_HeadlessMenuDump()
         }
         if (!wanted)
             continue;
-        Com_Printf(16, "bo1_menudump: menu '%s' items %d\n", menu->window.name, menu->itemCount);
+        Com_Printf(16, "bo1_menudump: menu '%s' items %d font '%s' fontIndex %d\n", menu->window.name, menu->itemCount,
+            menu->font ? menu->font : "", menu->fontIndex);
         Com_Printf(16, "bo1_menudump: %s timing: openFadingTime %d openSlideSpeed %d openSlideDirection %d closeFadingTime %d\n",
             menu->window.name, menu->openFadingTime, menu->openSlideSpeed, menu->openSlideDirection, menu->closeFadingTime);
         if (menu->visibleExp.filename)
@@ -800,13 +802,25 @@ static void Sys_HeadlessMenuDump()
                 item->window.dynamicFlags[0], item->window.ownerDraw,
                 (item->type == 0 || item->type == 1) && item->typeData.textDef && item->typeData.textDef->text
                     ? item->typeData.textDef->text : "");
+            if ((item->type == 0 || item->type == 1) && item->typeData.textDef)
+                Com_Printf(16, "bo1_menudump: %s/%d fontEnum %d textscale %g textStyle %d\n",
+                    menu->window.name, i, item->typeData.textDef->fontEnum,
+                    item->typeData.textDef->textscale, item->typeData.textDef->textStyle);
             if (item->type == 4)
             {
                 const listBoxDef_s *list = Item_GetListBoxDef((itemDef_s *)item);
                 if (list)
-                    Com_Printf(16, "bo1_menudump: %s/%d listbox special %g maxRows %d rowCount %d columns %d elemH %g\n",
+                {
+                    Com_Printf(16, "bo1_menudump: %s/%d listbox special %g maxRows %d rowCount %d columns %d elemW %g elemH %g\n",
                         menu->window.name, i, list->special, list->maxRows, list->rowCount, list->numColumns,
-                        list->elementHeight);
+                        list->elementWidth, list->elementHeight);
+                    for (int c = 0; c < list->numColumns && c < 16; ++c)
+                        Com_Printf(16, "bo1_menudump: %s/%d col %d style %d max %d rect %g %g %g %g align %d %d\n",
+                            menu->window.name, i, c, list->columnInfo[c].elementStyle, list->columnInfo[c].maxChars,
+                            list->columnInfo[c].rect.x, list->columnInfo[c].rect.y, list->columnInfo[c].rect.w,
+                            list->columnInfo[c].rect.h, list->columnInfo[c].rect.horzAlign,
+                            list->columnInfo[c].rect.vertAlign);
+                }
             }
             if (item->visibleExp.filename)
                 Com_Printf(16, "bo1_menudump: %s/%d visible: %s\n", menu->window.name, i, Sys_HeadlessExpToString(&item->visibleExp));
@@ -1268,6 +1282,7 @@ static void Sys_AutoQuitFrame()
     Sys_HeadlessClientCommandsFrame(elapsed);
     Sys_HeadlessShotsFrame(elapsed);
     Sys_HeadlessMenuSweepFrame();
+    BO1_LanTest_Frame(); // headed LAN-list test (no-op unless bo1_lan_test and a Find Match click)
     if (s_quitNotifyAt >= 0 && com_sv_running->current.enabled && level.time >= s_quitNotifyAt)
     {
         Com_Printf(16, "bo1_quitnotify: %d ms after init; level.time %d, %d '%s' notifies. Quitting.\n", elapsed,
@@ -2167,6 +2182,10 @@ void __cdecl Sys_Init()
     bo1_menusweep_stepms = _Dvar_RegisterInt("bo1_menusweep_stepms", 150, 1, 60000, 0, "x6c35: headless client - real ms between bo1_menusweep steps");
     bo1_menusweep_shotms = _Dvar_RegisterInt("bo1_menusweep_shotms", 0, 0, 60000, 0, "x6c35: headless client - ms each bo1_menusweep entry is open before its screenshot (0 = none)");
     bo1_clientCommands = _Dvar_RegisterString("bo1_clientCommands", "", 0, "Headless client commands at real ms after CA_ACTIVE (1000:+scores;2000:screenshotJpeg scores)");
+    // Headed LAN-list test only (default off): Find Match loads local playlists_mp.info ("game settings"),
+    // then opens the stock System Link server list with three artificial zombie entries.
+    _Dvar_RegisterBool("bo1_lan_test", false, 0, "LAN list test: Find Match -> local game settings -> 3 fake servers");
+    _Dvar_RegisterBool("bo1_lan_auto", false, 0, "LAN list test: auto-open online menu and click Find Match once for headed demos");
     // Task 15: the menu drivers are used by the headless client and by the headed real-window evidence
     // harness (bo1_testclient_realwindow, registered later by the game module, so it cannot be tested here).
     // They only run when called; normal play never invokes them.

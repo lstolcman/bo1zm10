@@ -107,7 +107,10 @@ void __cdecl UI_BuildServerDisplayList(int localClientNum, uiInfo_s *uiInfo, int
                 {
                     dirty = 1;
                     ping = LAN_GetServerPing(ui_netSource->current.integer, i);
-                    if (ping > 0)
+                    // Issue #21: the master list (source 0) is installed without a ping, and this port's
+                    // CL_RawPingServer / CL_ServerInfoPacket are stubs, so waiting for ping > 0 would
+                    // never list a master row. Source 0 rows are listed with "..." in the ping column.
+                    if (ping > 0 || ui_netSource->current.integer == 0)
                     {
                         LAN_GetServerInfo(ui_netSource->current.integer, i, info, 1024);
                         v6 = Info_ValueForKey(info, "clients");
@@ -116,8 +119,6 @@ void __cdecl UI_BuildServerDisplayList(int localClientNum, uiInfo_s *uiInfo, int
                         v7 = Info_ValueForKey(info, "addr");
                         if (!I_strnicmp(v7, "000.000.000.000", 15))
                             goto LABEL_64;
-                        if (ping <= 0)
-                            goto LABEL_65;
                         if (!ui_browserShowEmpty->current.enabled && !clients)
                             goto LABEL_64;
                         if (!ui_browserShowFull->current.enabled)
@@ -205,11 +206,11 @@ void __cdecl UI_BuildServerDisplayList(int localClientNum, uiInfo_s *uiInfo, int
                             if (ui_netSource->current.integer == 3)
                                 UI_RemoveServerFromDisplayList(i);
                             UI_BinaryServerInsertion(i, 0);
+                            // A listed row is not inserted again on the next build, even when its ping is
+                            // unknown (source 0); the next master fetch marks the rows dirty again.
+                            LAN_MarkServerDirty(ui_netSource->current.integer, i, 0);
                             if (ping > 0)
-                            {
-                                LAN_MarkServerDirty(ui_netSource->current.integer, i, 0);
                                 ++numclean;
-                            }
                         }
                         else
                         {
