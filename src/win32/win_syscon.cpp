@@ -1,6 +1,7 @@
 #include "win_syscon.h"
 #include "win_common.h"
 #include <universal/q_shared.h>
+#include <universal/com_buildinfo.h>
 #include "win_main.h"
 #include <client/cl_console.h>
 #include <qcommon/threads.h>
@@ -63,7 +64,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     // the old 0x80CA0000 plus WS_THICKFRAME (0x40000) and WS_MAXIMIZEBOX (0x10000).
     dwStyle = 0x80CF0000u;
     lpClassName = "CoD Black Ops WinConsole";
-    lpWindowName = "CoD Black Ops Console";
+    // Task 68 follow-up: the console title carries the same build identity as the game window
+    // ("BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])") instead of the retail literal, so a
+    // dedicated server and a client window are told apart by build, not guessed from the executable.
+    lpWindowName = Com_GetBO1WindowTitle();
     WndClass.style = 0;
     WndClass.lpfnWndProc = ConWndProc;
     WndClass.cbClsExtra = 0;
