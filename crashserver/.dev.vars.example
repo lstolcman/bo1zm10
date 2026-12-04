@@ -1,0 +1,4 @@
+# Local wrangler dev overrides. Copy to .dev.vars (git-ignored).
+# The 1 MB cap lets test-upload.ps1 prove the oldest-first delete path.
+CRASH_MAX_BYTES=1048576
+STATS_TOKEN=local-test-token

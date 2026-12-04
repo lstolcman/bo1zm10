@@ -4,6 +4,12 @@ Status: **DONE (2026-11-27)**. Extends Task 16b (`docs/task16b-crash-report.md`)
 User instruction: "same only zipped, no extra files in crash". Code commits
 `4ee753a` and `ba91fd2` (the second only names the over-cap dump in the dialog).
 
+**Task 67 (2026-12-04) renamed the zip and added upload:** the file is now named
+after the report folder (`<folder-name>.zip`) and a finished report can be
+uploaded to Cloudflare R2 (`docs/task67-crash-upload-cloudflare.md`). The old
+`crash-report.zip` is still accepted for retention and `bo1_crashreport_open` on
+folders written by older builds. The text below keeps the old name.
+
 After a successful crash the report folder now contains **exactly one file**,
 `crash-report.zip`. The staging files are removed only after the zip has been
 closed and structurally verified. A disabled zip, a failed zip, a failed

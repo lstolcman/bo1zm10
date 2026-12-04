@@ -57,6 +57,8 @@ static bo1HttpRequest s_requests[BO1_HTTP_QUEUE_SIZE];
 static volatile LONG s_completedCount;
 static HANDLE s_wakeEvent;
 static bool s_initialized;
+static bool s_globalInitOk;
+static bool s_readyLogged;
 static cmd_function_s s_testCommand;
 
 static void __cdecl Bo1_Http_Test_f();
@@ -277,10 +279,12 @@ static void __cdecl Bo1_Http_Worker(unsigned int threadContext)
 // Public API
 // ---------------------------------------------------------------------------
 
+// Task 23: called from WinMain before Win_InitLocalization, so a startup crash
+// (for example the localization assert) still has a working libcurl. The worker
+// thread just waits on its event, and the command list is a plain linked list,
+// so both are safe before Com_Init.
 void BO1_Http_Init(void)
 {
-    CURLcode curlInit;
-
     if (s_initialized)
         return;
 
@@ -290,27 +294,35 @@ void BO1_Http_Init(void)
 
     s_wakeEvent = CreateEventA(NULL, FALSE, FALSE, NULL);
     if (!s_wakeEvent)
-    {
-        Com_Printf(0, "bo1_http: CreateEvent failed (%lu)\n", GetLastError());
         return;
-    }
 
-    curlInit = curl_global_init(CURL_GLOBAL_DEFAULT);
+    s_globalInitOk = (curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
     s_initialized = true;
 
     Cmd_AddCommandInternal("bo1_http_test", Bo1_Http_Test_f, &s_testCommand);
 
     Sys_CreateThread(Bo1_Http_Worker, BO1_HTTP_THREAD_CONTEXT);
     Sys_ResumeThread(BO1_HTTP_THREAD_CONTEXT);
+}
 
-    if (curlInit == CURLE_OK)
-        Com_Printf(0, "bo1_http: %s ready (static)\n", curl_version());
-    else
-        Com_Printf(0, "bo1_http: curl_global_init failed: %s\n", curl_easy_strerror(curlInit));
+bool BO1_Http_Ready(void)
+{
+    return s_globalInitOk;
 }
 
 void BO1_Http_Poll(void)
 {
+    // The ready line waits for the first frame: Com_Printf is not safe before
+    // Com_Init, and Init now runs from WinMain.
+    if (s_initialized && !s_readyLogged)
+    {
+        s_readyLogged = true;
+        if (s_globalInitOk)
+            Com_Printf(0, "bo1_http: %s ready (static)\n", curl_version());
+        else
+            Com_Printf(0, "bo1_http: curl_global_init failed\n");
+    }
+
     int ready[BO1_HTTP_QUEUE_SIZE];
     int readyCount = 0;
     int i;

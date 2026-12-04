@@ -2105,9 +2105,10 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     Cmd_AddCommandInternal("bo1_buildinfo", Com_BO1BuildInfo_f, &Com_BO1BuildInfo_f_VAR);
     // Task 16b: bo1_crash_* dvars, bo1_crashreport_open/zip, bo1_crash_test.
     Sys_CrashDump_Register();
-    // Issue #21: non-blocking HTTPS client. Registers bo1_http_test before the
-    // + commands run (Com_AddStartupCommands is called after this function).
-    BO1_Http_Init();
+    // Issue #21/Task 23: BO1_Http_Init already ran from WinMain, before
+    // Win_InitLocalization, so a startup crash can upload. Only the pending
+    // upload retry starts here, after the crash dvars exist.
+    Sys_CrashDump_StartPendingUploads();
 
     version = _Dvar_RegisterString("version", (char *)"", 0x40u, "Game version");
     if (bo1_zombies->current.enabled)

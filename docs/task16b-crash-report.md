@@ -11,6 +11,12 @@ real report header/folder/zip rendered from the clean client report). The
 sanitized text evidence is `docs/task16b-crash-report-sample.txt` (real header,
 folder and zip manifest, user name redacted).
 
+**Task 67 (2026-12-04) changed the zip name and added upload:** the zip is now
+named after the report folder, and a finished report can be uploaded to
+Cloudflare R2 (`docs/task67-crash-upload-cloudflare.md`). The rest of this
+document says `crash-report.zip` because that was the name when Task 16b was
+written.
+
 **Task 26 (2026-11-27) changed the default layout:** after a verified
 `crash-report.zip` the report folder now contains **only** the zip (the staging
 files and the marker are removed; retention accepts the zip as the marker). The

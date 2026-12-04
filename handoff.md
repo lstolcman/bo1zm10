@@ -2,6 +2,17 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-04, **Issue #23 DONE on branch `23-crash-upload-r2` (committed, not merged)** -
+  Task 67 adds crash report upload through a Cloudflare Worker into R2. The local zip is named
+  after its report folder. The headed client asks Yes/No and shows a painted progress window;
+  dedicated and headless upload automatically; `test_crash` never uploads; the ceiling is 20 MB.
+  The Worker stores `YYYY/MM/DD/<name>.zip`, keeps the bucket under 1 GB by deleting the oldest
+  object, and returns 200 for a same-size duplicate. R2 lifecycle deletes every object after 30
+  days. A failed upload leaves a retry marker outside the report folder and the next two launches
+  retry. Build green; Worker checks 6/6; headless assert `http 201`; headed Yes `201`; headed No
+  no upload; the retry uploaded two markers. Base `aa41a8e`. See
+  `docs/task67-crash-upload-cloudflare.md` and `crashserver/README.md`.
+
 - Updated: 2026-12-03, **Issue #11 DONE (headed load nvd3dum wedge, one commit on `main`, not pushed)** -
   the remaining headed join stall is the driver `Present` wait, not a game lock: Frida on a fixed-build
   stall with the old switches shows the render thread in `RB_SwapBuffers <- RB_EndFrame <-

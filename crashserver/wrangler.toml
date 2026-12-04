@@ -1,0 +1,22 @@
+name = "bo1zm-crash"
+main = "src/index.ts"
+compatibility_date = "2026-12-04"
+workers_dev = true
+
+# Custom domain. The zone must be active on the same Cloudflare account. Remove
+# this block to deploy on the workers.dev URL only.
+routes = [
+  { pattern = "crash.bo1zm.one.pl", custom_domain = true }
+]
+
+[[r2_buckets]]
+binding = "CRASH_BUCKET"
+bucket_name = "bo1zm-crashes"
+
+[vars]
+# Not authentication: the client source and binary are public. The path keeps
+# blind scanners out. The size cap, the 1 GB bucket cap and the WAF rate limit
+# are the real protection.
+CRASH_PATH_SECRET = "30eddde5e110bfb433d25954fce6ddd7"
+# 1 GiB. The Worker deletes the oldest objects until a new report fits.
+CRASH_MAX_BYTES = "1073741824"
