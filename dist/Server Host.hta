@@ -85,6 +85,7 @@
     // "game",
     // "assets",
     "minplayers",
+    "maxplayers",
     "latejoin",
     "dedicated",
     "win",
@@ -202,13 +203,26 @@
 
   function readMin() {
     var n = parseInt(el("minplayers").value, 10);
-    if (isNaN(n) || n < 0) n = 1;
+    if (isNaN(n) || n < 1) n = 1;
     if (n > 10) n = 10;
     return n;
   }
 
   function clampMin() {
     el("minplayers").value = readMin();
+    update();
+  }
+
+  // sv_maxclients / com_maxclients: 10 is the 10-player co-op limit.
+  function readMax() {
+    var n = parseInt(el("maxplayers").value, 10);
+    if (isNaN(n) || n < 1) n = 10;
+    if (n > 10) n = 10;
+    return n;
+  }
+
+  function clampMax() {
+    el("maxplayers").value = readMax();
     update();
   }
 
@@ -324,6 +338,7 @@
     }
     parts.push("server " + cleanName(el("srvname").value));
     parts.push("min players " + readMin());
+    parts.push("max players " + readMax());
     parts.push(radioVal("latejoin") === "0" ? "late joiners spectate" : "late joiners spawn now");
     parts.push("master " + cleanMaster(el("master").value).replace(/^https?:\/\//, ""));
     parts.push("listen " + ipPortLabel());
@@ -432,6 +447,7 @@
       game: el("game").value,
       assets: el("assets").value,
       minplayers: readMin(),
+      maxplayers: readMax(),
       latejoin: radioVal("latejoin") === "0" ? 0 : 1,
       dedicated: el("dedicated").checked ? true : false,
       win: radioVal("win"),
@@ -508,8 +524,11 @@
     if (p >= 1 && p <= 65535) el("port").value = p;
     else if (st.port !== undefined) all = false;
     var n = parseInt(st.minplayers, 10);
-    if (n >= 0 && n <= 10) el("minplayers").value = n;
+    if (n >= 1 && n <= 10) el("minplayers").value = n;
     else if (st.minplayers !== undefined) all = false;
+    var mp = parseInt(st.maxplayers, 10);
+    if (mp >= 1 && mp <= 10) el("maxplayers").value = mp;
+    else if (st.maxplayers !== undefined) all = false;
     if (typeof st.srvname === "string" && st.srvname !== "") el("srvname").value = st.srvname;
     else if (st.srvname !== undefined) all = false;
     if (typeof st.master === "string") {
@@ -655,6 +674,8 @@
     var dedicated = el("dedicated").checked;
     var n = readMin();
     el("minplayers").value = n;
+    var maxPlayers = readMax();
+    el("maxplayers").value = maxPlayers;
     var q = radioVal("quality");
     var pname = cleanName(el("pname").value);
 
@@ -684,8 +705,8 @@
     p.push("fs_mods \"" + MODS + "\"");
     p.push("net_ip " + ip);
     p.push("net_port " + port);
-    p.push("sv_maxclients 10");
-    p.push("com_maxclients 10");
+    p.push("sv_maxclients " + maxPlayers);
+    p.push("com_maxclients " + maxPlayers);
     p.push("bo1_roundminplayers " + n);
     p.push("bo1_master_url1 \"" + cleanMaster(el("master").value) + "\""); // the master this server announces to
     p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
@@ -713,9 +734,9 @@
     }
 
     var info = dedicated
-      ? "Started dedicated server on " + mapTitle + " (console, " + ip + ":" + port + ", min players " + n + ")."
+      ? "Started dedicated server on " + mapTitle + " (console, " + ip + ":" + port + ", " + maxPlayers + " players max, min players " + n + ")."
       : "Started host on " + mapTitle + " as " + pname + " (" + (radioVal("win") === "fullscreen" ? "fullscreen " + effectiveRes() : "windowed " + effectiveRes()) +
-        ", quality " + q + ", min players " + n + ", bound to " + ip + ":" + port + ").";
+        ", quality " + q + ", " + maxPlayers + " players max, min players " + n + ", bound to " + ip + ":" + port + ").";
     say(info + "\r\n\r\n" + cmd);
   }
 
@@ -775,6 +796,9 @@
           <input type="text" id="bindip" value="0.0.0.0" onkeyup="update()">
           <label class="field" for="port">Port</label>
           <input type="number" id="port" value="3074" min="1" max="65535" onkeyup="update()">
+          <label class="field" for="maxplayers">Max players (1 - 10)</label>
+          <input type="number" id="maxplayers" value="10" min="1" max="10" onkeyup="update()" onchange="clampMax()">
+          <div class="note">Sets sv_maxclients and com_maxclients. 10 is the 10-player co-op limit.</div>
           <div id="nameGroup">
             <label class="field" for="pname">Player name (headed host only)</label>
             <input type="text" id="pname" value="Player" onkeyup="update()">
@@ -796,10 +820,10 @@
         <fieldset>
           <legend>Minimum players to start a round</legend>
           <div>
-            <input type="number" id="minplayers" value="1" min="0" max="10" onkeyup="update()" onchange="clampMin()">
-            <span class="noteInline">0 - 10, default 1 (0 = off)</span>
+            <input type="number" id="minplayers" value="1" min="1" max="10" onkeyup="update()" onchange="clampMin()">
+            <span class="noteInline">1 - 10, default 1</span>
           </div>
-          <div class="note">Sets bo1_roundminplayers, the minimum players to start a round. The round starts when that many players are fully in the map, even while more are still joining. 0 turns the minimum off. The join window is only the fallback for a group that never reaches the minimum.</div>
+          <div class="note">Sets bo1_roundminplayers, the minimum players to start a round. The round starts when that many players are fully in the map, even while more are still joining. The value is at least 1. The join window is only the fallback for a group that never reaches the minimum.</div>
         </fieldset>
 
         <fieldset>

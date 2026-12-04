@@ -184,8 +184,8 @@ script-side fixes that make 10 players work, and they must be on for play:
   `set bo1_roundminplayers <connected count>` (the loop re-reads the dvar every
   50 ms) or `set task8_strict_force 1`. `task8_strict_wait_ms > 0` bounds the gate
   and then falls back to the timeout path. Default `0` keeps the window above.
-  The strict gate clamps the count to at least one, so `bo1_roundminplayers 0`
-  turns off the round-1 minimum without turning this gate off.
+  The dvar is clamped to at least 1, so `set bo1_roundminplayers 1` is
+  the lowest round-1 minimum; it does not turn this gate off.
   `bo1_lobbystart <map>` alone does not bypass the gate.
 - **Anti-body-stack guard:** the retail
   `track_players_intersection_tracker` kill is neutralised for **more than 4
@@ -214,7 +214,7 @@ script-side fixes that make 10 players work, and they must be on for play:
 | `task8_strict_force` | 0 | 1 on the dedicated console breaks the strict gate immediately |
 | `task8_probe_ms` | 10000 | evidence probe interval (50 ms floor; unset/0 = 10 s) |
 | `task8_nospawnfix`, `task8_nomodelfix` | 0 | 1 disables that fix (diagnosis only) |
-| `bo1_roundminplayers` | set by the launcher | minimum players to start a round (`0` = no minimum) |
+| `bo1_roundminplayers` | set by the launcher | minimum players to start a round (clamped to 1..32) |
 
 The anti-body-stack kill is off for a normal 5-10 player game independently of
 `task8_invuln`; that dvar only adds the soak's 50 ms infinite-life guard.

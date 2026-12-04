@@ -161,9 +161,9 @@ static void G_f_getnumconnectedplayers()
 // minimum is in turns that exact test into "at least the minimum". That is the fix for issue #2:
 // three clients against a minimum of one used to be 3 != 1, and the only exit was the join window.
 // A client that is still connecting (CS_CONNECTED / CS_CLIENTLOADING) is not counted, so a joining
-// player never satisfies the gate early. bo1_roundminplayers 0 = no minimum: the two counts are
-// always equal. The front-end map keeps its own branch in getnumexpectedplayers, because a menu is
-// not a round.
+// player never satisfies the gate early. bo1_roundminplayers has a minimum of 1, so the two counts
+// can never both be zero. The front-end map keeps its own branch in getnumexpectedplayers, because a
+// menu is not a round.
 static int BO1_PartySize()
 {
     const int minPlayers = Dvar_GetInt("bo1_roundminplayers");
@@ -223,8 +223,7 @@ static void G_f_getnumexpectedplayers()
     // all_players_connected() compares this value with getnumconnectedplayers(), so reporting the
     // party in the level (never below the minimum) makes that exact comparison an "at least" test.
     // Retail read the party count from Party_CountMembers (SP 0x005ae190); KB has no party, so the
-    // same value is the party. bo1_roundminplayers 0 answers the connected count, so the gate is
-    // always satisfied.
+    // same value is the party. The dvar is clamped to at least 1, so the gate always has a minimum.
     Scr_AddInt(BO1_PartySize(), SCRIPTINSTANCE_SERVER);
 }
 

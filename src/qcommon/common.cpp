@@ -175,7 +175,7 @@ const dvar_t *bo1_pureclient; // zombies: headless client without a local (liste
 const dvar_t *bo1_loading_video; // zombies: play the map loading video (0 keeps the still loading art); issue #6 test switch
 const dvar_t *bo1_remote_render; // zombies: draw/present the loading screen from the render thread during a load (issue #6 test switch)
 const dvar_t *bo1_defer_stream2; // zombies: create the world stream 2 vertex buffer on the render thread (issue #11)
-const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (0 = no minimum)
+const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (1..32)
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
 const dvar_t *zombietron;
@@ -2449,7 +2449,7 @@ void Com_InitDvars()
     // sv_maxclients 30 / com_maxclients 32). A larger default left a solo run waiting for party
     // members that never joined (spawnPlayer's synchronize_players: no spawn, black screen / no
     // menu).
-    bo1_roundminplayers = _Dvar_RegisterInt("bo1_roundminplayers", 1, 0, 32, 0, "zombies: minimum players to start a round (0 = no minimum); the party size follows the connected players");
+    bo1_roundminplayers = _Dvar_RegisterInt("bo1_roundminplayers", 1, 1, 32, 0, "zombies: minimum players to start a round (at least 1); the party size follows the connected players");
     // Task 35: marker for a map command that a script (not the user at the console) queued - the solo
     // menu start, campaign/game-over changelevel and the empty-server auto reload. SV_Map_f consumes it
     // (sets it back to 0) and then keeps the current session type instead of treating the map as a new
