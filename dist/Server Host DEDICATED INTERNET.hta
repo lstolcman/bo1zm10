@@ -642,7 +642,7 @@
     try {
       var sh = new ActiveXObject("WScript.Shell");
       sh.CurrentDirectory = GAME;
-      sh.Run(cmd, 7, false); // 7 = minimized console for a dedicated server
+      sh.Run(cmd, 1, false); // always open a visible, focusable console window
     } catch (e) {
       say("Could not start the game:\r\n" + e.message + "\r\n\r\n" + cmd, true);
       return;
