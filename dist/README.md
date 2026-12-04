@@ -1,18 +1,22 @@
 # BO1 Zombies — 640x480 windowed, ultra minimal launchers
 
-The three `.hta` launchers start the staged build in `dist\game` with the verified argument groups and the low-spec settings. Game assets are read from `dist\pluto_t5_full_game` (`fs_cdpath`), and the game keeps its config, logs and saves in `Documents\BO1Zombies` (`fs_h`), the same folder as the launcher settings. Clients join with `+connect`, so the `task10lobby` mod is not loaded.
+The `.hta` launchers start the staged build in `dist\game` with the verified argument groups and the low-spec settings. Game assets are read from `dist\pluto_t5_full_game` (`fs_cdpath`), and the game keeps its config, logs and saves in `Documents\BO1Zombies` (`fs_h`), the same folder as the launcher settings. Clients join with `+connect`, so the `task10lobby` mod is not loaded.
 
 They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
 
-The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` stay: they are the one-shot builds, and both stage the runnable copy into `dist\game` (see [COMPILING.md](COMPILING.md)).
+The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat`, `_COMPILE_DEBUG.bat` and `_CLEAN.bat` stay: the two compile scripts are the one-shot builds and stage the runnable copy into `dist\game`, and the cleanup script removes that output again (see [COMPILING.md](COMPILING.md)).
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
-| `Server Join.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, and the same game / assets folder boxes. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
+| `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, max players, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
+| `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master list choice, minimum players, late joiners and the folder boxes. No Dedicated tick and no window / quality / resolution panel: every start is a minimized console server that announces to `bo1_master_url1`. |
+| `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master_url1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
+| `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, and the same game / assets folder boxes. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
 | `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 5-per-row, 25 px-gap grid. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. |
+| `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution and the game / assets folders. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
+| `run game.bat` | The same run from a shell or a double-click, with no panel and no server target. The file holds no machine-specific path: `%~dp0` covers the script folder and the `fs_cdpath` passed to the game is the relative `..\pluto_t5_full_game`, so a copied or moved `dist` still runs. |
 
 ### Builds
 
@@ -25,13 +29,13 @@ The launchers' built-in game folder is `game` (`dist\game`), the staged copy wit
 | Dvar | Registered as | Points at | Job |
 |---|---|---|---|
 | `fs_b` | `fs_basepath` (`src/universal/com_files.cpp:2663`) | `dist\game` | **Where the program lives.** The folder with `BO1Zombies.exe`, the engine DLLs, the runtimes and `mods\`. It is the base for `main\`, `zone\` and for `fs_mods` (`mods\<name>`). |
-| `fs_h` | `fs_homepath` (`com_files.cpp:2681`) | `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for `Server Host.hta` | **Where the game writes.** `players\config*.cfg` (writes use `fs_homepath`, `com_files.cpp:594`), `main\console_mp.log` and the saves. Reads from `fs_h` are added last, so they win over the same file in `fs_b` (`com_files.cpp:2494`). The launcher creates it next to the `launcher_*.json`; the host gets its own folder so a host and a client on one PC never share configs. |
+| `fs_h` | `fs_homepath` (`com_files.cpp:2681`) | `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launchers (`Server Host.hta`, `Server Host DEDICATED INTERNET.hta`, `Server Host DEDICATED LAN.hta`) | **Where the game writes.** `players\config*.cfg` (writes use `fs_homepath`, `com_files.cpp:594`), `main\console_mp.log` and the saves. Reads from `fs_h` are added last, so they win over the same file in `fs_b` (`com_files.cpp:2494`). The launcher creates it next to the `launcher_*.json`; the host gets its own folder so a host and a client on one PC never share configs. |
 | `fs_cdpath` | `fs_cdpath` (`com_files.cpp:2661`) | `dist\pluto_t5_full_game` | **The original installed assets, read-only.** Supplies `main\` (iwds), `zone\` (fastfiles), `main\video` and `localization.txt`. Added before `fs_b`/`fs_h` (`com_files.cpp:2482`), so a file in the game folder shadows the install. Nothing is ever copied from it. |
 | `fs_mods` | `fs_mods` (`com_files.cpp:2671`) | `kbcoop task8shots` | **The mod stack, space-separated.** Adds `fs_b\mods\kbcoop`, then `fs_b\mods\task8shots`, then the automatic `mods\_stack` (`com_files.cpp:2527-2537`), so later mods win for plain files. It must be on the command line (read before any `exec`) and only applies while the engine boots `main`. |
 
-`fs_b` and `fs_h` are the registered names; the source variables are `fs_basepath` and `fs_homepath`. Retail shipped with `fs_h == fs_b`; here they differ on purpose: the program folder stays replaceable by any rebuild, while `Documents\BO1Zombies` keeps settings, `players\config*.cfg`, logs and saves across `dist` copies. `Server Host.hta` uses `Documents\BO1ZombiesServer` for `fs_h` instead, so hosting and joining on one PC do not share a config. Delete those folders to reset the game and the launchers to defaults.
+`fs_b` and `fs_h` are the registered names; the source variables are `fs_basepath` and `fs_homepath`. Retail shipped with `fs_h == fs_b`; here they differ on purpose: the program folder stays replaceable by any rebuild, while `Documents\BO1Zombies` keeps settings, `players\config*.cfg`, logs and saves across `dist` copies. The host launchers use `Documents\BO1ZombiesServer` for `fs_h` instead, so hosting and joining on one PC do not share a config. Delete those folders to reset the game and the launchers to defaults.
 
-### `Server Host.hta` and `Server Join.hta`
+### `Server Host.hta` and `Server Join via IP.hta`
 
 Both are HTA applications (double-click; no install). They build the same argument groups as the batch files, so the cvars are the ones verified in this README, not new ones.
 
@@ -41,13 +45,14 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, minimized console (the removed `Host Dedicated.bat` behaviour) |
 | Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
 | Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
-| Minimum players to start a round (0-10, default 1, `0` = off) | `+set bo1_roundminplayers <n>` |
+| Max players (1-10, default 10) | `+set sv_maxclients <n>` and `+set com_maxclients <n>`; 10 is the 10-player co-op limit and the default |
+| Minimum players to start a round (1-10, default 1) | `+set bo1_roundminplayers <n>`; the dvar is clamped to at least 1 |
 | Late joiners (host) | `+set bo1_late_join_mode 1` (**the default here**) = a player who connects after the round started is spawned into that round; `0` = they spectate until the next round end (the mod's own default). See `docs/task56-late-join-mode.md` |
 | Game folder / Assets folder (both) | `+set fs_b "<game>"`, `+set fs_h "<Documents>\BO1Zombies"` and `+set fs_cdpath "<assets>"`. The game folder must contain `BO1Zombies.exe`; the home path is where the game writes its config, logs and saves, and the launcher creates it. Defaults are `game` and `pluto_t5_full_game`, relative to the HTA's own folder; `fs_h` comes from the Windows Documents folder, so it survives a moved `dist` |
-| Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join.hta` |
-| Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`, i.e. `Documents\BO1Zombies\players\config.cfg`, or `Documents\BO1ZombiesServer\...` for the host). Medium is the default in `Server Join.hta` until you pick a quality |
+| Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join via IP.hta` |
+| Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`, i.e. `Documents\BO1Zombies\players\config.cfg`, or `Documents\BO1ZombiesServer\...` for the host). Medium is the default in `Server Join via IP.hta` until you pick a quality |
 | Resolution: 640x480 / 800x600 / 1024x768 / 1366x768 / 1920x1080 / Native | the `r_customMode` or `r_mode` value; Native (the default) is the screen size the HTA reports (3840x2160 on the 4K test box) |
-| Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:3074` (this PC); use the host's LAN address from another machine |
+| Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:3074` (this PC); another machine on the LAN uses the host's LAN address, and a server on the Internet uses its public IP or name and the forwarded port |
 
 The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<picture>.jpg"`, and the title is shown under the picture; if the picture file is missing the map is listed by its title alone and still starts. If `maps\maps.json` is gone the launcher falls back to a built-in list of the eleven retail maps (title and `+devmap` name), so the map names still appear — with no `maps\` folder at all it is names only, no pictures. Any extra `.jpg` in `maps\` that the built-in list does not name is added too, titled by its file name.
 
@@ -62,21 +67,21 @@ Both launchers have **Game folder** (where the program lives) and **Assets folde
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json` and `Documents\BO1Zombies\launcher_client.json`. For the join launchers that is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files to `Documents\BO1ZombiesServer` and keeps only `launcher_server.json` here. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+The launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json`, `launcher_client.json` and `launcher_game.json`. The three host launchers (`Server Host.hta` and the two dedicated-only twins) share `launcher_server.json`; the dedicated twins store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers` and `latejoin` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. For the join and run launchers that is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files to `Documents\BO1ZombiesServer` and keeps only `launcher_server.json` here. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
-  "pname": "Ryzen3600",
+  "srvname": "BO1 Zombies Server",
   "bindip": "0.0.0.0",
   "port": 3074,
+  "master": "https://master.bo1zm.one.pl",
   "minplayers": 1,
-  "latejoin": 1,
-  "dedicated": true,
-  "win": "windowed",
-  "quality": "low",
-  "res": "native"
+  "maxplayers": 10,
+  "latejoin": 1
 }
 ```
+
+The old `Server Host.hta` shares this file and adds `pname`, `dedicated`, `win`, `quality` and `res` back while it is the one being used; the dedicated twins drop those again on their next open. The LAN twin also drops `master`, which the INTERNET twin and the old host write.
 
 ```json
 {
@@ -89,9 +94,18 @@ Both launchers remember what you used, in `Documents\BO1Zombies\launcher_server.
 }
 ```
 
-The join player name starts as the Windows account name (`%USERNAME%`, `Ryzen3600` here) whenever there is no saved name yet; the field stays editable and the next save keeps whatever you put there.
+```json
+{
+  "pname": "Player",
+  "win": "fullscreen",
+  "quality": "medium",
+  "res": "native"
+}
+```
 
-The first join run — no `launcher_client.json` yet — opens **not windowed (fullscreen)** at **medium** quality. From the first save onwards the file is what counts: click another quality or window mode once and every later launch starts with that, including after a launcher update. Quality you tune in the game itself lives in `Documents\BO1Zombies\players\config.cfg`; pick **High** to pass no graphics cvars at all, so that file decides.
+The player name starts as the Windows account name (`%USERNAME%`, `Ryzen3600` here) whenever there is no saved name yet; the field stays editable and the next save keeps whatever you put there.
+
+The first join or run-game launch — no saved file yet — opens **not windowed (fullscreen)** at **medium** quality. From the first save onwards the file is what counts: click another quality or window mode once and every later launch starts with that, including after a launcher update. Quality you tune in the game itself lives in `Documents\BO1Zombies\players\config.cfg`; pick **High** to pass no graphics cvars at all, so that file decides.
 
 A file from an older build is read for whatever still applies: missing keys, unknown keys and values the launcher does not know — a port outside 1-65535, a resolution that is not in the list, an unknown quality — are dropped, and the file is then rewritten in the current form. A file that cannot be read at all is ignored and the built-in defaults apply. Delete the file to go back to the defaults.
 
@@ -102,31 +116,47 @@ Each launcher has a small config block near the top of its `<script>`, next to `
 ```js
 var SAVE_SETTINGS = true;   // false: no launcher_*.json is read or written
 
+// Server Host DEDICATED INTERNET.hta / Server Host DEDICATED LAN.hta
 var SAVE_KEYS = [
-  "pname",
+  "srvname",
   "bindip",
   "port",
-  // "game",
-  // "assets",
+  "master",
   "minplayers",
   "latejoin",
-  "dedicated",
-  "win",
-  "quality",
-  "res"
+  // "game",
+  // "assets",
 ];
 ```
 
 - `SAVE_SETTINGS = false` — the JSON is neither read nor written; every start uses the built-in defaults, and the status line says saving is off. No folder is created.
-- `SAVE_KEYS` — one name per row. **A name that is commented out is neither stored nor loaded**, and it is not deleted: uncomment it to save that value again. `"game"` and `"assets"` are commented out in all three launchers, so the folder boxes always start at their built-in defaults; their old entries are removed from the file on the next save. The keys differ per launcher:
+- `SAVE_KEYS` — one name per row. **A name that is commented out is neither stored nor loaded**, and it is not deleted: uncomment it to save that value again. `"game"` and `"assets"` are commented out in every launcher, so the folder boxes always start at their built-in defaults; their old entries are removed from the file on the next save. The keys differ per launcher:
 
 | Launcher | `SAVE_KEYS` names (the folder names are there, commented out) |
 |---|---|
-| `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
-| `Server Join.hta` | `pname`, `hostip`, `port`, `win`, `quality`, `res` |
+| `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
+| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin` |
+| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` (no `master`) |
+| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `win`, `quality`, `res` |
+| `Run game.hta` | `pname`, `win`, `quality`, `res` |
 | `Join server DEBUG.hta` | `hostip`, `port`, `players`, `quality`, `res` |
 
 A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutdated`/`applySettings` treat it as "not stored" rather than as an invalid value: the box or radio keeps its HTML default.
+
+### `Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`
+
+Dedicated-only twins of the host launcher: the same map grid and folder boxes, without the **Dedicated server** tick, the player name, or the **Window** / **Quality** / **Resolution** panels. Every map click starts a minimized console server:
+
+| Control | Value passed |
+|---|---|
+| Every start (both) | `+set dedicated 1`, `+set bo1_join_freeze_ms 120000`, no `name` and no window / quality / resolution cvars; the window is the minimized console (`sh.Run(..., 7, ...)`) |
+| Server name | `+set sv_hostname "<name>"`, the text the server list shows |
+| Bind IP / Port | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
+| Master (INTERNET) | `+set bo1_master_url1 "<public master>"`; the drop-down keeps the localhost master for a local `wrangler dev` on port 8787 |
+| Master (LAN) | there is no master panel; the launcher always passes `+set bo1_master_url1 ""`. The empty value is the engine's "unused" case (`src/server_mp/sv_main_pc_mp.cpp:860`), so the server sends no heartbeat and does not appear in any server list |
+| Minimum players, Max players, Late joiners | the same `bo1_roundminplayers`, `sv_maxclients`/`com_maxclients` and `bo1_late_join_mode` values as `Server Host.hta` |
+
+A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:3074`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json`; the LAN one does not store `master`, so that key comes back when the INTERNET or the old host launcher is opened again.
 
 ### `Join server DEBUG.hta` — 1 to 10 clients on one PC
 
@@ -152,33 +182,51 @@ Two notes that matter in practice:
 
 If a script error ever happens, its message, line and character are written to `Documents\BO1Zombies\launcher-error.txt` as well as shown in the usual dialog, so a report does not have to rely on a screenshot of the line number.
 
-The minimum-players box is a real minimum for round 1. `bo1_roundminplayers` (`src/qcommon/common.cpp:2408`, default 1) is the count the round waits for, and the port answers `getnumexpectedplayers()` with the players that are fully in the level, never fewer than that minimum (`src/game_sp/g_scr_sp_players.cpp`), so the stock start gate is satisfied at 3 connected with a minimum of 1. Before, that comparison needed an exact match and three clients could wait out the whole window. `0` turns the minimum off. The join-freeze window is only the fallback for a group that never reaches the minimum.
+The minimum-players box is a real minimum for round 1. `bo1_roundminplayers` (`src/qcommon/common.cpp:2452`, default 1, min 1) is the count the round waits for, and the port answers `getnumexpectedplayers()` with the players that are fully in the level, never fewer than that minimum (`src/game_sp/g_scr_sp_players.cpp`), so the stock start gate is satisfied at 3 connected with a minimum of 1. Before, that comparison needed an exact match and three clients could wait out the whole window. The value cannot go below 1. The join-freeze window is only the fallback for a group that never reaches the minimum.
 
-The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. All three windows are sized to their content (1120x1140 base for the join, 1120x1180 for the debug launcher, 1540x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
+The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. The four windows are sized to their content (1120x1140 base for the join, 1120x1050 for the run-game launcher, 1120x1180 for the debug launcher, 1540x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
+
+### `Run game.hta` and `run game.bat` — the game without a server
+
+`Run game.hta` is `Server Join via IP.hta` without the join target. It starts the local game at its own front end (Zombies > Solo), so there is no `+connect`, no `+devmap`, and no `bo1_pureclient`: a pure client skips the local listen server and the boot front end (`src/qcommon/common.cpp:3490`), which a solo run needs.
+
+| Control | Value passed |
+|---|---|
+| Player name | `+set name "<name>"`; starts as the Windows account name |
+| Window / Quality / Resolution | the same `videoPairs()` / `qualityPairs()` groups as `Server Join via IP.hta` |
+| Game / assets folders | `+set fs_b` / `fs_h` / `fs_cdpath`, with `fs_h` in `Documents\BO1Zombies` |
+| Run game button | the exe with the boot, path and video groups, and no final command |
+
+`run game.bat` is the same run without the panel: `%USERNAME%` as the player name, `%~dp0` for `dist\game`, the relative `..\pluto_t5_full_game` for the assets, and borderless windowed with the graphics left to `players\config.cfg`.
 
 ## How the launchers are built
 
-Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, client flags), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` 10, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()`; everything else comes from the panels.
+Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, the client flags a join needs), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network where a server is involved (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` from the **Max players** box, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The dedicated-only twins skip the name and the window / quality groups entirely. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()` where they apply; everything else comes from the panels.
 
 | Launcher | Covers |
 |---|---|
 | `Server Host.hta`, a map picture click | the removed `Host Menu.bat` / `Host.bat` / `Host Auto Map.bat` / `dev\Host N Players.bat` (map = the picture, players = the Minimum players box) |
 | `Server Host.hta`, Dedicated server ticked | the removed `Host Dedicated.bat` (`+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console) |
-| `Server Join.hta` | the removed `Join.bat` / `dev\Join Ryzen.bat` (name, IP and port are boxes) |
+| `Server Host DEDICATED INTERNET.hta` | the removed `Host Dedicated.bat` plus the master announce: always `+set dedicated 1`, `bo1_join_freeze_ms 120000`, minimized console, `bo1_master_url1` set to the public master |
+| `Server Host DEDICATED LAN.hta` | the same dedicated run with `+set bo1_master_url1 ""` (no announce, LAN only) |
+| `Server Join via IP.hta` | the removed `Join.bat` / `dev\Join Ryzen.bat` (name, IP and port are boxes) |
 | `Join server DEBUG.hta` | the removed `dev\Run All Clients.bat` / `dev\grid_runs\Run*.bat` / `dev\Join Player N.bat` (client count and grid in one window) |
+| `Run game.hta` / `run game.bat` | a local run: the boot and path groups (`bo1_zombies 1`, name, `logfile 2`, `fs_mods`), the window group, and no final `+connect` / `+devmap`; the bat fixes borderless windowed and leaves the graphics to `config.cfg` |
 
-Video is chosen in the **Window** / **Quality** / **Resolution** panels instead of the old `PROFILE` variable: fullscreen sets `r_mode` + `r_displayRefresh "60 Hz"`, windowed sets `r_customMode` + `vid_xpos`/`vid_ypos 0`, and **Low** is the same minimal graphics set the batch files applied.
+In the windowed launchers, video is chosen in the **Window** / **Quality** / **Resolution** panels instead of the old `PROFILE` variable: fullscreen sets `r_mode` + `r_displayRefresh "60 Hz"`, windowed sets `r_customMode` + `vid_xpos`/`vid_ypos 0`, and **Low** is the same minimal graphics set the batch files applied. The dedicated-only twins have no such panels because a console server draws nothing.
 
 ## Examples
 
 - Host on Kino with 4 players expected: open `Server Host.hta`, set **Minimum players** to `4`, left-click the Kino picture.
 - Dedicated console server on Five: open `Server Host.hta`, tick **Dedicated server**, set **Minimum players**, click the Five picture.
-- Join the Ryzen host as `Player 3`: open `Server Join.hta`, host IP `192.168.1.21`, port `3074`, name `Player 3`, press **Join server**.
+- Internet dedicated server on Five: open `Server Host DEDICATED INTERNET.hta`, set **Minimum players**, click the Five picture; the server lists itself on the public master.
+- LAN dedicated server on Five: open `Server Host DEDICATED LAN.hta`, set **Minimum players**, click the Five picture; friends on the LAN join with `Server Join via IP.hta` and this PC's `192.168.x.x:3074`.
+- Join the Ryzen host as `Player 3`: open `Server Join via IP.hta`, host IP `192.168.1.21`, port `3074`, name `Player 3`, press **Join server**.
 - Ten clients on one desktop: open `Join server DEBUG.hta`, pick `10` clients, press **Start**.
 
 ### Dedicated server
 
-Ticking **Dedicated server** in `Server Host.hta` starts the game as a minimized console server, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). Tick it with nothing on the left and the console is still there; the server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. Clients join with `Server Join.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
+`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta` always start the game as a minimized console server, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). There is no **Dedicated** tick to forget. The server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. The INTERNET launcher announces the server to `bo1_master_url1` (the public master by default), so it appears in the server list; forward UDP 3074 on the router for players outside the network. The LAN launcher passes `bo1_master_url1 ""`, so it announces nowhere and never appears in a list; LAN clients join directly with `Server Join via IP.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
 
 ## Why these cvars
 
@@ -211,7 +259,7 @@ sm_enable 0
 
 ## `sp_minplayers`?
 
-It does not exist here. `party_minplayers` is registered (`src/game_mp/pregame.cpp:84-95`, default 2) but belongs to the MP pregame, not the zombies start gate. The actual gate is `bo1_roundminplayers` (`src/qcommon/common.cpp:2402-2408`, default 1): the round starts when at least that many players are fully connected. The **Minimum players** box exists to set this count quickly, and `0` turns the minimum off.
+It does not exist here. `party_minplayers` is registered (`src/game_mp/pregame.cpp:84-95`, default 2) but belongs to the MP pregame, not the zombies start gate. The actual gate is `bo1_roundminplayers` (`src/qcommon/common.cpp:2452`, default 1, minimum 1): the round starts when at least that many players are fully connected. The **Minimum players** box exists to set this count quickly; it cannot go below 1.
 
 With `task8shots` loaded, a join window gives a group time to connect: once the first player joins, `bo1_join_freeze_ms` (default 20000 ms) is the window, and the round then starts with whoever is connected; the mod lowers `bo1_roundminplayers` to the connected count and sets `all_players_connected` (`mods/task8shots/maps/task8shots/_shots.gsc`). The window is only the fallback: a group of at least `bo1_roundminplayers` fully connected players ends it at once, even if more clients are still joining. `bo1_join_freeze_ms 0` switches back to the legacy `task8_connect_timeout_ms` timer (default 30000 ms). A strict "never start before N players" rule is `bo1_strict_wait 1` (see `mods/README.md`).
 

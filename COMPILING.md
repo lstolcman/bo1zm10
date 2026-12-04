@@ -7,7 +7,7 @@
 | OS | Windows 10/11 x64 | ✓ Windows 10 (build 19044) |
 | Visual Studio 2022 | Build Tools or Community, C++ workload, MSVC 19.44 (17.14) | ✓ `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools` (no Community install on this machine) |
 | VS developer prompt | `<VS>\Common7\Tools\VsDevCmd.bat` (run `VsDevCmd.bat -arch=x86` before `cl`/`msbuild` from a shell) | ✓ `...\BuildTools\Common7\Tools\VsDevCmd.bat` |
-| CMake | >= 3.16 | ✓ 4.4.4 |
+| CMake | >= 3.18 | ✓ 4.5.1 |
 | DirectX SDK (June 2010) | needs `Include\d3dx9.h`, `Include\xaudio2.h` and `Lib\x86\d3dx9.lib` (Debug: `d3dx9d.lib`). Install: https://www.microsoft.com/en-us/download/details.aspx?id=6812 | ✓ `C:\dev\software\Microsoft DirectX SDK (June 2010)` (extracted copy; the `Program Files (x86)` installer path is **not** present, so pass `-DDXSDK_DIR`) |
 | Game data | a folder with `main\` (incl. `main\iw_00.iwd`), `zone\` (incl. `zone\Common`), `binkw32.dll`, `localization.txt` | ✓ `C:\dev\projects\github\pluto_t5_full_game` |
 | PDBs (debugging only) | retail server PDBs, for symbol resolution | ✓ `C:\dev\projects\github\Call of Duty - Black Ops PC Server` |
@@ -15,6 +15,11 @@
 Notes:
 
 - The engine is **32-bit** (`CMAKE_GENERATOR_PLATFORM WIN32`), C++20.
+- `libs/curl` is a **git submodule** of `https://github.com/curl/curl.git`, pinned to
+  curl 8.13.0 (tag `curl-8_13_0`). A fresh clone needs
+  `git submodule update --init libs/curl` before configuring; the build fails with
+  "libs/curl is empty" if it is missing. The library is built static here (Schannel
+  TLS, no zlib/PSL/SSH/HTTP2), and its licence is `libs/curl/COPYING`.
 - **`localization.txt` does not have to sit next to the exe** (Task 20): `Win_InitLocalization` reads it from the
   working directory first, then from the game install (`fs_cdpath`, else `+set fs_cdpath` on the command line). The
   same fallback covers the optional `codlogo.bmp` syscon icon; `cod.bmp` is not read. A fresh release folder therefore
@@ -31,6 +36,7 @@ From the project dir (`C:\dev\projects\github\bo1zm10`), in an **x86** VS 2022 d
 prompt (`VsDevCmd.bat -arch=x86`):
 
 ```
+git submodule update --init libs/curl
 set UseEnv=true
 cmake -S . -B build -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Microsoft DirectX SDK (June 2010)"
 cmake --build build --config Release
@@ -94,6 +100,8 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
   so the Windows SDK `xaudio2.h` was used. Re-run the configure command with the correct
   `-DDXSDK_DIR` (this machine: `C:/dev/software/Microsoft DirectX SDK (June 2010)`).
 - **CMake: "DirectX SDK (June 2010) not found"** — pass `-DDXSDK_DIR=` with the SDK root.
+- **`libs/curl is empty`** — the curl submodule is not initialized:
+  `git submodule update --init libs/curl`.
 - **DLL error on launch** — run `setup.ps1` (copies `binkw32.dll`, Steam DLLs next to the exe).
   `localization.txt`/`codlogo.bmp` are optional there: they are read from the game install when missing (Task 20).
 - **Can't connect to the server** — check `net_ip`/`net_port` (the server increments

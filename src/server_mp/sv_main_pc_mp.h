@@ -26,6 +26,10 @@ unsigned int __cdecl SV_GetClientCount();
 bool __cdecl SV_HasInfoChanged();
 bool __cdecl SV_IsServerRanked(int licensetype);
 void __cdecl SV_MasterHeartbeat(int controllerIndex);
+// Issue #21: master server list heartbeat (sv_main_pc_mp.cpp). The frame call
+// formats and queues the record; the shutdown call queues the down record.
+void BO1_MasterHeartbeat_Frame(void);
+void BO1_MasterShutdown(void);
 void SV_ReadWhiteListfile();
 int SV_QuitIfNeeded();
 void __cdecl SV_FlushRedirect(char *outputbuf);

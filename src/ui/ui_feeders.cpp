@@ -1,6 +1,8 @@
 #include "ui_feeders.h"
+#include "ui_shared.h" // bo1_lan_test / master feeder override
 #include <qcommon/com_clients.h>
 #include "ui_server.h"
+#include "ui_main.h" // Menu_IsMenuOpenAndVisible (Find Match table)
 #include "ui_main_pc.h"
 #include <qcommon/com_gamemodes.h>
 #include <ui_mp/ui_feeders_mp.h>
@@ -26,6 +28,60 @@
 
 XuidInfo recentPlayerInfo;
 FriendInfo friendInfo;
+
+// Task 52: the Find Match table. Row 0 is a header like the LEADERBOARDS column labels, rows
+// 1..N are servers (the 3 bo1_lan_test fixtures, or the rows fetched from the master).
+// Column 0 is moved off-screen by the runtime patch in ui_shared.cpp, so visible columns
+// start at 1: name / map / players / ping.
+static bool BO1_FindMatchTable(int feederID, const itemDef_s *item, const listBoxDef_s *list)
+{
+    return (int)feederID == 77 && list && list->numColumns == 5 && item && item->parent
+        && item->parent->window.name && !I_stricmp(item->parent->window.name, "findgame_category");
+}
+
+static const char *BO1_FindMatchHeader(int column)
+{
+    static const char *const header[5] = { "", "Server", "Map", "Players", "Ping" };
+    return (column >= 0 && column < 5) ? header[column] : "";
+}
+
+// The four visible columns map to the stock server feeder's hidden set:
+// host 3, map 4, players 5, ping 8.
+static int BO1_FindMatchServerColumn(int column)
+{
+    switch ( column )
+    {
+    case 1: return 3;
+    case 2: return 4;
+    case 3: return 5;
+    case 4: return 8;
+    default: return -1;
+    }
+}
+
+static const char *BO1_LanTestServerText(int index, int column)
+{
+    static const char *const header[5] = { "", "Server", "Map", "Players", "Ping" };
+    static const char *const names[3] = { "ZOMBIE TEST 1", "ZOMBIE TEST 2", "ZOMBIE TEST 3" };
+    static const char *const maps[3] = { "Kino der Toten", "Five", "Moon" };
+    static const char *const players[3] = { "1/10", "2/10", "3/10" };
+    static const char *const pings[3] = { "30", "40", "50" };
+    if ( column < 0 || column >= 5 )
+        return "";
+    if ( index == 0 )
+        return header[column];
+    if ( index < 1 || index > 3 )
+        return "";
+    const int i = index - 1;
+    switch ( column )
+    {
+    case 1: return names[i];
+    case 2: return maps[i];
+    case 3: return players[i];
+    case 4: return pings[i];
+    default: return "";
+    }
+}
 
 int __cdecl UI_FeederCount(int localClientNum, int contextIndex, float feederID, listBoxDef_s *listPtr)
 {
@@ -86,6 +142,19 @@ int __cdecl UI_FeederCount(int localClientNum, int contextIndex, float feederID,
         break;
     case 26:
     case 77:
+        if ( feederID == 77.0 && listPtr && listPtr->numColumns == 5 ) // the Find Match table
+        {
+            if ( Dvar_GetBool("bo1_lan_test") )
+            {
+                result = 4; // header + the 3 artificial servers
+            }
+            else
+            {
+                UI_UpdateDisplayServers(localClientNum, UI_UIContext_GetInfo(contextIndex));
+                result = 1 + sharedUiInfo.serverStatus.numDisplayServers; // header + master rows
+            }
+            break;
+        }
         if (xblive_wagermatch->current.enabled)
             CategoryIdForNum = Playlist_GetCategoryIdForNum(wagerCategory->current.integer);
         else
@@ -232,6 +301,8 @@ _CustomClassDescription *__cdecl UI_FeederItemText(
         case 19:
             return (_CustomClassDescription *)UI_FeederItemText_MuteList(localClientNum, contextIndex, index, column);
         case 26:
+            if ( BO1_LanTest_IsActive() )
+                return (_CustomClassDescription *)BO1_LanTestServerText(index, column);
             return (_CustomClassDescription *)UI_FeederItemText_Playlists(controllerIndex, index);
         case 27:
             if ( index < ITEMGROUP_SMG || index >= Playlist_GetGametypeCount() )
@@ -283,7 +354,22 @@ _CustomClassDescription *__cdecl UI_FeederItemText(
         case 76:
             return (_CustomClassDescription *)UI_FeederItemText_NewCategories(controllerIndex, item, index, column, handle);
         case 77:
+        {
+            listBoxDef_s *table = Item_GetListBoxDef(item);
+            if ( BO1_FindMatchTable(feederID, item, table) )
+            {
+                if ( index == 0 )
+                    return (_CustomClassDescription *)BO1_FindMatchHeader(column);
+                if ( Dvar_GetBool("bo1_lan_test") )
+                    return (_CustomClassDescription *)BO1_LanTestServerText(index, column);
+                const int serverColumn = BO1_FindMatchServerColumn(column);
+                if ( serverColumn < 0 )
+                    return (_CustomClassDescription *)"";
+                return (_CustomClassDescription *)UI_FeederItemText_Servers(
+                    localClientNum, contextIndex, index - 1, serverColumn, handle);
+            }
             return (_CustomClassDescription *)UI_FeederItemText_NewPlaylists(controllerIndex, item, index, column, handle);
+        }
         case 79:
             return (_CustomClassDescription *)Live_FileShare_PrivateSlotsText(controllerIndex, 79, index, column, handle);
         case 80:
@@ -402,9 +488,11 @@ char *__cdecl UI_FeederItemText_Servers(int localClientNum, int contextIndex, in
         result = (char *)"";
         break;
     case 3:
-        if (ping > 0)
+        // Issue #21: master rows carry the announced hostname but no raw ping yet; show the name
+        // whenever it exists and fall back to the address only for a row that never announced one.
+        v17 = Info_ValueForKey(info, "hostname");
+        if (v17 && *v17)
         {
-            v17 = Info_ValueForKey(info, "hostname");
             I_strncpyz(clientBuff, v17, 38);
             UI_UseAltColorPalette(clientBuff);
             result = clientBuff;
@@ -421,7 +509,7 @@ char *__cdecl UI_FeederItemText_Servers(int localClientNum, int contextIndex, in
     case 5:
         v22 = Info_ValueForKey(info, "com_maxclients");
         v19 = Info_ValueForKey(info, "clients");
-        Com_sprintf(clientBuff, 0x26u, "%s (%s)", v19, v22);
+        Com_sprintf(clientBuff, 0x26u, "%s/%s", v19, v22);
         result = clientBuff;
         break;
     case 6:
@@ -1258,6 +1346,18 @@ void __cdecl UI_FeederItemColor(
     listPtr = Item_GetListBoxDef(item);
     if ( !listPtr && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\ui\\ui_feeders.cpp", 2360, 0, "%s", "listPtr") )
         __debugbreak();
+    // Task 52: match the LEADERBOARDS table: the header row is gray, the server rows are white.
+    // Stock feeder 77 also turns the hovered row's column 1 black, which makes the server name
+    // vanish against this menu's dim highlight, so the server rows stay white on hover.
+    if ( BO1_FindMatchTable(feederID, item, listPtr) )
+    {
+        const bool header = ( index == 0 );
+        color->vector[0] = header ? newUIGrey[0] : 1.0f;
+        color->vector[1] = header ? newUIGrey[1] : 1.0f;
+        color->vector[2] = header ? newUIGrey[2] : 1.0f;
+        color->vector[3] = 1.0f;
+        return;
+    }
     if ( feederID == 32.0 || feederID == 50.0 || feederID == 101.0 || feederID == 47.0 )
     {
         if ( column )
@@ -2101,6 +2201,13 @@ void __cdecl UI_OverrideCursorPos(int localClientNum, int contextIndex, itemDef_
     listPtr = Item_GetListBoxDef(item);
     controllerIndex = Com_LocalClient_GetControllerIndex(localClientNum);
     feederID = listPtr->special;
+    // Task 52: the server table needs row-highlight on mouse hover. The stock path resets
+    // cursorPos from categoryPlaylist every paint, so take over cursorPos for this one listbox.
+    if ( BO1_FindMatchTable(feederID, item, listPtr) )
+    {
+        BO1_LanTest_OverrideCursorPos(localClientNum, contextIndex, item, listPtr);
+        return;
+    }
     switch ( (int)feederID )
     {
         case 1:
@@ -2479,6 +2586,18 @@ void __cdecl UI_FeederSelection(int localClientNum, int contextIndex, float feed
         __debugbreak();
     }
     uiInfo = UI_UIContext_GetInfo(contextIndex);
+    // Task 52: row 0 is a header like the LEADERBOARDS column labels - clicking it must do
+    // nothing. Master rows select the matching display server so the stock joinserver script
+    // connects to that row; the bo1_lan_test fixtures keep the stock doubleClick lobby.
+    if ( (int)feederID == 77 && Menu_IsMenuOpenAndVisible(contextIndex, "findgame_category") )
+    {
+        if ( index <= 0 )
+            return;
+        if ( Dvar_GetBool("bo1_lan_test") )
+            return;
+        UI_FeederSelection_Servers(contextIndex, feederID, index - 1);
+        return;
+    }
     switch ( (int)feederID )
     {
         case 1:

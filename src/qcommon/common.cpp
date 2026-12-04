@@ -42,6 +42,7 @@
 #include <aim_assist/aim_assist.h>
 #include <EffectsCore/fx_load_obj.h>
 #include "com_profilemapload.h"
+#include "bo1_http.h"
 #include "files.h"
 #include <ui/ui_shared.h>
 #include <ui/ui_main.h>
@@ -174,7 +175,7 @@ const dvar_t *bo1_pureclient; // zombies: headless client without a local (liste
 const dvar_t *bo1_loading_video; // zombies: play the map loading video (0 keeps the still loading art); issue #6 test switch
 const dvar_t *bo1_remote_render; // zombies: draw/present the loading screen from the render thread during a load (issue #6 test switch)
 const dvar_t *bo1_defer_stream2; // zombies: create the world stream 2 vertex buffer on the render thread (issue #11)
-const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (0 = no minimum)
+const dvar_t *bo1_roundminplayers; // zombies: minimum players to start a round (1..32)
 const dvar_t *legacy_zombiemode;
 const dvar_t *zombieStopSplitScreen;
 const dvar_t *zombietron;
@@ -2104,6 +2105,9 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     Cmd_AddCommandInternal("bo1_buildinfo", Com_BO1BuildInfo_f, &Com_BO1BuildInfo_f_VAR);
     // Task 16b: bo1_crash_* dvars, bo1_crashreport_open/zip, bo1_crash_test.
     Sys_CrashDump_Register();
+    // Issue #21: non-blocking HTTPS client. Registers bo1_http_test before the
+    // + commands run (Com_AddStartupCommands is called after this function).
+    BO1_Http_Init();
 
     version = _Dvar_RegisterString("version", (char *)"", 0x40u, "Game version");
     if (bo1_zombies->current.enabled)
@@ -2397,6 +2401,18 @@ void Com_InitDvars()
     // cfg would be ignored.
     bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
+    // Issue #21: master server list. url1..url4 are the base URLs of the Cloudflare Worker
+    // (masterserver/cloudflare); the heartbeat appends /heartbeat. Flag 0x1 is archive, so a
+    // 'set bo1_master_url1' survives the exit-time config.cfg rewrite. Registered here, before
+    // config.cfg runs (Com_StartupConfigs at common.cpp:2038), so a cfg line is applied.
+    // url1 defaults to the public master so a raw launch (without a dist .hta +set) still uses it;
+    // url2..url4 stay empty for optional extra masters.
+    _Dvar_RegisterString("bo1_master_url1", (char *)"https://master.bo1zm.one.pl", 1u, "Master server base URL 1 (empty = unused)");
+    _Dvar_RegisterString("bo1_master_url2", (char *)"", 1u, "Master server base URL 2 (empty = unused)");
+    _Dvar_RegisterString("bo1_master_url3", (char *)"", 1u, "Master server base URL 3 (empty = unused)");
+    _Dvar_RegisterString("bo1_master_url4", (char *)"", 1u, "Master server base URL 4 (empty = unused)");
+    // Seconds between heartbeats. The Worker prunes a row after 900 s, so keep the default well below that.
+    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 1, 86400, 1u, "Seconds between master server heartbeats");
     // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
     // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the
     // driver, so 0 keeps the still loading art and skips the video entirely (the headless path always does this).
@@ -2433,7 +2449,7 @@ void Com_InitDvars()
     // sv_maxclients 30 / com_maxclients 32). A larger default left a solo run waiting for party
     // members that never joined (spawnPlayer's synchronize_players: no spawn, black screen / no
     // menu).
-    bo1_roundminplayers = _Dvar_RegisterInt("bo1_roundminplayers", 1, 0, 32, 0, "zombies: minimum players to start a round (0 = no minimum); the party size follows the connected players");
+    bo1_roundminplayers = _Dvar_RegisterInt("bo1_roundminplayers", 1, 1, 32, 0, "zombies: minimum players to start a round (at least 1); the party size follows the connected players");
     // Task 35: marker for a map command that a script (not the user at the console) queued - the solo
     // menu start, campaign/game-over changelevel and the empty-server auto reload. SV_Map_f consumes it
     // (sets it back to 0) and then keeps the current session type instead of treating the map as a new
@@ -3650,6 +3666,9 @@ void __cdecl Com_Frame()
     {
         Com_CheckSyncFrame();
         Com_Frame_Try_Block_Function();
+        // Issue #21: deliver finished HTTP requests on the main thread. Cheap
+        // (one volatile read) when nothing completed.
+        BO1_Http_Poll();
         ++com_frameNumber;
     }
 

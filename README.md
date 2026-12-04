@@ -25,9 +25,16 @@ Requirements (all present on the build machine):
 - Visual Studio 2022 **Build Tools** (MSVC 19.44) — use the *x86 Native Tools Command
   Prompt for VS 2022*, or run
   `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat -arch=x86`
-- CMake >= 3.16
+- CMake >= 3.18
 - DirectX SDK (June 2010) at `C:\dev\software\Microsoft DirectX SDK (June 2010)`
 - Game data: `C:\dev\projects\github\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
+
+`libs/curl` is a git submodule (curl 8.13.0, used by the non-blocking HTTPS client).
+A fresh clone must initialize it once; its licence is `libs/curl/COPYING`:
+
+```
+git submodule update --init libs/curl
+```
 
 From a 32-bit VS 2022 developer prompt, in the project dir:
 
@@ -55,11 +62,13 @@ Details and troubleshooting: [`COMPILING.md`](COMPILING.md).
 
 Or use the one-shot scripts in `dist\`: `dist\_COMPILE_RELEASE.bat` builds `build-dist\Release`,
 `dist\_COMPILE_DEBUG.bat` builds `build-dist\Debug`, and both then copy the runnable set — exe, PDB,
-engine DLLs, DirectX / VC++ runtimes, `localization.txt` — into `dist\game` (git-ignored). See
-[`dist/COMPILING.md`](dist/COMPILING.md) for the steps and for using a Debug build.
+engine DLLs, DirectX / VC++ runtimes, `localization.txt` — into `dist\game` (git-ignored).
+`dist\_CLEAN.bat` removes `build-dist\` and `dist\game\` again (it asks first; `-n` only lists them).
+See [`dist/COMPILING.md`](dist/COMPILING.md) for the steps and for using a Debug build.
 
 Run: `setup.ps1` points the exe at the game data (`-GameDir C:\dev\projects\github\pluto_t5_full_game`),
-then `Play.bat`. The launchers in `dist\` (`Server Host.hta`, `Server Join.hta`, `Join server DEBUG.hta`)
+then `Play.bat`. The launchers in `dist\` (`Server Host DEDICATED INTERNET.hta`,
+`Server Host DEDICATED LAN.hta`, `Server Join via IP.hta`, `Join server DEBUG.hta`)
 do the same job with panels; set their **Game folder** to the build you want to run — `dist\game` for a
 build made by the two scripts, or `build-dist\Release` once `setup.ps1` has populated that folder.
 
@@ -144,3 +153,6 @@ cg_drawBudgets 0; cg_drawFPS 0
 
 GNU General Public License v3 (see `LICENSE`) — the license of the upstream code base.
 Game assets in `pluto_t5_full_game` remain Activision's; they are referenced, not included.
+
+`libs/curl` is an unmodified git submodule of curl 8.13.0. Its licence is in
+`libs/curl/COPYING` (the curl licence, MIT-like).

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 # Debug, Release, and Profile: Release plus the Tracy profiler (TRACY_ON_DEMAND, so it costs almost nothing until the
 # Tracy 0.13.x viewer connects). Profile writes BO1Zombies_profile.exe next to the Release exe, so it runs from the same
 # folder (Play.bat profile).
@@ -22,14 +22,16 @@ include(cmake_files.cmake)
 
 # ----- Generated build info (Task 16c) -----
 # cmake/build_info.cmake queries git and writes <build>/generated/bo1_build_info.h
-# at configure time; the bo1_build_info target refreshes it on every build so a
-# commit or a tracked modification is reflected without a manual CMake re-run.
+# (stable identity) and bo1_build_time.h (build wall-clock) at configure time; the
+# bo1_build_info target refreshes both on every build so a commit, a tracked
+# modification or a new build time is reflected without a manual CMake re-run.
 # -DBO1_GIT_EXECUTABLE=<path> overrides the detected git; an empty value
 # (-DBO1_GIT_EXECUTABLE=) simulates a machine without git (SHA becomes "unknown").
 set(BO1_GIT_EXECUTABLE "AUTO" CACHE STRING
     "git.exe for the generated build info (AUTO = detect; empty = simulate no git)")
 include(cmake/build_info.cmake)
 set(BO1_BUILD_INFO_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_info.h")
+set(BO1_BUILD_TIME_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_time.h")
 
 # phys_gjk.cpp specific flag (experimental)
 set_source_files_properties(
@@ -90,16 +92,20 @@ target_include_directories(BO1Zombies PUBLIC "${DXSDK_DIR}/Include")
 
 # Task 16c: Release/Debug/Profile from the generator ($<CONFIG> cannot be expanded
 # by configure_file), and recompile the sources that expand the BO1_BUILD_* macros
-# when the generated header changes. MSBuild does not reliably track a header that a
+# when the generated headers change. MSBuild does not reliably track a header that a
 # custom target rewrites in the same build, so both com_buildinfo.cpp (the banner/title)
-# and win_crashdump.cpp (the crash folder name, crash.txt identity) list it explicitly;
+# and win_crashdump.cpp (the crash folder name, crash.txt identity) list them explicitly;
 # without the second entry an incremental rebuild keeps the previous commit's short in
-# crash reports. The custom target runs before the compiler reads the header.
+# crash reports. The custom target runs before the compiler reads the headers.
+# The wall-clock macros live in bo1_build_time.h, which changes on every build and is
+# included only by those two files. The other eight translation units that include
+# com_buildinfo.h depend on the stable bo1_build_info.h, so an unchanged rebuild
+# recompiles two files instead of ten.
 target_compile_definitions(BO1Zombies PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")
 set_source_files_properties(
     "${SRC_DIR}/universal/com_buildinfo.cpp"
     "${SRC_DIR}/win32/win_crashdump.cpp"
-    PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER}")
+    PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER};${BO1_BUILD_TIME_HEADER}")
 add_dependencies(BO1Zombies bo1_build_info)
 
 # ----- Library directories -----
@@ -181,6 +187,68 @@ if (MSVC AND WIN32 AND NOT MSVC_VERSION VERSION_LESS 142)
     set(CMAKE_MODULE_LINKER_FLAGS_DEBUG "${CMAKE_MODULE_LINKER_FLAGS_DEBUG} /SAFESEH:NO")
 endif()
 
+# ----- libcurl (issue #21: non-blocking HTTPS) -----
+# libs/curl is a git submodule pinned to curl 8.13.0 (tag curl-8_13_0). A fresh
+# clone needs `git submodule update --init libs/curl`. Licence: libs/curl/COPYING.
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libs/curl/CMakeLists.txt")
+    message(FATAL_ERROR "libs/curl is empty: run `git submodule update --init libs/curl`")
+endif()
+
+# libcurl is a static library, Schannel TLS (the Windows certificate store, so
+# no CA bundle), no zlib/brotli/zstd/PSL/SSH/HTTP2 and no non-HTTP protocol.
+# CACHE ... FORCE so a stale cache or a stray -D cannot silently flip one of
+# these.
+set(BUILD_SHARED_LIBS OFF           CACHE BOOL "Build shared libraries" FORCE)
+set(BUILD_STATIC_LIBS ON            CACHE BOOL "Build static libraries" FORCE)
+set(BUILD_CURL_EXE OFF              CACHE BOOL "Build curl executable" FORCE)
+set(BUILD_STATIC_CURL OFF           CACHE BOOL "Build curl executable with static libcurl" FORCE)
+set(BUILD_TESTING OFF               CACHE BOOL "Build tests" FORCE)
+set(BUILD_EXAMPLES OFF              CACHE BOOL "Build libcurl examples" FORCE)
+set(BUILD_LIBCURL_DOCS OFF          CACHE BOOL "Build libcurl man pages" FORCE)
+set(BUILD_MISC_DOCS OFF             CACHE BOOL "Build misc man pages" FORCE)
+set(ENABLE_CURL_MANUAL OFF          CACHE BOOL "Build the curl manual" FORCE)
+# OFF: keep libcurl on the engine's actual runtime. The engine is /MD because
+# CMake's RuntimeLibrary property (MultiThreadedDLL) overrides the /MT appended
+# to CMAKE_CXX_FLAGS_RELEASE. libcurl is still a static library (above); only
+# its CRT matches the engine, so the link has no LNK4098.
+set(CURL_STATIC_CRT OFF             CACHE BOOL "Build libcurl with static CRT (/MT); OFF matches the engine's dynamic CRT (/MD)" FORCE)
+set(CURL_USE_SCHANNEL ON            CACHE BOOL "Enable Windows native SSL/TLS" FORCE)
+set(CURL_WINDOWS_SSPI ON            CACHE BOOL "Enable SSPI on Windows" FORCE)
+set(CURL_USE_OPENSSL OFF            CACHE BOOL "Enable OpenSSL for SSL/TLS" FORCE)
+set(CURL_USE_LIBPSL OFF             CACHE BOOL "Use libpsl" FORCE)
+set(CURL_ZLIB OFF                   CACHE BOOL "Use zlib" FORCE)
+set(CURL_BROTLI OFF                 CACHE BOOL "Use brotli" FORCE)
+set(CURL_ZSTD OFF                   CACHE BOOL "Use zstd" FORCE)
+set(CURL_USE_LIBSSH2 OFF            CACHE BOOL "Use libssh2" FORCE)
+set(CURL_USE_LIBSSH OFF             CACHE BOOL "Use libssh" FORCE)
+set(USE_NGHTTP2 OFF                 CACHE BOOL "Use nghttp2" FORCE)
+set(USE_NGTCP2 OFF                  CACHE BOOL "Use ngtcp2" FORCE)
+set(USE_QUICHE OFF                  CACHE BOOL "Use quiche" FORCE)
+set(USE_MSH3 OFF                    CACHE BOOL "Use msh3" FORCE)
+set(USE_LIBIDN2 OFF                 CACHE BOOL "Use libidn2" FORCE)
+# HTTP(S) only. HTTP_ONLY already forces all of these; the explicit entries keep
+# the intent visible and survive if the upstream aggregate ever changes.
+set(HTTP_ONLY ON                    CACHE BOOL "Disable all protocols except HTTP" FORCE)
+set(CURL_DISABLE_FTP ON             CACHE BOOL "Disable FTP" FORCE)
+set(CURL_DISABLE_FILE ON            CACHE BOOL "Disable FILE" FORCE)
+set(CURL_DISABLE_LDAP ON            CACHE BOOL "Disable LDAP" FORCE)
+set(CURL_DISABLE_LDAPS ON           CACHE BOOL "Disable LDAPS" FORCE)
+set(CURL_DISABLE_IMAP ON            CACHE BOOL "Disable IMAP" FORCE)
+set(CURL_DISABLE_POP3 ON            CACHE BOOL "Disable POP3" FORCE)
+set(CURL_DISABLE_SMTP ON            CACHE BOOL "Disable SMTP" FORCE)
+set(CURL_DISABLE_RTSP ON            CACHE BOOL "Disable RTSP" FORCE)
+set(CURL_DISABLE_SMB ON             CACHE BOOL "Disable SMB" FORCE)
+set(CURL_DISABLE_MQTT ON            CACHE BOOL "Disable MQTT" FORCE)
+set(CURL_DISABLE_TELNET ON          CACHE BOOL "Disable TELNET" FORCE)
+set(CURL_DISABLE_TFTP ON            CACHE BOOL "Disable TFTP" FORCE)
+set(CURL_DISABLE_GOPHER ON          CACHE BOOL "Disable GOPHER" FORCE)
+set(CURL_DISABLE_DICT ON            CACHE BOOL "Disable DICT" FORCE)
+set(CURL_DISABLE_IPFS ON            CACHE BOOL "Disable IPFS" FORCE)
+set(CURL_DISABLE_WEBSOCKETS ON      CACHE BOOL "Disable WebSocket" FORCE)
+set(CURL_DISABLE_DOH ON             CACHE BOOL "Disable DNS-over-HTTPS" FORCE)
+
+add_subdirectory(libs/curl EXCLUDE_FROM_ALL)
+
 # ----- Links -----
 target_link_libraries(BO1Zombies PUBLIC
     steam_api.lib
@@ -209,6 +277,10 @@ target_link_libraries(BO1Zombies PUBLIC
     # legacy_stdio_definitions.lib provides shims so those static libs link.
     legacy_stdio_definitions.lib
 )
+# Issue #21: static libcurl from libs/curl. CURL_STATICLIB stops curl.h from
+# declaring the API dllimport, which would otherwise fail against the .lib.
+target_link_libraries(BO1Zombies PRIVATE libcurl)
+target_compile_definitions(BO1Zombies PRIVATE CURL_STATICLIB)
 # ----- Debug Links -----
 target_link_libraries(BO1Zombies PUBLIC $<$<CONFIG:Debug>:d3dx9d.lib>)
 # ----- Release and Profile Links -----

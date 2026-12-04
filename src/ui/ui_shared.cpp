@@ -22,6 +22,7 @@
 #include <client_mp/cl_cgame_mp.h>
 #include <client/cl_keys.h>
 #include <ui_mp/ui_feeders_mp.h>
+#include <ui_mp/ui_main_mp.h> // UI_RunMenuScript_JoinServer (Find Match row connect)
 #include <win32/win_gamerprofile.h>
 #include <win32/win_gamepad.h>
 #include <cgame_mp/cg_consolecmds_mp.h>
@@ -39,6 +40,12 @@
 #include <client/client.h>
 #include <client_mp/cl_main_mp.h> // Task 31: CL_BO1ApplyPlayerName on edit-field commit
 #include <live/live_steam.h>
+// bo1_lan_test: local stand-in for the DemonWare 'game settings' fetch and the fake LAN list.
+#include <live/live_storage_pub.h>
+#include <live/live_storage_win.h>
+#include <ui/ui_server.h>
+#include <client_mp/bo1_masterlist.h> // Issue #21: FIND MATCH lists the shared master list
+#include <qcommon/net_chan_mp.h>
 
 cmd_function_s UI_SetLocalVarBool_f_VAR;
 cmd_function_s UI_SetLocalVarInt_f_VAR;
@@ -2998,6 +3005,245 @@ bool __cdecl Item_IsConditionSatisfied(
 // error_netconnect_popmenu. Without a live backend, run the stock success transition instead so the
 // stock menu_xboxlive screen (Find Match / Private Match / Leaderboards) is reachable. The entries
 // are stock menu data; their own actions still need the online backend.
+// ---------------------------------------------------------------------------
+// bo1_lan_test - headed test only, default off.
+// The stock "Downloading Game Settings" popup waits for playlist data from the DemonWare
+// online WAD. This build has no BO1_LIVE/BO1_DW, so LiveStorage_FetchOnlineWAD is compiled
+// out and s_havePlaylists never becomes true. For the test, satisfy the same fetch/parse
+// path from playlists_mp.info on disk, then open the stock System Link server list with
+// three artificial entries. Nothing here runs unless bo1_lan_test is set.
+// ---------------------------------------------------------------------------
+static int s_bo1LanDownloadAt; // Sys_Milliseconds() deadline; 0 = no download pending
+static bool s_bo1LanServersAdded; // add the three fixtures only once per process
+static bool s_bo1LanAutoDone;
+static bool s_bo1LanFindMatchHandled; // one-shot: ignore repeat Find Match actions
+static itemDef_s *s_bo1FindMatchList; // the repointed server-table listbox (set by the patch below)
+static int s_bo1LanAutoStart;
+static bool UI_BO1LanTestFindMatchClick(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName);
+
+static bool BO1_LanTestFetchGameSettings()
+{
+    if ( !LiveStorage_DoWeHavePlaylists() )
+        LiveStorage_FetchPlaylistsLocal(0); // -> Playlist_ReadFromDisk("playlists_mp.info")
+    const bool ok = LiveStorage_DoWeHavePlaylists();
+    Com_Printf(16, "bo1_lantest: game settings %s (playlists_mp.info)\n", ok ? "loaded" : "MISSING");
+    return ok;
+}
+
+static void BO1_LanTestAddServers()
+{
+    if ( s_bo1LanServersAdded )
+        return;
+    s_bo1LanServersAdded = true;
+    static const char *const names[3] = { "ZOMBIE TEST 1", "ZOMBIE TEST 2", "ZOMBIE TEST 3" };
+    static const char *const maps[3] = { "zombie_theater", "zombie_pentagon", "zombie_cosmodrome" };
+    static const char *const addrs[3] = { "192.168.1.10:3074", "192.168.1.11:3074", "192.168.1.12:3074" };
+
+    Dvar_SetIntByName("ui_netSource", 0); // unranked / server-list source
+    for ( int i = 0; i < 3 && cls.numunrankedservers < 128; ++i )
+    {
+        serverInfo_t *s = &cls.unrankedServers[cls.numunrankedservers++];
+        memset(s, 0, sizeof(*s));
+        NET_StringToAdr(addrs[i], &s->adr);
+        I_strncpyz(s->hostName, names[i], sizeof(s->hostName));
+        I_strncpyz(s->mapName, maps[i], sizeof(s->mapName));
+        I_strncpyz(s->gameType, (char *)"zom", sizeof(s->gameType));
+        s->clients = (unsigned __int8)(i + 1);
+        s->maxClients = 10;
+        s->ping = 30 + 10 * i;
+        s->minPing = s->ping;
+        s->maxPing = s->ping;
+        s->dirty = 1;
+        s->gotInfo = 1;
+        s->licensetype = 5; // listen server icon
+    }
+    Com_Printf(16, "bo1_lantest: added %d artificial zombie servers\n", cls.numunrankedservers);
+    UI_BuildServerDisplayList(0, UI_GetInfo(0), 2); // rebuild and apply browser filters now
+}
+
+bool __cdecl BO1_LanTest_IsActive()
+{
+    return Dvar_GetBool("bo1_lan_test") && s_bo1LanServersAdded;
+}
+
+static int s_bo1FindMatchLastRefresh;
+static int s_bo1FindMatchLastCount = -1;
+
+// Issue #21: FIND MATCH is the shared master list unless bo1_lan_test keeps the artificial
+// fixtures. The master rows are installed into the stock source-0 browser, so apply that source
+// and open every filter (the rows carry no ping and the stock filters would hide empty/password
+// or modded servers).
+static void BO1_FindMatch_ApplyBrowserState(const char *where)
+{
+    bool changed = false;
+    if ( Dvar_GetInt("ui_netSource") != 0 ) { Dvar_SetIntByName("ui_netSource", 0); changed = true; }
+    if ( !Dvar_GetBool("ui_browserShowEmpty") ) { Dvar_SetBoolByName("ui_browserShowEmpty", true); changed = true; }
+    if ( !Dvar_GetBool("ui_browserShowFull") ) { Dvar_SetBoolByName("ui_browserShowFull", true); changed = true; }
+    if ( Dvar_GetInt("ui_browserShowPassword") != -1 ) { Dvar_SetIntByName("ui_browserShowPassword", -1); changed = true; }
+    if ( Dvar_GetBool("ui_browserShowPure") ) { Dvar_SetBoolByName("ui_browserShowPure", false); changed = true; }
+    if ( Dvar_GetInt("ui_browserMod") != -2 ) { Dvar_SetIntByName("ui_browserMod", -2); changed = true; }
+    if ( changed )
+        Com_Printf(16, "bo1_findmatch: %s applied ui_netSource 0 and the stock browser filters\n", where);
+}
+
+// Called when findgame_category opens: arm the browser state, fetch the master (at most once
+// per 10 s) and build the display list from whatever rows are already installed.
+static void BO1_FindMatch_MasterOpen()
+{
+    BO1_FindMatch_ApplyBrowserState("open");
+    const int now = Sys_Milliseconds();
+    if ( now - s_bo1FindMatchLastRefresh >= 10000 )
+    {
+        s_bo1FindMatchLastRefresh = now;
+        Com_Printf(16, "bo1_findmatch: requesting the master list\n");
+        BO1_MasterList_Refresh();
+    }
+    s_bo1FindMatchLastCount = -1;
+    UI_BuildServerDisplayList(0, UI_GetInfo(0), 1);
+}
+
+// Called every frame: the master fetch is asynchronous, and UI_UpdateDisplayServers only rebuilds
+// when the displayed count was already non-zero, so rebuild whenever the installed row count
+// changes. Also remove the stock DemonWare "Downloading Game Settings" popup if its loader opens
+// it over the table (the table is feeder 2/77, not the playlist loader).
+static void BO1_FindMatch_MasterFrame()
+{
+    if ( Dvar_GetBool("bo1_lan_test") || !Menu_IsMenuOpenAndVisible(0, "findgame_category") )
+        return;
+    BO1_FindMatch_ApplyBrowserState("frame");
+    if ( cls.numunrankedservers != s_bo1FindMatchLastCount )
+    {
+        s_bo1FindMatchLastCount = cls.numunrankedservers;
+        UI_BuildServerDisplayList(0, UI_GetInfo(0), 1);
+        Com_Printf(16, "bo1_findmatch: rebuilt the display list for %d master row(s)\n", cls.numunrankedservers);
+    }
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    if ( Menus_FindByName(dc, "popup_gettingdata") )
+        Menus_CloseImmediateByName(0, dc, "popup_gettingdata");
+}
+
+void __cdecl BO1_LanTest_Frame()
+{
+    BO1_FindMatch_MasterFrame(); // Issue #21: keep the master rows listed while FIND MATCH is open
+    // Allow Find Match again after the table/lobby is left, but not while the first pass is
+    // still pending or the table is open (that repeat was the second "Downloading" popup).
+    if ( s_bo1LanFindMatchHandled && !s_bo1LanDownloadAt )
+    {
+        UiContext *dc0 = &UI_GetInfo(0)->uiDC;
+        bool tableOrPopupOpen = false;
+        for ( int m = 0; m < dc0->openMenuCount; ++m )
+        {
+            const char *openName = dc0->menuStack[m].menu ? dc0->menuStack[m].menu->window.name : nullptr;
+            if ( openName && (!I_stricmp(openName, "findgame_category") || !I_stricmp(openName, "popup_gettingdata")) )
+            {
+                tableOrPopupOpen = true;
+                break;
+            }
+        }
+        // Re-arm only when the online menu itself is on top. The lobby has neither of the two
+        // menus open either, and re-arming there let a repeat Find Match kick the player out.
+        const char *topReset = UI_GetTopActiveMenuName(0);
+        if ( !tableOrPopupOpen && topReset && !I_stricmp(topReset, "menu_xboxlive") )
+            s_bo1LanFindMatchHandled = false;
+    }
+
+    // bo1_lan_auto: unattended headed demo - open the online menu and click Find Match for us.
+    if ( Dvar_GetBool("bo1_lan_auto") && !s_bo1LanAutoDone )
+    {
+        if ( !s_bo1LanAutoStart )
+            s_bo1LanAutoStart = Sys_Milliseconds();
+        if ( Sys_Milliseconds() - s_bo1LanAutoStart > 12000 )
+        {
+            UiContext *dc = &UI_GetInfo(0)->uiDC;
+            menuDef_t *menu = Menus_FindByName(dc, "menu_xboxlive");
+            const char *topName = UI_GetTopActiveMenuName(0);
+            const bool atOnlineMenu = topName && !I_stricmp(topName, "menu_xboxlive");
+            if ( menu && (s_bo1LanFindMatchHandled || !atOnlineMenu) )
+            {
+                s_bo1LanAutoDone = true;
+                Com_Printf(16, "bo1_lantest: AUTO skipped; Find Match %s (top '%s')\n",
+                           s_bo1LanFindMatchHandled ? "already handled" : "menu not on top",
+                           topName ? topName : "");
+            }
+            else if ( menu )
+            {
+                UI_CloseMenu(0, "main_lockout");
+                UI_CloseMenu(0, "main");
+                UI_OpenMenu(0, "menu_xboxlive");
+                for ( int i = 0; i < menu->itemCount; ++i )
+                    if ( menu->items[i] && UI_BO1LanTestFindMatchClick(0, dc, menu->items[i], "action") )
+                        break;
+                s_bo1LanAutoDone = true;
+                Com_Printf(16, "bo1_lantest: AUTO Find Match click\n");
+            }
+        }
+    }
+    if ( !s_bo1LanDownloadAt || Sys_Milliseconds() < s_bo1LanDownloadAt )
+        return;
+    s_bo1LanDownloadAt = 0;
+    const bool ok = BO1_LanTestFetchGameSettings();
+    UI_CloseMenu(0, "popup_gettingdata"); // "Downloading Game Settings" complete
+    if ( !ok )
+        return;
+    if ( Dvar_GetBool("bo1_lan_test") )
+        BO1_LanTestAddServers();
+    {
+        UiContext *dc = &UI_GetInfo(0)->uiDC;
+        const char *topName = UI_GetTopActiveMenuName(0);
+        Com_Printf(16, "bo1_lantest: menu_systemlink %s; menu_xboxlive %s\n",
+                   Menus_FindByName(dc, "menu_systemlink") ? "present" : "MISSING",
+                   Menus_FindByName(dc, "menu_xboxlive") ? "present" : "MISSING");
+        if ( topName && (!I_stricmp(topName, "menu_xboxlive") || !I_stricmp(topName, "popup_gettingdata")) )
+        {
+            UI_OpenMenu(0, "findgame_category"); // stock screen after Find Match
+            Com_Printf(16, "bo1_lantest: Find Match -> findgame_category, top '%s' (past Downloading Game Settings)\n",
+                       UI_GetTopActiveMenuName(0) ? UI_GetTopActiveMenuName(0) : "");
+        }
+        else
+        {
+            Com_Printf(16, "bo1_lantest: table not forced open; top '%s'\n", topName ? topName : "");
+        }
+    }
+}
+
+static bool UI_BO1LanTestFindMatchClick(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName)
+{
+    if ( !Dvar_GetBool("bo1_lan_test") || !eventName || I_stricmp(eventName, "action") )
+        return false;
+    if ( !Menu_IsMenuOpenAndVisible(dc->contextIndex, "menu_xboxlive") )
+        return false;
+    if ( !item || !item->parent || !item->parent->window.name
+         || I_stricmp(item->parent->window.name, "menu_xboxlive") )
+        return false;
+    bool findMatch = false;
+    for ( GenericEventHandler *h = item->onEvent; h && !findMatch; h = h->next )
+    {
+        if ( !h->name || I_stricmp(h->name, "action") )
+            continue;
+        for ( GenericEventScript *s = h->eventScript; s; s = s->next )
+        {
+            if ( s->action && strstr(s->action, "open findgame_category") )
+            {
+                findMatch = true;
+                break;
+            }
+        }
+    }
+    if ( !findMatch )
+        return false;
+    if ( s_bo1LanFindMatchHandled || s_bo1LanDownloadAt )
+    {
+        Com_Printf(16, "bo1_lantest: Find Match already handled; repeat ignored\n");
+        return true; // consume the action so the stock playlist flow cannot re-open the popup
+    }
+    s_bo1LanFindMatchHandled = true;
+    Com_Printf(16, "bo1_lantest: Find Match clicked; fetching game settings\n");
+    Item_RunScript(localClientNum, dc, item, "play \"uin_navigation_click\" ;");
+    UI_OpenMenu(0, "popup_gettingdata");
+    s_bo1LanDownloadAt = Sys_Milliseconds(); // no artificial minimum: resolve on the next frame
+    return true;
+}
+
 static const char *const s_bo1OfflineOnlineAction =
     "play \"uin_navigation_click\" ; "
     "setDvar next_menu_name \"menu_xboxlive\" ; "
@@ -3011,9 +3257,10 @@ static const char *const s_bo1OfflineOnlineAction =
 
 static bool UI_BO1OfflineOnlineClick(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName)
 {
-    if ( !eventName || I_stricmp(eventName, "action") || !item || !item->window.name || !item->parent
-        || !item->parent->window.name || I_stricmp(item->parent->window.name, "main_online")
-        || I_stricmp(item->window.name, "online_button1") )
+    if ( !eventName || I_stricmp(eventName, "action") || !item || !item->window.name
+        || I_stricmp(item->window.name, "online_button1")
+        || !item->parent || !item->parent->window.name
+        || I_stricmp(item->parent->window.name, "main_online") )
         return false;
 #ifdef BO1_LIVE
     if ( LiveSteam_IsClientSignedInOnline() )
@@ -3027,7 +3274,52 @@ static bool UI_BO1OfflineOnlineClick(int localClientNum, UiContext *dc, itemDef_
 void __cdecl Item_RunEventScript(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName)
 {
     GenericEventHandler *eventHandler; // [esp+4h] [ebp-4h]
+    // Task 52 / Issue #21: the Find Match listbox is repointed at the server table and its stock
+    // playlist handlers are unused. The menu parser only fills onEvent when the asset has event
+    // handlers, and this listbox has none: the field holds uninitialized memory (both crashes read
+    // item->onEvent = 0x82DC82DE). Identify the item by name alone, never by the currently open
+    // menu: after JoinServer starts connecting the menu closes, and late key events still target
+    // this listbox. The server table never walks the stock handler list.
+    // Pointer identity, not a name read: Menu_RunFocusScript and friends pass stack copies that
+    // only fill parent and onEvent, so their window.name is uninitialized.
+    const bool bo1ServerTable = item && item == s_bo1FindMatchList;
+    // The Find Match header (row 0) is not clickable. A master row connects to the selected
+    // server; the bo1_lan_test fixtures keep their stock doubleClick lobby. item->parent is not
+    // checked: this listbox has no stock handlers, and its parent field is not reliable here.
+    if ( bo1ServerTable && eventName && !I_stricmp(eventName, "doubleClick")
+         && Menu_IsMenuOpenAndVisible(dc->contextIndex, "findgame_category") )
+    {
+        listBoxDef_s *list = Item_GetListBoxDef(item);
+        if ( list && list->special == 77.0f )
+        {
+            const int row = list->cursorPos[dc->contextIndex];
+            if ( row <= 0 )
+                return;
+            if ( Dvar_GetBool("bo1_lan_test") )
+            {
+                // The player chose a fixture; do not fire the unattended Find Match demo click later.
+                s_bo1LanAutoDone = true;
+            }
+            else
+            {
+                sharedUiInfo.serverStatus.currentServer = row - 1;
+                Com_Printf(16, "bo1_findmatch: doubleClick row %d -> JoinServer (stock CL_Connect)\n", row - 1);
+                // The stock item script reaches UI_RunMenuScript through a packed pointer; calling
+                // the join handler directly is the same CL_GetServerList + CL_Connect path with no
+                // script parser in between.
+                UI_RunMenuScript_JoinServer(localClientNum, dc->contextIndex);
+                return;
+            }
+        }
+    }
 
+    // The server table replaces the stock playlist listbox; its remaining events (onFocus,
+    // leaveFocus, listbox selection changes) must never reach the generic handler walk.
+    if ( bo1ServerTable )
+        return;
+
+    if ( UI_BO1LanTestFindMatchClick(localClientNum, dc, item, eventName) )
+        return;
     if ( UI_BO1OfflineOnlineClick(localClientNum, dc, item, eventName) )
         return;
     if ( item->onEvent )
@@ -4460,6 +4752,102 @@ static void BO1_CreateMatchRename(int localClientNum, menuDef_t *menu)
     }
 }
 
+// Task 52 headed test: the stock findgame_category 'playlist_list' is only 170 units wide and its
+// three columns sit at x = -1, 6 and 1, so the mock server rows overlap. Repoint it into a four-column
+// server table (name / map / players / ping) with a header row. All of this is gated by bo1_lan_test
+// and only touches this one listbox; the retail asset is left alone.
+static void BO1_LanTest_PatchFindMatchList(menuDef_t *menu)
+{
+    if ( !menu || !menu->window.name || I_stricmp(menu->window.name, "findgame_category") )
+        return;
+    itemDef_s *item = Menu_FindItemByName(menu, "playlist_list");
+    if ( !item || item->dataType != 4 )
+        return;
+    listBoxDef_s *list = Item_GetListBoxDef(item);
+    if ( !list )
+        return;
+
+    item->window.rect.w = 500.0f; // stock 170 is too narrow for four columns
+    // The stock playlist handlers are unused and this item's onEvent was never initialized by the
+    // menu parser. Clear it so no late key event can walk it (crash 20261204-013501, read at
+    // 0x82DC82DE while joining a master server).
+    Com_Printf(13, "bo1_findmatch: playlist_list stock onEvent %p -> null\n", item->onEvent);
+    item->onEvent = nullptr;
+    s_bo1FindMatchList = item;
+    list->special = 77.0f;
+    list->numColumns = 5; // 0 = hidden icon column, 1..4 = the four visible columns
+    list->elementWidth = 0.0f;
+    list->elementHeight = 20.0f;
+    list->drawPadding = 0;
+    list->notselectable = 0;
+    list->noBlinkingHighlight = 1;
+    list->highlightTexture = nullptr; // use the plain rect fill, not a stock tiled texture
+    list->selectIcon = nullptr;
+    memset(list->columnInfo, 0, sizeof(list->columnInfo));
+
+    list->columnInfo[0].rect.x = -1000.0f; // off-screen; the mock feeders return "" here
+    list->columnInfo[0].rect.h = list->elementHeight;
+
+    list->columnInfo[1].rect.x = 4.0f;
+    list->columnInfo[1].rect.w = 190.0f;
+    list->columnInfo[1].maxChars = 32;
+    list->columnInfo[2].rect.x = 200.0f;
+    list->columnInfo[2].rect.w = 130.0f;
+    list->columnInfo[2].maxChars = 24;
+    list->columnInfo[3].rect.x = 336.0f;
+    list->columnInfo[3].rect.w = 64.0f;
+    list->columnInfo[3].maxChars = 10;
+    list->columnInfo[4].rect.x = 406.0f;
+    list->columnInfo[4].rect.w = 64.0f;
+    list->columnInfo[4].maxChars = 10;
+    for ( int c = 1; c < 5; ++c )
+    {
+        list->columnInfo[c].rect.h = list->elementHeight;
+        list->columnInfo[c].rect.horzAlign = 0; // same alignment as the stock columns
+        list->columnInfo[c].rect.vertAlign = 8;
+    }
+
+    // A translucent white bar, like the focus colour on the FIND MATCH / LEADERBOARDS buttons.
+    item->window.outlineColor[0] = 1.0f;
+    item->window.outlineColor[1] = 1.0f;
+    item->window.outlineColor[2] = 1.0f;
+    item->window.outlineColor[3] = 0.35f;
+    list->selectBorder[0] = 1.0f;
+    list->selectBorder[1] = 1.0f;
+    list->selectBorder[2] = 1.0f;
+    list->selectBorder[3] = 1.0f;
+    // The stock category icons/descriptions are DemonWare playlist ownerdraws; without the
+    // playlist backend they query invalid categories every frame and can reopen
+    // popup_gettingdata over the table. The server table does not use them.
+    for ( int i = 0; i < menu->itemCount; ++i )
+    {
+        itemDef_s *other = menu->items[i];
+        if ( other != item && (other->type == 6 || other->type == 18) )
+            Window_RemoveDynamicFlags(UI_GetInfo(0)->uiDC.contextIndex, &other->window, 4);
+    }
+    Com_Printf(13, "bo1_findmatch: findgame_category playlist_list -> %d-column server table (%s)\n",
+        list->numColumns - 1, Dvar_GetBool("bo1_lan_test") ? "bo1_lan_test fixtures" : "master list");
+    if ( !Dvar_GetBool("bo1_lan_test") )
+        BO1_FindMatch_MasterOpen();
+}
+
+// Hover highlight: the stock mouse path only writes mousePos, and the playlist cursor override
+// resets cursorPos from the categoryPlaylist dvar every paint. For the test table, drive cursorPos
+// from the real mouse position inside this listbox; row 0 is the header and is never selectable.
+void __cdecl BO1_LanTest_OverrideCursorPos(int localClientNum, int contextIndex, itemDef_s *item, listBoxDef_s *list)
+{
+    int row = -1; // no highlight while the mouse is outside the table
+    uiInfo_s *uiInfo = UI_UIContext_GetInfo(contextIndex);
+    UiContext *dc = uiInfo ? &uiInfo->uiDC : nullptr;
+    if ( dc && item && list && Rect_ContainsPoint(contextIndex, &item->window.rect, dc->cursor.x, dc->cursor.y) )
+    {
+        row = Item_ListBox_GetIndexForMouse(contextIndex, item, dc->cursor.x, dc->cursor.y);
+        const int serverCount = Dvar_GetBool("bo1_lan_test") ? 3 : sharedUiInfo.serverStatus.numDisplayServers;
+        if ( row < 1 || row > serverCount )
+            row = -1;
+    }
+    list->cursorPos[contextIndex] = row;
+}
 void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
 {
     int openSlideSpeed; // [esp+0h] [ebp-1Ch]
@@ -4483,6 +4871,7 @@ void __cdecl Menus_Open(int localClientNum, UiContext *dc, menuDef_t *menu)
     }
     BO1_OfflinePrivateLobby_RepointList(menu);
     BO1_CreateMatchRename(localClientNum, menu); // Task 40: PRIVATE MATCH -> CREATE MATCH on menu_xboxlive
+    BO1_LanTest_PatchFindMatchList(menu); // Task 52: mock server table in findgame_category
     Menus_AddToStack(localClientNum, dc, menu);
     if ( dc->enableSlideAndFadeEffectForMenu )
     {
@@ -10233,7 +10622,17 @@ void __cdecl Item_ListBox_PaintTextElem(
     else if ( text && *text )
     {
         font = Item_GetFont(contextIndex, item);
-        v14 = UI_TextWidth(text, maxChars, font, textDefPtr->textscale);
+        float bo1Scale = textDefPtr->textscale;
+        // Task 52: the header row uses the exact LEADERBOARDS header font (fontEnum 1,
+        // textscale 0.275); the server rows keep the stock listbox font.
+        if ( BO1_LanTest_IsActive() && row == (itemGroup_t)0 && listPtr->special == 77.0f
+             && item->parent && item->parent->window.name
+             && !I_stricmp(item->parent->window.name, "findgame_category") )
+        {
+            bo1Scale = 0.275f;
+            font = UI_GetFontHandle(scrPlace, 1, bo1Scale);
+        }
+        v14 = UI_TextWidth(text, maxChars, font, bo1Scale);
         xadj = Item_GetTextAlignAdj(halignment, w, (float)v14);
         if ( (Window_HasFocus(contextIndex, &item->window) || !Item_IsModal(item))
             && onFocus
@@ -10252,7 +10651,7 @@ void __cdecl Item_ListBox_PaintTextElem(
             (float)(y + h) + textDefPtr->textaligny,
             rect->horzAlign,
             rect->vertAlign,
-            textDefPtr->textscale * languageMultiplier,
+            bo1Scale * languageMultiplier,
             &color.value,
             textDefPtr->textStyle);
     }

@@ -36,6 +36,12 @@ port build date.
 `cmake/build_info.cmake` + `cmake/bo1_build_info.h.in` write
 `<build>/generated/bo1_build_info.h` (never the source tree). Fields:
 
+> Note (2026-12-04): the three `BO1_BUILD_DATE_*` fields below moved to a second
+> generated header, `<build>/generated/bo1_build_time.h`
+> (`cmake/bo1_build_time.h.in`). They change on every build, so keeping them out
+> of `bo1_build_info.h` stops the eight other files that include
+> `com_buildinfo.h` from recompiling on an unchanged rebuild.
+
 | field | value |
 |---|---|
 | `BO1_BUILD_GIT_SHA` | full `git rev-parse HEAD` (40 hex chars) |

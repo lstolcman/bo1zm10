@@ -1,0 +1,5 @@
+# Local dev/test overrides. Copy to .dev.vars before running wrangler dev.
+# Production defaults are 900 seconds and 5000 entries; do not set these in
+# the deployed Worker unless you really want different limits.
+MASTER_TTL_SECONDS=900
+MASTER_MAX_ENTRIES=5000

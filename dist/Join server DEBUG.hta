@@ -22,7 +22,7 @@
   label.opt:hover { color: #fff; }
   label.field { display: block; margin: 6px 0 2px 0; color: #b9c0c7; }
   input[type="radio"], input[type="checkbox"] { vertical-align: middle; margin: 0 6px 0 0; cursor: pointer; }
-  input[type="text"], input[type="number"] { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
+  input[type="text"], input[type="number"], select { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
   input[type="number"] { width: 90px; }
   .note { color: #7c848d; font-size: 11px; line-height: 1.5; margin-top: 6px; }
   .noteInline { color: #7c848d; font-size: 11px; }
@@ -84,7 +84,7 @@
   var COLS = 5;                   // 5 per row, the layout the old grid_runs scripts used
   var DECOR_W = 20, DECOR_H = 55; // window borders / title bar
   var MARGIN = 25;                // visible gap between game windows
-  var BASE_W = 1120, BASE_H = 1180; // tall enough for all panels without a scrollbar
+  var BASE_W = 1120, BASE_H = 1250; // tall enough for all panels without a scrollbar
   var SCALE = 1;
 
   function el(id) { return document.getElementById(id); }

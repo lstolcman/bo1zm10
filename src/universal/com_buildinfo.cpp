@@ -1,4 +1,5 @@
 #include "com_buildinfo.h"
+#include "bo1_build_time.h" // generated: BO1_BUILD_DATE_UTC / _LOCAL / _TITLE
 #include <stdio.h>
 #include <win32/win_localize.h>
 #include <string.h>

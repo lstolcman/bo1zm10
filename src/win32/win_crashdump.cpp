@@ -24,6 +24,7 @@
 #include <zlib/zlib.h>
 
 #include <universal/com_buildinfo.h>
+#include "bo1_build_time.h" // generated wall-clock (types in com_buildinfo.h)
 #include <universal/assertive.h>
 #include <universal/dvar.h>
 #include <qcommon/cmd.h>

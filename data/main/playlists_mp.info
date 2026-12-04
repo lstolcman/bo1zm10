@@ -1,0 +1,17 @@
+// playlists_mp.info - offline "game settings" stand-in for bo1_lan_test.
+// Retail fetches online_mp_<language>.wad from DemonWare publisher storage and parses its
+// playlists_mp.info. This build has no BO1_LIVE/BO1_DW, so the same file is read from disk by
+// LiveStorage_FetchPlaylistsLocal -> Playlist_ReadFromDisk when the headed LAN-list test is enabled.
+// The stock Find Match item runs `SetCategoryFilter zombies`, so the category internal name
+// must be "zombies". Playlist block headers take a numeric id (playlistNum = atoi(token)).
+version 1
+
+category zombies
+name english ZOMBIES
+filter zombies
+
+playlist 1
+name english Zombie LAN Test
+category zombies
+minparty 1
+maxparty 10

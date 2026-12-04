@@ -16,6 +16,7 @@
 #include <live/live_win.h>
 #include "ui_main_mp.h"
 #include <ui/ui_playlists.h>
+#include <ui/ui_main.h> // Menu_IsMenuOpenAndVisible (Find Match table)
 #include <ui/ui_main_pc.h>
 #include <cgame_mp/cg_local_mp.h>
 
@@ -3295,6 +3296,11 @@ bool __cdecl UI_FeederItemEnabled(int localClientNum, int contextIndex, float fe
         currentCategory = wagerCategory->current.integer;
     else
         currentCategory = category->current.integer;
+    // Task 52 / Issue #21: the Find Match rows are servers, not unlockable DemonWare playlists.
+    // The stock playlist lock test would disable a row (and swallow its doubleClick) for indexes
+    // that are not real playlist numbers.
+    if ( feederID == 77.0 && Menu_IsMenuOpenAndVisible(contextIndex, "findgame_category") )
+        return true;
     if ( feederID == 26.0 || feederID == 77.0 )
     {
         Prestige = LiveStats_GetPrestige(controllerIndex);

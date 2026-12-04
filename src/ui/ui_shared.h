@@ -1066,6 +1066,10 @@ bool __cdecl Item_IsConditionSatisfied(
                 GenericEventScript *eventScript);
 void __cdecl Item_RunEventScript(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName);
 void __cdecl Item_RunScript(int localClientNum, UiContext *dc, itemDef_s *item, const char *s);
+// bo1_lan_test (headed test only, default off): completes the simulated local "game settings" fetch.
+void __cdecl BO1_LanTest_Frame();
+bool __cdecl BO1_LanTest_IsActive(); // true after the 3 test servers are injected
+void __cdecl BO1_LanTest_OverrideCursorPos(int localClientNum, int contextIndex, itemDef_s *item, listBoxDef_s *list);
 void __cdecl UIAnimation_RunEventScript(
                 int localClientNum,
                 UiContext *dc,
