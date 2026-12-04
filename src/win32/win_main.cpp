@@ -1696,6 +1696,16 @@ sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
     char *s; // [esp+34h] [ebp-1Ch]
     sysEvent_t ev; // [esp+38h] [ebp-18h] BYREF
 
+    // Task 68: closing the console window sets this flag; run the normal shutdown here, at the top of the
+    // pump, instead of from the window procedure. Skip the pending print drain: nothing more will be shown.
+    if ( Sys_ConsoleQuitRequested() )
+        Com_Quit_f();
+
+    // Task 68: print the text other threads produced since the last frame. A dedicated server prints from its
+    // server thread and the console edit control may only be touched on the UI thread, so those prints are
+    // queued in win_syscon.cpp and drained here, before the event queue lock is taken.
+    Conbuf_DrainPendingText();
+
     Sys_EnterCriticalSection(CRITSECT_SYS_EVENT_QUEUE);
     if ( eventHead <= eventTail )
     {
