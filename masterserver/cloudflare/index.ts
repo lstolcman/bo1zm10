@@ -90,6 +90,10 @@ export class Master extends DurableObject<Env> {
       if (request.method !== "GET") return methodNotAllowed("GET");
       return this.health();
     }
+    if (path === "/") {
+      if (request.method !== "GET") return methodNotAllowed("GET");
+      return this.index();
+    }
     return plain("not found\n", 404);
   }
 
@@ -253,6 +257,35 @@ export class Master extends DurableObject<Env> {
     return plain(body, 200, "public, max-age=10");
   }
 
+  private index(): Response {
+    const { ttlSeconds } = this.settings();
+    this.prune(ttlSeconds);
+
+    const rows = this.sql
+      .exec<ServerRow>(
+        `SELECT ip, port, name, map, gametype, clients, maxclients, password, version, updated_at
+         FROM servers
+         ORDER BY name, ip, port`,
+      )
+      .toArray();
+
+    let body = "<!doctype html>\n<meta charset=\"utf-8\">\n<title>BO1 servers</title>\n";
+    body += "<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\">\n";
+    body +=
+      "<thead><tr><th>Server</th><th>Map</th><th>Players</th><th>Address</th></tr></thead>\n<tbody>\n";
+    if (rows.length === 0) {
+      body += "<tr><td colspan=\"4\">No servers</td></tr>\n";
+    } else {
+      for (const row of rows) {
+        body +=
+          `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.map)}</td>` +
+          `<td>${row.clients}/${row.maxclients}</td><td>${escapeHtml(row.ip)}:${row.port}</td></tr>\n`;
+      }
+    }
+    body += "</tbody>\n</table>\n";
+    return html(body, 200, "no-store");
+  }
+
   private health(): Response {
     const { ttlSeconds } = this.settings();
     this.prune(ttlSeconds);
@@ -269,6 +302,21 @@ function plain(body: string, status: number, cacheControl?: string): Response {
   const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
   if (cacheControl !== undefined) headers.set("Cache-Control", cacheControl);
   return new Response(body, { status, headers });
+}
+
+function html(body: string, status: number, cacheControl?: string): Response {
+  const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
+  if (cacheControl !== undefined) headers.set("Cache-Control", cacheControl);
+  return new Response(body, { status, headers });
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function methodNotAllowed(allow: string): Response {
