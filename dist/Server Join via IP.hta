@@ -74,7 +74,8 @@
     // "assets",
     "win",
     "quality",
-    "res"
+    "res",
+    "extraargs"
   ];
 
   var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
@@ -229,6 +230,13 @@
     return s === "" ? "Player" : s;
   }
 
+  // Free-form command line elements for the next start. They are added after the generated values
+  // and before +connect, so the connect command stays last. A line break would end the single
+  // command line, so it becomes a space; an argument that contains spaces needs its own quotes.
+  function extraArgs() {
+    return String(el("extraargs").value).replace(/[\r\n]+/g, " ").replace(/^\s+|\s+$/g, "");
+  }
+
   // The Windows account name, used as the starting player name. The environment variable needs no extra
   // COM object; the profile folder name covers the rare case where %USERNAME% is missing.
   function systemUserName() {
@@ -336,7 +344,8 @@
       assets: el("assets").value,
       win: radioVal("win"),
       quality: radioVal("quality"),
-      res: radioVal("res")
+      res: radioVal("res"),
+      extraargs: el("extraargs").value
     };
   }
 
@@ -411,6 +420,9 @@
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
     else if (st.assets !== undefined) all = false;
+    // An empty extra-arguments box is valid (nothing added), so only a non-string is dropped.
+    if (typeof st.extraargs === "string") el("extraargs").value = st.extraargs;
+    else if (st.extraargs !== undefined) all = false;
     if (st.win !== undefined && !setRadio("win", st.win)) all = false;
     if (st.quality !== undefined && !setRadio("quality", st.quality)) all = false;
     if (st.res !== undefined && !setRadio("res", st.res)) all = false;
@@ -467,6 +479,8 @@
     var parts = [sets(p), sets(videoPairs())];
     var gfx = sets(qualityPairs(radioVal("quality")));
     if (gfx) parts.push(gfx);
+    var extra = extraArgs();
+    if (extra) parts.push(extra); // added before +connect, which must stay last
     parts.push("+wait 300 +connect " + ip + ":" + port); // the connect command must stay last
     var cmd = "\"" + EXE + "\" " + parts.join(" ");
 
@@ -571,7 +585,9 @@
       <td><input type="text" id="assets" onkeyup="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
     </tr></table>
-    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings.</div>
+    <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
+    <input type="text" id="extraargs" onkeyup="update()">
+    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings. Anything in Additional command line arguments is added after the generated values and before +connect, so the connect command stays last.</div>
   </fieldset>
 
   <div id="summary" class="summary"></div>

@@ -84,6 +84,7 @@
     "minplayers",
     "maxplayers",
     "latejoin",
+    "extraargs",
     // "game",
     // "assets",
   ];
@@ -227,6 +228,13 @@
     return s === "" ? "Player" : s;
   }
 
+  // Free-form command line elements for the next start. They are added after the generated +set
+  // values and before +devmap, so the map command stays last. A line break would end the single
+  // command line, so it becomes a space; an argument that contains spaces needs its own quotes.
+  function extraArgs() {
+    return String(el("extraargs").value).replace(/[\r\n]+/g, " ").replace(/^\s+|\s+$/g, "");
+  }
+
   function readPort() {
     var p = parseInt(el("port").value, 10);
     return (isNaN(p) || p < 1 || p > 65535) ? 0 : p;
@@ -358,6 +366,7 @@
       assets: el("assets").value,
       minplayers: readMin(),
       maxplayers: readMax(),
+      extraargs: el("extraargs").value,
       latejoin: radioVal("latejoin") === "0" ? 0 : 1
     };
   }
@@ -441,6 +450,9 @@
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
     else if (st.assets !== undefined) all = false;
+    // An empty extra-arguments box is valid (nothing added), so only a non-string is dropped.
+    if (typeof st.extraargs === "string") el("extraargs").value = st.extraargs;
+    else if (st.extraargs !== undefined) all = false;
     // bo1_late_join_mode: 1 (spawn now) or 0 (spectate) - a bare "!st.latejoin" would reject the 0
     if (st.latejoin !== undefined) {
       var lj = String(st.latejoin);
@@ -583,6 +595,7 @@
     var HOME = gameHomeDir() || GAME; // fs_h: Documents\BO1ZombiesServer, its own config/logs/saves
     try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
+    var extra = extraArgs();
     var p = [];
     p.push("bo1_zombies 1");
     p.push("dedicated 1");
@@ -603,6 +616,7 @@
     p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
 
     var parts = [sets(p)];
+    if (extra) parts.push(extra); // added before +devmap, which must stay last
     parts.push("+devmap " + mapName); // must stay last
     var cmd = "\"" + EXE + "\" " + parts.join(" ");
 
@@ -689,7 +703,9 @@
             <button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse game...</button>
             <button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse assets...</button>
           </div>
-          <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1ZombiesServer; the launcher settings stay in Documents\BO1Zombies.</div>
+          <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
+          <input type="text" id="extraargs" onkeyup="update()">
+          <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1ZombiesServer; the launcher settings stay in Documents\BO1Zombies. Anything in Additional command line arguments is added after the generated +set values and before +devmap, so the map command stays last.</div>
         </fieldset>
       </td>
 

@@ -76,6 +76,7 @@
     "players",
     "quality",
     "res",
+    "extraargs",
     // "game",
     // "assets"
   ];
@@ -235,6 +236,13 @@
             "vid_xpos " + x, "vid_ypos " + y];
   }
 
+  // Free-form command line elements for the next start, added to every client. They go after the
+  // generated values and before +connect, so the connect command stays last. A line break would end
+  // the single command line, so it becomes a space; an argument with spaces needs its own quotes.
+  function extraArgs() {
+    return String(el("extraargs").value).replace(/[\r\n]+/g, " ").replace(/^\s+|\s+$/g, "");
+  }
+
   function readPort() {
     var p = parseInt(el("port").value, 10);
     return (isNaN(p) || p < 1 || p > 65535) ? 0 : p;
@@ -327,6 +335,7 @@
       players: playerCount(),
       quality: radioVal("quality"),
       res: radioVal("res"),
+      extraargs: el("extraargs").value,
       game: el("game").value,
       assets: el("assets").value
     };
@@ -405,6 +414,9 @@
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
     else if (st.assets !== undefined) all = false;
+    // An empty extra-arguments box is valid (nothing added), so only a non-string is dropped.
+    if (typeof st.extraargs === "string") el("extraargs").value = st.extraargs;
+    else if (st.extraargs !== undefined) all = false;
     if (st.quality !== undefined && !setRadio("quality", st.quality)) all = false;
     if (st.res !== undefined && !setRadio("res", st.res)) all = false;
     return all;
@@ -443,6 +455,7 @@
     var ip = String(el("hostip").value).replace(/[\s"'+;]/g, "");
     var port = readPort();
     var q = radioVal("quality");
+    var extra = extraArgs();
 
     if (!ip) { say("Enter the host IP (or host name).", true); el("hostip").focus(); return; }
     if (!port) { say("Port must be a number from 1 to 65535.", true); el("port").focus(); return; }
@@ -477,6 +490,7 @@
       parts.push(sets(videoPairs(pos[0], pos[1])));
       var gfx = sets(qualityPairs(q));
       if (gfx) parts.push(gfx);
+      if (extra) parts.push(extra); // added before +connect, which must stay last
       parts.push("+wait 300 +connect " + ip + ":" + port); // the connect command must stay last
 
       var cmd = "\"" + EXE + "\" " + parts.join(" ");
@@ -586,7 +600,9 @@
       <td><input type="text" id="assets" onkeyup="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
     </tr></table>
-    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings.</div>
+    <label class="field" for="extraargs">Additional command line arguments (appended to every client; quote values with spaces)</label>
+    <input type="text" id="extraargs" onkeyup="update()">
+    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings. Anything in Additional command line arguments is added after the generated values and before +connect, so the connect command stays last.</div>
   </fieldset>
 
   <div id="summary" class="summary"></div>
