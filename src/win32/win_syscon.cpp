@@ -8,6 +8,11 @@
 WinConData s_wcd;
 unsigned int s_totalChars;
 
+// Task 68: keep the boot/startup lines in the console window much longer. The old 0x4000 (16 KB) wipe dropped
+// them as soon as the server finished loading. Keep 128 KB of text and give the edit control 256 KB of headroom.
+#define CONBUF_SCROLLBACK_BYTES (128 * 1024)
+#define CONBUF_EDIT_LIMIT (256 * 1024)
+
 LRESULT __stdcall InputLineWndProc(HWND__ *hWnd, UINT uMsg, HWND__ *wParam, LPARAM lParam)
 {
     char displayBuffer[1024]; // [esp+20h] [ebp-808h] BYREF
@@ -141,6 +146,8 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
                                                      (HMENU)0x64,
                                                      hInstance,
                                                      0);
+            // Task 68: the edit control's default text limit is smaller than the 128 KB scrollback; raise it.
+            SendMessageA(s_wcd.hwndBuffer, 0x00C5u, CONBUF_EDIT_LIMIT, 0); // EM_SETLIMITTEXT
             SendMessageA(s_wcd.hwndBuffer, 0x30u, (WPARAM)s_wcd.hfBufferFont, 0);
             s_wcd.SysInputLineWndProc = (int (__stdcall *)(HWND__ *, unsigned int, unsigned int, int))SetWindowLongA(
                                                                                                                                                                                                     s_wcd.hwndInputLine,
@@ -371,9 +378,11 @@ void __cdecl Conbuf_AppendText(char *pMsg)
         source = &pMsg[strlen(pMsg) - 0x3FFF];
     v3 = Conbuf_CleanText(source, target, 0x8000);
     s_totalChars += (unsigned int)v3;
-    if ( s_totalChars <= 0x4000 )
+    if ( s_totalChars <= CONBUF_SCROLLBACK_BYTES )
     {
-        SendMessageA(s_wcd.hwndBuffer, 0xB1u, 0xFFFFu, 0xFFFF);
+        // Task 68: (WPARAM)-1 is the end-of-text marker; 0xFFFF is a real character index once the buffer is
+        // larger than 64 KB, which would insert the next message in the middle.
+        SendMessageA(s_wcd.hwndBuffer, 0xB1u, (WPARAM)-1, (LPARAM)-1);
     }
     else
     {
