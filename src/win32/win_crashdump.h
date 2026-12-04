@@ -11,8 +11,12 @@
 // The module writes one report per process under
 //   <Documents>\BO1Zombies\crashdumps\<YYYYMMDD-HHMMSS>-<shortsha>[-dirty]-<client|server>\
 // with a binary MiniDumpWriteDump crash.dmp, crash.txt, report.md, README.txt and
-// crash-report.zip. A single InterlockedCompareExchange guard covers the whole path
-// (report, dump, zip, dialog, Com_Error and filter re-entry), so it cannot loop.
+// <folder-name>.zip. A single InterlockedCompareExchange guard covers the whole path
+// (report, dump, zip, dialog, upload, Com_Error and filter re-entry), so it cannot loop.
+//
+// Task 23: after the zip verifies, the headed client asks whether to upload it to
+// the Cloudflare Worker (bo1_crash_upload_url); dedicated and headless upload without
+// a dialog. A failed attempt leaves a retry marker outside the report folder.
 //
 // All crash-time data is raw Win32. The build identity comes from the Task 16c
 // BO1_BUILD_* macros / Com_GetBO1BuildInfo(); git is never run at crash time.
@@ -41,6 +45,10 @@ void Sys_CrashDump_Register();
 // Called once Com_StartupVariable has applied +set values (common.cpp), so the
 // test-only '+set bo1_crash_test_after_ms <ms>' timer sees its value.
 void Sys_CrashDump_AfterStartupVariables();
+
+// Task 23: one-shot background thread that retries pending uploads left by a
+// failed crash upload. Called from Com_Init after BO1_Http_Init() (libcurl ready).
+void Sys_CrashDump_StartPendingUploads();
 
 // Test-only deliberate access violation (bo1_crash_test and the timer thread).
 void Sys_CrashDump_TestCrash_f();

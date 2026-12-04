@@ -6,6 +6,7 @@
 #include "win_localize.h"
 #include <monkey/monkey.h>
 #include <qcommon/threads.h>
+#include <qcommon/bo1_http.h> // Task 23: early curl_global_init before a startup assert
 #include <database/db_registry.h>
 #include <database/db_file_load.h>
 #include "win_syscon.h"
@@ -2616,6 +2617,10 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     Sys_InitMainThread();
     PMem_Init();
     track_init();
+    // Task 23/21: the HTTPS client is initialized before the first code that can
+    // assert or fatal (Win_InitLocalization), so a startup crash can upload. This
+    // is the one init; Com_Init does not call it again.
+    BO1_Http_Init();
     Win_InitLocalization();
     if ( !I_strnicmp(lpCmdLine, "allowdupe", 9) && lpCmdLine[9] <= 32
         || (v5 = strstr(lpCmdLine, "g_connectpaths 3"), v5)
