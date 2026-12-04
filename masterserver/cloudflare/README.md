@@ -114,7 +114,11 @@ Cache-Control: no-store
 
 ## TTL, cap and free-tier budget
 
-- Heartbeat interval: **300 s** (client side).
+- Heartbeat interval: **300 s** (client side). A server also sends one record within
+  **2 s** of a player joining or leaving, so the player count in `/servers` stays
+  current between regular heartbeats. A burst of joins is coalesced into one or two
+  records by that 2 s minimum spacing; with all four master URLs set that is at most
+  20 requests / 10 s from one server IP.
 - Expiry: a row older than **900 s** is pruned on every `/servers` read,
   `/health` read and accepted heartbeat.
 - Cap: **5000** rows. A heartbeat for an existing `(ip, port)` still succeeds at
@@ -197,6 +201,8 @@ unthrottled:
 5. Action: **Block** (or managed challenge).
 
 This bounds heartbeat abuse without throttling the client's server-list reads.
+The server's 2 s minimum spacing for join/leave heartbeats keeps a full 10-player
+connect burst under this rule even when four master URLs are configured.
 It is a dashboard setting, not part of `wrangler.toml`.
 
 ## Deploy

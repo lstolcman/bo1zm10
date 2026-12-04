@@ -2411,8 +2411,10 @@ void Com_InitDvars()
     _Dvar_RegisterString("bo1_master_url2", (char *)"", 1u, "Master server base URL 2 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url3", (char *)"", 1u, "Master server base URL 3 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url4", (char *)"", 1u, "Master server base URL 4 (empty = unused)");
-    // Seconds between heartbeats. The Worker prunes a row after 900 s, so keep the default well below that.
-    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 1, 86400, 1u, "Seconds between master server heartbeats");
+    // Seconds between regular heartbeats, and between the regular one and an event one. The Worker
+    // prunes a row after 900 s, so keep the default well below that. A player joining or leaving
+    // queues an extra heartbeat within 2 s of the previous one instead of waiting for this interval.
+    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 1, 86400, 1u, "Seconds between regular master server heartbeats (a player join or leave sends one sooner)");
     // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
     // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the
     // driver, so 0 keeps the still loading art and skips the video entirely (the headless path always does this).

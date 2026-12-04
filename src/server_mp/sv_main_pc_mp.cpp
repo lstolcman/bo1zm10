@@ -696,6 +696,10 @@ void __cdecl SV_MasterHeartbeat(int controllerIndex)
 #define BO1_MASTER_RS 0x1E
 #define BO1_MASTER_RECORD_CAP 511
 #define BO1_MASTER_DRAIN_MS 1000
+// A join or leave queues a heartbeat of its own, but no more often than this. It
+// coalesces a ten-client connect burst into one or two records and keeps four
+// configured masters under the documented 20 requests / 10 s / heartbeat-IP rule.
+#define BO1_MASTER_EVENT_MIN_MS 2000
 
 typedef struct bo1MasterSlot_s
 {
@@ -706,10 +710,13 @@ static const char *const s_bo1MasterUrlDvars[BO1_MASTER_URL_COUNT] = {
     "bo1_master_url1", "bo1_master_url2", "bo1_master_url3", "bo1_master_url4"
 };
 
-static int s_bo1MasterNextTime;   // Sys_Milliseconds() of the next heartbeat
+static int s_bo1MasterNextTime;   // Sys_Milliseconds() of the next regular heartbeat
 static bool s_bo1MasterScheduled; // an interval is running (the first record was sent)
 static int s_bo1MasterPort;       // port last announced (0 = never announced)
 static int s_bo1MasterInFlight;   // queued POSTs whose callback has not run yet
+static int s_bo1MasterLastClients = -1; // clients in the last queued record (-1 = none yet)
+static int s_bo1MasterLastSend;         // Sys_Milliseconds() of the last queued record
+static bool s_bo1MasterPending;         // a join/leave still has to be announced
 static char s_bo1MasterReqUrl[BO1_MASTER_URL_COUNT][BO1_HTTP_MAX_URL]; // last URL per slot, for the callback
 static bo1MasterSlot s_bo1MasterSlots[BO1_MASTER_URL_COUNT];
 
@@ -875,6 +882,25 @@ static int BO1_MasterQueue(const char *record, int recordLen)
     return queued;
 }
 
+// The count a record announces: every connected slot, except bots and demo clients.
+// CS_ZOMBIE is below CS_CONNECTED, so a drop lowers the count on the drop itself.
+static int BO1_MasterClientCount(void)
+{
+    int clients = 0;
+    int i;
+
+    if (!svs.clients)
+        return 0;
+    for (i = 0; i < com_maxclients->current.integer; ++i)
+    {
+        const client_t *cl = &svs.clients[i];
+
+        if (cl->header.state >= CS_CONNECTED && !cl->bIsTestClient && !cl->bIsDemoClient)
+            ++clients;
+    }
+    return clients;
+}
+
 // Called from SV_Frame on the main thread while the server runs. Formats the
 // record and queues one POST per master; returns at once.
 void BO1_MasterHeartbeat_Frame(void)
@@ -891,10 +917,12 @@ void BO1_MasterHeartbeat_Frame(void)
     char version[32];
     const char *svHost;
     const char *gameType;
+    const char *reason;
     int now;
     int interval;
     int port;
     int clients;
+    int recordClients;
     int maxclients;
     int password;
     int recordLen;
@@ -934,15 +962,24 @@ void BO1_MasterHeartbeat_Frame(void)
     heartbeatDvar = Dvar_FindVar("bo1_master_heartbeat");
     interval = heartbeatDvar && heartbeatDvar->current.integer > 0 ? heartbeatDvar->current.integer : 300;
 
-    if (s_bo1MasterScheduled && (int)(now - s_bo1MasterNextTime) < 0)
+    // Compare the live count with the one the master already has. This catches every path
+    // that changes it - connect, drop, kick, timeout - without a hook in each.
+    clients = BO1_MasterClientCount();
+    if (s_bo1MasterScheduled && clients != s_bo1MasterLastClients)
+        s_bo1MasterPending = true;
+
+    // Send when the interval is due or when the client count changed. The first record after
+    // startup is always sent at once, whatever the count is.
+    if (s_bo1MasterScheduled && !s_bo1MasterPending && (int)(now - s_bo1MasterNextTime) < 0)
         return;
+    // A POST from the previous record is still running: keep the change pending and retry on
+    // a later frame instead of pushing it out by a whole interval.
     if (s_bo1MasterInFlight > 0)
-    {
-        Com_PrintWarning(13, "bo1_master: previous heartbeat still in flight; next attempt in %d s\n", interval);
-        s_bo1MasterScheduled = true;
-        s_bo1MasterNextTime = now + interval * 1000;
         return;
-    }
+    // Coalesce a burst of joins/leaves and stay under the master's heartbeat rate limit.
+    if (s_bo1MasterPending && s_bo1MasterLastSend
+        && (int)(now - s_bo1MasterLastSend) < BO1_MASTER_EVENT_MIN_MS)
+        return;
 
     port = Dvar_GetInt("net_port");
     if (port <= 0 || port > 65535)
@@ -950,6 +987,7 @@ void BO1_MasterHeartbeat_Frame(void)
         Com_PrintWarning(13, "bo1_master: no usable net_port (%d); no heartbeat\n", port);
         s_bo1MasterScheduled = true;
         s_bo1MasterNextTime = now + interval * 1000;
+        s_bo1MasterLastSend = now; // throttle a pending count change to the same 2 s window
         return;
     }
 
@@ -970,24 +1008,15 @@ void BO1_MasterHeartbeat_Frame(void)
     BO1_MasterCopyField(gametype, 15, gameType);
     BO1_MasterCopyField(version, 31, Dvar_GetString("bo1_version"));
 
-    clients = 0;
-    if (svs.clients)
-    {
-        for (i = 0; i < com_maxclients->current.integer; ++i)
-        {
-            const client_t *cl = &svs.clients[i];
-
-            if (cl->header.state >= CS_CONNECTED && !cl->bIsTestClient && !cl->bIsDemoClient)
-                ++clients;
-        }
-    }
     maxclients = sv_maxclients ? sv_maxclients->current.integer : com_maxclients->current.integer;
     if (maxclients < 1)
         maxclients = 1;
     if (maxclients > 255)
         maxclients = 255;
     if (clients > maxclients)
-        clients = maxclients;
+        recordClients = maxclients; // never announce clients > maxclients: the Worker rejects that record
+    else
+        recordClients = clients;
     password = Dvar_GetString("sv_password")[0] ? 1 : 0;
 
     recordLen = BO1_MasterAppend(record, 0, ipField);
@@ -1000,7 +1029,7 @@ void BO1_MasterHeartbeat_Frame(void)
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
     recordLen = BO1_MasterAppend(record, recordLen, gametype);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppendInt(record, recordLen, clients);
+    recordLen = BO1_MasterAppendInt(record, recordLen, recordClients);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
     recordLen = BO1_MasterAppendInt(record, recordLen, maxclients);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
@@ -1011,17 +1040,23 @@ void BO1_MasterHeartbeat_Frame(void)
     record[recordLen] = 0;
 
     queued = BO1_MasterQueue(record, recordLen);
+    reason = s_bo1MasterPending ? " (clients changed)" : "";
 
     QueryPerformanceCounter(&end);
     micros = (int)((end.QuadPart - start.QuadPart) * 1000000 / frequency.QuadPart);
 
     s_bo1MasterScheduled = true;
     s_bo1MasterNextTime = now + interval * 1000;
+    s_bo1MasterLastSend = now;
     if (queued > 0)
+    {
         s_bo1MasterPort = port;
+        s_bo1MasterLastClients = clients;
+        s_bo1MasterPending = false;
+    }
 
-    Com_Printf(13, "bo1_master: heartbeat '%s:%d' '%s' '%s' '%s' %d/%d pw %d -> %d url(s), %d us (frame %d ms)\n",
-               ipField, port, hostname, map, gametype, clients, maxclients, password, queued, micros, com_frameTime);
+    Com_Printf(13, "bo1_master: heartbeat%s '%s:%d' '%s' '%s' '%s' %d/%d pw %d -> %d url(s), %d us (frame %d ms)\n",
+               reason, ipField, port, hostname, map, gametype, recordClients, maxclients, password, queued, micros, com_frameTime);
 }
 
 // Called from SV_Shutdown before the server state is cleared. Queues the
@@ -1042,6 +1077,9 @@ void BO1_MasterShutdown(void)
 
     s_bo1MasterPort = 0; // one down record per announcement
     s_bo1MasterScheduled = false;
+    s_bo1MasterPending = false;
+    s_bo1MasterLastClients = -1;
+    s_bo1MasterLastSend = 0;
 
     recordLen = BO1_MasterAppend(record, 0, "down");
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
