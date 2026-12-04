@@ -684,7 +684,9 @@
           <input type="number" id="port" value="3074" min="1" max="65535" onkeyup="update()">
           <label class="field" for="maxplayers">Max players (1 - 10)</label>
           <input type="number" id="maxplayers" value="10" min="1" max="10" onkeyup="update()" onchange="clampMax()">
-          <div class="note">Sets sv_maxclients and com_maxclients. 10 is the 10-player co-op limit. For players outside your network, forward this UDP port on the router and allow BO1Zombies.exe in Windows Firewall.</div>
+          <label class="field" for="minplayers">Minimum players to start a round (1 - 10)</label>
+          <input type="number" id="minplayers" value="1" min="1" max="10" onkeyup="update()" onchange="clampMin()">
+          <div class="note">Max players sets sv_maxclients and com_maxclients (10 is the 10-player co-op limit). Minimum players sets bo1_roundminplayers, the players needed to start a round (at least 1); the join window is only the fallback. For players outside your network, forward this UDP port on the router and allow BO1Zombies.exe in Windows Firewall.</div>
         </fieldset>
 
         <fieldset>
@@ -695,15 +697,6 @@
             <option value="http://127.0.0.1:8787">Localhost master (http://127.0.0.1:8787)</option>
           </select>
           <div class="note">The server sends its heartbeat to this master as bo1_master_url1; clients fetch the list from the same URL. Use localhost only with a local master running wrangler dev on port 8787.</div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Minimum players to start a round</legend>
-          <div>
-            <input type="number" id="minplayers" value="1" min="1" max="10" onkeyup="update()" onchange="clampMin()">
-            <span class="noteInline">1 - 10, default 1</span>
-          </div>
-          <div class="note">Sets bo1_roundminplayers, the minimum players to start a round. The round starts when that many players are fully in the map, even while more are still joining. The value is at least 1. The join window is only the fallback for a group that never reaches the minimum.</div>
         </fieldset>
 
         <fieldset>
