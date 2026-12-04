@@ -81,7 +81,6 @@
     "srvname",
     "bindip",
     "port",
-    "master",
     "minplayers",
     "maxplayers",
     "latejoin",
@@ -228,13 +227,6 @@
     return s === "" ? "Player" : s;
   }
 
-  // The master list URL. The public master is the default; localhost is for local development.
-  // It reaches the server only as the bo1_master_url1 value, so drop anything that could split it.
-  function cleanMaster(v) {
-    var s = String(v).replace(/[\s"'+;]/g, "");
-    return /^https?:\/\/[^"'<>]+$/.test(s) ? s : "https://master.bo1zm.one.pl";
-  }
-
   function readPort() {
     var p = parseInt(el("port").value, 10);
     return (isNaN(p) || p < 1 || p > 65535) ? 0 : p;
@@ -362,7 +354,6 @@
       srvname: el("srvname").value,
       bindip: cleanIp(),
       port: readPort() || 3074,
-      master: cleanMaster(el("master").value),
       game: el("game").value,
       assets: el("assets").value,
       minplayers: readMin(),
@@ -446,13 +437,6 @@
     else if (st.maxplayers !== undefined) all = false;
     if (typeof st.srvname === "string" && st.srvname !== "") el("srvname").value = st.srvname;
     else if (st.srvname !== undefined) all = false;
-    if (typeof st.master === "string") {
-      var m = cleanMaster(st.master);
-      var found = false;
-      for (var mi = 0; mi < el("master").options.length; mi++)
-        if (el("master").options[mi].value === m) { el("master").value = m; found = true; break; }
-      if (!found) all = false; // a URL no option carries any more: keep the default and rewrite
-    }
     if (typeof st.game === "string" && st.game !== "") el("game").value = st.game;
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
@@ -674,7 +658,7 @@
       <td class="side">
         <fieldset>
           <legend>Server</legend>
-          <div class="note">Dedicated console server: no game window and no local player. It takes the admin commands (status, say, bo1_lobbystart, kick).</div>
+          <div class="note">Dedicated console LAN server: no game window, no local player and no master announce. It takes the admin commands (status, say, bo1_lobbystart, kick).</div>
           <label class="field" for="srvname">Server name (shown in the server list)</label>
           <input type="text" id="srvname" value="BO1 Zombies Server" onkeyup="update()">
           <label class="field" for="bindip">Bind IP (0.0.0.0 = all interfaces)</label>
@@ -686,15 +670,6 @@
           <label class="field" for="minplayers">Minimum players to start a round (1 - 10)</label>
           <input type="number" id="minplayers" value="1" min="1" max="10" onkeyup="update()" onchange="clampMin()">
           <div class="note">Max players sets sv_maxclients and com_maxclients (10 is the 10-player co-op limit). Minimum players sets bo1_roundminplayers, the players needed to start a round (at least 1); the join window is only the fallback. For players on the same network, allow BO1Zombies.exe in Windows Firewall on this PC and the clients' PCs.</div>
-        </fieldset>
-
-        <fieldset id="fsMaster" class="off">
-          <legend>Master server</legend>
-          <label class="field" for="master">Server list master</label>
-          <select id="master" disabled>
-            <option value="https://master.bo1zm.one.pl" selected>None - LAN only</option>
-          </select>
-          <div class="note">LAN server: no master. The server does not announce anywhere (bo1_master_url1 is empty), so it never appears in a server list. Clients on the same network join with Server Join via IP.hta and this PC's LAN address.</div>
         </fieldset>
 
         <fieldset>

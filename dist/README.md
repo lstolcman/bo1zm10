@@ -12,7 +12,7 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 |---|---|
 | `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, max players, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
 | `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master list choice, minimum players, late joiners and the folder boxes. No Dedicated tick and no window / quality / resolution panel: every start is a minimized console server that announces to `bo1_master_url1`. |
-| `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN. The master panel is disabled and every start passes `bo1_master_url1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
+| `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master_url1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
 | `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, and the same game / assets folder boxes. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
 | `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 5-per-row, 25 px-gap grid. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. |
 | `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution and the game / assets folders. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
@@ -67,7 +67,7 @@ Both launchers have **Game folder** (where the program lives) and **Assets folde
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-The launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json`, `launcher_client.json` and `launcher_game.json`. The three host launchers (`Server Host.hta` and the two dedicated-only twins) share `launcher_server.json`; the dedicated twins store only `srvname`, `bindip`, `port`, `master`, `minplayers` and `latejoin`, so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. For the join and run launchers that is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files to `Documents\BO1ZombiesServer` and keeps only `launcher_server.json` here. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+The launchers remember what you used, in `Documents\BO1Zombies\launcher_server.json`, `launcher_client.json` and `launcher_game.json`. The three host launchers (`Server Host.hta` and the two dedicated-only twins) share `launcher_server.json`; the dedicated twins store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers` and `latejoin` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. For the join and run launchers that is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files to `Documents\BO1ZombiesServer` and keeps only `launcher_server.json` here. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
@@ -81,7 +81,7 @@ The launchers remember what you used, in `Documents\BO1Zombies\launcher_server.j
 }
 ```
 
-The old `Server Host.hta` shares this file and adds `pname`, `dedicated`, `win`, `quality` and `res` back while it is the one being used; the dedicated twins drop those again on their next open.
+The old `Server Host.hta` shares this file and adds `pname`, `dedicated`, `win`, `quality` and `res` back while it is the one being used; the dedicated twins drop those again on their next open. The LAN twin also drops `master`, which the INTERNET twin and the old host write.
 
 ```json
 {
@@ -135,7 +135,8 @@ var SAVE_KEYS = [
 | Launcher | `SAVE_KEYS` names (the folder names are there, commented out) |
 |---|---|
 | `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
-| `Server Host DEDICATED INTERNET.hta`, `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin` |
+| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin` |
+| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` (no `master`) |
 | `Server Join via IP.hta` | `pname`, `hostip`, `port`, `win`, `quality`, `res` |
 | `Run game.hta` | `pname`, `win`, `quality`, `res` |
 | `Join server DEBUG.hta` | `hostip`, `port`, `players`, `quality`, `res` |
@@ -152,10 +153,10 @@ Dedicated-only twins of the host launcher: the same map grid and folder boxes, w
 | Server name | `+set sv_hostname "<name>"`, the text the server list shows |
 | Bind IP / Port | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
 | Master (INTERNET) | `+set bo1_master_url1 "<public master>"`; the drop-down keeps the localhost master for a local `wrangler dev` on port 8787 |
-| Master (LAN) | the panel is disabled and the launcher always passes `+set bo1_master_url1 ""`. The empty value is the engine's "unused" case (`src/server_mp/sv_main_pc_mp.cpp:860`), so the server sends no heartbeat and does not appear in any server list |
+| Master (LAN) | there is no master panel; the launcher always passes `+set bo1_master_url1 ""`. The empty value is the engine's "unused" case (`src/server_mp/sv_main_pc_mp.cpp:860`), so the server sends no heartbeat and does not appear in any server list |
 | Minimum players, Max players, Late joiners | the same `bo1_roundminplayers`, `sv_maxclients`/`com_maxclients` and `bo1_late_join_mode` values as `Server Host.hta` |
 
-A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:3074`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json` and keep only the six keys above, so switching between them and `Server Host.hta` never needs a manual edit.
+A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:3074`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json`; the LAN one does not store `master`, so that key comes back when the INTERNET or the old host launcher is opened again.
 
 ### `Join server DEBUG.hta` — 1 to 10 clients on one PC
 
