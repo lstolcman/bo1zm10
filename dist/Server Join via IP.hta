@@ -3,10 +3,10 @@
 <head>
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<title>BO1 Zombies - Server Join</title>
+<title>BO1 Zombies - Server Join via IP</title>
 <HTA:APPLICATION
     ID="Bo1ServerJoin"
-    APPLICATIONNAME="BO1 Zombies Server Join"
+    APPLICATIONNAME="BO1 Zombies Server Join via IP"
     BORDER="thick"
     SCROLL="yes"
     SINGLEINSTANCE="yes"
@@ -538,8 +538,8 @@
 </head>
 
 <body onload="init()">
-  <h1>Black Ops Zombies - Server Join</h1>
-  <div class="sub">Join a host or dedicated server over the LAN.</div>
+  <h1>Black Ops Zombies - Server Join via IP</h1>
+  <div class="sub">Join a host or dedicated server over the LAN or the Internet by IP.</div>
 
   <fieldset>
     <legend>Join target</legend>
@@ -549,7 +549,7 @@
     <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()">
     <label class="field" for="port">Port</label>
     <input type="number" id="port" value="3074" min="1" max="65535" onkeyup="update()">
-    <div class="note">127.0.0.1 joins a server on this PC; for another machine use the host's LAN address. The player name starts as your Windows user name.</div>
+    <div class="note">127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
   </fieldset>
 
   <fieldset>

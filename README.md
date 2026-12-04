@@ -66,7 +66,8 @@ engine DLLs, DirectX / VC++ runtimes, `localization.txt` — into `dist\game` (g
 [`dist/COMPILING.md`](dist/COMPILING.md) for the steps and for using a Debug build.
 
 Run: `setup.ps1` points the exe at the game data (`-GameDir C:\dev\projects\github\pluto_t5_full_game`),
-then `Play.bat`. The launchers in `dist\` (`Server Host.hta`, `Server Join.hta`, `Join server DEBUG.hta`)
+then `Play.bat`. The launchers in `dist\` (`Server Host DEDICATED INTERNET.hta`,
+`Server Host DEDICATED LAN.hta`, `Server Join via IP.hta`, `Join server DEBUG.hta`)
 do the same job with panels; set their **Game folder** to the build you want to run — `dist\game` for a
 build made by the two scripts, or `build-dist\Release` once `setup.ps1` has populated that folder.
 
