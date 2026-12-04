@@ -222,11 +222,11 @@
     return s === "" ? "Player" : s;
   }
 
-  // The master list URL. The picker offers two entries; a future public URL is just another option.
+  // The master list URL. The public master is the default; localhost is for local development.
   // It reaches the server only as the bo1_master_url1 value, so drop anything that could split it.
   function cleanMaster(v) {
     var s = String(v).replace(/[\s"'+;]/g, "");
-    return /^https?:\/\/[^"'<>]+$/.test(s) ? s : "http://127.0.0.1:8787";
+    return /^https?:\/\/[^"'<>]+$/.test(s) ? s : "https://master.bo1zm.one.pl";
   }
 
   // The Windows account name, so a headed host starts with a real name instead of "Player".
@@ -787,10 +787,10 @@
           <legend>Master server</legend>
           <label class="field" for="master">Server list master</label>
           <select id="master" onchange="update()">
-            <option value="http://127.0.0.1:8787" selected>Localhost master (http://127.0.0.1:8787)</option>
-            <option value="http://example.com">example.com master (http://example.com)</option>
+            <option value="https://master.bo1zm.one.pl" selected>Public master (https://master.bo1zm.one.pl)</option>
+            <option value="http://127.0.0.1:8787">Localhost master (http://127.0.0.1:8787)</option>
           </select>
-          <div class="note">The server sends its heartbeat to this master as bo1_master_url1; clients fetch the list from the same URL. example.com is a placeholder for a future public master and will not answer yet.</div>
+          <div class="note">The server sends its heartbeat to this master as bo1_master_url1; clients fetch the list from the same URL. Use localhost only with a local master running wrangler dev on port 8787.</div>
         </fieldset>
 
         <fieldset>

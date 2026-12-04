@@ -22,7 +22,7 @@
   label.opt:hover { color: #fff; }
   label.field { display: block; margin: 6px 0 2px 0; color: #b9c0c7; }
   input[type="radio"], input[type="checkbox"] { vertical-align: middle; margin: 0 6px 0 0; cursor: pointer; }
-  input[type="text"], input[type="number"] { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
+  input[type="text"], input[type="number"], select { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
   input[type="number"] { width: 90px; }
   .note { color: #7c848d; font-size: 11px; line-height: 1.5; margin-top: 6px; }
   .noteInline { color: #7c848d; font-size: 11px; }
@@ -73,6 +73,7 @@
   var SAVE_KEYS = [
     "hostip",
     "port",
+    "master",
     "players",
     "quality",
     "res",
@@ -84,7 +85,7 @@
   var COLS = 5;                   // 5 per row, the layout the old grid_runs scripts used
   var DECOR_W = 20, DECOR_H = 55; // window borders / title bar
   var MARGIN = 25;                // visible gap between game windows
-  var BASE_W = 1120, BASE_H = 1180; // tall enough for all panels without a scrollbar
+  var BASE_W = 1120, BASE_H = 1250; // tall enough for all panels without a scrollbar
   var SCALE = 1;
 
   function el(id) { return document.getElementById(id); }
@@ -121,6 +122,13 @@
     var r = document.getElementsByName(name);
     for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
     return "";
+  }
+
+  // The master every client reads the server list from. The public URL is the default;
+  // localhost is only for a local master running wrangler dev on port 8787.
+  function cleanMaster(v) {
+    var s = String(v).replace(/[\s"'+;]/g, "");
+    return /^https?:\/\/[^"'<>]+$/.test(s) ? s : "https://master.bo1zm.one.pl";
   }
 
   // --- game and assets folders ------------------------------------------------------------
@@ -324,6 +332,7 @@
     return {
       hostip: el("hostip").value,
       port: readPort() || 3074,
+      master: cleanMaster(el("master").value),
       players: playerCount(),
       quality: radioVal("quality"),
       res: radioVal("res"),
@@ -397,6 +406,13 @@
     var p = parseInt(st.port, 10);
     if (p >= 1 && p <= 65535) el("port").value = p;
     else if (st.port !== undefined) all = false;
+    if (typeof st.master === "string") {
+      var m = cleanMaster(st.master);
+      var found = false;
+      for (var mi = 0; mi < el("master").options.length; mi++)
+        if (el("master").options[mi].value === m) { el("master").value = m; found = true; break; }
+      if (!found) all = false;
+    }
     if (st.players !== undefined) {
       var n = parseInt(st.players, 10);
       if (!(n >= 1 && n <= 10 && setRadio("players", String(n)))) all = false;
@@ -472,6 +488,7 @@
       p.push("fs_mods \"" + MODS + "\"");
       p.push("sv_maxclients 10");
       p.push("com_maxclients 10");
+      p.push("bo1_master_url1 \"" + cleanMaster(el("master").value) + "\"");
 
       var parts = [sets(p)];
       parts.push(sets(videoPairs(pos[0], pos[1])));
@@ -572,6 +589,16 @@
     <label class="opt"><input type="radio" name="res" value="640x480" checked onclick="update()"> 640 x 480</label>
     <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
     <div class="note">Windowed only: the grid needs movable windows, so there is no fullscreen choice.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Master server</legend>
+    <label class="field" for="master">Server list master</label>
+    <select id="master" onchange="update()">
+      <option value="https://master.bo1zm.one.pl" selected>Public master (https://master.bo1zm.one.pl)</option>
+      <option value="http://127.0.0.1:8787">Localhost master (http://127.0.0.1:8787)</option>
+    </select>
+    <div class="note">Sets bo1_master_url1 so each client can read the server list. Use localhost only with a local master running wrangler dev on port 8787.</div>
   </fieldset>
 
   <fieldset>

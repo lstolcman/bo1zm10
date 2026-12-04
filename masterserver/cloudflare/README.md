@@ -207,17 +207,46 @@ It is a dashboard setting, not part of `wrangler.toml`.
    npx --yes wrangler@4.170.0 login
    ```
 
-   Or create an API token in **My Profile -> API Tokens** with the **Edit
-   Cloudflare Workers** policy and export it in the shell:
+   Or create an account API token (**Manage Account -> API Tokens -> Create
+   Token**). The **Edit Cloudflare Workers** template fills these rows; if you
+   build a custom token, add only what this Worker uses. The `workers.dev` URL
+   has no custom route, so no zone permission is required.
+
+   | Tab | Permission | Needed here |
+   |---|---|---|
+   | Account | Workers Scripts -> Edit ("Write") | Yes: deploys the script and applies the `[[migrations]]` Durable Object migration |
+   | Account | Account Settings -> Read | Optional: account lookup; harmless, part of the template |
+   | Account | Workers Tail -> Read | Optional: `wrangler tail` logs only |
+   | Account | Workers KV Storage -> Edit | No: template padding, this Worker has no KV binding |
+   | Account | Workers R2 Storage -> Edit | No: template padding, no R2 binding |
+   | Account | Durable Objects -> Edit | Only if the dashboard offers a separate row; Worker Editor access already covers its own Durable Object |
+   | User | User Details -> Read | Recommended: `wrangler whoami`, part of the template |
+   | User | User Memberships -> Read | Optional: account listing, redundant with an explicit account ID |
+   | Zone | Workers Routes -> Edit ("Write") | Only if you enable the custom-domain `routes` block below; then scope it to that one zone |
+
+   Scope **Account resources** to the specific account, not "All accounts".
+   The minimum token for this Worker is Account / Workers Scripts: Edit plus
+   User / User Details: Read.
+
+   Find the account ID in the dashboard URL
+   (`https://dash.cloudflare.com/<32-hex-id>/...`), in the Workers & Pages
+   sidebar ("Account ID", with a Copy button), or with the token:
+
+   ```powershell
+   curl.exe -s https://api.cloudflare.com/client/v4/accounts `
+     -H "Authorization: Bearer $env:CLOUDFLARE_API_TOKEN"
+   ```
+
+   Export both values in the shell you deploy from:
 
    ```powershell
    $env:CLOUDFLARE_API_TOKEN = "<token>"
-   $env:CLOUDFLARE_ACCOUNT_ID = "<account id>"
+   $env:CLOUDFLARE_ACCOUNT_ID = "<32-hex account id>"
    ```
 
    ```bash
    export CLOUDFLARE_API_TOKEN="<token>"
-   export CLOUDFLARE_ACCOUNT_ID="<account id>"
+   export CLOUDFLARE_ACCOUNT_ID="<32-hex account id>"
    ```
 
 2. From `masterserver/cloudflare/`:
@@ -232,6 +261,19 @@ It is a dashboard setting, not part of `wrangler.toml`.
    ```
    set bo1_master_url1 "https://bo1zm-master.<subdomain>.workers.dev"
    ```
+
+   The first label comes from `name` in `wrangler.toml`; change it to get a
+   different URL, for example `name = "bo1zm-a1b2c3d4"` gives
+   `https://bo1zm-a1b2c3d4.<subdomain>.workers.dev`. Names with `workers.dev`
+   must be at most 63 characters, use only letters, digits and dashes, and not
+   start or end with a dash. A random name makes the URL harder to guess but is
+   not authentication; the master-server protocol has no client auth.
+
+   `<subdomain>` is the whole account's workers.dev subdomain, changed under
+   **Workers & Pages -> "Your subdomain" -> Change**. Renaming it affects every
+   Worker on the account. Changing `name` deploys a new Worker: the old URL
+   keeps serving until that Worker is deleted, and clients must be moved to the
+   new `bo1_master_url1`.
 
 No token, account id or real domain is committed. `example-client.cfg` uses
 `https://example.workers.dev` as a placeholder.

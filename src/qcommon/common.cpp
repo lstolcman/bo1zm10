@@ -2405,7 +2405,9 @@ void Com_InitDvars()
     // (masterserver/cloudflare); the heartbeat appends /heartbeat. Flag 0x1 is archive, so a
     // 'set bo1_master_url1' survives the exit-time config.cfg rewrite. Registered here, before
     // config.cfg runs (Com_StartupConfigs at common.cpp:2038), so a cfg line is applied.
-    _Dvar_RegisterString("bo1_master_url1", (char *)"", 1u, "Master server base URL 1 (empty = unused)");
+    // url1 defaults to the public master so a raw launch (without a dist .hta +set) still uses it;
+    // url2..url4 stay empty for optional extra masters.
+    _Dvar_RegisterString("bo1_master_url1", (char *)"https://master.bo1zm.one.pl", 1u, "Master server base URL 1 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url2", (char *)"", 1u, "Master server base URL 2 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url3", (char *)"", 1u, "Master server base URL 3 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url4", (char *)"", 1u, "Master server base URL 4 (empty = unused)");

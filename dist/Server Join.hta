@@ -22,7 +22,7 @@
   label.opt:hover { color: #fff; }
   label.field { display: block; margin: 6px 0 2px 0; color: #b9c0c7; }
   input[type="radio"], input[type="checkbox"] { vertical-align: middle; margin: 0 6px 0 0; cursor: pointer; }
-  input[type="text"], input[type="number"] { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
+  input[type="text"], input[type="number"], select { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 5px 6px; box-sizing: border-box; width: 100%; }
   input[type="number"] { width: 90px; }
   .note { color: #7c848d; font-size: 11px; line-height: 1.5; margin-top: 6px; }
   .noteInline { color: #7c848d; font-size: 11px; }
@@ -70,6 +70,7 @@
     "pname",
     "hostip",
     "port",
+    "master",
     // "game",
     // "assets",
     "win",
@@ -78,7 +79,7 @@
   ];
 
   var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
-  var BASE_W = 1120, BASE_H = 1140; // tall enough for all six panels without a scrollbar
+  var BASE_W = 1120, BASE_H = 1210; // tall enough for all seven panels without a scrollbar
   var SCALE = 1;
 
   function el(id) { return document.getElementById(id); }
@@ -229,6 +230,13 @@
     return s === "" ? "Player" : s;
   }
 
+  // The master this client reads the server list from. The public URL is the default;
+  // localhost is only for a local master running wrangler dev on port 8787.
+  function cleanMaster(v) {
+    var s = String(v).replace(/[\s"'+;]/g, "");
+    return /^https?:\/\/[^"'<>]+$/.test(s) ? s : "https://master.bo1zm.one.pl";
+  }
+
   // The Windows account name, used as the starting player name. The environment variable needs no extra
   // COM object; the profile folder name covers the rare case where %USERNAME% is missing.
   function systemUserName() {
@@ -332,6 +340,7 @@
       pname: el("pname").value,
       hostip: el("hostip").value,
       port: readPort() || 3074,
+      master: cleanMaster(el("master").value),
       game: el("game").value,
       assets: el("assets").value,
       win: radioVal("win"),
@@ -407,6 +416,13 @@
     var p = parseInt(st.port, 10);
     if (p >= 1 && p <= 65535) el("port").value = p;
     else if (st.port !== undefined) all = false;
+    if (typeof st.master === "string") {
+      var m = cleanMaster(st.master);
+      var found = false;
+      for (var mi = 0; mi < el("master").options.length; mi++)
+        if (el("master").options[mi].value === m) { el("master").value = m; found = true; break; }
+      if (!found) all = false;
+    }
     if (typeof st.game === "string" && st.game !== "") el("game").value = st.game;
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
@@ -463,6 +479,7 @@
     p.push("fs_mods \"" + MODS + "\"");
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
+    p.push("bo1_master_url1 \"" + cleanMaster(el("master").value) + "\"");
 
     var parts = [sets(p), sets(videoPairs())];
     var gfx = sets(qualityPairs(radioVal("quality")));
@@ -557,6 +574,16 @@
     <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
     <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
     <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Master server</legend>
+    <label class="field" for="master">Server list master</label>
+    <select id="master" onchange="update()">
+      <option value="https://master.bo1zm.one.pl" selected>Public master (https://master.bo1zm.one.pl)</option>
+      <option value="http://127.0.0.1:8787">Localhost master (http://127.0.0.1:8787)</option>
+    </select>
+    <div class="note">Sets bo1_master_url1 so the client can read the server list. Use localhost only with a local master running wrangler dev on port 8787.</div>
   </fieldset>
 
   <fieldset>
