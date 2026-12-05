@@ -135,8 +135,10 @@ copied or written. It listens on `0.0.0.0:29000` and logs to
 The Windows client must be rebuilt from the same tree (the Huffman tie-break
 in `src/qcommon/huffman.cpp` is what makes gcc and MSVC agree) and started
 with `+set net_ip 0.0.0.0 +connect <WSL eth0 IP>:29000` (`hostname -I` in
-WSL). UDP localhost is not forwarded by WSL2 NAT. Current status and the
-remaining `CS_CLIENTLOADING` blocker: `docs/task70-linux-dedicated.md`.
+WSL). UDP localhost is not forwarded by WSL2 NAT. A headed Windows client
+joined this server, reached `CA_ACTIVE`, and stayed in the world for the
+60 s soak; the evidence and the non-fatal animation-assert caveat are in
+`docs/task70-linux-dedicated.md`.
 
 
 ## Running

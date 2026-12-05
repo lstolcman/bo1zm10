@@ -177,3 +177,9 @@ assert, `bo1_autoquit: 60004 ms after init; sv_running 1, mapname
   stays up and accepts a client; a long zombie round on the dedicated exe is not
   covered here.
 - Linux (task 70) is not touched.
+- Update from task 70: the dedicated stub `Live_GetNecessaryBandwidth()` here
+  returned 0, which made `SV_SendClientMessages` break before sending any
+  snapshot. The smoke above used the headless `BO1Zombies.exe` host, so it did
+  not exercise that stub. Task 70 changed the stub to return `band_dedicated`
+  and rebuilt `bo1zombies_dedicated.exe`; a fresh Windows-dedicated client join
+  is still not part of either task's recorded acceptance.

@@ -1,6 +1,6 @@
 # Task 70 - Linux 32-bit dedicated server built and run under WSL
 
-Status: IN PROGRESS (build and server runtime green; Windows client reaches CL_InitCGame, CA_ACTIVE not yet - see Result)
+Status: DONE 2026-12-05 (build, pipe run, headed Windows client join to CA_ACTIVE, 60 s soak)
 
 Branch: `69-70-dedicated-server` (same branch as task 69, separate commits)
 
@@ -110,39 +110,52 @@ release archives/installers, client-code changes.
 
 ## Result / detailed summary
 
-**IN PROGRESS, not green.** Full write-up: `docs/task70-linux-dedicated.md`.
+**DONE.** Full write-up: `docs/task70-linux-dedicated.md`.
 
 What works:
 
 - `cmake/linux-i386.cmake`, `cmake/linux_dedicated.cmake`,
   `cmake/linux_files.cmake` and the `src/linux/*` platform layer build
   `bo1zombies_dedicated` as ELF 32-bit i386 with gcc 13.3/Ninja, exit 0.
-  `ldd` shows only OpenSSL, zlib, libstdc++, libm, libgcc and libc.
+  `ldd` shows only OpenSSL, zlib, libstdc++, libm, libgcc and libc (no
+  X11/GL).
 - Pipe run: `+devmap zombie_theater` loads (775 ms), `net_port 29000`,
-  `status` prints `map: zombie_theater`, `quit` exits 0, no `Com_ERROR` or
-  assert.
+  `status` prints `map: zombie_theater`, `quit` exits 0, no
+  `Com_ERROR`/assert.
 - The Windows headed client rebuilt from this branch connects over the WSL
-  `eth0` address 172.26.182.37:29000 (tcpdump sees its getchallenge; the
-  server logs `Client 0 connecting`, CS_CONNECTED and CS_CLIENTLOADING) and
-  completes `CL_InitCGame: 19.02 seconds`.
+  `eth0` address 172.26.182.37:29000. The server logs `Client 0 connecting`
+  and the gamestate send; the client completes
+  `CL_InitCGame: 19.02 seconds`, receives the first snapshot and enters the
+  world (`bo1_introfade ... client`, `loading screen: first world frame
+  ready`, `bo1_waitnames: hidden ... conn=10 hud=1`). A screenshot shows the
+  player in zombie_theater with the HUD and 500 points.
+- 60 s soak (actually >110 s in-world): both processes alive and responsive,
+  `status` -> `map: zombie_theater`, no `Com_ERROR`, no SIGSEGV. 510
+  non-fatal animation/trace NaN asserts (`dobj_skel.cpp` 406/461/701,
+  `cm_trace.cpp` 1939/1970) were logged under `bo1_assert_nonfatal`.
 
-Blockers fixed on the way: Huffman qsort tie-break (gcc vs MSVC trees),
+Root cause of the last join blocker: the task 69 dedicated stub
+`Live_GetNecessaryBandwidth()` returned 0. `SV_SendClientMessages` uses
+`Live_GetNecessaryBandwidth()/160` as `maxBytesPerFrame` and breaks the
+snapshot send loop on `>=`, so the server entered CS_ACTIVE and consumed
+usercmds but never sent a snapshot; the client stayed in CA_PRIMED /
+"LOADING... clients". The client build answers `band_dedicated` (default
+2048000); the dedicated stub now does the same. This also fixes the Windows
+dedicated executable, which was rebuilt green.
+
+Other blockers fixed on the way: Huffman qsort tie-break (gcc vs MSVC trees),
 `pmove_t::proximity_data` vtable, actor `pfnThink` `__thiscall` cast, CRLF
 localization, DrvFs stat/`_FILE_OFFSET_BITS=64`, VirtualQuery/Free,
 Win32 socket constants/`fd_set`, path conversion.
 
-Remaining: the client stays at `LOADING... clients` / `Waiting for other
-players` (CA_PRIMED) while the server stays in CS_CLIENTLOADING; the first
-usercmd does not reach `SV_ClientEnterWorld`. `ai_disableSpawn`,
-`bo1_expectedplayers 1`, `bo1_lobbystart zombie_theater`, a longer timeout and
-`bo1_assert_nonfatal` were tried; the client never reached `CA_ACTIVE`, so the
-60 s soak is not proven. Address attempts: 127.0.0.1 and localhost fail
-(WSL2 NAT does not forward UDP localhost); 172.26.182.37 works as transport.
-The server survives, and the earlier GJK/actor SIGSEGVs are fixed; a
-`dobj_skel.cpp(461)` NaN assert remains non-fatal.
+Address attempts: 127.0.0.1 and localhost fail (WSL2 NAT does not forward
+UDP localhost); 172.26.182.37:29000 works. The strict-wait counters
+(`bo1_getexpected connected=0`) were a symptom of the missing snapshot, not
+a gate.
 
-Evidence: `%TEMP%\opencode\t70\`, `~/build/t70-pipe.log`,
-`~/build/t70-server.log`, `~/build/t70-gjk-gdb.log`; client crash reports
+Evidence: `%TEMP%\opencode\t70\client-t70-23-final-console.log`,
+`client-t70-23-final-active.png`, `~/build/t70-final-server.log`,
+`~/build/t70-pipe.log`, `~/build/t70-gjk-gdb.log`; client crash reports
 under `Documents\BO1Zombies\crashdumps\`. Windows `BO1Zombies` and
 `bo1zombies_dedicated` both rebuild green.
 

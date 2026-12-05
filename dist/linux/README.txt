@@ -43,6 +43,7 @@ copy-paste command it uses is:
 
     cd ~/bo1-run
     ~/build/bo1zm10-linux/bo1zombies_dedicated \
+      bo1_assert_nonfatal \
       +set fs_b "$PWD" \
       +set fs_h "$HOME/.bo1zm10" \
       +set fs_cdpath /mnt/c/dev/projects/github/pluto_t5_full_game \
@@ -97,17 +98,20 @@ from this branch, then launch it with:
     +set net_ip 0.0.0.0
     +wait 300 +connect <server-ip>:29000
 
-Status: the client reaches the server, receives the gamestate and completes
-CL_InitCGame (about 19 s), but the server keeps it in CS_CLIENTLOADING and
-the client stays on "LOADING... clients" / "Waiting for other players".
-CA_ACTIVE has not been reached yet; see docs/task70-linux-dedicated.md for
-the evidence and the next debugging steps. Do not treat this as a finished
-client join.
+Status: green. A headed Windows client joined this server at
+172.26.182.37:29000, completed `CL_InitCGame` in 19 s, reached
+CA_ACTIVE (the client log shows `conn=10 hud=1`), stayed in the world for
+more than 60 s, and was captured in-game. The Linux server stayed up with
+`status` -> `map: zombie_theater`, no `Com_ERROR` and no crash. The full
+evidence, the exact log lines and the root cause of the last blocker are in
+docs/task70-linux-dedicated.md.
 
 Zombie AI: the pmove and actor-think crashes are fixed. The server still
-prints a non-fatal dobj_skel NaN assert. `ai_disableSpawn` is a game dvar;
-set it from the console after the map exists (a `+set` on the command line
-asserts before the dvar is registered), not before.
+logs the animation NaN asserts from dobj_skel.cpp / cm_trace.cpp; they are
+non-fatal with the `bo1_assert_nonfatal` command-line token (the run script
+and the command above include it). `ai_disableSpawn` is a game dvar; set it
+from the console after the map exists (a `+set` on the command line asserts
+before the dvar is registered), not before.
 
 WSL2 networking (NAT)
 ---------------------
