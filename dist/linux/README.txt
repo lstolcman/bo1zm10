@@ -1,5 +1,5 @@
-Task 70 - Linux 32-bit dedicated server (WSL)
-==============================================
+Task 70/71 - Linux 32-bit dedicated server (WSL / Debian 13)
+===========================================================
 
 bo1zombies_dedicated is the task 69 server-only executable rebuilt for
 Linux x86 (32-bit) with gcc. It has no renderer, no DirectX, no X11, no
@@ -16,7 +16,13 @@ Requirements (blank Ubuntu 24.04 under WSL2)
     sudo apt-get update
     sudo apt-get install -y build-essential gcc-multilib g++-multilib \
         libc6-dev-i386 libssl-dev:i386 zlib1g-dev:i386 \
-        cmake ninja-build rsync git file binutils
+        cmake ninja-build ca-certificates rsync git file binutils pkg-config
+
+Debian 13 (trixie) needs the same list plus libstdc++6:i386. On Debian
+the C++ multilib packages are build-time lib32 packages, so the i386
+runtime the server links (libstdc++.so.6) is not pulled automatically:
+
+    sudo apt-get install -y libstdc++6:i386
 
 The repo's libs/curl submodule must be initialized in the Windows checkout:
 
@@ -31,6 +37,31 @@ It rsyncs the working tree to ~/src/bo1zm10, configures a Ninja Release
 build with cmake/linux-i386.cmake (-m32), builds with -j11 and installs the
 binary to dist/linux/bo1zombies_dedicated. Objects stay in
 ~/build/bo1zm10-linux. The script never uses rsync --delete.
+
+HTTPS: the vendored static libcurl is configured with
+CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt (the CMake equivalent
+of autotools --with-ca-bundle), and the HTTP client also passes
+CURLOPT_CAINFO=/etc/ssl/certs/ca-certificates.crt on Linux. The master
+heartbeat to https://master.bo1zm.one.pl therefore verifies against the
+system CA store (HTTP 204).
+
+Debian 13 (trixie) test in Docker
+---------------------------------
+
+From a WSL shell (the Docker daemon runs inside WSL and is root-owned on
+this machine):
+
+    sudo /mnt/c/dev/projects/github/bo1zm10/tools/debian13-docker-test.sh
+
+The script starts or reuses dockerd, then runs debian:13 with --rm and
+mounts the repo at /src, the retail data read-only at /game, mods at
+/mods and the named volume bo1zm10-deb13-build at /build. Inside it
+adds i386, installs the packages above plus libstdc++6:i386, configures
+with cmake/linux-i386.cmake, builds bo1zombies_dedicated, checks the
+ELF/ldd/CA, then runs a port-29100 pipe test on a symlink farm. It
+prints PASS:/FAIL: lines and exits non-zero on failure. Logs go to
+/tmp/bo1zm10-deb13-logs (override with BO1_DEB13_LOGS). It copies no
+game assets and a second run reuses the /build volume.
 
 Prepare and run
 ---------------
@@ -151,10 +182,13 @@ Known limitations
 -----------------
 
 - The client binary must match this branch (Huffman tie-break change).
-- The master heartbeat is attempted over HTTPS (OpenSSL + zlib). This
-  WSL image reports "unable to get local issuer certificate" for
-  master.bo1zm.one.pl even though the system curl trusts it; the
-  heartbeat is non-fatal and the LAN join does not depend on it.
+- The master heartbeat verifies against the system CA bundle and succeeds
+  (HTTP 204 from https://master.bo1zm.one.pl/heartbeat in both the WSL
+  Ubuntu and the Debian 13 Docker runs). It is still non-fatal: the LAN
+  join does not depend on it.
+- Debian 13's libssl3t64 links libzstd1, so the i386 runtime also needs
+  libzstd1:i386; apt installs it with libssl-dev:i386. Ubuntu's OpenSSL
+  does not add that dependency.
 - No Linux client, no renderer, no X11, no 64-bit build.
 - Do not run two Windows game sets against the same WSL server while a
   task 69/70 test is in progress; one client is the acceptance case.

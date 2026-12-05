@@ -94,7 +94,7 @@ task68 console window still works when stdin is a console.
 
 See `docs/task69-dedicated-exe.md` for the acceptance evidence.
 
-### Linux dedicated server (Task 70)
+### Linux dedicated server (Task 70/71)
 
 The same server source set builds as a 32-bit Linux ELF under WSL2 with gcc.
 A blank Ubuntu 24.04 needs (one time):
@@ -104,8 +104,13 @@ sudo dpkg --add-architecture i386
 sudo apt-get update
 sudo apt-get install -y build-essential gcc-multilib g++-multilib \
     libc6-dev-i386 libssl-dev:i386 zlib1g-dev:i386 \
-    cmake ninja-build rsync git file binutils
+    cmake ninja-build ca-certificates rsync git file binutils pkg-config
 ```
+
+Debian 13 (trixie) uses the same list plus `libstdc++6:i386`: Debian's
+`g++-multilib` installs the build-time `lib32stdc++`, not the i386 runtime
+library the server links at run time. Debian 13's `libssl3t64` also pulls
+`libzstd1:i386` through `libssl-dev:i386`; apt handles that dependency.
 
 The repo's curl submodule must be initialized in the Windows checkout
 (`git submodule update --init libs/curl`). Build from a WSL shell:
@@ -119,6 +124,13 @@ It rsyncs the tree to `~/src/bo1zm10` (no `--delete`, `.git` linked), uses
 probes are 32-bit), builds with Ninja into `~/build/bo1zm10-linux` and installs
 the binary to `dist/linux/bo1zombies_dedicated`.
 
+The static libcurl is built with
+`CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` (the CMake equivalent of
+autotools `--with-ca-bundle`), and `src/qcommon/bo1_http.cpp` also sets
+`CURLOPT_CAINFO` to the same absolute path on non-Windows builds. The master
+heartbeat to `https://master.bo1zm.one.pl` therefore verifies normally
+(HTTP 204). Windows keeps Schannel and no CA path.
+
 Run it with the symlink farm and FIFO console:
 
 ```
@@ -131,6 +143,23 @@ The server reads `main/`, `zone/`, `binkw32.dll`, `localization.txt` and
 `mods/` from `~/bo1-run` symlinks; the game data under `/mnt/c` is never
 copied or written. It listens on `0.0.0.0:29000` and logs to
 `~/.bo1zm10/main/console_mp.log`.
+
+Debian 13 (trixie) is checked in Docker from the same WSL shell:
+
+```
+sudo /mnt/c/dev/projects/github/bo1zm10/tools/debian13-docker-test.sh
+```
+
+It starts or reuses dockerd and runs `debian:13` (`--rm`) with the repo at
+`/src`, the retail data read-only at `/game`, the mods read-only at `/mods`
+and the named volume `bo1zm10-deb13-build` at `/build`. The container adds
+i386, installs the packages above plus `libstdc++6:i386`, configures with
+`cmake/linux-i386.cmake`, builds `bo1zombies_dedicated`, asserts
+`file` = ELF 32-bit and no X11/GL in `ldd`, then runs a port-29100 pipe test
+on a symlink farm and checks the map load, the heartbeat and `quit`. It
+prints `PASS:`/`FAIL:` lines and exits non-zero on failure; logs go to
+`/tmp/bo1zm10-deb13-logs` (`BO1_DEB13_LOGS` overrides) and no game asset is
+copied. A second run reuses the build volume.
 
 The Windows client must be rebuilt from the same tree (the Huffman tie-break
 in `src/qcommon/huffman.cpp` is what makes gcc and MSVC agree) and started
