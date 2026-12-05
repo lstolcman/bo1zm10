@@ -24,6 +24,15 @@
 #include <stringed/stringed_hooks.h>
 #include <universal/com_tasks.h>
 #include <csetjmp>
+#ifdef BO1_LINUX
+// Task 70: <csetjmp> undefines the setjmp/longjmp macros installed by
+// bo1_compat.h. The engine stores an MSVC int[16] jmp_buf, so restore the
+// mapping to a full glibc buffer for the rest of this file.
+#undef setjmp
+#undef longjmp
+#define setjmp(buf) __sigsetjmp(bo1_jmpbuf_for((int *)(buf)), 0)
+#define longjmp(buf, val) longjmp(bo1_jmpbuf_for((int *)(buf)), (val))
+#endif
 #include <win32/win_splash.h>
 #include <clientscript/cscr_stringlist.h>
 #include <universal/com_memory.h>

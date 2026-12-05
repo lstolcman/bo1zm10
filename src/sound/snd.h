@@ -1,7 +1,22 @@
 #pragma once
 #include <universal/q_shared.h>
 #include <game/teams.h>
+#ifndef BO1_LINUX
 #include "snd_dsp.h"
+#else
+// Task 70: the Linux dedicated build has no XAudio2/XAPO device. snd_dsp.h
+// includes snd_driver_xaudio2_dsp.h for the REAL DSP implementation; the server
+// only needs the meter POD that the shared sound state stores.
+struct snd_dsp_meters // sizeof=0x18
+{
+    float p;
+    float vu;
+    float dyn1Gain;
+    float dyn1Level;
+    float dyn2Gain;
+    float dyn2Level;
+};
+#endif
 
 enum snd_flux_type_t : __int32
 {                                       // XREF: SND_SetVoiceStartFlux/r

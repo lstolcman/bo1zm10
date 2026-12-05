@@ -17,7 +17,13 @@ void __cdecl MemFile_CommonInit(
     if ( !s_isLzoInitialized )
     {
         //__lzopro_lzo_init_v2(0x2020u, 2, 4, 4, 4, 4, 4, 4, 4, 24);
+#ifdef BO1_LINUX
+        // Task 70: minilzo's Linux configuration defines lzo_init() as a
+        // zero-argument version/configuration check.
+        lzo_init();
+#else
         lzo_init(0x2020u, 2, 4, 4, 4, 4, 4, 4, 4, 24);
+#endif
         s_isLzoInitialized = 1;
     }
     if ( !memFile

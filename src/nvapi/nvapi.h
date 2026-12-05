@@ -1,6 +1,6 @@
  /************************************************************************************************************************************\
 |*                                                                                                                                    *|
-|*     Copyright © 2012 NVIDIA Corporation.  All rights reserved.                                                                     *|
+|*     Copyright Â© 2012 NVIDIA Corporation.  All rights reserved.                                                                     *|
 |*                                                                                                                                    *|
 |*  NOTICE TO USER:                                                                                                                   *|
 |*                                                                                                                                    *|
@@ -1403,7 +1403,7 @@ typedef enum _NV_GPU_CONNECTOR_TYPE
     NVAPI_GPU_CONNECTOR_HDMI_C_MINI                     = 0x00000063,
     NVAPI_GPU_CONNECTOR_LFH_DISPLAYPORT_1               = 0x00000064,
     NVAPI_GPU_CONNECTOR_LFH_DISPLAYPORT_2               = 0x00000065,    
-    NVAPI_GPU_CONNECTOR_UNKNOWN                         = 0xFFFFFFFF,
+    NVAPI_GPU_CONNECTOR_UNKNOWN                         = -1,
 } NV_GPU_CONNECTOR_TYPE;
 
 
@@ -1444,7 +1444,7 @@ typedef enum _NV_GPU_CONNECTOR_PLATFORM
     NVAPI_GPU_CONNECTOR_PLATFORM_MOBILE_BACK_LEFT      = 0x00000011,
     NVAPI_GPU_CONNECTOR_PLATFORM_MOBILE_BACK_DOCK      = 0x00000018,
     NVAPI_GPU_CONNECTOR_PLATFORM_MAINBOARD_DEFAULT     = 0x00000020,
-    NVAPI_GPU_CONNECTOR_PLATFORM_UNKNOWN               = 0xFFFFFFFF,
+    NVAPI_GPU_CONNECTOR_PLATFORM_UNKNOWN               = -1,
 } NV_GPU_CONNECTOR_PLATFORM;
 
 //! \ingroup gpu

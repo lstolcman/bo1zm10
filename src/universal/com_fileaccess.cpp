@@ -4,6 +4,14 @@
 #include "assertive.h"
 #include "q_shared.h"
 
+#ifdef BO1_LINUX
+// Task 70: <cstdio> (included by com_fileaccess.h) undefines the C stdio macros,
+// removing bo1_compat.h's fopen mapping. Restore it so every engine path that
+// reaches this file converts '\' to '/' before the libc call.
+#undef fopen
+#define fopen bo1_fopen_native
+#endif
+
 unsigned int __cdecl FS_FileRead(void *ptr, unsigned int len, FILE *stream)
 {
     unsigned int read_size; // [esp+0h] [ebp-4h]

@@ -1,6 +1,9 @@
 #include "win_shared.h"
 
 #include <Windows.h>
+#ifdef BO1_LINUX
+#include <math.h>
+#endif
 
 int sys_timeBase;
 
@@ -33,6 +36,14 @@ unsigned int __cdecl Sys_MillisecondsRaw()
 // https://github.com/id-Software/Quake-III-Arena/blob/master/code/win32/win_shared.c
 void Sys_SnapVector(float *v)
 {
+#ifdef BO1_LINUX
+    // Task 70: GCC has no MSVC inline asm. x87 fistp rounds with the current
+    // FPU control word (round-to-nearest by default); nearbyintf is the same
+    // rounding without the x87 store, so the result matches the Win32 build.
+    v[0] = nearbyintf(v[0]);
+    v[1] = nearbyintf(v[1]);
+    v[2] = nearbyintf(v[2]);
+#else
     int i;
     float f;
 
@@ -50,4 +61,5 @@ void Sys_SnapVector(float *v)
     __asm	fld		f;
     __asm	fistp	i;
     *v = i;
+#endif
 }

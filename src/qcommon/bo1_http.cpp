@@ -10,7 +10,18 @@
 #include "bo1_http.h"
 
 #include <Windows.h>
+#ifdef BO1_LINUX
+// Task 70: the engine compiles with WIN32/_WIN32 defined for the Win32 source
+// paths, but libcurl's Linux headers must see a POSIX host or curl.h pulls in
+// ws2tcpip.h. Hide the Windows macros only around the curl header.
+#undef WIN32
+#undef _WIN32
 #include <curl/curl.h>
+#define WIN32 1
+#define _WIN32 1
+#else
+#include <curl/curl.h>
+#endif
 
 #include <qcommon/common.h>
 #include <qcommon/cmd.h>

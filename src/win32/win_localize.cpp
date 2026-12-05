@@ -56,6 +56,19 @@ int Win_InitLocalization()
     if (sizea)
     {
         localization.language[sizea] = 0;
+#ifdef BO1_LINUX
+        // Task 70: "rt" does not translate CRLF on Linux. localization.txt uses
+        // CRLF, and a stray '\r' becomes part of the language name ("english\r"),
+        // which then breaks zone\language paths. Remove the CR bytes as the
+        // Windows text-mode read would.
+        {
+            int readPos, writePos;
+            for ( readPos = 0, writePos = 0; readPos < sizea; ++readPos )
+                if ( language_buffer[readPos] != '\r' )
+                    language_buffer[writePos++] = language_buffer[readPos];
+            language_buffer[writePos] = 0;
+        }
+#endif
         lang = 0;
         for (i = 0; localization.language[i]; ++i)
         {

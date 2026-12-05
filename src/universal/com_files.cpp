@@ -21,9 +21,13 @@
 #include <qcommon/cmd.h>
 #include <qcommon/com_profilemapload.h>
 #include <database/db_registry.h>
+#ifndef BO1_LINUX
 #include <sound/snd_public_async.h>
+#endif
 #include <win32/win_net.h>
+#ifndef BO1_LINUX
 #include <sound/snd_stream.h>
+#endif
 
 const char TEN_SPACE[] = "          ";
 
@@ -2822,12 +2826,14 @@ void __cdecl FS_Restart(int localClientNum, int checksumFeed)
     const char *v2; // eax
     bool defaultConfigLoaded; // [esp+Bh] [ebp-1h]
 
+#ifndef BO1_LINUX
     if (!IsDedicatedServer())
     {
         SND_StopSounds(SND_EVERY_SINGLE_ONE_DONT_ASK_ANY_QUESTIONS);
         NET_Sleep(1000);
         SND_StreamCloseFiles();
     }
+#endif
 
     FS_Shutdown();
     fs_checksumFeed = checksumFeed;

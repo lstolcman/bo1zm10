@@ -1,6 +1,10 @@
 #pragma once
 
+#ifdef BO1_LINUX
+#include <bo1_d3d_types.h> // Task 70: type-only D3D declarations, no renderer
+#else
 #include <d3d9.h>
+#endif
 #include <universal/com_pack.h>
 
 // mod (L25): bytes in each skinned vertex cache pool (r_mod_skinCacheMB at buffer creation; retail 0x800000) and the

@@ -4364,6 +4364,12 @@ int __cdecl DB_TryLoadXFileInternal(const char *zoneName, int zoneFlags)
             __debugbreak();
         }
         skipLoadingMaterialsHack = -1;
+#ifdef BO1_LINUX
+        // Task 70: there is no D3D device on the Linux dedicated server, so the
+        // ATI vertex-texture probe cannot run. skipLoadingMaterialsHack stays 0;
+        // the hack only skipped material assets for two specific zones.
+        skipLoadingMaterialsHack = 0;
+#else
         if ( dx.vendorId == 4098
             && dx.d3d9
             && dx.d3d9->CheckDeviceFormat(
@@ -4384,6 +4390,7 @@ int __cdecl DB_TryLoadXFileInternal(const char *zoneName, int zoneFlags)
                 skipLoadingMaterialsHack = 542;
             }
         }
+#endif
         succeeded = DB_LoadXFile(
                                     filename,
                                     zoneFile,

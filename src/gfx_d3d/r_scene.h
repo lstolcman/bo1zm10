@@ -510,7 +510,13 @@ void __cdecl R_ClearScene_For_ExtraCam(int localClientNum);
 int __cdecl R_GetLocalClientNum();
 void __cdecl R_SetLodOrigin(const refdef_s *refdef);
 void __cdecl R_UpdateFrameFog(unsigned int localClientNum);
+#ifndef BO1_LINUX
 double __cdecl lerp(float from, float to, float t);
+#else
+// Task 70: GCC's C++20 <cmath> makes std::lerp visible at global scope in this
+// translation unit, so the retail global name collides. No Linux TU calls it
+// (r_scene.cpp is a renderer file and is not compiled).
+#endif
 void __cdecl R_SetViewParmsForScene(const refdef_s *refdef, GfxViewParms *viewParms);
 void __cdecl R_SetupProjection(float tanHalfFovX, float tanHalfFovY, GfxViewParms *viewParms);
 void R_UpdateFrameSun();

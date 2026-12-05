@@ -2,7 +2,11 @@
 #include <clientscript/cscr_main.h>
 #include "dobj.h"
 
+#ifdef BO1_LINUX
+#include <bo1_d3d_types.h> // Task 70: type-only D3D declarations, no renderer
+#else
 #include <d3d9.h>
+#endif
 #include <flame/flame_system.h>
 #include <universal/com_pack.h>
 #include <gfx_d3d/r_gfx.h>

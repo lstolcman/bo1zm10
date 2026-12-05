@@ -4,6 +4,7 @@
 #include <universal/q_shared.h>
 
 thread_local int bloc;
+static nodetype *g_huffNodeList;
 
 int __cdecl get_bit(const unsigned __int8 *fin)
 {
@@ -91,7 +92,19 @@ nodetype *__cdecl Huff_initNode(huff_t *huff, int ch, int weight)
 
 int __cdecl nodeCmp(const void *left, const void *right)
 {
-    return *(unsigned int *)(*(unsigned int *)left + 12) - *(unsigned int *)(*(unsigned int *)right + 12);
+    nodetype *l = *(nodetype **)left;
+    nodetype *r = *(nodetype **)right;
+    if ( l->weight != r->weight )
+        return l->weight - r->weight;
+    if ( l->symbol != r->symbol )
+        return l->symbol - r->symbol;
+    // Task 70: equal weights are common (all 256 leaves and the internal nodes
+    // start at weight 1), and qsort is not stable. MSVC and glibc then build
+    // different Huffman trees, so a Linux server's MSG_WriteBigString stream
+    // does not decode on the Windows client (CL_ParseGamestate desync). Break
+    // the tie by the node's creation index in the contiguous nodeList, which is
+    // deterministic and identical on both compilers.
+    return (int)(l - g_huffNodeList) - (int)(r - g_huffNodeList);
 }
 
 void __cdecl Huff_BuildFromData(huff_t *huff, const int *msg_hData)
@@ -106,6 +119,7 @@ void __cdecl Huff_BuildFromData(huff_t *huff, const int *msg_hData)
 
     numNodes = 256;
     heapHead = 0;
+    g_huffNodeList = huff->nodeList;
     for ( i = 0; i < 256; ++i )
     {
         inited = Huff_initNode(huff, i, msg_hData[i]);

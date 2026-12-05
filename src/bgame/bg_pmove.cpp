@@ -1,6 +1,7 @@
 #include "bg_pmove.h"
 #include "bg_public.h"
 #include "bg_perks.h"
+#include <new>
 
 #include <cgame_mp/cg_predict_mp.h>
 #include <game/actor_physics.h>
@@ -5762,6 +5763,14 @@ void __cdecl Pmove(pmove_t *pm)
 {
     gjkcc_input_t gjkcc_in; // [esp+0h] [ebp-20h] BYREF
     int savedregs; // [esp+20h] [ebp+0h] BYREF
+
+    // Task 70: pmove_t is a POD struct, so the embedded
+    // colgeom_visitor_inlined_t<200> proximity_data never runs its constructor
+    // when g_pmove/cg_pmove are zero-initialized. Its vtable pointer is then
+    // null, and the GJK ground trace calls update() through it (SIGSEGV at
+    // gjk_query). Construct it once; later calls see the vtable and skip this.
+    if (!*(void **)&pm->proximity_data)
+        new (&pm->proximity_data) colgeom_visitor_inlined_t<200>();
 
     setup_gjkcc_input(pm, &gjkcc_in);
     pm->m_gjkcc_input = &gjkcc_in;

@@ -1,6 +1,10 @@
 #pragma once
 #include <Windows.h>
+#ifdef BO1_LINUX
+#include <bo1_d3d_types.h> // Task 70: type-only D3D declarations, no renderer
+#else
 #include <d3d9.h>
+#endif
 #include "r_bsp.h"
 #include "r_material_load_obj.h"
 

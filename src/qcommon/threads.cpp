@@ -272,12 +272,17 @@ void __cdecl SetThreadName(unsigned int dwThreadID, const char *szThreadName)
     if ( dwThreadID == 0xFFFFFFFF || dwThreadID == GetCurrentThreadId() )
         PROF_THREADNAME(szThreadName);
 
+#ifdef BO1_LINUX
+    // Task 70: no SEH and no debugger thread-name exception on Linux.
+    (void)info;
+#else
     // this try/except needs to be here, otherwise it wont run without a debugger :D
     __try {
         RaiseException(0x406D1388, 0, sizeof(info) / sizeof(DWORD), (ULONG_PTR *)&info);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+#endif
 }
 
 DWORD WINAPI Sys_ThreadMain(LPVOID parameter)
@@ -1066,6 +1071,12 @@ void __cdecl Sys_WaitServerNetworkCompleted()
 
 void __cdecl Win_LockThreadAffinity()
 {
+#ifdef BO1_LINUX
+    // Task 70: the Windows affinity lock pins the engine's threads to CPUs with
+    // SetThreadAffinityMask. The Linux dedicated server leaves scheduling to the
+    // kernel; this is a no-op, not a fake pin.
+    return;
+#else
     if ( s_cpuCount != 1 && _InterlockedIncrement(&s_winThreadLock) == 1 )
     {
         if ( s_cpuCount < 2
@@ -1100,10 +1111,14 @@ void __cdecl Win_LockThreadAffinity()
                 SetThreadAffinityMask(threadHandle[3], s_affinityMaskForCpu[3]);
         }
     }
+#endif
 }
 
 void __cdecl Win_UnlockThreadAffinity()
 {
+#ifdef BO1_LINUX
+    return;
+#else
     if ( s_cpuCount != 1 && !_InterlockedDecrement(&s_winThreadLock) )
     {
         if ( s_cpuCount < 2
@@ -1128,6 +1143,7 @@ void __cdecl Win_UnlockThreadAffinity()
         if ( threadHandle[3] )
             SetThreadAffinityMask(threadHandle[3], s_affinityMaskForProcess);
     }
+#endif
 }
 
 
@@ -1136,6 +1152,7 @@ void __cdecl Win_UnlockThreadAffinity()
 // 1 = the server thread gets the P-cores' CPU sets (highest EfficiencyClass) and THREAD_PRIORITY_ABOVE_NORMAL;
 // 2 = also the main, backend and job-queue worker threads (CPU sets only). No-op on a non-hybrid CPU or without the
 // Windows 10 CPU set API (resolved at runtime). 0 after 1/2 restores what it changed. Called every frame (cheap).
+#ifndef BO1_LINUX
 typedef BOOL(WINAPI *SysGetSystemCpuSetInformation_t)(PSYSTEM_CPU_SET_INFORMATION, ULONG, PULONG, HANDLE, ULONG);
 typedef BOOL(WINAPI *SysSetThreadSelectedCpuSets_t)(HANDLE, const ULONG *, ULONG);
 
@@ -1264,3 +1281,13 @@ void __cdecl Sys_ModApplyPriority(int mode)
     Com_Printf(16, "bo1_mod_priority %d: process class 0x%x (started 0x%x), main thread %s\n", mode,
         GetPriorityClass(GetCurrentProcess()), s_startClass, mode ? "above normal" : "normal");
 }
+#else
+// Task 70: bo1_mod_pcore and bo1_mod_priority are Windows CPU-set and priority
+// class features (GetSystemCpuSetInformation / SetThreadSelectedCpuSets /
+// SetPriorityClass). They do not exist on Linux; the dvars stay accepted but the
+// server does not pretend to pin or promote threads.
+static void Sys_ModPCoreInit() {}
+int __cdecl Sys_ModOnPCore() { return -1; }
+void __cdecl Sys_ModApplyPCore(int) {}
+void __cdecl Sys_ModApplyPriority(int) {}
+#endif

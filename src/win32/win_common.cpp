@@ -33,6 +33,14 @@ const char *__cdecl Sys_DefaultCDPath()
 
 char *__cdecl Sys_DefaultInstallPath()
 {
+#ifdef BO1_LINUX
+    // Task 70: the Linux dedicated server runs from a WSL run directory whose
+    // game data (main/, zone/, mods/) are symlinks. The executable lives in the
+    // build tree, so the Windows "exe directory" answer would point at files that
+    // are not there. The working directory is the run directory; fs_b/fs_cdpath
+    // still override the actual data roots.
+    return Sys_Cwd();
+#else
     char *v0; // eax
     unsigned int len; // [esp+0h] [ebp-8h]
     HINSTANCE__ *hinst; // [esp+4h] [ebp-4h]
@@ -56,6 +64,7 @@ char *__cdecl Sys_DefaultInstallPath()
         }
     }
     return exePath;
+#endif
 }
 
 // Task 20: 'fs_cdpath' from the process command line ('+set fs_cdpath "D:\Games\Call of Duty Black Ops"'; the last

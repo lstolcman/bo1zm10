@@ -1,5 +1,9 @@
 #pragma once
+#ifdef BO1_LINUX
+#include <bo1_d3d_types.h> // Task 70: type-only D3D declarations, no renderer
+#else
 #include <d3d9.h>
+#endif
 #include "r_gfx.h"
 #include "rb_state.h"
 

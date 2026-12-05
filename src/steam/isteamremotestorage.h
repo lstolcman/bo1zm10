@@ -1,4 +1,4 @@
-//====== Copyright � 1996-2008, Valve Corporation, All rights reserved. =======
+//====== Copyright ďż˝ 1996-2008, Valve Corporation, All rights reserved. =======
 //
 // Purpose: public interface to user remote file storage in Steam
 //
@@ -70,7 +70,7 @@ enum ERemoteStoragePlatform
 	k_ERemoteStoragePlatformIOS			= (1 << 6),
 	// NB we get one more before we need to widen some things
 
-	k_ERemoteStoragePlatformAll = 0xffffffff
+	k_ERemoteStoragePlatformAll = -1
 };
 
 enum ERemoteStoragePublishedFileVisibility

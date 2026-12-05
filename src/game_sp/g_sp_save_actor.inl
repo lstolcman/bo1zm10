@@ -9,7 +9,15 @@
 
 #define AF(member, type) { offsetof(actor_s, member), sizeof(((actor_s *)0)->member), type }
 #define REACQUIRE(n) AF(pPotentialReacquireNode[n], 13)
+#ifdef BO1_LINUX
+// Task 70: the decompiler's offsetof form rejects the variable array index in
+// sentientInfo[n].pLastKnownNode. GCC's builtin handles the fixed [0] element and
+// the n stride is added explicitly; every expansion uses a literal n, so the
+// table stays a constant initializer.
+#define KNOWN(n) { (int)__builtin_offsetof(actor_s, sentientInfo.inl[0].pLastKnownNode) + (int)(n) * (int)sizeof(((actor_s *)0)->sentientInfo.inl[0]), (int)sizeof(((actor_s *)0)->sentientInfo.inl[0].pLastKnownNode), 13 }
+#else
 #define KNOWN(n) AF(sentientInfo[n].pLastKnownNode, 13)
+#endif
 #define KNOWN8(n) KNOWN(n), KNOWN(n + 1), KNOWN(n + 2), KNOWN(n + 3), KNOWN(n + 4), KNOWN(n + 5), KNOWN(n + 6), KNOWN(n + 7)
 static const SPEntitySaveField s_actorFields[] = {
     // SP 0x00A53B58 order. SP +0xDC8 AnimScriptHandle (11), +0xDD4 AnimScriptSpecific.name,

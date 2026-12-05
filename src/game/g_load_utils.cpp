@@ -139,13 +139,23 @@ unsigned int __cdecl G_NewString(const char *string)
 }
 
 char str[8][32];
+#ifdef BO1_LINUX
+// Task 70: glibc declares index()/rindex() in <strings.h>; the decompiled global
+// name collides. Nothing outside this file references it.
+int g_vtos_index;
+#else
 int index;
+#endif
 char *__cdecl vtos(const float *v)
 {
     char *s; // [esp+0h] [ebp-4h]
-
+#ifdef BO1_LINUX
+    s = str[g_vtos_index];
+    g_vtos_index = ((_BYTE)g_vtos_index + 1) & 7;
+#else
     s = str[index];
     index = ((_BYTE)index + 1) & 7;
+#endif
     Com_sprintf(s, 0x20u, "(%i %i %i)", (int)*v, (int)v[1], (int)v[2]);
     return s;
 }

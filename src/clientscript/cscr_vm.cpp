@@ -18,6 +18,15 @@
 #include "cscr_evaluate.h"
 #include <win32/win_main.h>
 #include <csetjmp>
+#ifdef BO1_LINUX
+// Task 70: <csetjmp> undefines the setjmp/longjmp macros installed by
+// bo1_compat.h. The engine stores an MSVC int[16] jmp_buf, so restore the
+// mapping to a full glibc buffer for the rest of this file.
+#undef setjmp
+#undef longjmp
+#define setjmp(buf) __sigsetjmp(bo1_jmpbuf_for((int *)(buf)), 0)
+#define longjmp(buf, val) longjmp(bo1_jmpbuf_for((int *)(buf)), (val))
+#endif
 #include <cgame/cg_scr_main.h>
 #include <game_mp/g_spawn_mp.h>
 #include <win32/win_shared.h>

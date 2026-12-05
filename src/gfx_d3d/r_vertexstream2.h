@@ -1,6 +1,10 @@
 #pragma once
 
+#ifdef BO1_LINUX
+#include <bo1_d3d_types.h> // Task 70: type-only D3D declarations, no renderer
+#else
 #include <d3d9.h>
+#endif
 
 void __cdecl R_VertexStream2_Init(unsigned int stream2ByteSize);
 void __cdecl R_VertexStream2_ProcessPending();

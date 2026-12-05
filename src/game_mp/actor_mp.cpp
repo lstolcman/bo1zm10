@@ -1760,8 +1760,12 @@ actor_think_result_t __fastcall Actor_CallThink(actor_s *self)
     setup_gjkcc_input(&self->Physics, &gjkcc_in);
     self->Physics.m_gjkcc_input = &gjkcc_in;
     gjkcc_prolog(&gjkcc_in, self->Physics.vOrigin);
-    //eThinkResult = ((int (__thiscall *)(actor_s *))AIFuncTable[self->species][self->eState[self->stateLevel]].pfnThink)(self);
-    eThinkResult = (actor_think_result_t)((int (__thiscall *)(actor_s *))AIFuncTable[self->species][self->eState[self->stateLevel]].pfnThink)(self);
+    // Task 70: call through the declared __fastcall type. The decompiler's
+    // `__thiscall` cast works on MSVC (this in ECX, fastcall's first arg in ECX)
+    // but GCC's __thiscall is cdecl and its __fastcall uses EAX, so the actor
+    // pointer arrived as garbage (SIGSEGV in Actor_Zombie_Exposed_Think with
+    // self=2). The typed call is identical on MSVC.
+    eThinkResult = AIFuncTable[self->species][self->eState[self->stateLevel]].pfnThink(self);
     gjkcc_epilog(&gjkcc_in, self->Physics.vOrigin);
     self->Physics.m_gjkcc_input = 0;
     if ( (unsigned int)eThinkResult > ACTOR_THINK_MOVE_TO_BODY_QUEUE

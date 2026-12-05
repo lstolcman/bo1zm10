@@ -47,6 +47,18 @@ extern int g_bo1AssertNonFatal;
 
 #define IS_NAN(x) (isnan(x))
 
+#ifdef BO1_LINUX
+// Task 70: the decompiled physics calls iassert(expr, "file", line, "msg") with
+// the retail argument list. The Win32 release macro takes one argument; make the
+// Linux forms variadic and inert (NDEBUG release), without touching the checks.
+#define iassert(...) ((void)0)
+#define vassert(...) ((void)0)
+#define bcassert(...) ((void)0)
+#define bcassert2(...) ((void)0)
+#define rangeassert(...) ((void)0)
+#define nanassertvec3(...) ((void)0)
+#define alwaysfails 0
+#else
 #ifdef _DEBUG 
 #define iassert(expression) (void)(                                                                                                             \
                         (!!(expression)) ||                                                                                                                    \
@@ -72,3 +84,4 @@ extern int g_bo1AssertNonFatal;
 #define nanassertvec3(vec) 
 #define alwaysfails 0
 #endif
+#endif // BO1_LINUX
