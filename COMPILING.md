@@ -62,6 +62,39 @@ Both extra settings are machine-specific and matter for a fresh build directory:
 
 Output: `build\Release\BO1Zombies.exe` (+ `_profile.exe` for the Profile config).
 
+### Dedicated server executable (Task 69)
+
+`build-dist\Release\bo1zombies_dedicated.exe` is built from the dedicated-only
+whitelist in `cmake/dedicated_files.cmake`; it has no renderer, DirectX, audio,
+input or UI, and links no `d3d9`/`d3dx9`/`dsound`/`xinput`/`binkw32`/`steam_api`/
+`nvapi` library. Build it with:
+
+```
+cmake --build build-dist --config Release --target bo1zombies_dedicated
+```
+
+Run it like the client's dedicated mode. The master URLs are disabled here so a
+LAN/offline server does not wait on the HTTPS heartbeat:
+
+```
+dist\game\bo1zombies_dedicated.exe ^
+  +set fs_b "C:/dev/projects/github/pluto_t5_full_game" ^
+  +set fs_h "%TEMP%\bo1-dedicated-home" ^
+  +set fs_cdpath "C:/dev/projects/github/pluto_t5_full_game" ^
+  +set net_port 29000 +set sv_maxclients 4 ^
+  +set bo1_master_url1 "" +set bo1_master_url2 "" ^
+  +exec dedicated.cfg +devmap zombie_theater
+```
+
+`dedicated.cfg` is read from the game paths (`fs_h\main\dedicated.cfg` works), not
+from the exe's folder. When stdin is a pipe or a redirected file,
+`Sys_ConsoleInput` polls it and executes one line per frame, so an unattended run
+can write `status` and then `quit` without a console window or keyboard. The
+task68 console window still works when stdin is a console.
+
+See `docs/task69-dedicated-exe.md` for the acceptance evidence.
+
+
 ## Running
 
 ```
