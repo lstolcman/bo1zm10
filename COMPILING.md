@@ -94,6 +94,50 @@ task68 console window still works when stdin is a console.
 
 See `docs/task69-dedicated-exe.md` for the acceptance evidence.
 
+### Linux dedicated server (Task 70)
+
+The same server source set builds as a 32-bit Linux ELF under WSL2 with gcc.
+A blank Ubuntu 24.04 needs (one time):
+
+```
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install -y build-essential gcc-multilib g++-multilib \
+    libc6-dev-i386 libssl-dev:i386 zlib1g-dev:i386 \
+    cmake ninja-build rsync git file binutils
+```
+
+The repo's curl submodule must be initialized in the Windows checkout
+(`git submodule update --init libs/curl`). Build from a WSL shell:
+
+```
+/mnt/c/dev/projects/github/bo1zm10/tools/wsl-build-dedicated.sh
+```
+
+It rsyncs the tree to `~/src/bo1zm10` (no `--delete`, `.git` linked), uses
+`cmake/linux-i386.cmake` (`-m32` before `project()`, so the curl/OpenSSL
+probes are 32-bit), builds with Ninja into `~/build/bo1zm10-linux` and installs
+the binary to `dist/linux/bo1zombies_dedicated`.
+
+Run it with the symlink farm and FIFO console:
+
+```
+/mnt/c/dev/projects/github/bo1zm10/tools/wsl-run-dedicated.sh
+echo status > /tmp/bo1-server.in
+echo quit   > /tmp/bo1-server.in
+```
+
+The server reads `main/`, `zone/`, `binkw32.dll`, `localization.txt` and
+`mods/` from `~/bo1-run` symlinks; the game data under `/mnt/c` is never
+copied or written. It listens on `0.0.0.0:29000` and logs to
+`~/.bo1zm10/main/console_mp.log`.
+
+The Windows client must be rebuilt from the same tree (the Huffman tie-break
+in `src/qcommon/huffman.cpp` is what makes gcc and MSVC agree) and started
+with `+set net_ip 0.0.0.0 +connect <WSL eth0 IP>:29000` (`hostname -I` in
+WSL). UDP localhost is not forwarded by WSL2 NAT. Current status and the
+remaining `CS_CLIENTLOADING` blocker: `docs/task70-linux-dedicated.md`.
+
 
 ## Running
 
