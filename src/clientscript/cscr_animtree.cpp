@@ -10,6 +10,7 @@
 #include <qcommon/common.h>
 #include <xanim/xanim.h>
 #include <universal/com_memory.h>
+#include <universal/dvar.h>
 #include <bgame/bg_local.h>
 #include <server_mp/sv_main_mp.h>
 
@@ -988,6 +989,18 @@ void __cdecl Scr_LoadAnimTreeAtIndex(
                     Alloc);
                 //*(_BYTE *)(*((_DWORD *)NtCurrentTeb()->ThreadLocalStoragePointer + _tls_index) + 8232) = 1;
                 g_bChangeChecksum = 1;
+                // bo1: bo1_animtree_dump 1 prints every parsed node name by tree, realm and user set. Used to
+                // diff a pure client's pruned actor/dog trees against the game server's full ones (Task 23/47).
+                const dvar_s *animtreeDump = Dvar_FindVar("bo1_animtree_dump");
+                if ( animtreeDump && animtreeDump->current.integer )
+                {
+                    for ( unsigned int dumpAnim = 0; dumpAnim < size; ++dumpAnim )
+                        if ( animtree.anims->entries[dumpAnim].bCreated )
+                            Com_Printf(14, "bo1_animtree_node: inst=%d user=%d file=%s anim=%u parts=%d name=%s\n",
+                                (int)inst, user, SL_ConvertToString(filenameId, inst), dumpAnim,
+                                animtree.anims->entries[dumpAnim].parts ? 1 : 0,
+                                XAnimGetAnimNodeName(animtree.anims, dumpAnim));
+                }
                 if (size != size2
                     && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_animtree.cpp",

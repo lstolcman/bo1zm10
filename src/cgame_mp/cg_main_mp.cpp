@@ -46,6 +46,7 @@
 #include "cg_ents_mp.h"
 #include <clientscript/cscr_memorytree.h>
 #include <clientscript/cscr_animtree.h>
+#include <clientscript/cscr_main.h>
 #include "cg_actors_mp.h"
 #include <qcommon/threads.h>
 #include <bgame/bg_slidemove.h>
@@ -481,6 +482,8 @@ void __cdecl CG_RegisterDvars()
         "Seed a pure client's actor animtree with the AI-only zombie anims its cgame scripts do not name");
     bo1_animtree_check = _Dvar_RegisterInt("bo1_animtree_check", 0, 0, 2, 0,
         "Log the actor animtree: 1 = size and the server-only zombie anim names, 2 = every leaf name");
+    _Dvar_RegisterBool("bo1_animtree_dump", 0, 0,
+        "Print every parsed animtree node name by tree, realm and user set (host/client tree diff)");
     // Task 47: anim-command diagnostics (command drops with the reason, stalled poses, and the
     // server's pool headroom / failed stores / late deferred sends). Off by default.
     _Dvar_RegisterBool("bo1_animcmd_debug", false, 0,
@@ -2464,13 +2467,31 @@ char __cdecl CGScr_LoadScriptAndLabel(
     }
 }
 
+// zombies (follow-up to Task 23): the zombie anim scripts the game server compiles in
+// GScr_SP_LoadZombieAnimScripts. A pure client must compile them too so their anim names reach the
+// generic_human names object before Scr_PrecacheAnimTrees; otherwise every AI leaf they name (the
+// traverse/jump/climb set included) is pruned from the client tree. The zombie dog scripts are in the list
+// as well: their names go to the separate zombie_dog tree (Shi No Numa's hellhounds), which a pure client
+// otherwise pruned to 54 of the server's names.
+static const char *const s_clientZombieAnimScripts[] =
+{
+    "animscripts/zombie_combat", "animscripts/zombie_death", "animscripts/zombie_init",
+    "animscripts/zombie_pain", "animscripts/zombie_move", "animscripts/zombie_scripted",
+    "animscripts/zombie_stop",
+    // The zombie dog species (Shi No Numa's hellhounds) uses its own zombie_dog animtree.
+    "animscripts/zombie_dog_combat", "animscripts/zombie_dog_death", "animscripts/zombie_dog_init",
+    "animscripts/zombie_dog_pain", "animscripts/zombie_dog_move", "animscripts/zombie_dog_scripted",
+    "animscripts/zombie_dog_stop", "animscripts/zombie_dog_flashed", "animscripts/zombie_dog_turn",
+};
+
 // zombies (Task 23): the 34 leaf animations only the game server's scripts name (measured: 860-node server tree vs
 // 824-node pure-client tree on animtrees/generic_human.atr, same 282432-byte file, FNV hash e4b8ec4c on both). They
 // are exactly the leaves the server tree has and the cgame-built client tree lacks; with their two parent groups
 // they make the missing 36 nodes. Seeded before Scr_PrecacheAnimTrees so ParseNode (cscr_animtree.cpp bIgnore)
 // creates the nodes and their groups; the xanim parts are already in the map zone (they are the server's own anims).
 // Task 47: a 35th name (ai_zombie_quad_jump_down_vent) is named by zombie_pentagon's scripts, so on that map the seed
-// makes the tree 928 nodes, the server's size.
+// makes the tree 928 nodes, the server's size. The script load in CGScr_LoadScripts now supplies these names on a
+// zombie map, so this list is the fallback when the map entity string is not resident at script-load time.
 static const char *const s_clientActorExtraAnimNames[] =
 {
     "ai_zombie_idle_v1", "ai_zombie_idle_base", "ai_zombie_idle_crawl", "ai_zombie_idle_crawl_base",
@@ -2520,6 +2541,26 @@ void __cdecl CGScr_LoadScripts(const char *mapname, const char *gametype, Script
         char spFilename[64];
         Com_sprintf(spFilename, 64, "maps/%s", mapname);
         CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, spFilename, "main", functions);
+        // zombies (follow-up to Task 23): the game server registers the map's AI anim names by compiling
+        // animscripts/zombie_* (GScr_SP_LoadZombieAnimScripts) and the map script. A pure client never runs
+        // those anim scripts, so its generic_human tree only got the hardcoded seed list below and lacked
+        // every AI leaf that only they name. On zombie_cod5_factory that was 19 leaves (862 nodes against
+        // the server's 880), including ai_zombie_jump_up_2_climb and the jump_down set: a climbing zombie's
+        // anim command never resolved and the model floated up the wall. Compile the same scripts here for
+        // their names only (Scr_LoadScript compiles, executing no thread); the names object is consumed by
+        // Scr_PrecacheAnimTrees below.
+        const bool preloadNamesForClientTree = !com_sv_running->current.enabled && Com_IsSPLevel()
+            && bo1_animtree_preload && bo1_animtree_preload->current.enabled;
+        if ( preloadNamesForClientTree && G_SP_IsZombieMode() )
+        {
+            for ( int i = 0; i < ARRAY_COUNT(s_clientZombieAnimScripts); ++i )
+                Scr_LoadScript(SCRIPTINSTANCE_SERVER, (char *)s_clientZombieAnimScripts[i]);
+            // The map's aitype and traverse scripts are loaded by the game server from the entity
+            // string (GScr_SP_LoadEntityScripts); they name the map-specific jump/climb animations.
+            GScr_SP_LoadEntityScriptsForClient(SCRIPTINSTANCE_SERVER);
+            Com_Printf(14, "bo1_animtree_preload: compiled %d zombie anim scripts and the map entity scripts\n",
+                (int)ARRAY_COUNT(s_clientZombieAnimScripts));
+        }
     }
     else
     {

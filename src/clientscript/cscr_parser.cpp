@@ -1339,6 +1339,19 @@ char *__cdecl Scr_ReadFile_FastFile(
                 FS_WriteFile(dumpName, sourceBuf, len);
             }
         }
+        // bo1: developer 2 also dumps every compiled script source, so an anim name can be traced to the script
+        // that emits it (which is how the map's traverse/aitype scripts were identified).
+        if ( com_developer->current.integer >= 2 && sourceBuf && !I_stricmp(extension, ".gsc") )
+        {
+            char safe[100];
+            int n = 0;
+            for ( const char *p = extFilename; *p && n < (int)sizeof(safe) - 1; ++p )
+                safe[n++] = (*p == '/' || *p == '\\') ? '_' : *p;
+            safe[n] = 0;
+            char dumpName[160];
+            Com_sprintf(dumpName, sizeof(dumpName), "bo1_gsc_%d_%s", (int)inst, safe);
+            FS_WriteFile(dumpName, sourceBuf, len);
+        }
         Scr_AddSourceBufferInternal(inst, extFilename, codePos, sourceBuf, len, 1, archive);
         return sourceBuf;
     }

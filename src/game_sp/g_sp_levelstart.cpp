@@ -1,4 +1,5 @@
 #include <qcommon/cm_mapkit.h>
+#include <qcommon/cm_load_obj.h>
 #include <database/db_registry.h>
 #include "g_sp_levelstart.h"
 
@@ -310,6 +311,48 @@ static void GScr_SP_LoadEntityScripts(scriptInstance_t inst)
         else if ( !I_stricmp(classname, "misc_mg42") || !I_stricmp(classname, "misc_turret") )
         {
             Com_PrintWarning(24, "zombies: turret animscripts are not ported (%s)\n", classname);
+        }
+    }
+    G_ResetEntityParsePoint();
+}
+
+// zombies (follow-up to Task 23): a pure client has no game server to load the map's aitype and
+// node_negotiation_begin traverse scripts, and those scripts are the ones that name the map-specific AI
+// anims (zombie_cod5_factory's ai_zombie_jump_up_2_climb/jump_down set, for example). Compile them in the
+// client's server script instance before Scr_PrecacheAnimTrees, exactly as GScr_LoadScripts does, so the
+// generic_human names object matches the server's and the client tree is not pruned.
+void GScr_SP_LoadEntityScriptsForClient(scriptInstance_t inst)
+{
+    static SpawnVar spawnVar;
+    const char *classname;
+    const char *animscript;
+    char filename[64];
+
+    // The client loads its scripts before CL_CM_LoadMap, so the entity parse point is not set yet;
+    // G_ResetEntityParsePoint starts it at the BSP entity lump (CM_EntityString). If the clipmap's
+    // entity string is not resident at this point, skip: the hardcoded AI seed list still applies.
+    if ( !CM_EntityString() )
+        return;
+    // Names only: compile each path the game server's GScr_SP_LoadEntityScripts would compile, but do not
+    // store the aitype/traverse function handles (the client never runs them, and the handles must not
+    // survive into a later local server). Scr_LoadScript is a no-op for an already-loaded file.
+    G_ResetEntityParsePoint();
+    while ( G_ParseSpawnVars(&spawnVar) )
+    {
+        G_SpawnString(&spawnVar, "classname", "", &classname);
+        if ( !strncmp(classname, "actor_", 6) )
+        {
+            Com_sprintf(filename, sizeof(filename), "aitype/%s", classname + 6);
+            Scr_LoadScript(inst, filename);
+        }
+        else if ( !I_stricmp(classname, "node_negotiation_begin") )
+        {
+            G_SpawnString(&spawnVar, "animscript", "", &animscript);
+            if ( *animscript )
+            {
+                Com_sprintf(filename, sizeof(filename), "animscripts/traverse/%s", animscript);
+                Scr_LoadScript(inst, filename);
+            }
         }
     }
     G_ResetEntityParsePoint();

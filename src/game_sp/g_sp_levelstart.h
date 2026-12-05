@@ -41,6 +41,10 @@ void G_SP_UpdateSkillDvars();
 // codescripts/struct handles are loaded by the caller exactly as in MP).
 void GScr_SP_LoadScripts(scriptInstance_t inst);
 
+// zombies: compile the map entity string's aitype / node_negotiation_begin scripts in a pure
+// client's server script instance so their AI anim names reach generic_human before the tree is parsed.
+void GScr_SP_LoadEntityScriptsForClient(scriptInstance_t inst);
+
 // SP 0x0049CC70, first loop: for every actor / actor spawner entity, run its aitype's `spawner`
 // function on spawners and each aitype's `precache` function once.
 void G_SP_RunAITypeLoadScripts();
