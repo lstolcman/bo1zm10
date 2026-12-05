@@ -436,3 +436,6 @@ __BO1Zombies
 /dist/gamer/
 /dist/gamed/
 /dist/pluto_t5_full_game/
+# task 70: the Linux dedicated binary installed by tools/wsl-build-dedicated.sh
+# (dist/linux/README.txt and dedicated.cfg stay tracked)
+/dist/linux/bo1zombies_dedicated
