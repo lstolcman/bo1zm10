@@ -45,7 +45,11 @@ if [ ! -f "$HOME_DIR/main/dedicated.cfg" ]; then
 fi
 
 cd "$RUN"
+# The zombie/skeleton NaN asserts are non-fatal in the server (linux_main.cpp
+# turns this command-line token into g_bo1AssertNonFatal). Without it the first
+# AI frame in a joined game would break into the headless assert handler.
 COMMON=(
+    bo1_assert_nonfatal
     +set fs_b "$RUN"
     +set fs_h "$HOME_DIR"
     +set fs_cdpath "$GAME"

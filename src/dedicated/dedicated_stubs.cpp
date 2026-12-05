@@ -542,8 +542,12 @@ int __cdecl Live_GetMapIndex() { return 0; }
 // Live_GetMapSource: int subsystem absent in the dedicated build
 int __cdecl Live_GetMapSource(int mapIndex) { return 0; }
 
-// Live_GetNecessaryBandwidth: int subsystem absent in the dedicated build
-int __cdecl Live_GetNecessaryBandwidth() { return 0; }
+// Live_GetNecessaryBandwidth: not a missing subsystem. SV_SendClientMessages uses
+// the result as the per-frame snapshot byte budget (/*160); returning 0 made every
+// send loop break at "sv.bpsTotalBytes >= maxBytesPerFrame", so a joined client got
+// no snapshots and never left CA_PRIMED. The client build answers with
+// band_dedicated (client_mp/console_mp.cpp); the dedicated stub must answer the same.
+int __cdecl Live_GetNecessaryBandwidth() { return band_dedicated->current.integer; }
 
 // Menus_OpenByName: int subsystem absent in the dedicated build
 int __cdecl Menus_OpenByName(int localClientNum, UiContext *dc, const char *p) { return 0; }
