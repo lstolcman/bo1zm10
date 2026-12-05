@@ -2,7 +2,9 @@
 #include "win_net.h"
 #include "win_common.h"
 #include <game_mp/g_main_mp.h>
+#ifndef BO1_DEDICATED
 #include <sound/snd_driver_xaudio2.h>
+#endif
 #include "win_localize.h"
 #include <monkey/monkey.h>
 #include <qcommon/threads.h>
@@ -1279,11 +1281,16 @@ void __cdecl Sys_HeadlessLevelNotify(const char *name)
 static void Sys_AutoQuitFrame()
 {
     int elapsed = Sys_Milliseconds() - s_autoquitStartMs;
+#ifndef BO1_DEDICATED
+    // Headless-client evidence only: screenshots, client command schedules, the menu
+    // sweep and the LAN-list test all drive the local client/UI. A dedicated server
+    // has neither, and these bodies reference the UI/cgame surface the target omits.
     Sys_HeadlessTimelineFrame(elapsed);
     Sys_HeadlessClientCommandsFrame(elapsed);
     Sys_HeadlessShotsFrame(elapsed);
     Sys_HeadlessMenuSweepFrame();
     BO1_LanTest_Frame(); // headed LAN-list test (no-op unless bo1_lan_test and a Find Match click)
+#endif
     if (s_quitNotifyAt >= 0 && com_sv_running->current.enabled && level.time >= s_quitNotifyAt)
     {
         Com_Printf(16, "bo1_quitnotify: %d ms after init; level.time %d, %d '%s' notifies. Quitting.\n", elapsed,
@@ -1314,11 +1321,17 @@ char sys_processSemaphoreFile[260];
 
 bool __cdecl PC_StartWithNoSounds()
 {
+#ifdef BO1_DEDICATED
+    // Task 69: the dedicated build has no audio backend at all, so SND_ShouldInit must
+    // never try to open a device. return true means "start with no sounds".
+    return true;
+#else
     if ( G_ExitAfterToolComplete() )
         s_nosnd = 1;
     if ( !SD_Xaudio2CanInit() )
         s_nosnd = 1;
     return s_nosnd != 0;
+#endif
 }
 
 void __cdecl Sys_GetInfo(SysInfo *info)
@@ -1599,6 +1612,13 @@ int enable_OutputDebugString = 1;
 
 void __cdecl Sys_Print(char *msg)
 {
+#ifdef BO1_DEDICATED
+    // Task 69: a dedicated server started with stdout redirected is driven and read by
+    // a script; Sys_Print otherwise only feeds the task68 console window. Mirror the line
+    // to the real stdout (the log file still comes from Com_LogPrintMessage).
+    fwrite(msg, 1, strlen(msg), stdout);
+    fflush(stdout);
+#endif
     if ( enable_OutputDebugString )
         OutputDebugStringA(msg);
     Conbuf_AppendTextInMainThread(msg);
@@ -1683,6 +1703,16 @@ void __cdecl Sys_LoadingKeepAlive()
     do
     {
         v1 = *Win_GetEvent(&result);
+#ifdef BO1_DEDICATED
+        // Task 69: a piped console command can arrive while the map loads. This loop
+        // deliberately drops key/char events, but a console line must not be lost - the
+        // frame loop would never see it. Queue it now; Cbuf_Execute runs it after load.
+        if ( v1.evType == SE_CONSOLE && v1.evPtr )
+        {
+            Con_Restricted_AddBuf((char *)v1.evPtr);
+            Com_FreeEvent((char *)v1.evPtr);
+        }
+#endif
         ev = v1;
     }
     while ( v1.evType );
@@ -1724,7 +1754,14 @@ sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
         {
             v2 = strlen(s);
             b = (char *)Com_AllocEvent(v2 + 1);
+#ifdef BO1_DEDICATED
+            // Task 69: I_strncpyz(dest, src, n) reserves one byte for the NUL, so a
+            // line was cut by one character ("status" -> "statu", "quit" -> "qui").
+            // b has v2+1 bytes; pass the full size.
+            I_strncpyz(b, s, v2 + 1);
+#else
             I_strncpyz(b, s, v2);
+#endif
             Sys_QueEvent(0, SE_CONSOLE, 0, 0, v2 + 1, b);
         }
         if ( eventHead <= eventTail )
@@ -2190,6 +2227,10 @@ void __cdecl Sys_Init()
     // Task 15: the menu drivers are used by the headless client and by the headed real-window evidence
     // harness (bo1_testclient_realwindow, registered later by the game module, so it cannot be tested here).
     // They only run when called; normal play never invokes them.
+#ifndef BO1_DEDICATED
+    // Task 69: these commands drive the local UI/client (menus, mouse, keys, movie
+    // capture). The dedicated build has no UI, no local client and no renderer, so
+    // they are not registered at all.
     Cmd_AddCommandInternal("bo1_uikey", Sys_HeadlessUiKey_f, &Sys_HeadlessUiKey_f_VAR);
     Cmd_AddCommandInternal("bo1_menuaction", Sys_HeadlessMenuAction_f, &Sys_HeadlessMenuAction_f_VAR);
     Cmd_AddCommandInternal("bo1_itemkey", Sys_HeadlessItemKey_f, &Sys_HeadlessItemKey_f_VAR);
@@ -2201,10 +2242,11 @@ void __cdecl Sys_Init()
     Cmd_AddCommandInternal("bo1_wmclose", Sys_HeadlessWmClose_f, &Sys_HeadlessWmClose_f_VAR);
     Cmd_AddCommandInternal("bo1_uimouse", Sys_HeadlessUiMouse_f, &Sys_HeadlessUiMouse_f_VAR);
     Cmd_AddCommandInternal("bo1_lobbylist", Sys_LobbyList_f, &Sys_LobbyList_f_VAR);
-    Cmd_AddCommandInternal("in_restart", Sys_In_Restart_f, &Sys_In_Restart_f_VAR);
-    Cmd_AddCommandInternal("net_restart", Sys_Net_Restart_f, &Sys_Net_Restart_f_VAR);
     Cmd_AddCommandInternal("movie_start", Sys_Mjpeg, &Sys_Mjpeg_VAR);
     Cmd_AddCommandInternal("movie_stop", Sys_MjpegClose, &Sys_MjpegClose_VAR);
+    Cmd_AddCommandInternal("in_restart", Sys_In_Restart_f, &Sys_In_Restart_f_VAR);
+#endif
+    Cmd_AddCommandInternal("net_restart", Sys_Net_Restart_f, &Sys_Net_Restart_f_VAR);
     Cmd_AddCommandInternal("net_listen", Sys_Listen_f, &Sys_Listen_f_VAR);
     Cmd_AddCommandInternal("net_connect", Sys_Connect_f, &Sys_Connect_f_VAR);
     osversion.dwOSVersionInfoSize = 148;

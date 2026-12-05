@@ -1,0 +1,310 @@
+// Task 69: the null client/renderer/audio/input layer of bo1zombies_dedicated.
+//
+// The dedicated target links only server-side code (see cmake/dedicated_files.cmake).
+// A few shared translation units still reference entry points that exist for the
+// local client: the window procedure, the console window's initial text, the
+// config writer's binding dump, Steam auth, video capture and the input backend.
+// In a dedicated server those subsystems are genuinely absent, so the correct
+// implementation is a real no-op - not Com_Error and not a stub that pretends to
+// work. Each function below says why the no-op is correct.
+//
+// Add to this file only when the linker proves the call is reachable from the
+// dedicated path. Server logic gets its real TU added to the whitelist instead.
+
+#include <Windows.h>
+
+#include <client/client.h>
+#include <client/cl_keys.h>
+#include <client/splitscreen.h>
+#include <database/db_registry.h>
+#include <flame/flame_system.h>
+#include <gfx_d3d/r_dvars.h>
+#include <mjpeg/mjpeg.h>
+#include <physics/phys_main.h>
+#include <qcommon/threads.h>
+#include <ragdoll/ragdoll.h>
+#include <server_mp/sv_init_mp.h>
+#include <server_mp/sv_main_mp.h>
+#include <universal/com_expressions_eval.h>
+#include <universal/dvar.h>
+#include <universal/mem_userhunk.h>
+#include <universal/physicalmemory.h>
+#include <universal/q_shared.h>
+#include <win32/win_input.h>
+#include <win32/win_main.h>
+#include <win32/win_splash.h>
+#include <win32/win_steam.h>
+#include <win32/win_syscon.h>
+
+// The one local client slot the shared UI/input helpers read. A dedicated server
+// has no local player, so the slot stays zero (CA_DISCONNECTED, no key catchers);
+// win_wndproc's MainWndProc is never reached because no game window is created,
+// but the code that reads the slot must still link.
+clientUIActive_t clientUIActives[1];
+
+// `name` is registered by client_mp/cl_main_mp.cpp's CL_InitOnceForAllClients in the
+// client build. The shared server/game code reads it (player name fallback), so the
+// dedicated build registers the same dvar here.
+const dvar_t *name = 0;
+
+void __cdecl CL_InitOnceForAllClients()
+{
+    // The client build registers the shared name dvar and initialises the game-side
+    // systems here. Keep the server-relevant subset: physics (PMM_ALLOC has no memory
+    // manager otherwise), flame state (SV_Flame_*) and ragdoll dvars. The renderer,
+    // input, UI, demo and client script init are absent by design.
+    name = _Dvar_RegisterString("name", "Unknown Soldier", 3u, "Player name");
+    Flame_Init();
+    Phys_Init();
+    Ragdoll_Register();
+}
+
+// client/client.h declares this inline over clientUIActives. The port's
+// client/splitscreen.cpp hardcodes a single local slot as active (the existing
+// dedicated path returns 1 here too), and the GSC lexer's EOF path uses the
+// active-count as "is this a client process" - returning 0 made yylex restart
+// a source buffer forever. Match the existing dedicated behaviour: one slot.
+char __cdecl CL_LocalClient_IsActive(int localClientNum)
+{
+    (void)localClientNum;
+    return 1;
+}
+
+// CL_GetLocalClientUIGlobals lives in cgame_mp/cg_newDraw_mp.cpp, which is a cgame
+// TU and is not part of the dedicated build. Returning the zeroed local slot keeps
+// the keyCatchers checks false (no UI is active).
+clientUIActive_t *__cdecl CL_GetLocalClientUIGlobals(int localClientNum)
+{
+    (void)localClientNum;
+    return &clientUIActives[0];
+}
+
+// R_RegisterDvars lives in gfx_d3d/r_dvars.cpp. The dedicated build does not compile
+// that renderer TU, but two of its dvars are read by shared code that runs on the
+// server: r_smp_worker_threads sizes CM_InitAllThreadData's per-worker trace contexts,
+// and r_reflectionProbeGenerate is registered by R_ReflectionProbeRegisterDvars (called
+// from Com_InitHunkMemory). Register the worker count here; the reflection-probe dvars
+// are real in R_ReflectionProbeRegisterDvars. Everything else stays out: no renderer.
+void __cdecl R_RegisterDvars()
+{
+    r_smp_worker_threads = _Dvar_RegisterInt("r_smp_worker_threads",
+        Sys_GetDefaultWorkerThreadsCount(), 2, 8, 0, "Number of worker threads");
+}
+
+// CL_AllocatePerLocalClientMemory lives in client_mp/cl_main_mp.cpp and normally
+// allocates the local client plus the server's client_t/snapshot arrays. The dedicated
+// server has no local client, but it still needs svs.clients and the snapshot pools for
+// SV_SpawnServer/SV_SetXUIDConfigStrings and every connected client. Allocate only that
+// server part on its own hunk; the local client/cgame/fx allocations are omitted.
+static HunkUser *s_dedicatedServerHunk;
+static unsigned __int8 *s_dedicatedServerMemBuffer;
+static int s_dedicatedServerHunkClients;
+
+void __cdecl CL_AllocatePerLocalClientMemory()
+{
+    const int maxClients = sv_dedicatedmaxclients->current.integer;
+    if ( s_dedicatedServerHunk && s_dedicatedServerHunkClients == maxClients )
+        return;
+
+    CL_FreePerLocalClientMemory();
+
+    const int size = (int)SV_AllocateClientMemory_SizeRequired(0, maxClients);
+    PMem_BeginAlloc("DedicatedServerClients", 1u, TRACK_CLIENT);
+    s_dedicatedServerMemBuffer = _PMem_AllocNamed((unsigned int)size, 0x80u, 4, 1u,
+        "DedicatedServerClients", TRACK_CLIENT);
+    memset(s_dedicatedServerMemBuffer, 0, size);
+    PMem_EndAlloc("DedicatedServerClients", 1u);
+    s_dedicatedServerHunk = Hunk_UserCreateFromBuffer(s_dedicatedServerMemBuffer, (unsigned int)size,
+        HU_SCHEME_DEFAULT, 8u, 0, "Dedicated server clients", 42);
+    SV_AllocateClientMemory(s_dedicatedServerHunk, 0, maxClients);
+    s_dedicatedServerHunkClients = maxClients;
+    // The client path also keeps com_maxclients equal to the allocation.
+    Dvar_SetIntIfChanged((dvar_s *)com_maxclients, maxClients);
+}
+
+void __cdecl CL_FreePerLocalClientMemory()
+{
+    if ( s_dedicatedServerHunk )
+    {
+        SV_FreeClientMemory(s_dedicatedServerHunk);
+        Hunk_UserDestroy(s_dedicatedServerHunk);
+        s_dedicatedServerHunk = 0;
+    }
+    if ( s_dedicatedServerMemBuffer )
+    {
+        PMem_Free("DedicatedServerClients");
+        s_dedicatedServerMemBuffer = 0;
+    }
+    s_dedicatedServerHunkClients = 0;
+}
+
+// Com_EventLoop hands every console line to Con_Restricted_AddBuf. The client console
+// implementation lives in client/cl_console.cpp; the dedicated server has no restricted
+// console, so the line goes straight into the command buffer (the same else branch).
+void __cdecl Con_Restricted_AddBuf(char *buf)
+{
+    Cbuf_AddText(0, buf);
+    Cbuf_AddText(0, "\n");
+}
+
+// CL_InitDedicated lives in client_mp/cl_main_mp.cpp and normally runs the renderer's
+// dedicated setup (SetupGfxConfig/R_MakeDedicated) before showing the console. The
+// renderer-free part of R_MakeDedicated is DB_LoadGraphicsAssetsForPC: the code_post_gfx
+// and patch zones (emblemset and other assets) are loaded by the shared game init even
+// when no device exists. The device/D3D setup is exactly what the dedicated build omits;
+// then hide the splash, open the task68 console window and initialise the normal exit path.
+void __cdecl CL_InitDedicated()
+{
+    R_RegisterDvars();
+    DB_LoadGraphicsAssetsForPC();
+    Sys_HideSplashWindow();
+    Sys_ShowConsole();
+    Sys_NormalExit();
+}
+
+// Expression_MapIndexToFunction builds the UI menu expression dispatch table
+// (com_expressions_eval.cpp). Expression_Init loads expressions/functions.txt at
+// startup, but a dedicated server has no menus and no expression evaluation; the
+// mapping is therefore intentionally empty.
+void __cdecl Expression_MapIndexToFunction(int index, const char *function)
+{
+    (void)index;
+    (void)function;
+}
+
+// The syscon window asks the in-game console for its initial text when it is
+// created. The dedicated server has no in-game console (CL_ConsolePrint is not
+// called), so the copy is empty by definition.
+void __cdecl Con_GetTextCopy(char *text, int maxSize)
+{
+    if ( text && maxSize > 0 )
+        text[0] = 0;
+}
+
+// Com_WriteConfigToFile writes key bindings for the local player. A dedicated
+// server has no local player and no keyboard, so there is nothing to write.
+void __cdecl Gamepad_WriteBindings(int localClientNum, int f)
+{
+    (void)localClientNum;
+    (void)f;
+}
+
+// ----- input backend (win_input.cpp is not built) -----
+// There is no mouse, keyboard or gamepad on a dedicated server. All input entry
+// points are reached only from the client window procedure or Sys_Init, neither of
+// which has any effect here; the empty bodies are the correct behaviour.
+void __cdecl IN_Init()
+{
+}
+
+void __cdecl IN_Shutdown()
+{
+}
+
+void __cdecl IN_MouseEvent(int mstate)
+{
+    (void)mstate;
+}
+
+void __cdecl IN_ActivateMouse(int force)
+{
+    (void)force;
+}
+
+void __cdecl IN_Activate(int active)
+{
+    (void)active;
+}
+
+void __cdecl IN_RecenterMouse()
+{
+}
+
+void __cdecl Key_ClearStates(int localClientNum)
+{
+    (void)localClientNum;
+}
+
+// ----- Steam client/game-server integration (win_steam.cpp is not built) -----
+// The dedicated target does not link steam_api. g_steamInitialized stays false,
+// which makes sv_client_mp admit clients unauthenticated exactly like the existing
+// no-Steam LAN path; every Steam entry point is therefore unreachable at runtime.
+bool g_steamInitialized = false;
+bool g_steamAPIInitialized = false;
+
+void Steam_Init()
+{
+}
+
+void Steam_PrintInitStatus()
+{
+}
+
+void Steam_Shutdown()
+{
+}
+
+bool Steam_UpdateClientAuthTicket(netadr_t serverIpv4)
+{
+    (void)serverIpv4;
+    return false;
+}
+
+bool Steam_GetRawClientTicket(unsigned char **pBuffer, uint32 *pSize)
+{
+    if ( pBuffer )
+        *pBuffer = 0;
+    if ( pSize )
+        *pSize = 0;
+    return false;
+}
+
+void Steam_CancelClientTicket()
+{
+}
+
+uint64_t Steam_GetClientSteamID64()
+{
+    return 0;
+}
+
+bool Steam_CheckClientTicket(const void *pAuthTicket, uint32 authTicketLen, uint64_t steamID64)
+{
+    (void)pAuthTicket;
+    (void)authTicketLen;
+    (void)steamID64;
+    return false;
+}
+
+void Steam_CheckClients()
+{
+}
+
+void Steam_OnClientDropped(uint64_t steamID64)
+{
+    (void)steamID64;
+}
+
+void Steam_SV_AddTestCommands()
+{
+}
+
+// ----- movie capture (mjpeg/ is not built) -----
+// movie_start/movie_stop are registered by Sys_Init and capture the renderer's
+// back buffer. The dedicated server has no renderer, so a requested capture is a
+// silent no-op; nothing is written and no encoder thread starts.
+void __cdecl mjpeg_init()
+{
+}
+
+void __cdecl mjpeg_create(const char *szFile, int width, int height, unsigned int fps)
+{
+    (void)szFile;
+    (void)width;
+    (void)height;
+    (void)fps;
+}
+
+void __cdecl mjpeg_close()
+{
+}

@@ -2292,6 +2292,19 @@ void __cdecl ScriptParse(scriptInstance_t inst, sval_u *parseData, unsigned __in
 {
     yy_buffer_state buffer_state; // [esp+0h] [ebp-28h] BYREF
 
+#ifdef BO1_DEDICATED
+    // Task 69: at the end of a source buffer yy_get_next_buffer calls yyrestart(yyin),
+    // and yyin is stdin when nothing else set it. In an unattended run stdin is the
+    // command pipe, so that read block[s] forever (it hung on codescripts/delete).
+    // Point yyin at NUL: the restart then sees EOF immediately. The real source is the
+    // per-script buffer_state below, exactly as before.
+    static FILE *s_emptyScriptInput;
+    if ( !s_emptyScriptInput )
+        s_emptyScriptInput = fopen("NUL", "rb");
+    if ( s_emptyScriptInput )
+        yyin = s_emptyScriptInput;
+#endif
+
     g_out_pos = -1;
     g_sourcePos = 0;
     g_parse_user = user;

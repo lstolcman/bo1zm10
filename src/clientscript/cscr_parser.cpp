@@ -1308,8 +1308,19 @@ char *__cdecl Scr_ReadFile_FastFile(
             len = *(unsigned int *)rawfile->buffer;
             outlen = len;
             inlen = *((unsigned int *)rawfile->buffer + 1);
+#ifdef BO1_DEDICATED
+            // Task 69: the lexer reads this buffer until a NUL (Scr_ScanFile); allocate the
+            // terminator too. The client has always relied on hunk padding here; the dedicated
+            // build's different heap layout exposed the missing byte (codescripts/delete looped
+            // in yylex). One extra byte, no behaviour change.
+            sourceBuf = (char *)Hunk_AllocateTempMemoryHigh(len + 1, "Scr_ReadFile");
+#else
             sourceBuf = (char *)Hunk_AllocateTempMemoryHigh(len, "Scr_ReadFile");
+#endif
             uncompress((unsigned __int8 *)sourceBuf, &outlen, (unsigned __int8 *)rawfile->buffer + 8, inlen);
+#ifdef BO1_DEDICATED
+            sourceBuf[len] = 0;
+#endif
             if ( len != outlen
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\clientscript\\cscr_parser.cpp",

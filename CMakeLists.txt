@@ -335,3 +335,96 @@ target_compile_options(BO1Zombies PRIVATE "/d1trimfile:${BO1_SOURCE_DIR_NATIVE}"
 # the PDB. The output name is fixed (BO1Zombies.pdb, and BO1Zombies_profile.pdb
 # for the Profile exe via %_PDB% below).
 target_link_options(BO1Zombies PRIVATE "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:BO1Zombies>")
+
+# ----- Task 69: server-only executable -----
+# A second target built from the whitelist in cmake/dedicated_files.cmake. It is a
+# console-subsystem program (WIN32_EXECUTABLE FALSE, CRT entry point main) started
+# by src/dedicated/dedicated_main.cpp, which forwards the raw command-line tail to
+# the existing WinMain. BO1_DEDICATED makes IsDedicatedServer() compile-time true
+# and DEFAULT_CFG "default_dedicated.cfg". The client target above is unchanged.
+option(BO1_BUILD_DEDICATED "Build bo1zombies_dedicated (server only, no renderer/DirectX/audio/input)" ON)
+
+if(BO1_BUILD_DEDICATED)
+    include(cmake/dedicated_files.cmake)
+
+    add_executable(bo1zombies_dedicated ${BO1_DEDICATED_FILES})
+    set_target_properties(bo1zombies_dedicated PROPERTIES WIN32_EXECUTABLE FALSE)
+
+    target_compile_definitions(bo1zombies_dedicated PUBLIC
+        WIN32
+        _CONSOLE
+        BO1_MP
+        BO1_DEDICATED
+        _CRT_SECURE_NO_WARNINGS
+        _WINSOCK_NO_DEPRECATED_NO_WARNINGS
+    )
+    target_compile_definitions(bo1zombies_dedicated PUBLIC
+        $<$<CONFIG:Debug>:_DEBUG>
+    )
+    target_compile_definitions(bo1zombies_dedicated PUBLIC
+        $<$<NOT:$<CONFIG:Debug>>:NDEBUG>
+    )
+    # Issue #21: the dedicated server uploads crash bundles through the same static
+    # libcurl as the client. CURL_STATICLIB stops curl.h declaring dllimport.
+    target_compile_definitions(bo1zombies_dedicated PRIVATE CURL_STATICLIB)
+    target_compile_definitions(bo1zombies_dedicated PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")
+
+    # Same include set as the client minus the June-2010 DirectX SDK: no renderer,
+    # sound device, XAudio2/XAPO or d3dx9 header is part of the dedicated build.
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs")
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libtomcrypt-1.17/src/headers")
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libtommath-1.0")
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/libs/libvpx-1.5.0/include")
+    target_include_directories(bo1zombies_dedicated PUBLIC "${CMAKE_BINARY_DIR}/generated")
+    # The DXSDK Include path is compile-time only: shared game headers include
+    # sound/snd.h -> snd_dsp.h -> snd_driver_xaudio2_dsp.h, which includes
+    # XAPOBase.h/XAudio2.h. No DXSDK library is linked and no DXSDK TU is built.
+    target_include_directories(bo1zombies_dedicated PUBLIC "${DXSDK_DIR}/Include")
+
+    # Task 16c: the banner uses the generated build identity; refresh it on every
+    # build exactly like the client target. Only com_buildinfo.cpp includes the
+    # wall-clock header.
+    set_source_files_properties(
+        "${SRC_DIR}/universal/com_buildinfo.cpp"
+        PROPERTIES OBJECT_DEPENDS "${BO1_BUILD_INFO_HEADER};${BO1_BUILD_TIME_HEADER}")
+    add_dependencies(bo1zombies_dedicated bo1_build_info)
+
+    # The dedicated target deliberately does not use /GL + /LTCG. With whole-program
+    # optimisation the linker resolves every reference in every IL module before it can
+    # drop the shared game code's client-only functions. Plain /O2 with /Gy + /OPT:REF
+    # discards each unreferenced function COMDAT before symbol resolution, so the client
+    # surface that a dedicated server cannot reach does not become an unresolved external.
+    target_compile_options(bo1zombies_dedicated PRIVATE /Gy)
+    target_link_options(bo1zombies_dedicated PRIVATE /OPT:REF)
+    if (MSVC AND WIN32 AND NOT MSVC_VERSION VERSION_LESS 142)
+        target_link_options(bo1zombies_dedicated PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL>)
+        target_compile_options(bo1zombies_dedicated PRIVATE $<$<CONFIG:Debug>:/ZI>)
+    endif()
+
+    # Reduced link set: no d3d9/dxguid/d3dx9/dsound/xinput/xapobase/dxerr/binkw32/
+    # nvapi/steam_api/libvpx. winmm is needed by timeBeginPeriod in Sys_Init.
+    target_link_libraries(bo1zombies_dedicated PUBLIC
+        ws2_32.lib
+        winmm.lib
+        shell32.lib
+        ole32.lib
+        advapi32.lib
+        psapi.lib
+        comctl32.lib
+        user32.lib
+        gdi32.lib
+    )
+    target_link_libraries(bo1zombies_dedicated PRIVATE libcurl)
+
+    target_link_options(bo1zombies_dedicated PRIVATE /machine:x86)
+    target_link_options(bo1zombies_dedicated PRIVATE "/ignore:4099")
+    target_link_options(bo1zombies_dedicated PRIVATE /DYNAMICBASE:NO /LARGEADDRESSAWARE /DEBUG)
+    target_link_options(bo1zombies_dedicated PRIVATE $<$<CONFIG:Debug>:/DEBUG:FULL>)
+    target_compile_options(bo1zombies_dedicated PRIVATE "/d1trimfile:${BO1_SOURCE_DIR_NATIVE}")
+    target_link_options(bo1zombies_dedicated PRIVATE "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:bo1zombies_dedicated>")
+    set_target_properties(bo1zombies_dedicated PROPERTIES
+        VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:bo1zombies_dedicated>"
+    )
+endif()

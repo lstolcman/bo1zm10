@@ -1,5 +1,7 @@
 #include "win_syscon.h"
 #include "win_common.h"
+#include <stdio.h>
+#include <string.h>
 #include <universal/q_shared.h>
 #include <universal/com_buildinfo.h>
 #include "win_main.h"
@@ -345,12 +347,126 @@ void __cdecl Sys_ShowConsole()
     SendMessageA(s_wcd.hwndBuffer, 0xB6u, 0, 0xFFFF);
 }
 
+#ifdef BO1_DEDICATED
+// Task 69: the console window fills s_wcd.consoleText from WM_CHAR (InputLineWndProc),
+// which needs someone at the keyboard. A server started by a script has no one to type,
+// so when stdin is a pipe or a redirected file, poll it here and return one line at a
+// time. PeekNamedPipe keeps the poll non-blocking: a pipe with no data returns 0 and the
+// server keeps running frames. A redirected file is read to EOF; a final line without a
+// newline is returned too. Task68's window behaviour is unchanged when stdin is a console.
+static HANDLE s_dedicatedStdin = INVALID_HANDLE_VALUE;
+static bool s_dedicatedStdinChecked;
+static bool s_dedicatedStdinEof;
+static char s_dedicatedLine[512];
+static int s_dedicatedLineLen;
+
+static void Sys_ConsolePipeInit()
+{
+    if ( s_dedicatedStdinChecked )
+        return;
+    s_dedicatedStdinChecked = true;
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    if ( h && h != INVALID_HANDLE_VALUE )
+    {
+        DWORD type = GetFileType(h);
+        if ( type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK )
+            s_dedicatedStdin = h;
+    }
+}
+
+static bool Sys_ConsolePipeReadLine(char *out, int outSize)
+{
+    Sys_ConsolePipeInit();
+    if ( s_dedicatedStdin == INVALID_HANDLE_VALUE || outSize <= 0 )
+        return false;
+
+    const DWORD type = GetFileType(s_dedicatedStdin);
+    while ( !s_dedicatedStdinEof )
+    {
+        int newline = -1;
+        for ( int i = 0; i < s_dedicatedLineLen; ++i )
+        {
+            if ( s_dedicatedLine[i] == '\n' )
+            {
+                newline = i;
+                break;
+            }
+        }
+        if ( newline >= 0 )
+        {
+            int len = newline;
+            if ( len > 0 && s_dedicatedLine[len - 1] == '\r' )
+                --len;
+            if ( len > outSize - 1 )
+                len = outSize - 1;
+            memcpy(out, s_dedicatedLine, len);
+            out[len] = 0;
+            const int rest = s_dedicatedLineLen - (newline + 1);
+            if ( rest > 0 )
+                memmove(s_dedicatedLine, s_dedicatedLine + newline + 1, rest);
+            s_dedicatedLineLen = rest;
+            return true;
+        }
+        if ( s_dedicatedLineLen >= (int)sizeof(s_dedicatedLine) - 1 )
+        {
+            // A command with no newline in a full buffer: return it as one line.
+            int len = s_dedicatedLineLen;
+            if ( len > outSize - 1 )
+                len = outSize - 1;
+            memcpy(out, s_dedicatedLine, len);
+            out[len] = 0;
+            s_dedicatedLineLen = 0;
+            return true;
+        }
+
+        DWORD avail = (DWORD)(sizeof(s_dedicatedLine) - 1 - s_dedicatedLineLen);
+        if ( type == FILE_TYPE_PIPE )
+        {
+            if ( !PeekNamedPipe(s_dedicatedStdin, NULL, 0, NULL, &avail, NULL) )
+            {
+                s_dedicatedStdinEof = true;
+                break;
+            }
+            if ( avail == 0 )
+                break; // no data now: keep the server frame going
+            const DWORD room = (DWORD)(sizeof(s_dedicatedLine) - 1 - s_dedicatedLineLen);
+            if ( avail > room )
+                avail = room;
+        }
+
+        DWORD got = 0;
+        if ( !ReadFile(s_dedicatedStdin, s_dedicatedLine + s_dedicatedLineLen, avail, &got, NULL) || got == 0 )
+        {
+            s_dedicatedStdinEof = true;
+            break;
+        }
+        s_dedicatedLineLen += (int)got;
+    }
+
+    if ( s_dedicatedStdinEof && s_dedicatedLineLen > 0 )
+    {
+        int len = s_dedicatedLineLen;
+        if ( len > outSize - 1 )
+            len = outSize - 1;
+        memcpy(out, s_dedicatedLine, len);
+        out[len] = 0;
+        s_dedicatedLineLen = 0;
+        return true;
+    }
+    return false;
+}
+#endif
+
 char *__cdecl Sys_ConsoleInput()
 {
     char v1; // dl
     char *returnedText; // [esp+8h] [ebp-8h]
     char *consoleText; // [esp+Ch] [ebp-4h]
 
+#ifdef BO1_DEDICATED
+    if ( Sys_ConsolePipeReadLine(s_wcd.returnedText, sizeof(s_wcd.returnedText)) )
+        return s_wcd.returnedText;
+#endif
     if ( !s_wcd.consoleText[0] )
         return 0;
     consoleText = s_wcd.consoleText;
@@ -419,4 +535,3 @@ void __cdecl Sys_SetErrorText(const char *buf)
     ActiveWindow = GetActiveWindow();
     MessageBoxA(ActiveWindow, buf, "Error", 0x10u);
 }
-

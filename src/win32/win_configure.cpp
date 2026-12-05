@@ -86,6 +86,13 @@ void __cdecl Sys_DetectVideoCard(int descLimit, char *description)
     {
         __debugbreak();
     }
+#ifdef BO1_DEDICATED
+    // Task 69: a dedicated server has no renderer and must not load d3d9.dll.
+    // sys_gpu only feeds the client's auto-configure, so a literal is enough.
+    _snprintf(description, descLimit - 1, "Dedicated server (no renderer)");
+    description[descLimit - 1] = 0;
+    return;
+#else
     strcpy(description, "Unknown video card");
     d3d9 = Direct3DCreate9(0x20u);
     if ( d3d9 )
@@ -104,6 +111,7 @@ void __cdecl Sys_DetectVideoCard(int descLimit, char *description)
         //((void (__thiscall *)(IDirect3D9 *, IDirect3D9 *))d3d9->Release)(d3d9, d3d9);
         d3d9->Release();
     }
+#endif
 }
 
 void __cdecl Sys_DetectCpuVendorAndName(char *vendor, char *name)
