@@ -30,6 +30,11 @@ set(BUILD_LIBCURL_DOCS OFF      CACHE BOOL "Build libcurl man pages" FORCE)
 set(BUILD_MISC_DOCS OFF         CACHE BOOL "Build misc man pages" FORCE)
 set(ENABLE_CURL_MANUAL OFF      CACHE BOOL "Build the curl manual" FORCE)
 set(CURL_USE_OPENSSL ON         CACHE BOOL "Enable OpenSSL for SSL/TLS" FORCE)
+# Task 71: a static libcurl has no compiled-in trust store, so bake the Debian/
+# Ubuntu bundle path (autotools equivalent: --with-ca-bundle). Without it the
+# master heartbeat fails with "unable to get local issuer certificate".
+set(CURL_CA_BUNDLE "/etc/ssl/certs/ca-certificates.crt"
+    CACHE STRING "CA bundle (autotools --with-ca-bundle)" FORCE)
 set(CURL_USE_SCHANNEL OFF       CACHE BOOL "Enable Windows native SSL/TLS" FORCE)
 set(CURL_WINDOWS_SSPI OFF       CACHE BOOL "Enable SSPI" FORCE)
 set(CURL_ZLIB ON                CACHE BOOL "Use zlib" FORCE)
