@@ -2979,6 +2979,10 @@ set(TL_PHYSICS_FILES
 # Build target
 # ======================================================================
 
+# Task 70: the Linux dedicated configure includes this file only for the source
+# group variables; the Windows client target must not exist there. Windows leaves
+# the variable unset and the block below is unchanged.
+if(NOT BO1_LINUX_SKIP_TARGET)
 add_executable(${BIN_NAME}
 	${DW_DEMONWAREROOT_FILES}
 	${DW_BDCORE_FILES}
@@ -3039,3 +3043,4 @@ add_executable(${BIN_NAME}
 	${TL_JOBQUEUE_FILES}
 	${TL_PHYSICS_FILES}
 )
+endif() # NOT BO1_LINUX_SKIP_TARGET

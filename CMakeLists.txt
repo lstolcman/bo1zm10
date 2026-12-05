@@ -1,13 +1,16 @@
 cmake_minimum_required(VERSION 3.18)
 # Debug, Release, and Profile: Release plus the Tracy profiler (TRACY_ON_DEMAND, so it costs almost nothing until the
 # Tracy 0.13.x viewer connects). Profile writes BO1Zombies_profile.exe next to the Release exe, so it runs from the same
-# folder (Play.bat profile).
-set(CMAKE_CONFIGURATION_TYPES "Debug;Release;Profile")
-# The engine is 32-bit: the VS generator picks its platform at project(), so the Win32 platform must
-# be a cache variable set before it. A plain set() after project() is too late and the build then
-# targets x64, which fails on x86-only code (inline asm, _CONTEXT.Eip/Ebp, __readfsdword, SSE _si64
-# intrinsics). FORCE so a stale cache cannot keep the wrong platform.
-set(CMAKE_GENERATOR_PLATFORM "Win32" CACHE STRING "VS generator platform (32-bit engine)" FORCE)
+# folder (Play.bat profile). The multi-config list and the VS platform only exist on a Windows host; the Linux
+# dedicated build (Task 70) is a single-config Ninja/Make build and must not inherit either.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+    set(CMAKE_CONFIGURATION_TYPES "Debug;Release;Profile")
+    # The engine is 32-bit: the VS generator picks its platform at project(), so the Win32 platform must
+    # be a cache variable set before it. A plain set() after project() is too late and the build then
+    # targets x64, which fails on x86-only code (inline asm, _CONTEXT.Eip/Ebp, __readfsdword, SSE _si64
+    # intrinsics). FORCE so a stale cache cannot keep the wrong platform.
+    set(CMAKE_GENERATOR_PLATFORM "Win32" CACHE STRING "VS generator platform (32-bit engine)" FORCE)
+endif()
 project(BO1Zombies)
 
 set(BIN_NAME "BO1Zombies")
@@ -17,6 +20,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set(TL_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/tl")
 set(DW_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/DemonWare")
+
+# Task 70: on Linux only the source group variables are wanted from
+# cmake_files.cmake; the Windows client target is created after the Linux branch
+# would have returned, but cmake_files is included first, so tell it to skip the
+# target. Windows never sets this variable.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(BO1_LINUX_SKIP_TARGET ON)
+endif()
 
 include(cmake_files.cmake)
 
@@ -32,6 +43,16 @@ set(BO1_GIT_EXECUTABLE "AUTO" CACHE STRING
 include(cmake/build_info.cmake)
 set(BO1_BUILD_INFO_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_info.h")
 set(BO1_BUILD_TIME_HEADER "${CMAKE_BINARY_DIR}/generated/bo1_build_time.h")
+
+# ----- Task 70: native Linux 32-bit dedicated server -----
+# On Linux the whole Windows client/dedicated configuration below is skipped:
+# no MSVC flags, no DXSDK, no Windows libraries. The Linux target is configured
+# from cmake/linux_dedicated.cmake with -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i386.cmake.
+# The Windows cache and target set are unchanged (this branch is not taken).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/linux_dedicated.cmake)
+    return()
+endif()
 
 # phys_gjk.cpp specific flag (experimental)
 set_source_files_properties(
