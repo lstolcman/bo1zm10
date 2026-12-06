@@ -223,6 +223,15 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 `zombie_cosmodrome`, `zombie_coast`, `zombie_temple`, `zombie_moon`,
 `zombietron`; 20 in-world minutes each, 10 players.
 
+State at 2026-12-06 10:24 local: the Windows pass is finished (6 PASS, 5
+FAIL with the fixes now in the binaries and a `-Resume` re-run pending); the
+Linux pass has asylum/sumpf/factory/theater PASS, prototype FAIL (no clients,
+transient), pentagon FAIL (9/10 lobby; the 11-bit server loads and the server
+stays up but one client stalls and the server hitches 3.8-4.5 s), and
+cosmodrome..zombietron still running. The table below is filled only from
+`results-clean.txt`; a blank row means the run had not finished when this
+section was written.
+
 | map | platform | lobby s | in-world min | max players | deaths | Com_ERROR | asserts | RSS start/end MB | verdict |
 |---|---|---|---|---|---|---|---|---|---|
 | zombie_cod5_prototype | windows | 122 | 20.0 | 10 | 0 | 0 | 0 | 335.3/337.2 | PASS |
@@ -238,11 +247,11 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 | zombietron | windows | - | - | 10 | 0 | 0 | 0 | - | FAIL: score-500 gate; 10 god lines, gate relaxed, re-run pending |
 | zombie_cod5_prototype | linux | 993 | 0 | 0 | 0 | 0 | 0 | 386.5/- | FAIL: no clients (transient slot contention; re-run pending) |
 | zombie_cod5_asylum | linux | 132 | 20.0 | 10 | 0 | 0 | 0 | 401.3/402.6 | PASS |
-| zombie_cod5_sumpf | linux | | | | | | | | running |
-| zombie_cod5_factory | linux | | | | | | | | |
-| zombie_theater | linux | | | | | | | | |
-| zombie_pentagon | linux | | | | | | | | |
-| zombie_cosmodrome | linux | | | | | | | | |
+| zombie_cod5_sumpf | linux | 130 | 20.0 | 10 | 0 | 0 | 0 | 428.0/429.3 | PASS |
+| zombie_cod5_factory | linux | 130 | 20.0 | 10 | 0 | 0 | 0 | 430.7/432.1 | PASS |
+| zombie_theater | linux | 143 | 20.0 | 10 | 0 | 0 | 0 | 431.2/432.6 | PASS |
+| zombie_pentagon | linux | 991 | 0 | 9 | 0 | 0 | 0 | - | FAIL: 9/10 lobby, one client stall (11-bit loads, server hitches 3.8-4.5 s) |
+| zombie_cosmodrome | linux | | | | | | | | running |
 | zombie_coast | linux | | | | | | | | |
 | zombie_temple | linux | | | | | | | | |
 | zombie_moon | linux | | | | | | | | |

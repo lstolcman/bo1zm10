@@ -17,15 +17,18 @@
   wins), `355e16e` (test clients: scriptvars 2 + non-fatal asserts), `8990f6b` (dedicated
   `GScr_SetDStat` null live-stats root; moon lobby crash), `c58fae8` (zombietron score-0
   gate), `fc915c4` (pentagon 11-bit range on server + pure client `g_entNumBits`).
-  **Progress 2026-12-06 08:50:** Windows 6 PASS (prototype/asylum/sumpf/factory/theater/
-  cosmodrome); Windows FAIL: pentagon (entity limit), coast (client script vars), temple
-  (client NaN assert + 67k server asserts), moon (`GScr_SetDStat`), zombietron (score gate)
-  - all now have fixes/settings and need a `-Resume` re-run. Linux: prototype FAIL (no
-  clients; transient slot contention), asylum PASS (20 min, 0 asserts), sumpf.. running.
-  Authoritative results `build\run\soak\results-clean.txt`; `results.txt` is raw evidence.
-  Next: when matrix PID 21828 exits, re-run
+  **Progress 2026-12-06 10:24:** Windows: 6 PASS (prototype/asylum/sumpf/factory/theater/
+  cosmodrome), FAIL pentagon (1022 entity limit), coast (client script vars), temple
+  (client NaN assert + 67k server asserts), moon (`GScr_SetDStat`), zombietron (score
+  gate); all five fixes/settings are committed and in the current binaries, so a
+  `-Resume` pass is pending. Linux: prototype FAIL (no clients; transient slot
+  contention after the Windows pass), asylum/sumpf/factory/theater PASS (20 min,
+  0 asserts, RSS flat), pentagon FAIL (9/10 lobby: 11-bit server loads, one client
+  stalls, server hitches 3.8-4.5 s), cosmodrome..zombietron still running under matrix
+  PID 21828. Authoritative results `build\run\soak\results-clean.txt`; `results.txt` is
+  raw evidence. Next: when PID 21828 exits, re-run
   `tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt`; it skips PASSes
-  and re-tests the FAILs with the current binaries.
+  and re-tests the FAILs. Task 72 stays IN PROGRESS; the final table/commit is not done.
   Windows and Linux `zombie_theater` 10-player runs: 10 god-on lines, 0 deaths, 0 asserts,
   clean `quit`. **The 22-run matrix is running detached** via
   `tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt` (one map per

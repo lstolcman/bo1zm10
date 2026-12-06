@@ -178,8 +178,12 @@ in `%TEMP%\opencode\t72\matrix.pid`, progress
 `%TEMP%\opencode\t72\matrix-clean-out.log`). If the session ends, re-run the
 same command; it skips PASSes and writes FAIL only when a run really failed.
 
-Known failing rows: Windows `zombie_pentagon` (`G_Spawn: no free entities`
-at map load; the 11-bit extension loads but crashes in `XAnimCreateTree` with
-pure clients) and Windows `zombietron` (only 6 of 10 clients stay connected;
-the map loads but its custom mode does not start a standard round). The
-Linux rows were still running when this note was written.
+Known failing rows at 10:24 local: Windows `zombie_pentagon` (1022-entity
+limit), `zombie_coast` (client script-variable pool), `zombie_temple` (client
+fatal NaN assert + 67k non-fatal server asserts), `zombie_moon`
+(`GScr_SetDStat` null), `zombietron` (score-0 gate); all five now have
+fixes/settings and need a `-Resume` re-run. Linux: `zombie_cod5_prototype`
+(no clients; transient slot contention), `zombie_pentagon` (9/10 lobby; the
+11-bit server loads but one client stalls and the server hitches 3.8-4.5 s);
+asylum/sumpf/factory/theater PASS; cosmodrome..zombietron still running.
+Task 72 is not DONE until the re-run resolves these rows.
