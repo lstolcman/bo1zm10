@@ -58,6 +58,7 @@ exec "$BIN" bo1_assert_nonfatal \
     +set fs_h "$HOME_DIR" \
     +set fs_cdpath "$GAME" \
     +set fs_mods "kbcoop task8shots" \
+    +set bo1_mod_scriptvars 2 \
     +set net_ip 0.0.0.0 \
     +set net_port "$PORT" \
     +set sv_maxclients "$MAXCLIENTS" \

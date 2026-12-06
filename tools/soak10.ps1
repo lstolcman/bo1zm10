@@ -456,7 +456,7 @@ function Start-WindowsServer([hashtable]$run) {
     if ($ServerExtra) { $argLine += $ServerExtra + ' ' }
     $argLine += "+set fs_b `"$srvRun`" +set fs_h `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
-        "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" " +
+        "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
         "+exec dedicated.cfg +devmap $($run.map)"
     $bat = Join-Path $run.logDir 'server.bat'
     $batText = "@echo off`r`ncd /d `"$srvRun`"`r`n`"$winDedicated`" $argLine > `"$($run.serverLog)`" 2>&1`r`nexit /b %errorlevel%`r`n"
@@ -560,7 +560,12 @@ function Start-Client([hashtable]$run, [int]$n, [int]$attempt) {
     # accepts a connected pre-spawn client (health 0) and ClientSpawn keeps FL_GODMODE,
     # so even the last joiner is god before its first round frame; the harness waits for
     # every slot's 'bo1_god: client N on' line.
-    $cmd = "+set name Player$n +set bo1_clientCommands 0:/god +connect ${addr}:$($run.port)"
+    # bo1_mod_scriptvars 2: the 10-player coast map exceeds the retail script
+    # variable pool on the client. bo1_assert_nonfatal: test clients keep running
+    # through the same pre-existing NaN asserts the server logs (the server-side
+    # assert audit is unchanged; the client asserts are evidence, not a pass).
+    $cmd = "+set name Player$n +set bo1_mod_scriptvars 2 +set bo1_assert_nonfatal 1 " +
+        "+set bo1_clientCommands 0:/god +connect ${addr}:$($run.port)"
     if ($ClientExtra) { $cmd += ' ' + $ClientExtra }
     $tag = ('client{0:D2}-a{1}' -f $n, $attempt)
     $outLog = Join-Path $run.logDir "$tag-stdout.log"

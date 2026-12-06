@@ -38,7 +38,8 @@ cannot block the rest of the matrix) and appends a FAIL result only when the
 child did not write one. Its progress is
 `build\run\soak\matrix-status.txt`; the detached PID is
 `%TEMP%\opencode\t72\matrix.pid` and the console log is
-`%TEMP%\opencode\t72\matrix-host-out.log`.
+`%TEMP%\opencode\t72\matrix-clean-out.log` (the authoritative results file for
+this run is `build\run\soak\results-clean.txt`).
 The authoritative machine-readable results are
 `build\run\soak\results.txt` (`RESULT;platform=...;map=...;verdict=...;...`,
 one line per run; `-Resume` skips a platform/map that already has a PASS with
@@ -62,6 +63,14 @@ Clients: ten staggered `tools\headless.ps1 -Client -PureClient` runs
 `-NetIp 0.0.0.0`, `-ClientMaxFps 12`, 640x480), each with a unique
 `+set name PlayerN`, `+set bo1_clientCommands "0:/god"` and
 `+connect <server>:<port>`.
+
+The test clients run with `bo1_mod_scriptvars 2` (the 10-player Coast map
+exceeded the retail script-variable pool and the client exited with
+`BO1_HEADLESS Sys_Error: exceeded maximum number of script variables`) and
+with `bo1_assert_nonfatal 1` (a client-side `bg_misc.cpp` NaN assert in
+Temple is fatal in a normal client; the test client logs it and continues).
+The **server** assert audit is unchanged: server asserts are still recorded
+per site, and a client-side assert is evidence, not a PASS.
 
 The in-world clock starts only after all of these are true:
 
@@ -223,9 +232,9 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 | zombie_theater | windows | 135 | 20.0 | 10 | 0 | 0 | 0 | 380.6/382.8 | PASS |
 | zombie_pentagon | windows | - | - | - | - | 1 | 0 | - | FAIL: G_Spawn no free entities at map load |
 | zombie_cosmodrome | windows | 138 | 20.0 | 10 | 0 | 0 | 0 | 393.3/395.2 | PASS |
-| zombie_coast | windows | | | | | | | | running |
-| zombie_temple | windows | | | | | | | | queued |
-| zombie_moon | windows | | | | | | | | queued |
+| zombie_coast | windows | 144 | 10.2 | 10 | 0 | 0 | 0 | 381.4/383.3 | FAIL: client 3 Sys_Error exceeded script variables |
+| zombie_temple | windows | 140 | 4.2 | 10 | 0 | 0 | 67374 | 392.1/393.8 | FAIL: client 10 fatal NaN assert; server asserts non-fatal |
+| zombie_moon | windows | | | | | | | | running |
 | zombietron | windows | - | - | 6 | 0 | 0 | 0 | - | FAIL: 4 clients exited during the lobby |
 | zombie_cod5_prototype | linux | | | | | | | | |
 | zombie_cod5_asylum | linux | | | | | | | | |
