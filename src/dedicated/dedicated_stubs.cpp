@@ -1019,8 +1019,65 @@ void __cdecl Con_Restricted_InitLists() {}
 // Con_Restricted_SecureConfigs: void subsystem absent in the dedicated build
 void __cdecl Con_Restricted_SecureConfigs() {}
 
-// ConvertQuatToMat: void subsystem absent in the dedicated build
-void __cdecl ConvertQuatToMat(const DObjAnimMat *mat, float (*axis)[3]) {}
+// ConvertQuatToMat: NOT a no-op. This is pure math used by the server-side skeleton
+// calculation (dobj_skel.cpp MatrixTransformVectorQuatTransEquals) as well as by the
+// game module. The old empty stub left the caller's 3x3 axis matrix uninitialised;
+// on Linux the stack garbage was a NaN pattern and every animated zombie produced
+// dobj_skel.cpp 406/461/701 and cm_trace 1939/1970 asserts (Windows' stack happened to
+// be benign, which is why the same code was quiet there). Body copied verbatim from
+// cgame/cg_drawtools.cpp, the client's implementation.
+void __cdecl ConvertQuatToMat(const DObjAnimMat *mat, float (*axis)[3])
+{
+    float transWeight;
+    float yy, xy, zz, zw, scaledQuat, scaledQuat_4, scaledQuat_8;
+    float yw, xz, yz, xx, xw;
+
+    if ( ((LODWORD(mat->quat[0]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(mat->quat[1]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(mat->quat[2]) & 0x7F800000) == 0x7F800000
+         || (LODWORD(mat->quat[3]) & 0x7F800000) == 0x7F800000)
+        && !Assert_MyHandler(
+                    "c:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.h",
+                    1501,
+                    0,
+                    "%s",
+                    "!IS_NAN((mat->quat)[0]) && !IS_NAN((mat->quat)[1]) && !IS_NAN((mat->quat)[2]) && !IS_NAN((mat->quat)[3])") )
+    {
+        __debugbreak();
+    }
+    if ( (LODWORD(mat->transWeight) & 0x7F800000) == 0x7F800000
+        && !Assert_MyHandler(
+                    "c:\\projects_pc\\cod\\codsrc\\src\\universal\\com_math.h",
+                    1502,
+                    0,
+                    "%s",
+                    "!IS_NAN(mat->transWeight)") )
+    {
+        __debugbreak();
+    }
+    transWeight = mat->transWeight;
+    scaledQuat = transWeight * mat->quat[0];
+    scaledQuat_4 = transWeight * mat->quat[1];
+    scaledQuat_8 = transWeight * mat->quat[2];
+    xx = scaledQuat * mat->quat[0];
+    xy = scaledQuat * mat->quat[1];
+    xz = scaledQuat * mat->quat[2];
+    xw = scaledQuat * mat->quat[3];
+    yy = scaledQuat_4 * mat->quat[1];
+    yz = scaledQuat_4 * mat->quat[2];
+    yw = scaledQuat_4 * mat->quat[3];
+    zz = scaledQuat_8 * mat->quat[2];
+    zw = scaledQuat_8 * mat->quat[3];
+    (*axis)[0] = 1.0 - (float)(yy + zz);
+    (*axis)[1] = xy + zw;
+    (*axis)[2] = xz - yw;
+    (*axis)[3] = xy - zw;
+    (*axis)[4] = 1.0 - (float)(xx + zz);
+    (*axis)[5] = yz + xw;
+    (*axis)[6] = xz + yw;
+    (*axis)[7] = yz - xw;
+    (*axis)[8] = 1.0 - (float)(xx + yy);
+}
 
 // Demo_AddBookmark: void subsystem absent in the dedicated build
 void __cdecl Demo_AddBookmark(int type, int time, int clientNum1, int clientNum2) {}
