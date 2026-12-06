@@ -12565,7 +12565,17 @@ void __cdecl GScr_SetDStat(scr_entref_t entref)
     ddlState_t searchState; // [esp+10h] [ebp-14h] BYREF
     int argc; // [esp+20h] [ebp-4h]
 
-    searchState = *LiveStats_GetRootDDLState();
+    // Task 72: the dedicated build has no live stats layer, so
+    // LiveStats_GetRootDDLState returns null. The zombie leaderboard script calls
+    // setdstat during the lobby/game over; dereferencing the null root crashed the
+    // server (GScr_SetDStat+0x13, e.g. moon 20261206-074813 and the earlier kick
+    // shutdown). No live service means no stats to write: ignore the call.
+    {
+        const ddlState_t *root = LiveStats_GetRootDDLState();
+        if ( !root )
+            return;
+        searchState = *root;
+    }
     playerEnt = GetEntity(entref);
     if ( !playerEnt->client )
         Scr_Error("setdstat: entity must be a player entity", 0);
