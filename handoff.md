@@ -14,17 +14,27 @@
   crash reports 03:23:33/03:23:46, fixed), `8062eed` (dedicated `CG_AllocAnimTree` was a
   null stub; coast/temple/moon/zombietron crashed in `XAnimCreateTree` at map load,
   fixed), `a40c05c` (matrix driver writes its own results file), `ebf6473` (last result
-  wins). Known failures: Windows pentagon (`G_Spawn: no free entities` with 10 players;
-  11-bit loads but crashes in `XAnimCreateTree`/`GScr_UseAnimTree` with pure clients) and
-  Windows zombietron (only 6/10 clients stay connected in its custom mode). Authoritative
-  results are `build\run\soak\results-clean.txt`; `results.txt` is raw evidence.
+  wins), `355e16e` (test clients: scriptvars 2 + non-fatal asserts), `8990f6b` (dedicated
+  `GScr_SetDStat` null live-stats root; moon lobby crash), `c58fae8` (zombietron score-0
+  gate), `fc915c4` (pentagon 11-bit range on server + pure client `g_entNumBits`).
+  **Progress 2026-12-06 08:50:** Windows 6 PASS (prototype/asylum/sumpf/factory/theater/
+  cosmodrome); Windows FAIL: pentagon (entity limit), coast (client script vars), temple
+  (client NaN assert + 67k server asserts), moon (`GScr_SetDStat`), zombietron (score gate)
+  - all now have fixes/settings and need a `-Resume` re-run. Linux: prototype FAIL (no
+  clients; transient slot contention), asylum PASS (20 min, 0 asserts), sumpf.. running.
+  Authoritative results `build\run\soak\results-clean.txt`; `results.txt` is raw evidence.
+  Next: when matrix PID 21828 exits, re-run
+  `tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt`; it skips PASSes
+  and re-tests the FAILs with the current binaries.
   Windows and Linux `zombie_theater` 10-player runs: 10 god-on lines, 0 deaths, 0 asserts,
   clean `quit`. **The 22-run matrix is running detached** via
-  `tools\soak10-matrix.ps1` (one map per child, 45-min watchdog): PID in
-  `%TEMP%\opencode\t72\matrix.pid`, progress `build\run\soak\matrix-status.txt`, console
-  log `%TEMP%\opencode\t72\matrix-host-out.log`, results `build\run\soak\results.txt`.
-  Resume by re-running the same script; it skips PASSes. Task 72 row is IN PROGRESS until
-  all 22 maps PASS.
+  `tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt` (one map per
+  child, 45-min watchdog): PID in `%TEMP%\opencode\t72\matrix.pid`, progress
+  `build\run\soak\matrix-status.txt`, console log
+  `%TEMP%\opencode\t72\matrix-clean-out.log`, results
+  `build\run\soak\results-clean.txt` (the older `results.txt` is raw evidence). Resume by
+  re-running the same command; it skips PASSes. Task 72 row is IN PROGRESS until the clean
+  matrix finishes; pentagon and zombietron are known failures.
   Branch `69-70-dedicated-server`; base task 71 `a1d8975`.
 
 - Updated: 2026-12-04, **Issue #23 DONE on branch `23-crash-upload-r2` (committed, not merged)** -

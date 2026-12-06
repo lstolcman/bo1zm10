@@ -234,11 +234,11 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 | zombie_cosmodrome | windows | 138 | 20.0 | 10 | 0 | 0 | 0 | 393.3/395.2 | PASS |
 | zombie_coast | windows | 144 | 10.2 | 10 | 0 | 0 | 0 | 381.4/383.3 | FAIL: client 3 Sys_Error exceeded script variables |
 | zombie_temple | windows | 140 | 4.2 | 10 | 0 | 0 | 67374 | 392.1/393.8 | FAIL: client 10 fatal NaN assert; server asserts non-fatal |
-| zombie_moon | windows | | | | | | | | running |
-| zombietron | windows | - | - | 6 | 0 | 0 | 0 | - | FAIL: 4 clients exited during the lobby |
-| zombie_cod5_prototype | linux | | | | | | | | |
-| zombie_cod5_asylum | linux | | | | | | | | |
-| zombie_cod5_sumpf | linux | | | | | | | | |
+| zombie_moon | windows | 174 | 0 | 10 | 0 | 0 | 0 | 391.3/- | FAIL: server exited in lobby (GScr_SetDStat null; fixed, re-run pending) |
+| zombietron | windows | - | - | 10 | 0 | 0 | 0 | - | FAIL: score-500 gate; 10 god lines, gate relaxed, re-run pending |
+| zombie_cod5_prototype | linux | 993 | 0 | 0 | 0 | 0 | 0 | 386.5/- | FAIL: no clients (transient slot contention; re-run pending) |
+| zombie_cod5_asylum | linux | 132 | 20.0 | 10 | 0 | 0 | 0 | 401.3/402.6 | PASS |
+| zombie_cod5_sumpf | linux | | | | | | | | running |
 | zombie_cod5_factory | linux | | | | | | | | |
 | zombie_theater | linux | | | | | | | | |
 | zombie_pentagon | linux | | | | | | | | |

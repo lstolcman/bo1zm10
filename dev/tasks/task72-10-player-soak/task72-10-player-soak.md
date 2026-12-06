@@ -131,6 +131,10 @@ Task 72 becomes DONE only when every one of the 22 rows is a real PASS.
   (coast/temple/moon/zombietron `XAnimCreateTree` map-load crash)
 - `a40c05c` task72: make the matrix driver honor its own results file
 - `ebf6473` task72: let a later PASS supersede an earlier matrix FAIL
+- `355e16e` task72: test clients scriptvars 2 + non-fatal asserts
+- `8990f6b` task72: ignore setdstat on the dedicated server (moon lobby crash)
+- `c58fae8` task72: accept zombietron's custom zero-score lobby
+- `fc915c4` task72: use the 11-bit entity range for pentagon on both sides
 
 ### Harness
 

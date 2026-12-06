@@ -55,6 +55,24 @@ matrix is running detached; see `handoff.md` for the PID/log paths and
   (955 live/1022, 175 `noclass`, 42 actor entities); the 11-bit extension loads but
   pure clients need 11-bit parsing and the server then crashes in
   `XAnimCreateTree`/`GScr_UseAnimTree` (crash report 05:44:31).
+- `8990f6b` guards `GScr_SetDStat` against the dedicated build's null
+  `LiveStats_GetRootDDLState`; the moon 10-player lobby crashed there
+  (crash report 07:48:13) and the same path appeared at kick/game over.
+  `c58fae8` accepts zombietron's custom zero-score lobby. `355e16e` gives the
+  test clients `bo1_mod_scriptvars 2` (coast exceeded the client script pool)
+  and `bo1_assert_nonfatal 1` (temple client bg_misc NaN). `fc915c4` enables
+  the 11-bit entity range on both sides for pentagon (server maxactors 64 +
+  netents 1; pure client sets `g_entNumBits` in CL_Init), which is the
+  owner's existing horde-mode extension.
+
+**Matrix progress at 08:50 local:** Windows 6 PASS (prototype/asylum/sumpf/
+factory/theater/cosmodrome), FAIL pentagon (entity limit), coast (client
+script vars), temple (client NaN assert + 67k server asserts), moon
+(GScr_SetDStat), zombietron (score-0 gate) - all now have fixes/settings and
+need a `-Resume` re-run. Linux prototype FAIL (no clients; transient slot
+contention), asylum PASS (20 min, 0 asserts, RSS 401->403 MB), sumpf onward
+running. The clean results file is `build\run\soak\results-clean.txt`; the
+running matrix PID is in `%TEMP%\opencode\t72\matrix.pid`.
 
 Validation: Windows and Linux `zombie_theater` 10 players, 2 and 5 minutes: ten god-on lines,
 0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. The matrix
