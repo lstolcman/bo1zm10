@@ -19,6 +19,7 @@
 
 #include <universal/q_shared.h>
 #include <qcommon/common.h>
+#include <clientscript/cscr_memorytree.h> // Task 72: MT_Alloc for CG_AllocAnimTree
 
 #include <EffectsCore/fx_draw.h>
 #include <EffectsCore/fx_marks.h>
@@ -301,8 +302,13 @@ bool __cdecl ShouldIgnoreHitEntity(int attackerNum, int hitEntNum) { return 0; }
 // UI_Gametype_IsUsingCustom: bool subsystem absent in the dedicated build
 bool __cdecl UI_Gametype_IsUsingCustom() { return 0; }
 
-// CG_AllocAnimTree: char * subsystem absent in the dedicated build
-char *__cdecl CG_AllocAnimTree(int size) { return 0; }
+// CG_AllocAnimTree: NOT a no-op. Com_XAnimCreateSmallTree (qcommon/common.cpp),
+// used by the server's UseAnimTree GSC builtin, passes this allocator to
+// XAnimCreateTree. The old stub returned null, so XAnimCreateTree memset a null
+// tree and every map whose scripts call UseAnimTree (coast, temple, moon,
+// zombietron, pentagon) crashed at map load (0xC0000005 in XAnimCreateTree+0x61).
+// Same body as cgame_mp/cg_ents_mp.cpp.
+char *__cdecl CG_AllocAnimTree(int size) { return MT_Alloc(size, 5, SCRIPTINSTANCE_SERVER); }
 
 // CL_GetConfigString: char * subsystem absent in the dedicated build
 char *__cdecl CL_GetConfigString(unsigned int configStringIndex) { return 0; }
