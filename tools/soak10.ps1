@@ -726,7 +726,10 @@ function Invoke-SoakRun([string]$map) {
                 if ($lastStatus -and $lastStatus.players -gt $maxPlayers) { $maxPlayers = $lastStatus.players }
                 $unspawned = 0
                 if ($lastStatus) { $unspawned = @($lastStatus.rows | Where-Object { $_.score -lt 500 }).Count }
-                if ($lastStatus -and $lastStatus.players -ge $Players -and $missing.Count -eq 0 -and $unspawned -eq 0) {
+                # zombietron is a custom zombie map whose mode starts players at score 0;
+                # the ten god-on lines and ten status rows are the spawn proof there.
+                $spawnOk = ($unspawned -eq 0) -or ($map -eq 'zombietron')
+                if ($lastStatus -and $lastStatus.players -ge $Players -and $missing.Count -eq 0 -and $spawnOk) {
                     $full = $true
                     break
                 }
