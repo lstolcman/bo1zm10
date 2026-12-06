@@ -31,6 +31,12 @@
   (the exe loads zone\ relative to its own folder, videos relative to its cwd), own main\ (logs, emergency / thread
   logs, screenshots) and players\ (the build's players\*.cfg are copied in fresh each run). fs_b stays build\Release
   (iwds, main\*.cfg), fs_h and the cwd are the run folder. Without -RunDir everything is as before (build\Release).
+  -BuildDir <dir> selects another build folder (relative to the worktree root or absolute), e.g. build-dist\Release,
+  for both fs_b and the exe/DLL source; it changes nothing else. -FsMods <list> adds '+set fs_mods "<list>"' (e.g.
+  "kbcoop task8shots") without passing a quoted list through -Commands. -NetIp <addr> sets the local bind address
+  (default 127.0.0.1); use 0.0.0.0 when +connect goes to another host (a WSL server). -PureClient adds
+  '+set bo1_pureclient 1' for a client-only run that joins a remote server (no local listen server); the exe then
+  keeps the caller's net_ip instead of forcing 127.0.0.1.
 
   -Client (+set bo1_headless_client 1): a listen server with a local client instead of a dedicated server, so the
   renderer creates the game window - on the private desktop only. The exe forces it windowed and keeps it off the
@@ -85,8 +91,19 @@ param(
     # bo1_autoquit counts after init) and 10 s later (symbolized)
     [int]$ThreadDumpMs = 0,
     [int]$ThreadDumpFrames = 14,
-    # run from this run folder (see .DESCRIPTION); '' = build\Release
+    # run from this run folder (see .DESCRIPTION); '' = the build folder
     [string]$RunDir = '',
+    # build folder that supplies the exe/DLLs and fs_b (default build\Release; the dist build is build-dist\Release)
+    [string]$BuildDir = '',
+    # +set fs_mods value, e.g. "kbcoop task8shots" (empty = the exe's default). Set here so the
+    # quoted list never has to travel through -Commands and a second command-line parser.
+    [string]$FsMods = '',
+    # local socket bind address (default loopback). Use 0.0.0.0 to connect to a WSL/dedicated
+    # server: binding 127.0.0.1 cannot reach an off-host address and send fails with WSAENETUNREACH.
+    [string]$NetIp = '127.0.0.1',
+    # -Client only: client-only headless run that joins a remote server (bo1_pureclient 1); no local
+    # listen server, and the exe no longer forces net_ip back to 127.0.0.1 (win_main.cpp).
+    [switch]$PureClient,
     # machine-wide cap on headless runs (slots 0..MaxSlots-1)
     [ValidateRange(1, 16)][int]$MaxSlots = 6,
     # when this run folder or every slot is busy, retry for up to this many seconds before refusing (exit 10)
@@ -98,6 +115,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $R = Join-Path $repo 'build\Release'   # the build: fs_b, and the source of a run folder
+if ($BuildDir) {
+    $R = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $repo $BuildDir })).TrimEnd('\')
+}
 $H = $R                                 # where the exe runs: cwd, fs_h, logs
 if ($RunDir) {
     $H = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($RunDir)) { $RunDir } else { Join-Path $repo $RunDir })).TrimEnd('\')
@@ -345,12 +365,14 @@ public static class BO1Headless
 '@
 }
 
-$argLine = "+set fs_b `"$R`" +set fs_h `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip 127.0.0.1 +set logfile 2"
+$argLine = "+set fs_b `"$R`" +set fs_h `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip $NetIp +set logfile 2"
+if ($FsMods) { $argLine += " +set fs_mods `"$FsMods`"" }
 if ($Zombies) { $argLine += ' +set bo1_zombies 1' } else { $argLine += ' +set bo1_zombies 0' }   # the exe defaults to 1 (zombie); -Commands may still override this
 if ($AutoQuitMs -gt 0) { $argLine += " +set bo1_autoquit $AutoQuitMs" }
 if ($Client) {
     # the exe appends r_fullscreen 0 / r_aaSamples 1 itself (win_main.cpp); these size the window and cap the GPU load
     $argLine += " +set bo1_headless_client 1 +set r_fullscreen 0 +set r_customMode $ClientMode +set vid_xpos 0 +set vid_ypos 0 +set com_maxfps $ClientMaxFps"
+    if ($PureClient) { $argLine += ' +set bo1_pureclient 1' }
     if ($Commands -notmatch '(?i)\br_vsync\b') { $argLine += ' +set r_vsync 0' }
     if ($ShotsAtMs) { $argLine += " +set bo1_shots `"$ShotsAtMs`"" }
     if ($ClientAA -gt 1) {
