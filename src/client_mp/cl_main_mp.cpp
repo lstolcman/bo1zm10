@@ -4782,6 +4782,18 @@ void __cdecl CL_Init(int localClientNum)
 {
     Com_Printf(14, "----- Client Initialization -----\n");
 
+    // Task 72: a pure client must parse the same 11-bit networked entity numbers as a
+    // dedicated server started with bo1_mod_netents (the listen-server path sets this in
+    // G_InitGame; a pure client never runs it). Pentagon's 10-player map load needs the
+    // 1537+ range; without this, CL_ParseGamestate rejects the gamestate with
+    // "bad command byte 87".
+    if (Dvar_GetInt("bo1_mod_netents")) {
+        extern int g_entNumBits;
+        g_entNumBits = 11;
+        MSG_SetEntityNumBits();
+        Com_Printf(14, "bo1_mod_netents: client entity numbers are 11-bit (g_entNumBits 11)\n");
+    }
+
     // Issue #21: bo1_master_test / bo1_serverlist and the on-demand master
     // refresh live in client_mp/bo1_masterlist.cpp. Register once, before the
     // startup command buffer runs.

@@ -456,8 +456,13 @@ function Start-WindowsServer([hashtable]$run) {
     if ($ServerExtra) { $argLine += $ServerExtra + ' ' }
     $argLine += "+set fs_b `"$srvRun`" +set fs_h `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
-        "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
-        "+exec dedicated.cfg +devmap $($run.map)"
+        "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 "
+    if ($run.map -eq 'zombie_pentagon') {
+        # Pentagon's 955 live map entities exceed the retail 1022 networked limit with
+        # ten player slots; the port's 11-bit range needs maxactors > 32 + netents.
+        $argLine += "+set bo1_mod_maxactors 64 +set bo1_mod_netents 1 "
+    }
+    $argLine += "+exec dedicated.cfg +devmap $($run.map)"
     $bat = Join-Path $run.logDir 'server.bat'
     $batText = "@echo off`r`ncd /d `"$srvRun`"`r`n`"$winDedicated`" $argLine > `"$($run.serverLog)`" 2>&1`r`nexit /b %errorlevel%`r`n"
     Set-Content -LiteralPath $bat -Value $batText -Encoding ASCII
@@ -564,7 +569,10 @@ function Start-Client([hashtable]$run, [int]$n, [int]$attempt) {
     # variable pool on the client. bo1_assert_nonfatal: test clients keep running
     # through the same pre-existing NaN asserts the server logs (the server-side
     # assert audit is unchanged; the client asserts are evidence, not a pass).
-    $cmd = "+set name Player$n +set bo1_mod_scriptvars 2 +set bo1_assert_nonfatal 1 " +
+    # Pentagon needs the server's 11-bit entity range on both sides.
+    $mapExtra = ''
+    if ($run.map -eq 'zombie_pentagon') { $mapExtra = '+set bo1_mod_maxactors 64 +set bo1_mod_netents 1 ' }
+    $cmd = "+set name Player$n $mapExtra+set bo1_mod_scriptvars 2 +set bo1_assert_nonfatal 1 " +
         "+set bo1_clientCommands 0:/god +connect ${addr}:$($run.port)"
     if ($ClientExtra) { $cmd += ' ' + $ClientExtra }
     $tag = ('client{0:D2}-a{1}' -f $n, $attempt)

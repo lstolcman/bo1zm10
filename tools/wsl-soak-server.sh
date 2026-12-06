@@ -50,6 +50,14 @@ ln -sfn "$SRC/mods" "$RUN/mods"
 cd "$RUN"
 echo $$ > "$PID_FILE"
 
+# Pentagon's 955 live map entities exceed the retail 1022 networked limit with ten
+# player slots; its eleven-bit range needs maxactors > 32 plus netents. Both the
+# server and the pure clients must use it (the client parses 11-bit entity numbers).
+EXTRA=()
+if [ "$MAP" = "zombie_pentagon" ]; then
+    EXTRA=(+set bo1_mod_maxactors 64 +set bo1_mod_netents 1)
+fi
+
 # bo1_assert_nonfatal: the skeleton/trace NaN asserts are non-fatal in the Linux
 # server (docs/task70-linux-dedicated.md); without the token a joined game could
 # stop in the assert handler. ">" truncates the per-run stdout log.
@@ -59,6 +67,7 @@ exec "$BIN" bo1_assert_nonfatal \
     +set fs_cdpath "$GAME" \
     +set fs_mods "kbcoop task8shots" \
     +set bo1_mod_scriptvars 2 \
+    "${EXTRA[@]}" \
     +set net_ip 0.0.0.0 \
     +set net_port "$PORT" \
     +set sv_maxclients "$MAXCLIENTS" \
