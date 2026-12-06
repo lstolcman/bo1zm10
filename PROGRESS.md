@@ -32,6 +32,15 @@ matrix is running detached; see `handoff.md` for the PID/log paths and
   the server console after the map is ready (the cfg runs before that dvar is registered).
   The task8shots GSC hook does not run on the dedicated (`_zombiemode_load.gsc:456
   SetObjectiveTextColors`), so `task8_zombies` counts are not available.
+- `f79e474` adds `tools\soak10-matrix.ps1`: one map per child soak10.ps1, 45-minute
+  watchdog, kill+FAIL on a hang, resume by the last result line. The first all-maps
+  attempt hung on its first map and blocked the whole matrix; the driver is now the
+  only launcher.
+- `da775c4` moves `Com_GetPrimaryLight`/`Com_GetPrimaryLightCount` from
+  `cgame_mp/cg_ents_mp.cpp` to `qcommon/com_bsp.cpp`. The dedicated build had a
+  null-returning stub and `SP_light` crashed on asylum/sumpf map load
+  (`0xC0000005` read at 0x8, crash reports 03:23:33/03:23:46). After the fix both
+  maps load and pass a 2-player/1-minute run.
 
 Validation: Windows and Linux `zombie_theater` 10 players, 2 and 5 minutes: ten god-on lines,
 0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. The matrix

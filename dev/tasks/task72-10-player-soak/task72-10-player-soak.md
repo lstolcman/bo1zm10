@@ -124,6 +124,9 @@ Task 72 becomes DONE only when every one of the 22 rows is a real PASS.
 - `45b9945` task72: stop the dedicated server from crashing on client drop/quit
 - `f13ed3c` task72: implement ConvertQuatToMat in the dedicated build
 - `c6f922e` task72: add the 10-player dedicated soak harness
+- `f79e474` task72: add the per-map matrix watchdog driver
+- `da775c4` task72: give the dedicated build the real primary light accessors
+  (asylum/sumpf `SP_light` map-load crash, crash reports 03:23:33/03:23:46)
 
 ### Harness
 

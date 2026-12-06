@@ -3,12 +3,15 @@
 ## Current state (child bootstrap — read this block only)
 
 - Updated: 2026-12-06, **Task 72 IN PROGRESS on branch `69-70-dedicated-server` (not pushed)** -
-  ten-player soak harness + NaN assert audit. Five commits: `231c431` (scripted `/` strip +
+  ten-player soak harness + NaN assert audit. Seven commits: `231c431` (scripted `/` strip +
   pure-client net_ip), `8855b47` (`/god` through spawn + server `bo1_god` proof),
   `45b9945` (dedicated null-`xblive_wagermatch` crash on client drop/quit),
   `f13ed3c` (dedicated `ConvertQuatToMat` was an empty stub; uninitialised axis made Linux
   zombies emit 27,561 dobj_skel 406/461/701 + cm_trace 1939/1970 asserts in 5 min; fixed,
-  0 after), `c6f922e` (`tools\soak10.ps1`, `tools\wsl-soak-server.sh`, headless options).
+  0 after), `c6f922e` (`tools\soak10.ps1`, `tools\wsl-soak-server.sh`, headless options),
+  `f79e474` (`tools\soak10-matrix.ps1` per-map 45-min watchdog), `da775c4` (dedicated
+  `Com_GetPrimaryLight` was a null stub; asylum/sumpf crashed in `SP_light` at map load,
+  crash reports 03:23:33/03:23:46, fixed).
   Windows and Linux `zombie_theater` 10-player runs: 10 god-on lines, 0 deaths, 0 asserts,
   clean `quit`. **The 22-run matrix is running detached** via
   `tools\soak10-matrix.ps1` (one map per child, 45-min watchdog): PID in

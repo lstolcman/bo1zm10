@@ -132,6 +132,22 @@ The asserts stay in place; the math is now deterministic. Re-verified with
 the 10-player Linux run above: 0 asserts, 10 god-on lines, 0 deaths, stable
 RSS and a clean `quit`.
 
+## Dedicated map-load fix (found by the matrix)
+
+`zombie_cod5_asylum` and `zombie_cod5_sumpf` crashed on the first matrix
+attempt before any client joined: exit 3, access violation at `0x0069D599`
+(read at `0x00000008`), symbolized as
+`SP_light <- G_CallSpawn <- G_SpawnEntitiesFromString <- SV_InitGameVM`
+(crash reports `20261206-032333` and `20261206-032346`). The cause was the
+same class as the animation assert: a dedicated-only stub.
+`Com_GetPrimaryLight` / `Com_GetPrimaryLightCount` lived only in
+`cgame_mp/cg_ents_mp.cpp`; the dedicated build returned null and `SP_light`
+dereferenced `light->color` for a map `light` entity. The primary light table
+is in `comWorld`, loaded by the shared `qcommon/com_bsp_load_obj.cpp`, so the
+accessors were moved to `qcommon/com_bsp.cpp`. After the fix, asylum and
+sumpf load and pass a 2-player/1-minute run (2 god-on lines, 0 deaths,
+0 asserts).
+
 ## Dedicated shutdown fix (found by the soak)
 
 `xblive_wagermatch` is null in the dedicated build (no `live_win.cpp`).
