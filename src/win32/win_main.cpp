@@ -674,12 +674,24 @@ static void Sys_HeadlessClientCommandsFrame(int elapsed)
         {
             if (elapsed - s_clientCommandsStart < at)
                 return;
+            // Task 72: the console strips one leading '/' or '\' before running typed text
+            // (cl_keys.cpp Con_Restricted_AddBuf(&g_consoleField.buffer[1])). This scripted
+            // schedule must behave exactly like a player typing "/god", so '+set
+            // bo1_clientCommands "5000:/god"' reaches the server as the god client command.
+            // Guarded to this headless/realwindow schedule only, like the rest of the block.
+            const char *text = p;
+            int textLength = length;
+            if (textLength > 0 && (text[0] == '/' || text[0] == '\\'))
+            {
+                ++text;
+                --textLength;
+            }
             char command[1024];
-            if (length >= sizeof(command) - 1)
+            if (textLength >= sizeof(command) - 1)
                 return;
-            memcpy(command, p, length);
-            command[length] = '\n';
-            command[length + 1] = 0;
+            memcpy(command, text, textLength);
+            command[textLength] = '\n';
+            command[textLength + 1] = 0;
             ++s_clientCommandsRun;
             Com_Printf(16, "bo1_clientCommands: %d ms after CA_ACTIVE; %s", elapsed - s_clientCommandsStart, command);
             Cbuf_AddText(0, command);
@@ -2713,9 +2725,12 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
                 // p1: '+set bo1_headless_aa <2..16>' keeps multisampling for performance runs at the player's
                 // settings (the swap chain stays DISCARD, so bo1_shots screenshots do not work in that mode)
                 const int aa = Sys_CmdlineIntValue(lpCmdLine, "bo1_headless_aa");
+                // Task 72: a pure client joins a remote dedicated server, so the caller's
+                // net_ip (0.0.0.0) must survive; the listen-server modes keep loopback.
+                const bool pure = Sys_CmdlineIntValue(lpCmdLine, "bo1_pureclient") != 0;
                 char suffix[96];
-                sprintf_s(suffix, " +set logfile 2 +set net_ip 127.0.0.1 +set r_fullscreen 0 +set r_aaSamples %i",
-                    aa >= 2 && aa <= 16 ? aa : 1);
+                sprintf_s(suffix, " +set logfile 2%s +set r_fullscreen 0 +set r_aaSamples %i",
+                    pure ? "" : " +set net_ip 127.0.0.1", aa >= 2 && aa <= 16 ? aa : 1);
                 I_strncat(sys_cmdline, sizeof(sys_cmdline), suffix);
             }
             else if ( s_headless )
