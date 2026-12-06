@@ -53,7 +53,16 @@ echo $$ > "$PID_FILE"
 # bo1_assert_nonfatal: the skeleton/trace NaN asserts are non-fatal in the Linux
 # server (docs/task70-linux-dedicated.md); without the token a joined game could
 # stop in the assert handler. ">" truncates the per-run stdout log.
+#
+# Task 73: the headed lobby uses the task8shots strict expected-player gate
+# (+set bo1_strict_wait 1). The mod's spawn function then waits for the live
+# bo1_roundminplayers / the retail all_players_connected flag; the harness sets
+# bo1_roundminplayers to Players+1 after the map loads and lowers it to Players
+# only after every client has its god-on line, so no zombie can spawn before
+# every player is protected. The dvar must be a command-line +set (a plain set
+# in dedicated.cfg is too early for the mod, like task8_probe_ms).
 exec "$BIN" bo1_assert_nonfatal \
+    +set bo1_strict_wait 1 \
     +set fs_b "$RUN" \
     +set fs_h "$HOME_DIR" \
     +set fs_cdpath "$GAME" \

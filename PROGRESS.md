@@ -5194,3 +5194,41 @@ IW5/MW3 test copy in `gsc-tool`, no T5 script.
 - **Limitations:** one run per cell; NVAPI route untouched; the four
   prepass-less materials lack the technique in both modes; screenshots are
   client-area desktop copies.
+
+## Task 73 - Coast retest, Linux WSL dedicated, headed clients (DONE 2026-12-06)
+
+- **What was asked:** three 20-minute `zombie_coast` runs on the Linux WSL
+  dedicated server with ten **headed** clients (visible `CoDBlackOps` windows
+  on the owner's desktop, not `bo1_headless_client`/private desktops), `/god`
+  typed in each real console, 0 deaths, 0 `Com_ERROR`, 0 asserts.
+- **Harness:** new `tools\soak10-headed.ps1`: ten separate `BO1Zombies.exe`
+  run folders, 640x480, `com_maxfps 12`, `nosnd`, unique names, a 5x2 window
+  grid on the Default desktop, `SendInput` focus + `~` + `/god` + Enter, per-PID
+  client/emergency/WerFault tracking, and the task8shots strict gate
+  (`+set bo1_strict_wait 1`; `bo1_roundminplayers` 11 after the map loads, 10
+  after all ten god-on lines). `tools\wsl-soak-server.sh` passes the strict
+  dvar on the command line.
+- **Runs (PASS):** run1 lobby 195 s / 20.2 min / RSS 432.5-434 MB; run2d 198 s /
+  20.2 min / 432.4-434.1; run3 198 s / 20.1 min / 432.5-434.1. Each has 10/10
+  window lines, 10 `bo1_god: client N on`, 0 deaths/`Com_ERROR`/asserts,
+  `getnum_max=10` (strict runs), server exit 0. Results
+  `build\run\soak\results-coast-linux-headed.txt`.
+- **First run-2 FAIL:** the default task8 20 s join window started round 1
+  with the first five clients; two entered last stand before their god line
+  (`run2`, deaths 2, only 5 score-500 rows). The strict expected-player gate is
+  the fix; the FAIL line is kept (no false PASS).
+- **Client crash:** the task-72 `windows/zombie_coast` burst-thread/VM crash did
+  not reproduce in any of the three runs: no client `bo1_emergency.log` crash
+  or assert, no `script runtime error`, all ten clients alive through the 733 s
+  window and t=1200. No masking code added; the task-72 client issue remains
+  open as a separate Windows client bug.
+- **Resource:** ten headed clients = 11,857 MB combined RSS, 73% total CPU,
+  WSL server 444 MB on the Ryzen 5 3600 / 80 GB / RTX 3090; ten fit.
+- **Evidence:** `%TEMP%\opencode\t73\headed\run1|run2d|run3\` (server log,
+  harness.log, samples.txt, per-client console_mp.log / bo1_emergency.log /
+  harness.log), `%TEMP%\opencode\t73\task72-crash\` (extracted task-72 report),
+  write-up `docs/task73-coast-linux.md`.
+- **Limitations:** run1 used the pre-strict harness; the first run-2 FAIL is in
+  the results file; the strict gate logs `expected=1` while the live minimum is
+  11 and is proven by the wait `n=10/11` + the ten spawns after the lowering.
+  Tasks 74/75 must reuse the headed harness.

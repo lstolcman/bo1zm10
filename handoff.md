@@ -2,6 +2,27 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-06, **Task 73 DONE (3/3 PASS, HEADED) on branch
+  `69-70-dedicated-server` (not pushed)** - `zombie_coast` on the Linux WSL
+  dedicated server with ten **headed visible** `BO1Zombies` windows on the
+  owner's desktop (640x480, `nosnd`, `com_maxfps 12`, `SendInput` `/god` typed
+  in each real console). Three 20-in-world-minute runs: lobbies 195/198/198 s,
+  10/10 window lines and `bo1_god: client N on` lines, 0 deaths, 0
+  `Com_ERROR`, 0 server asserts, client crashes/asserts 0, RSS 432-434 MB,
+  server exit 0 (`run1`, `run2d`, `run3`). The first run-2 attempt FAILed
+  because the default task8 20 s join window started round 1 with the first
+  five clients (two entered last stand); fixed with the task8shots strict gate
+  (`+set bo1_strict_wait 1`, `bo1_roundminplayers` 11 after map load and 10
+  after all ten god lines; `task8_strict_wait` waits at `n=10/11`). The task-72
+  Coast client crash did not reproduce in any run. New
+  `tools\soak10-headed.ps1` (reusable `-Platform windows|linux`, `-ServerExe`,
+  `-ServerExtra`, `-Minutes`, `-Players`; tasks 74/75 must use the headed path).
+  Evidence `%TEMP%\opencode\t73\headed\run1|run2d|run3\`, results
+  `build\run\soak\results-coast-linux-headed.txt` (3 PASS + the kept first
+  run-2 FAIL), write-up `docs/task73-coast-linux.md`. Ten headed clients fit:
+  11,857 MB client RSS, 73% CPU, WSL server 444 MB (Ryzen 5 3600, 80 GB RAM,
+  RTX 3090).
+
 - Updated: 2026-12-06, **Task 72 DONE (21/22 PASS; `windows/zombie_coast` hard-blocked) on
   branch `69-70-dedicated-server` (not pushed)** - ten-player soak + NaN assert audit.
   The matrix finished: 21 of 22 map/platform rows are real 20-minute PASSes with 10 god-mode
