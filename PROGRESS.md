@@ -3,6 +3,35 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-12-06 - Task 74 HELD (1/3 PASS) - Windows dedicated Coast, headed clients, server NaN fix, death-path crash
+
+Branch `69-70-dedicated-server`, after task 73 (`67b0cb0`), not pushed. Three
+20-minute attempts with ten headed god-mode clients against
+`build-dist\Release\bo1zombies_dedicated.exe`:
+
+- Run 1 (pre-fix, 22:49): FAIL, the dedicated server flooded NaN asserts
+  (`phys_gjk_collision_detection.h(234/268)`, `cm_trace.cpp(594/595/629/630/701/702/1669)`,
+  `sv_world.cpp(132/892)`, `bg_misc.cpp(1370/1465)`, `g_items.cpp(1768/1781)`):
+  39,988 at t=486 s -> 498,807 at t=850 s. The dedicated `Vec2NormalizeTo` stub
+  returned 0 without writing `out`; `actor_mp.cpp` `Actor_CalcultatePlayerPushDelta`
+  built the actor push vector from uninitialized stack (`moveDir`), and the NaN
+  actor origin poisoned every link/trace. Fixed with the real client body
+  (length, 1/length, write both components; zero length -> scale 1), rebuilt the
+  dedicated (`67b0cb0-dirty 2026-12-06T22:10:16Z`).
+- Run 2 (23:10): **PASS**. Lobby 131 s, 20.0 in-world minutes, 10/10 visible
+  windows, ten god-on lines, 0 deaths, 0 `Com_ERROR`, 0 server asserts, 0 client
+  crashes/asserts, RSS 436.3/439.1 MB, exit 0. `RESULT` in
+  `build\run\soak\results-coast-windows-headed.txt`.
+- Run 3 (23:34): FAIL. The owner took one client and knifed zombies; at the
+  first real zombie death (`task8_zombies t=527550 zt=0 ec=19`) the dedicated
+  exited `0xC0000005` at `0x004485F9` (RVA `0x485F9`, exit 3). Emergency log
+  `BO1_HEADLESS CRASH`, no WER/crash folder/dump. This is the death-path issue
+  for task 77; no task-74 code change for it. Exact exe/PDB preserved in
+  `%TEMP%\opencode\t74\run3\exe\`.
+- The task-72 client `_zombiemode.csc`/VM crash did not reproduce in any run.
+  Acceptance is not met (1/3 PASS); task held for task 77. Evidence
+  `%TEMP%\opencode\t74\run1|run2|run3\`; report `docs/task74-coast-windows.md`.
+
 ## 2026-12-06 - Task 72 DONE (21/22 PASS; `windows/zombie_coast` hard-blocked) - 10-player soak, `/god`, NaN audit, matrix
 
 Branch `69-70-dedicated-server` (base task 71 `a1d8975`), not pushed. 21 of the 22

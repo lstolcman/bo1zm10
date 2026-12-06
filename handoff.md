@@ -2,6 +2,27 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-06, **Task 74 HELD (1/3 PASS) on branch
+  `69-70-dedicated-server` (not pushed)** - `zombie_coast` on the **Windows**
+  dedicated server with ten headed visible clients. Run 1 (pre-fix) FAILed on a
+  dedicated NaN assert flood (39,988 -> 498,807 asserts) caused by an empty
+  `Vec2NormalizeTo` stub in `src/dedicated/dedicated_stubs.cpp` used by the
+  server AI player push (`actor_mp.cpp`); the real pure-math body is now in
+  place and the dedicated was rebuilt (`67b0cb0-dirty 2026-12-06T22:10:16Z`).
+  Run 2 PASSed: lobby 131 s, 20.0 in-world minutes, 10/10 windows, ten god-on
+  lines, 0 deaths/`Com_ERROR`/asserts, 0 client crashes/asserts, RSS
+  436.3/439.1 MB, exit 0 (`build\run\soak\results-coast-windows-headed.txt`).
+  Run 3 FAILed when the owner took a client and knifed a zombie: on the first
+  real zombie death the dedicated exited `0xC0000005` at `0x004485F9`
+  (`bo1zombies_dedicated.exe+0x485F9`, exit 3), emergency log
+  `run3\server-bo1_emergency.log`, no WER/dump. That death-path crash is task
+  77; no task-74 code change for it and no further 20-minute run. Exact
+  exe/PDB in `%TEMP%\opencode\t74\run3\exe\`; evidence
+  `%TEMP%\opencode\t74\run1|run2|run3\`; write-up
+  `docs/task74-coast-windows.md`. The task-72 client `_zombiemode.csc`/VM
+  crash did not reproduce. Task 74 is not accepted until task 77 lands and the
+  remaining runs are clean; task 75 is not started.
+
 - Updated: 2026-12-06, **Task 73 DONE (3/3 PASS, HEADED) on branch
   `69-70-dedicated-server` (not pushed)** - `zombie_coast` on the Linux WSL
   dedicated server with ten **headed visible** `BO1Zombies` windows on the

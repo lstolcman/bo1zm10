@@ -416,8 +416,28 @@ double __cdecl R_GetBaseLodDist(const float *origin) { return 0; }
 // R_WaterSimulationGetHeight: double subsystem absent in the dedicated build
 double __cdecl R_WaterSimulationGetHeight(const float *queryPos) { return 0; }
 
-// Vec2NormalizeTo: double subsystem absent in the dedicated build
-double __cdecl Vec2NormalizeTo(const float *v, float *out) { return 0; }
+// Vec2NormalizeTo: NOT a no-op. This is pure 2D math used by the server-side actor
+// push logic (game_mp/actor_mp.cpp Actor_CalcultatePlayerPushDelta: the pusher velocity
+// and the player view direction are normalized into the push vector) and by g_missile.
+// The old empty stub returned 0 without writing `out`, so moveDir/vDelta were stack
+// garbage; on Windows the garbage became NaN and the touched actor's origin went NaN,
+// after which SV_LinkEntity (sv_world 132) and the GJK AABB/trace asserts flooded the
+// server emergency log every frame (task 74 run 1: 697,717 asserts). Body copied
+// verbatim from cgame/cg_drawtools.cpp, the client's implementation.
+double __cdecl Vec2NormalizeTo(const float *v, float *out)
+{
+    float scale;
+    float length;
+
+    length = sqrtf((float)(*v * *v) + (float)(v[1] * v[1]));
+    if (-(length) < 0.0)
+        scale = length;
+    else
+        scale = 1.0f;
+    *out = *v * (float)(1.0 / scale);
+    out[1] = v[1] * (float)(1.0 / scale);
+    return length;
+}
 
 // Vec4Length: double subsystem absent in the dedicated build
 double __cdecl Vec4Length(const float *v) { return 0; }
