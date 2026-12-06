@@ -2146,47 +2146,6 @@ void __cdecl CG_PrimaryLight(int localClientNum, centity_s *cent)
     }
 }
 
-unsigned int __cdecl Com_GetPrimaryLightCount()
-{
-    if ( !comWorld.isInUse
-        && !Assert_MyHandler(
-                    "c:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\../qcommon/com_bsp_api.h",
-                    34,
-                    0,
-                    "%s",
-                    "comWorld.isInUse") )
-    {
-        __debugbreak();
-    }
-    return comWorld.primaryLightCount;
-}
-
-const ComPrimaryLight *__cdecl Com_GetPrimaryLight(unsigned int primaryLightIndex)
-{
-    if ( !comWorld.isInUse
-        && !Assert_MyHandler(
-                    "c:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\../qcommon/com_bsp_api.h",
-                    47,
-                    0,
-                    "%s",
-                    "comWorld.isInUse") )
-    {
-        __debugbreak();
-    }
-    if ( primaryLightIndex >= comWorld.primaryLightCount
-        && !Assert_MyHandler(
-                    "c:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\../qcommon/com_bsp_api.h",
-                    48,
-                    0,
-                    "primaryLightIndex doesn't index comWorld.primaryLightCount\n\t%i not in [0, %i)",
-                    primaryLightIndex,
-                    comWorld.primaryLightCount) )
-    {
-        __debugbreak();
-    }
-    return &comWorld.primaryLights[primaryLightIndex];
-}
-
 void __cdecl CG_ClampPrimaryLightOrigin(GfxLight *light, const ComPrimaryLight *refLight)
 {
     float v2; // [esp+4h] [ebp-24h]

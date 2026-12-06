@@ -75,6 +75,11 @@ struct ComWorld // sizeof=0x40
 };
 
 char __cdecl Com_CanPrimaryLightAffectPoint(const ComPrimaryLight *light, const float *point);
+// Task 72: moved here from cgame_mp/cg_ents_mp.cpp so the dedicated server, which does
+// not compile the cgame, can read the map's primary light table loaded by
+// Com_LoadPrimaryLights (qcommon/com_bsp_load_obj.cpp).
+unsigned int __cdecl Com_GetPrimaryLightCount();
+const ComPrimaryLight *__cdecl Com_GetPrimaryLight(unsigned int primaryLightIndex);
 double __cdecl CosOfSumOfArcCos(float cos0, float cos1);
 void __cdecl Com_UnloadWorld();
 

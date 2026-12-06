@@ -642,8 +642,6 @@ void __thiscall ShardGroup::Add(GlassShard *shard) {}
 // ShardGroup::Remove: void subsystem absent in the dedicated build
 void __thiscall ShardGroup::Remove(GlassShard *shard) {}
 
-// Com_GetPrimaryLight: const ComPrimaryLight * subsystem absent in the dedicated build
-const ComPrimaryLight *__cdecl Com_GetPrimaryLight(unsigned int primaryLightIndex) { return 0; }
 
 // CG_PreProcess_GetDObj: DObj * subsystem absent in the dedicated build
 DObj *__cdecl CG_PreProcess_GetDObj(int localClientNum, int entIndex, int entType, XModel *model, XModel *model2) { return 0; }

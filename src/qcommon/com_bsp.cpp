@@ -58,6 +58,50 @@ char __cdecl Com_CanPrimaryLightAffectPoint(const ComPrimaryLight *light, const 
             && (float)((float)(cosHalfFov * cosHalfFov) * distSq) <= (float)(spotDotTimesDist * spotDotTimesDist);
 }
 
+// Task 72: shared accessors for the map's primary light table. They used to live only in
+// cgame_mp/cg_ents_mp.cpp, so the dedicated build linked a null-returning stub and SP_light
+// crashed on asylum/sumpf `light` entities (0xC0000005 read at 0x8 in G_CallSpawn).
+unsigned int __cdecl Com_GetPrimaryLightCount()
+{
+    if ( !comWorld.isInUse
+        && !Assert_MyHandler(
+                    "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\com_bsp_api.h",
+                    34,
+                    0,
+                    "%s",
+                    "comWorld.isInUse") )
+    {
+        __debugbreak();
+    }
+    return comWorld.primaryLightCount;
+}
+
+const ComPrimaryLight *__cdecl Com_GetPrimaryLight(unsigned int primaryLightIndex)
+{
+    if ( !comWorld.isInUse
+        && !Assert_MyHandler(
+                    "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\com_bsp_api.h",
+                    47,
+                    0,
+                    "%s",
+                    "comWorld.isInUse") )
+    {
+        __debugbreak();
+    }
+    if ( primaryLightIndex >= comWorld.primaryLightCount
+        && !Assert_MyHandler(
+                    "c:\\projects_pc\\cod\\codsrc\\src\\qcommon\\com_bsp_api.h",
+                    48,
+                    0,
+                    "primaryLightIndex doesn't index comWorld.primaryLightCount\n\t%i not in [0, %i)",
+                    primaryLightIndex,
+                    comWorld.primaryLightCount) )
+    {
+        __debugbreak();
+    }
+    return &comWorld.primaryLights[primaryLightIndex];
+}
+
 double __cdecl CosOfSumOfArcCos(float cos0, float cos1)
 {
     float v3; // [esp+0h] [ebp-10h]
