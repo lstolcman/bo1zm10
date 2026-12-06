@@ -40,6 +40,8 @@ foreach ($d in @((Split-Path -Parent $ResultFile), $matrixDir, (Split-Path -Pare
 if (-not (Test-Path -LiteralPath $ResultFile)) { New-Item -ItemType File -Path $ResultFile | Out-Null }
 
 function Get-ResultLine([string]$platform, [string]$map) {
+    # the LAST line for this run wins: a later PASS supersedes an earlier FAIL
+    $found = $null
     foreach ($line in (Get-Content -LiteralPath $ResultFile -ErrorAction SilentlyContinue)) {
         if ($line -notmatch '^RESULT;') { continue }
         $kv = @{}
@@ -47,9 +49,9 @@ function Get-ResultLine([string]$platform, [string]$map) {
             $eq = $part.IndexOf('=')
             if ($eq -gt 0) { $kv[$part.Substring(0, $eq)] = $part.Substring($eq + 1) }
         }
-        if ($kv['platform'] -eq $platform -and $kv['map'] -eq $map -and $kv['minutes'] -eq "$Minutes") { return $kv }
+        if ($kv['platform'] -eq $platform -and $kv['map'] -eq $map -and $kv['minutes'] -eq "$Minutes") { $found = $kv }
     }
-    return $null
+    return $found
 }
 
 function Add-MatrixFail([string]$platform, [string]$map, [string]$why) {
