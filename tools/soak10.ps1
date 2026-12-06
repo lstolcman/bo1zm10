@@ -785,6 +785,7 @@ function Invoke-SoakRun([string]$map) {
         $lastSample = $inWorldStart
         $nextSampleAt = 0
         $sampleIndex = 0
+        $noStatus = 0
         while ($true) {
             $elapsed = ((Get-Date) - $inWorldStart).TotalSeconds
             if ($elapsed -ge ($Minutes * 60)) { break }
@@ -801,7 +802,22 @@ function Invoke-SoakRun([string]$map) {
             Start-Sleep -Seconds $sleep
             $elapsed = ((Get-Date) - $inWorldStart).TotalSeconds
             $sampleIndex++
+            $preLen = 0
+            if (Test-Path -LiteralPath $script:serverLog) { $preLen = (Get-Item -LiteralPath $script:serverLog).Length }
             $st = Request-Status 12
+            $postLen = $preLen
+            if (Test-Path -LiteralPath $script:serverLog) { $postLen = (Get-Item -LiteralPath $script:serverLog).Length }
+            if ($postLen -le $preLen) {
+                # 'status' always prints the map table; no new bytes means the server's
+                # frame loop stopped reading stdin. Record it instead of waiting forever.
+                $noStatus++
+                if ($noStatus -ge 2) {
+                    $fatal = ("server unresponsive: no status output for {0:N0} s (log stopped at {1} bytes)" -f
+                        $elapsed, $postLen)
+                    break
+                }
+            }
+            else { $noStatus = 0 }
             if ($st -and $st.players -gt $maxPlayers) { $maxPlayers = $st.players }
             $rss = Get-ServerRssMb
             if ($rss -gt $rssPeak) { $rssPeak = $rss }

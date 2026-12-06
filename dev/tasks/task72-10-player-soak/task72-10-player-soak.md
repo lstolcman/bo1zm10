@@ -159,6 +159,7 @@ lines, ten players at score 500, and 0 deaths.
 ### Matrix
 
 See `docs/task72-10-player-soak.md` for the live table. The detached driver
-is `%TEMP%\opencode\t72\run-matrix.ps1` (PID in `matrix.pid`), log
-`%TEMP%\opencode\t72\matrix-out.log`. If the session ends, re-run the two
-`tools\soak10.ps1` commands from the doc with `-Resume`.
+is `tools\soak10-matrix.ps1` (PID in `%TEMP%\opencode\t72\matrix.pid`,
+progress `build\run\soak\matrix-status.txt`, log
+`%TEMP%\opencode\t72\matrix-host-out.log`). If the session ends, re-run the
+same script; it skips PASSes and writes FAIL only when a run really failed.

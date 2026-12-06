@@ -30,8 +30,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10.ps1 `
   -LobbyTimeoutSec 900 -ClientStallSec 240 -ClientRetries 3
 ```
 
-The detached driver is `%TEMP%\opencode\t72\run-matrix.ps1`; it runs the two
-commands in that order and appends to `%TEMP%\opencode\t72\matrix-out.log`.
+The resumable driver is `tools\soak10-matrix.ps1`:
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10-matrix.ps1
+-Minutes 20 -Players 10 -PerMapTimeoutMin 45`. It runs one map/platform per
+child `soak10.ps1`, kills a child that outlives 45 minutes (a hung server
+cannot block the rest of the matrix) and appends a FAIL result only when the
+child did not write one. Its progress is
+`build\run\soak\matrix-status.txt`; the detached PID is
+`%TEMP%\opencode\t72\matrix.pid` and the console log is
+`%TEMP%\opencode\t72\matrix-host-out.log`.
 The authoritative machine-readable results are
 `build\run\soak\results.txt` (`RESULT;platform=...;map=...;verdict=...;...`,
 one line per run; `-Resume` skips a platform/map that already has a PASS with
@@ -198,8 +205,9 @@ no `Com_ERROR`/crash, a final status answers, and the server exits 0.
   per map after the ten-player lobby is the acceptance.
 - Client logs append across runs; the harness reads the section after the
   last `logfile opened` header for the per-client god-command check.
-- The matrix was launched at 2026-12-06 02:46 from a detached PowerShell
-  wrapper (PID in `%TEMP%\opencode\t72\matrix.pid`). If the session ends
-  before it finishes, re-run the same `tools\soak10.ps1` commands with
-  `-Resume`; `build\run\soak\results.txt` already contains every completed
-  PASS/FAIL and the per-map logs are not overwritten.
+- The matrix was launched at 2026-12-06 03:00 from a detached
+  `tools\soak10-matrix.ps1` (PID in `%TEMP%\opencode\t72\matrix.pid`). If the
+  session ends before it finishes, re-run the same script; it skips every
+  platform/map with a PASS at 20 minutes, and `build\run\soak\results.txt`
+  already contains every completed PASS/FAIL. Per-map server logs carry a UTC
+  suffix and are not overwritten by a rerun.

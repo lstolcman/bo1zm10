@@ -34,9 +34,10 @@ matrix is running detached; see `handoff.md` for the PID/log paths and
   SetObjectiveTextColors`), so `task8_zombies` counts are not available.
 
 Validation: Windows and Linux `zombie_theater` 10 players, 2 and 5 minutes: ten god-on lines,
-0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. Matrix rows
-are appended to `build\run\soak\results.txt`; the coordinator can resume the two
-`tools\soak10.ps1` commands with `-Resume` if the session ends.
+0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. The matrix
+is driven by `tools\soak10-matrix.ps1` (one map per child, 45-minute watchdog, resume by
+re-run); rows go to `build\run\soak\results.txt`, progress to
+`build\run\soak\matrix-status.txt`. If the session ends, re-run that script.
 
 ## 2026-12-03 — Issue #11 DONE — headed client load wedge in nvd3dum (static loading screen during a load)
 
