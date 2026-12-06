@@ -391,13 +391,21 @@ void __cdecl Cmd_God_f(gentity_s *ent)
     const char *v1; // eax
     const char *v2; // [esp+0h] [ebp-8h]
 
-    if ( CheatsOk(ent) )
+    // Task 72: a player who types /god before the first round spawn is already connected
+    // but has health 0, so CheatsOk fails and the command silently did nothing. Accept it
+    // for a connected client; ClientSpawn (g_client_mp.cpp) keeps the FL_GODMODE bit.
+    if ( CheatsOk(ent)
+        || ( g_cheats->current.enabled && ent->client && ent->client->sess.connected == CON_CONNECTED ) )
     {
         ent->flags ^= 1u;
         if ( (ent->flags & 1) != 0 )
             v2 = "GAME_GODMODE_ON";
         else
             v2 = "GAME_GODMODE_OFF";
+        // Task 72: server-side proof that a joined player's god command arrived and
+        // toggled FL_GODMODE (the client sees the GAME_GODMODE_ON echo below).
+        Com_Printf(16, "bo1_god: client %d %s flags 0x%x\n", ent - g_entities,
+            (ent->flags & 1) ? "on" : "off", ent->flags);
         v1 = va("%c \"%s\"", 101, v2);
         SV_GameSendServerCommand(ent - g_entities, SV_CMD_CAN_IGNORE, v1);
     }

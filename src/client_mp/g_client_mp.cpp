@@ -613,7 +613,10 @@ void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, const float 
     ent->takedamage = 0;
     G_SetClientContents(ent);
     ent->handler = 14;
-    ent->flags = 4096;
+    // Task 72: a /god typed before the first spawn sets FL_GODMODE while the client is
+    // connected; keep it when the spawn rebuilds the entity flags.
+    const int keepGod = ent->flags & 1;
+    ent->flags = 4096 | keepGod;
     ent->r.mins[0] = playerMins[0];
     ent->r.mins[1] = -15.0;
     ent->r.mins[2] = 0.0;
