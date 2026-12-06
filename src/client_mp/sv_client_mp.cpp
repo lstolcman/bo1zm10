@@ -520,6 +520,13 @@ void __cdecl SV_UploadStats(int clientNum)
 {
     client_t *client; // [esp+0h] [ebp-4h]
 
+    // Task 72: the dedicated build has no live layer, so dedicated_stubs.cpp defines
+    // xblive_wagermatch as a null pointer. Any client drop then faulted here
+    // (SV_UploadStats+0x... , exception 0xC0000005) and took the server down on the
+    // first disconnect or on quit. With no live service there is no stats endpoint:
+    // skip the upload exactly like a wager match does.
+    if ( !xblive_wagermatch || xblive_wagermatch->current.enabled )
+        return;
     client = &svs.clients[clientNum];
     if ( client->header.state >= 3 )
     {

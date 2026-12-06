@@ -1285,7 +1285,13 @@ void __cdecl SV_DropAllClients()
     while ( i < com_maxclients->current.integer )
     {
         if ( drop->header.state >= CS_CONNECTED )
-            SV_DropClient(drop, "EXE_DISCONNECTED", 1, !xblive_wagermatch->current.enabled);
+        {
+            // Task 72: the dedicated build has no live layer, so dedicated_stubs.cpp defines
+            // xblive_wagermatch as null. This dereference crashed every quit with a connected
+            // client (exception 0xC0000005 at SV_Shutdown+0x...); no wager match means writeStats.
+            const bool writeStats = !xblive_wagermatch || !xblive_wagermatch->current.enabled;
+            SV_DropClient(drop, "EXE_DISCONNECTED", 1, writeStats);
+        }
         ++i;
         ++drop;
     }
