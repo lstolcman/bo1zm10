@@ -41,6 +41,20 @@ matrix is running detached; see `handoff.md` for the PID/log paths and
   null-returning stub and `SP_light` crashed on asylum/sumpf map load
   (`0xC0000005` read at 0x8, crash reports 03:23:33/03:23:46). After the fix both
   maps load and pass a 2-player/1-minute run.
+- `8062eed` implements `CG_AllocAnimTree` (`MT_Alloc(size, 5, server)`) in
+  dedicated_stubs. `Com_XAnimCreateSmallTree` passed the null stub to
+  `XAnimCreateTree`, which memset a null tree; coast/temple/moon/zombietron and the
+  11-bit pentagon run crashed at map load. Coast/temple/moon now pass 2-player runs;
+  zombietron loads but only 6/10 clients stay connected (map-specific failure).
+- `a40c05c`/`ebf6473` are matrix-driver fixes: the driver now writes its own
+  `-ResultFile`, and the last result line wins. Two drivers accidentally overlapped
+  once (a failed Stop-Process left the 05:52 driver alive); the old
+  `build\run\soak\results.txt` is raw evidence, and the clean run uses
+  `build\run\soak\results-clean.txt` seeded with the six pre-overlap Windows PASSes.
+  Pentagon is a confirmed FAIL: 10-bit map load hits `G_Spawn: no free entities`
+  (955 live/1022, 175 `noclass`, 42 actor entities); the 11-bit extension loads but
+  pure clients need 11-bit parsing and the server then crashes in
+  `XAnimCreateTree`/`GScr_UseAnimTree` (crash report 05:44:31).
 
 Validation: Windows and Linux `zombie_theater` 10 players, 2 and 5 minutes: ten god-on lines,
 0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. The matrix

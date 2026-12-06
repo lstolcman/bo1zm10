@@ -132,6 +132,33 @@ The asserts stay in place; the math is now deterministic. Re-verified with
 the 10-player Linux run above: 0 asserts, 10 god-on lines, 0 deaths, stable
 RSS and a clean `quit`.
 
+## Pentagon: the recorded failing map
+
+`zombie_pentagon` (Five) does not load on the dedicated server with ten
+players. With the retail 10-bit entity numbers the map load stops at
+`G_Spawn: no free entities`: the census is 955 live entities, `num_entities`
+1022, 487 `script_brushmodel`, 95 `script_model`, 41 `trigger_use`,
+40 `info_volume`, 42 zombie actor entities and 175 `noclass` entities all at
+`48.2363 830.833 213.891`. The 10 extra player slots plus the map's entity
+lump do not fit under 1022.
+
+The port's `bo1_mod_maxactors` + `bo1_mod_netents` extension (11-bit entity
+numbers) makes the server load the map: `g_entNumBits 11`, 198 server-only
+entities. The pure clients then reject the gamestate with
+`CL_ParseGamestate: bad command byte 87` until the client's `g_entNumBits` is
+set in `CL_Init`; with that experiment the clients reached `CA_ACTIVE` and
+the round started, but the server then crashed at
+`XAnimCreateTree+0x61 <- Com_XAnimCreateSmallTree <- GScr_UseAnimTree`
+(crash report `20261206-054431`, level time 73 s, 2 players, `high=198`).
+Freeing the map's `light` entities on the dedicated server did not change
+the census (the 175 `noclass` entities are not lights). Pentagon is therefore
+recorded as FAIL on both attempts, never a false PASS; the exact server logs
+and crash report are kept in `%TEMP%\opencode\t72\windows\zombie_pentagon\`
+and `Documents\BO1Zombies\crashdumps\20261206-054431-fb9916c-dirty-server`.
+
+The rest of the matrix uses the retail 10-bit protocol and the pure clients;
+no 11-bit setting is left in the harness.
+
 ## Dedicated map-load fix (found by the matrix)
 
 `zombie_cod5_asylum` and `zombie_cod5_sumpf` crashed on the first matrix
@@ -147,6 +174,20 @@ is in `comWorld`, loaded by the shared `qcommon/com_bsp_load_obj.cpp`, so the
 accessors were moved to `qcommon/com_bsp.cpp`. After the fix, asylum and
 sumpf load and pass a 2-player/1-minute run (2 god-on lines, 0 deaths,
 0 asserts).
+
+The next matrix pass found the same class again on
+`zombie_coast`, `zombie_temple`, `zombie_moon` and `zombietron`: the server
+crashed at map load in
+`XAnimCreateTree+0x61 <- Com_XAnimCreateSmallTree <- GScr_UseAnimTree`
+(crash reports `20261206-061957/062010/062023`). `Com_XAnimCreateSmallTree`
+in `qcommon/common.cpp` passes `CG_AllocAnimTree`, which the dedicated build
+had stubbed to null; `XAnimCreateTree` then memset a null tree. The real body
+is `MT_Alloc(size, 5, SCRIPTINSTANCE_SERVER)`; it is now implemented in
+`dedicated_stubs.cpp` (with the `MT_Alloc` declaration). Coast, temple and
+moon then load and pass 2-player/1-minute runs with 0 deaths and 0 asserts;
+zombietron loads but its clients still exit during the lobby (6 of 10
+connected at best), which is recorded as a map-specific failure, not the
+animtree crash.
 
 ## Dedicated shutdown fix (found by the soak)
 
@@ -175,17 +216,17 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 
 | map | platform | lobby s | in-world min | max players | deaths | Com_ERROR | asserts | RSS start/end MB | verdict |
 |---|---|---|---|---|---|---|---|---|---|
-| zombie_cod5_prototype | windows | | | | | | | | |
-| zombie_cod5_asylum | windows | | | | | | | | |
-| zombie_cod5_sumpf | windows | | | | | | | | |
-| zombie_cod5_factory | windows | | | | | | | | |
-| zombie_theater | windows | | | | | | | | |
-| zombie_pentagon | windows | | | | | | | | |
-| zombie_cosmodrome | windows | | | | | | | | |
-| zombie_coast | windows | | | | | | | | |
-| zombie_temple | windows | | | | | | | | |
-| zombie_moon | windows | | | | | | | | |
-| zombietron | windows | | | | | | | | |
+| zombie_cod5_prototype | windows | 122 | 20.0 | 10 | 0 | 0 | 0 | 335.3/337.2 | PASS |
+| zombie_cod5_asylum | windows | 131 | 20.0 | 10 | 0 | 0 | 0 | 350.1/352.2 | PASS |
+| zombie_cod5_sumpf | windows | 131 | 20.0 | 10 | 0 | 0 | 0 | 377.0/378.9 | PASS |
+| zombie_cod5_factory | windows | 131 | 20.0 | 10 | 0 | 0 | 0 | 380.0/382.0 | PASS |
+| zombie_theater | windows | 135 | 20.0 | 10 | 0 | 0 | 0 | 380.6/382.8 | PASS |
+| zombie_pentagon | windows | - | - | - | - | 1 | 0 | - | FAIL: G_Spawn no free entities at map load |
+| zombie_cosmodrome | windows | 138 | 20.0 | 10 | 0 | 0 | 0 | 393.3/395.2 | PASS |
+| zombie_coast | windows | | | | | | | | running |
+| zombie_temple | windows | | | | | | | | queued |
+| zombie_moon | windows | | | | | | | | queued |
+| zombietron | windows | - | - | 6 | 0 | 0 | 0 | - | FAIL: 4 clients exited during the lobby |
 | zombie_cod5_prototype | linux | | | | | | | | |
 | zombie_cod5_asylum | linux | | | | | | | | |
 | zombie_cod5_sumpf | linux | | | | | | | | |
@@ -198,11 +239,17 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 | zombie_moon | linux | | | | | | | | |
 | zombietron | linux | | | | | | | | |
 
-The table is filled from `build\run\soak\results.txt` (only the
-`minutes=20` lines) when the detached matrix finishes. A run is PASS only if
-all ten slots have a god-on line before the clock starts, all ten status rows
-show score 500, no `bo1_death`/`task8_hurt alive -> 0` line appears, there is
-no `Com_ERROR`/crash, a final status answers, and the server exits 0.
+The authoritative file after the cleanup is
+`build\run\soak\results-clean.txt` (only the `minutes=20` lines). The older
+`build\run\soak\results.txt` is kept as raw evidence of the debugging runs;
+at one point two matrix drivers overlapped and some rows from that period are
+not trustworthy. `results-clean.txt` was seeded with the six Windows PASSes
+that predate the overlap (prototype, asylum, sumpf, factory, theater,
+cosmodrome; none of them calls the `UseAnimTree` path changed by the later
+`CG_AllocAnimTree` fix). A run is PASS only if all ten slots have a god-on
+line before the clock starts, all ten status rows show score 500, no
+`bo1_death`/`task8_hurt alive -> 0` line appears, there is no
+`Com_ERROR`/crash, a final status answers, and the server exits 0.
 
 ## Limitations
 

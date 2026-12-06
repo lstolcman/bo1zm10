@@ -11,7 +11,13 @@
   0 after), `c6f922e` (`tools\soak10.ps1`, `tools\wsl-soak-server.sh`, headless options),
   `f79e474` (`tools\soak10-matrix.ps1` per-map 45-min watchdog), `da775c4` (dedicated
   `Com_GetPrimaryLight` was a null stub; asylum/sumpf crashed in `SP_light` at map load,
-  crash reports 03:23:33/03:23:46, fixed).
+  crash reports 03:23:33/03:23:46, fixed), `8062eed` (dedicated `CG_AllocAnimTree` was a
+  null stub; coast/temple/moon/zombietron crashed in `XAnimCreateTree` at map load,
+  fixed), `a40c05c` (matrix driver writes its own results file), `ebf6473` (last result
+  wins). Known failures: Windows pentagon (`G_Spawn: no free entities` with 10 players;
+  11-bit loads but crashes in `XAnimCreateTree`/`GScr_UseAnimTree` with pure clients) and
+  Windows zombietron (only 6/10 clients stay connected in its custom mode). Authoritative
+  results are `build\run\soak\results-clean.txt`; `results.txt` is raw evidence.
   Windows and Linux `zombie_theater` 10-player runs: 10 god-on lines, 0 deaths, 0 asserts,
   clean `quit`. **The 22-run matrix is running detached** via
   `tools\soak10-matrix.ps1` (one map per child, 45-min watchdog): PID in

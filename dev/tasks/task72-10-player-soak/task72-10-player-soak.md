@@ -127,6 +127,10 @@ Task 72 becomes DONE only when every one of the 22 rows is a real PASS.
 - `f79e474` task72: add the per-map matrix watchdog driver
 - `da775c4` task72: give the dedicated build the real primary light accessors
   (asylum/sumpf `SP_light` map-load crash, crash reports 03:23:33/03:23:46)
+- `8062eed` task72: give the dedicated build the real `CG_AllocAnimTree`
+  (coast/temple/moon/zombietron `XAnimCreateTree` map-load crash)
+- `a40c05c` task72: make the matrix driver honor its own results file
+- `ebf6473` task72: let a later PASS supersede an earlier matrix FAIL
 
 ### Harness
 
@@ -161,8 +165,17 @@ lines, ten players at score 500, and 0 deaths.
 
 ### Matrix
 
-See `docs/task72-10-player-soak.md` for the live table. The detached driver
-is `tools\soak10-matrix.ps1` (PID in `%TEMP%\opencode\t72\matrix.pid`,
-progress `build\run\soak\matrix-status.txt`, log
-`%TEMP%\opencode\t72\matrix-host-out.log`). If the session ends, re-run the
-same script; it skips PASSes and writes FAIL only when a run really failed.
+See `docs/task72-10-player-soak.md` for the live table. The authoritative
+results are `build\run\soak\results-clean.txt`; the older `results.txt` is
+raw debugging evidence (two drivers overlapped once). The detached driver is
+`tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt` (PID
+in `%TEMP%\opencode\t72\matrix.pid`, progress
+`build\run\soak\matrix-status.txt`, log
+`%TEMP%\opencode\t72\matrix-clean-out.log`). If the session ends, re-run the
+same command; it skips PASSes and writes FAIL only when a run really failed.
+
+Known failing rows: Windows `zombie_pentagon` (`G_Spawn: no free entities`
+at map load; the 11-bit extension loads but crashes in `XAnimCreateTree` with
+pure clients) and Windows `zombietron` (only 6 of 10 clients stay connected;
+the map loads but its custom mode does not start a standard round). The
+Linux rows were still running when this note was written.
