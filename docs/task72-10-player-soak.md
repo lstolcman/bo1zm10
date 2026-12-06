@@ -1,0 +1,205 @@
+# Task 72 - 10-player soak on every map + NaN assert audit
+
+**Status: IN PROGRESS (2026-12-06).** The harness, the `/god` path, the
+dedicated shutdown fixes and the NaN mechanism are done and committed; the
+22-run matrix is running detached and its PASS/FAIL table is filled below as
+the runs finish. Task 72 is DONE only when all 22 rows are real PASSes.
+
+Branch `69-70-dedicated-server`, based on task 71 (`a1d8975`). Nothing is
+pushed.
+
+## What was asked
+
+Eleven maps from `dist\Server Host DEDICATED LAN.hta` on the Windows and the
+Linux dedicated server, 20 in-world minutes each, ten players who typed
+`/god` (with the slash), no player deaths, a healthy server after every run,
+and an audit of the non-fatal `dobj_skel`/`cm_trace` NaN asserts.
+
+## Harness
+
+`tools\soak10.ps1` (host side) plus `tools\wsl-soak-server.sh` (Linux run
+directory and server). The command used for the matrix:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10.ps1 `
+  -Platform windows -Maps <11 maps> -Minutes 20 -SampleSec 120 `
+  -LobbyTimeoutSec 900 -ClientStallSec 240 -ClientRetries 3
+# then the same with -Platform linux and the same -Resume-capable results file
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10.ps1 `
+  -Platform linux -Maps <11 maps> -Minutes 20 -SampleSec 120 `
+  -LobbyTimeoutSec 900 -ClientStallSec 240 -ClientRetries 3
+```
+
+The detached driver is `%TEMP%\opencode\t72\run-matrix.ps1`; it runs the two
+commands in that order and appends to `%TEMP%\opencode\t72\matrix-out.log`.
+The authoritative machine-readable results are
+`build\run\soak\results.txt` (`RESULT;platform=...;map=...;verdict=...;...`,
+one line per run; `-Resume` skips a platform/map that already has a PASS with
+at least the requested minutes and players). Per-map evidence is under
+`%TEMP%\opencode\t72\<platform>\<map>\` (`server-<utc>.log`, `summary.txt`,
+`samples.txt`, `harness.log`, client stdout/stderr) and the client run
+folders are `build\run\soak\<map>\<n>`.
+
+Server start: `bo1zombies_dedicated.exe` (Windows) or
+`~/build/bo1zm10-linux/bo1zombies_dedicated` (Linux) with
+`+set fs_b` / `+set fs_h` / `+set fs_cdpath`, `+set fs_mods "kbcoop
+task8shots"`, `+set sv_maxclients 10`, `+set net_port 29<map index>`,
+`+exec dedicated.cfg`, `+devmap <map>`, stdin from a pipe. The Windows
+server runs with the library's pre-existing asserts made non-fatal
+(`bo1_assert_nonfatal 1`); the Linux run script always did. Non-fatal mode
+logs every assert and continues like the retail NDEBUG build; **no assert is
+removed or silenced**, and the matrix records each site.
+
+Clients: ten staggered `tools\headless.ps1 -Client -PureClient` runs
+(`-BuildDir build-dist\Release`, `-FsMods "kbcoop task8shots"`,
+`-NetIp 0.0.0.0`, `-ClientMaxFps 12`, 640x480), each with a unique
+`+set name PlayerN`, `+set bo1_clientCommands "0:/god"` and
+`+connect <server>:<port>`.
+
+The in-world clock starts only after all of these are true:
+
+- the server status table lists `Player1` .. `Player10` with score 500
+  (spawned, not spectators);
+- the server log has one `bo1_god: client N on flags 0x...` line per active
+  slot (proof that `Cmd_God_f` ran for every player);
+- each client log has `bo1_clientCommands: ...; god`.
+
+`+set bo1_roundminplayers 10` is sent over the server console after the map
+is ready, because `common.cpp` registers that dvar after `+exec` has already
+run; the cfg value is silently too early. That engine gate holds round 1
+until all ten clients are in the level.
+
+## `/god` path
+
+The console strips one leading `/` or `\` before executing typed text
+(`src/client/cl_keys.cpp:519-522`). The scripted
+`bo1_clientCommands` -> `Cbuf_AddText` path did not; it now strips the same
+one character inside the existing headless-client guard
+(`src/win32/win_main.cpp`). The command is scheduled at 0 ms after
+`CA_ACTIVE` so the last joiner is protected before the first round frame:
+`Cmd_God_f` now accepts a connected, still pre-spawn client (health 0), and
+`ClientSpawn` keeps `ent->flags & 1` (`FL_GODMODE`) when it rebuilds the
+entity (`src/game_mp/g_cmds_mp.cpp`, `src/client_mp/g_client_mp.cpp`).
+`bo1_god: client N on flags 0x...` is the server-side proof line.
+
+## NaN assert audit
+
+### Reproduction (same map, same ten clients)
+
+| run | platform | duration | asserts | first sites |
+|---|---|---|---|---|
+| pre-fix | Windows | 5 min | **0** | none |
+| pre-fix | Linux | 5 min | **27,561** | 406/461/701 dobj_skel, 1939/1970 cm_trace |
+| pre-fix + `-mfpmath=sse` A/B | Linux | 2 min | **81,990** | same sites |
+| post-fix | Linux | 2 min | **0** | none |
+| post-fix | Windows | 2 min | **0** | none |
+
+Task 70's one-client Linux sample had 1,680 asserts in about 60 s, with the
+same messages (e.g. `dobj_skel.cpp(461): !IS_NAN((childMat->trans)...` and
+`cm_trace.cpp(1970): !IS_NAN(d1)`). The exact 5-minute pre-fix log is
+`%TEMP%\opencode\t72\linux\zombie_theater\server-20261206-011743.log`; the
+site totals were `cm_trace.cpp(1939)=2754`, `cm_trace.cpp(1970)=5508`,
+`dobj_skel.cpp(406)=5514`, `dobj_skel.cpp(461)=6433`,
+`dobj_skel.cpp(701)=7352`.
+
+### Mechanism
+
+`src/dedicated/dedicated_stubs.cpp` replaced `ConvertQuatToMat` with an empty
+stub. `dobj_skel.cpp` calls it from
+`MatrixTransformVectorQuatTransEquals` and then multiplies by the caller's
+3x3 `axis` stack array. With the stub the array was never written: on Linux
+the stack garbage contained a non-finite pattern, every affected bone
+transform became NaN, and the NaN propagated to `dobj_skel` 406/461/701 and
+`cm_trace` 1939/1970. On Windows the same uninitialised stack happened to
+hold finite values, so the same code was quiet.
+
+The x87/SSE A/B rules out the floating-point mode: SSE made the assert count
+worse (81,990 in 2 min), x87 kept the same sites. `-malign-double` and the
+`__thiscall` fixes from task 70 are not involved in this site.
+
+### Fix
+
+`ConvertQuatToMat` is implemented with the real quaternion-to-matrix body
+(including the original `com_math.h` NaN asserts) in the dedicated build.
+The asserts stay in place; the math is now deterministic. Re-verified with
+the 10-player Linux run above: 0 asserts, 10 god-on lines, 0 deaths, stable
+RSS and a clean `quit`.
+
+## Dedicated shutdown fix (found by the soak)
+
+`xblive_wagermatch` is null in the dedicated build (no `live_win.cpp`).
+`SV_DropAllClients` and `SV_UploadStats` dereferenced it, so the first client
+drop or `quit` with clients connected crashed with `0xC0000005` in
+`SV_Shutdown`/`SV_UploadStats` (exit code 3). Both now treat a missing dvar as
+"not a wager match"; a 2-client and a 10-client run now log the normal
+`Server Shutdown` and exit 0.
+
+## Validation before the matrix
+
+| run | map | platform | players | in-world | god | deaths | Com_ERROR | asserts | exit |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 min | zombie_theater | Windows | 10 | 2 min | 10 | 0 | 0 | 0 | 0 |
+| 5 min | zombie_theater | Windows | 10 | 5 min | 10 | 0 | 0 | 0 | 0 |
+| 2 min | zombie_theater | Linux | 10 | 2 min | 10 | 0 | 0 | 0 | 0 |
+| 5 min (pre-fix) | zombie_theater | Linux | 10 | 5 min | 10 | 0 | 0 | 27,561 | 0 |
+
+## Matrix
+
+`zombie_cod5_prototype`, `zombie_cod5_asylum`, `zombie_cod5_sumpf`,
+`zombie_cod5_factory`, `zombie_theater`, `zombie_pentagon`,
+`zombie_cosmodrome`, `zombie_coast`, `zombie_temple`, `zombie_moon`,
+`zombietron`; 20 in-world minutes each, 10 players.
+
+| map | platform | lobby s | in-world min | max players | deaths | Com_ERROR | asserts | RSS start/end MB | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| zombie_cod5_prototype | windows | | | | | | | | |
+| zombie_cod5_asylum | windows | | | | | | | | |
+| zombie_cod5_sumpf | windows | | | | | | | | |
+| zombie_cod5_factory | windows | | | | | | | | |
+| zombie_theater | windows | | | | | | | | |
+| zombie_pentagon | windows | | | | | | | | |
+| zombie_cosmodrome | windows | | | | | | | | |
+| zombie_coast | windows | | | | | | | | |
+| zombie_temple | windows | | | | | | | | |
+| zombie_moon | windows | | | | | | | | |
+| zombietron | windows | | | | | | | | |
+| zombie_cod5_prototype | linux | | | | | | | | |
+| zombie_cod5_asylum | linux | | | | | | | | |
+| zombie_cod5_sumpf | linux | | | | | | | | |
+| zombie_cod5_factory | linux | | | | | | | | |
+| zombie_theater | linux | | | | | | | | |
+| zombie_pentagon | linux | | | | | | | | |
+| zombie_cosmodrome | linux | | | | | | | | |
+| zombie_coast | linux | | | | | | | | |
+| zombie_temple | linux | | | | | | | | |
+| zombie_moon | linux | | | | | | | | |
+| zombietron | linux | | | | | | | | |
+
+The table is filled from `build\run\soak\results.txt` (only the
+`minutes=20` lines) when the detached matrix finishes. A run is PASS only if
+all ten slots have a god-on line before the clock starts, all ten status rows
+show score 500, no `bo1_death`/`task8_hurt alive -> 0` line appears, there is
+no `Com_ERROR`/crash, a final status answers, and the server exits 0.
+
+## Limitations
+
+- The task8shots GSC hook does not run on the dedicated server:
+  `_zombiemode_load.gsc:456 SetObjectiveTextColors` stops the map script after
+  the spawners are created, so `task8_zombies` never logs `ec`/`zt` and the
+  `bo1_strict_wait` branch is not available. The matrix uses the engine's
+  `bo1_roundminplayers` gate instead, and the zombie count is recorded as
+  "task8 n/a" (the zombies are active: the pre-fix Linux asserts and the
+  damage that killed six ungodded players in the first run prove it).
+- The Windows server runs with `bo1_assert_nonfatal 1` because the port's
+  decompiled asserts are fatal by default and the client-drop/GJK sites are
+  pre-existing; with the `ConvertQuatToMat` fix the 5-minute Windows run logs
+  zero asserts, so this is only a safety net.
+- The matrix is a wall-clock soak, not a protocol fuzz; 20 in-world minutes
+  per map after the ten-player lobby is the acceptance.
+- Client logs append across runs; the harness reads the section after the
+  last `logfile opened` header for the per-client god-command check.
+- The matrix was launched at 2026-12-06 02:46 from a detached PowerShell
+  wrapper (PID in `%TEMP%\opencode\t72\matrix.pid`). If the session ends
+  before it finishes, re-run the same `tools\soak10.ps1` commands with
+  `-Resume`; `build\run\soak\results.txt` already contains every completed
+  PASS/FAIL and the per-map logs are not overwritten.

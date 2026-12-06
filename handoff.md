@@ -2,6 +2,20 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-06, **Task 72 IN PROGRESS on branch `69-70-dedicated-server` (not pushed)** -
+  ten-player soak harness + NaN assert audit. Five commits: `231c431` (scripted `/` strip +
+  pure-client net_ip), `8855b47` (`/god` through spawn + server `bo1_god` proof),
+  `45b9945` (dedicated null-`xblive_wagermatch` crash on client drop/quit),
+  `f13ed3c` (dedicated `ConvertQuatToMat` was an empty stub; uninitialised axis made Linux
+  zombies emit 27,561 dobj_skel 406/461/701 + cm_trace 1939/1970 asserts in 5 min; fixed,
+  0 after), `c6f922e` (`tools\soak10.ps1`, `tools\wsl-soak-server.sh`, headless options).
+  Windows and Linux `zombie_theater` 10-player runs: 10 god-on lines, 0 deaths, 0 asserts,
+  clean `quit`. **The 22-run matrix is running detached**: wrapper PID in
+  `%TEMP%\opencode\t72\matrix.pid`, log `%TEMP%\opencode\t72\matrix-out.log`, results
+  `build\run\soak\results.txt`; resume with `tools\soak10.ps1 ... -Resume` (commands in
+  `docs/task72-10-player-soak.md`). Task 72 row is IN PROGRESS until all 22 maps PASS.
+  Branch `69-70-dedicated-server`; base task 71 `a1d8975`.
+
 - Updated: 2026-12-04, **Issue #23 DONE on branch `23-crash-upload-r2` (committed, not merged)** -
   Task 67 adds crash report upload through a Cloudflare Worker into R2. The local zip is named
   after its report folder. The headed client asks Yes/No and shows a painted progress window;

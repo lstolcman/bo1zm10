@@ -3,6 +3,41 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-12-06 - Task 72 IN PROGRESS - 10-player soak harness, `/god`, NaN audit, matrix
+
+Branch `69-70-dedicated-server` (base task 71 `a1d8975`), five commits, not pushed. The 22-run
+matrix is running detached; see `handoff.md` for the PID/log paths and
+`docs/task72-10-player-soak.md` for the live table.
+
+- `231c431` scripted `bo1_clientCommands` strips one leading `/` or `\` like the console
+  (`cl_keys.cpp:519-522`); a `bo1_pureclient` headless client keeps the caller's `net_ip`
+  instead of the forced 127.0.0.1 (WSL join failed with `Sys_SendPacket: WSAENETUNREACH`).
+- `8855b47` `Cmd_God_f` accepts a connected pre-spawn client (health 0) and `ClientSpawn`
+  keeps `FL_GODMODE`; `bo1_god: client N on flags 0x...` is the per-slot server proof.
+  Before this, 6 of 10 Linux players were downed before their command landed.
+- `45b9945` the dedicated build's null `xblive_wagermatch` (no `live_win.cpp`) was
+  dereferenced in `SV_DropAllClients`/`SV_UploadStats`; quit with clients crashed at
+  `SV_Shutdown+0x...` (0xC0000005, exit 3). Both now treat null as "not a wager match";
+  2- and 10-client runs exit 0.
+- `f13ed3c` the dedicated `ConvertQuatToMat` was an empty stub, so
+  `MatrixTransformVectorQuatTransEquals` used an uninitialised 3x3 stack axis. Linux stack
+  garbage was non-finite: 27,561 asserts in a 5-minute 10-player `zombie_theater`
+  (`dobj_skel 406/461/701`, `cm_trace 1939/1970`); Windows logged 0. `-mfpmath=sse` made it
+  worse (81,990 in 2 min), so x87/SSE was not the cause. Real quaternion-to-matrix body added
+  (asserts kept); Linux 2-minute rerun: 0 asserts.
+- `c6f922e` `tools\soak10.ps1` + `tools\wsl-soak-server.sh`; `tools\headless.ps1` gained
+  `-BuildDir`, `-FsMods`, `-NetIp`, `-PureClient`. The harness waits for ten status names,
+  ten god-on lines and ten score-500 rows, samples every 2 minutes, records a `RESULT` line
+  and supports `-Resume`. The round gate is the engine `bo1_roundminplayers 10`, sent over
+  the server console after the map is ready (the cfg runs before that dvar is registered).
+  The task8shots GSC hook does not run on the dedicated (`_zombiemode_load.gsc:456
+  SetObjectiveTextColors`), so `task8_zombies` counts are not available.
+
+Validation: Windows and Linux `zombie_theater` 10 players, 2 and 5 minutes: ten god-on lines,
+0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. Matrix rows
+are appended to `build\run\soak\results.txt`; the coordinator can resume the two
+`tools\soak10.ps1` commands with `-Resume` if the session ends.
+
 ## 2026-12-03 — Issue #11 DONE — headed client load wedge in nvd3dum (static loading screen during a load)
 
 `main` `b2cba54`, one commit, not pushed. Repro: 4 stalls in 5 headed two-client loads on a dedicated
