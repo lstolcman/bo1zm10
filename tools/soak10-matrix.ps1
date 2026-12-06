@@ -87,7 +87,7 @@ foreach ($platform in @('windows', 'linux')) {
         Write-Host ("MATRIX RUN {0} {1} at {2}" -f $platform, $map, (Get-Date).ToString('HH:mm:ss'))
         $hargs = '-NoProfile -ExecutionPolicy Bypass -File "' + $soak + '" -Platform ' + $platform +
             ' -Maps ' + $map + " -Minutes $Minutes -Players $Players -SampleSec 120 -LobbyTimeoutSec 900 " +
-            '-ClientStallSec 240 -ClientRetries 3 -Resume'
+            '-ClientStallSec 240 -ClientRetries 3 -Resume -ResultFile "' + $ResultFile + '"'
         $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $hargs -WorkingDirectory $repo `
             -RedirectStandardOutput $outLog -RedirectStandardError $errLog -WindowStyle Hidden -PassThru
         $limitMs = $PerMapTimeoutMin * 60 * 1000
