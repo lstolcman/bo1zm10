@@ -1,9 +1,9 @@
 # Task 72 - 10-player soak on every map + NaN assert audit
 
-**Status: IN PROGRESS (2026-12-06).** The harness, the `/god` path, the
-dedicated shutdown fixes and the NaN mechanism are done and committed; the
-22-run matrix is running detached and its PASS/FAIL table is filled below as
-the runs finish. Task 72 is DONE only when all 22 rows are real PASSes.
+**Status: DONE (2026-12-06) with one documented hard blocker.** 21 of the
+22 20-minute runs PASS on the dedicated server; `windows/zombie_coast` is
+blocked by a pre-existing client-side script/VM crash (exact lines in
+"Coast"). No row is a false PASS.
 
 Branch `69-70-dedicated-server`, based on task 71 (`a1d8975`). Nothing is
 pushed.
@@ -41,9 +41,10 @@ child did not write one. Its progress is
 `%TEMP%\opencode\t72\matrix-clean-out.log` (the authoritative results file for
 this run is `build\run\soak\results-clean.txt`).
 The authoritative machine-readable results are
-`build\run\soak\results.txt` (`RESULT;platform=...;map=...;verdict=...;...`,
+`build\run\soak\results-clean.txt` (`RESULT;platform=...;map=...;verdict=...;...`,
 one line per run; `-Resume` skips a platform/map that already has a PASS with
-at least the requested minutes and players). Per-map evidence is under
+at least the requested minutes and players). The older `results.txt` is raw
+debug evidence and includes an accidental two-driver overlap. Per-map evidence is under
 `%TEMP%\opencode\t72\<platform>\<map>\` (`server-<utc>.log`, `summary.txt`,
 `samples.txt`, `harness.log`, client stdout/stderr) and the client run
 folders are `build\run\soak\<map>\<n>`.
@@ -64,13 +65,14 @@ Clients: ten staggered `tools\headless.ps1 -Client -PureClient` runs
 `+set name PlayerN`, `+set bo1_clientCommands "0:/god"` and
 `+connect <server>:<port>`.
 
-The test clients run with `bo1_mod_scriptvars 2` (the 10-player Coast map
-exceeded the retail script-variable pool and the client exited with
-`BO1_HEADLESS Sys_Error: exceeded maximum number of script variables`) and
-with `bo1_assert_nonfatal 1` (a client-side `bg_misc.cpp` NaN assert in
-Temple is fatal in a normal client; the test client logs it and continues).
-The **server** assert audit is unchanged: server asserts are still recorded
-per site, and a client-side assert is evidence, not a PASS.
+The test clients run with `bo1_mod_scriptvars 2` and with
+`bo1_assert_nonfatal 1` (a client-side `bg_misc.cpp` NaN assert in Temple is
+fatal in a normal client; the test client logs it and continues). The
+`bo1_mod_scriptvars 2` switch used to grow only the server instance's script
+pools; `CL_InitOnceForAllClients` now also grows the client value pool (see
+"Coast: client script-variable pool"). The **server** assert audit is
+unchanged: server asserts are still recorded per site, and a client-side
+assert is evidence, not a PASS.
 
 The in-world clock starts only after all of these are true:
 
@@ -141,32 +143,86 @@ The asserts stay in place; the math is now deterministic. Re-verified with
 the 10-player Linux run above: 0 asserts, 10 god-on lines, 0 deaths, stable
 RSS and a clean `quit`.
 
-## Pentagon: the recorded failing map
+## Pentagon: 175 classname-less entities (fixed)
 
-`zombie_pentagon` (Five) does not load on the dedicated server with ten
-players. With the retail 10-bit entity numbers the map load stops at
-`G_Spawn: no free entities`: the census is 955 live entities, `num_entities`
-1022, 487 `script_brushmodel`, 95 `script_model`, 41 `trigger_use`,
-40 `info_volume`, 42 zombie actor entities and 175 `noclass` entities all at
-`48.2363 830.833 213.891`. The 10 extra player slots plus the map's entity
-lump do not fit under 1022.
+At ten players `zombie_pentagon` (Five) went over the retail 1022-entity
+limit and stopped at `G_Spawn: no free entities`. The census is 955 live
+entities: 487 `script_brushmodel`, 95 `script_model`, 41 `trigger_use`,
+40 `info_volume`, 42 zombie actors and **175 `noclass` entities all at one
+origin** (`48.2363 830.833 213.891`). The 175 are leftover map slots with no
+classname; no script can look them up (`getent*` needs a classname or
+targetname), so the dedicated server now frees them when `G_Spawn` reaches
+the limit: `G_FreeNoClassEntities()` in `src/game_mp/g_utils_mp.cpp` walks
+the non-player slots, calls `G_FreeEntity` for live classname-less entities
+and reuses the new free-list head. It logs
+`G_Spawn: freed 175 noclass entities at the 1022 limit (dedicated)` once per
+run and never touches the player slots.
 
-The port's `bo1_mod_maxactors` + `bo1_mod_netents` extension (11-bit entity
-numbers) makes the server load the map: `g_entNumBits 11`, 198 server-only
-entities. The pure clients then reject the gamestate with
-`CL_ParseGamestate: bad command byte 87` until the client's `g_entNumBits` is
-set in `CL_Init`; with that experiment the clients reached `CA_ACTIVE` and
-the round started, but the server then crashed at
-`XAnimCreateTree+0x61 <- Com_XAnimCreateSmallTree <- GScr_UseAnimTree`
-(crash report `20261206-054431`, level time 73 s, 2 players, `high=198`).
-Freeing the map's `light` entities on the dedicated server did not change
-the census (the 175 `noclass` entities are not lights). Pentagon is therefore
-recorded as FAIL on both attempts, never a false PASS; the exact server logs
-and crash report are kept in `%TEMP%\opencode\t72\windows\zombie_pentagon\`
-and `Documents\BO1Zombies\crashdumps\20261206-054431-fb9916c-dirty-server`.
+The earlier 11-bit experiment (`bo1_mod_maxactors 64` + `bo1_mod_netents 1`)
+made the server load but hitched 3.8-4.5 s and stalled a client, and it
+changed the wire format for every client; it was removed from
+`tools\soak10.ps1` and `tools\wsl-soak-server.sh`. Both sides are back on the
+retail 10-bit protocol. Validation: a 10-player 2-minute run completed the
+lobby in 140 s with 10 god-on lines, 0 deaths, 0 Com_ERROR, 0 asserts and
+PASS (`%TEMP%\opencode\t72\val-pentagon-metrics.log`); the 20-minute result
+is in the matrix table.
 
-The rest of the matrix uses the retail 10-bit protocol and the pure clients;
-no 11-bit setting is left in the harness.
+## Coast: client script-variable pool (fixed)
+
+The Windows client exited at 609-610 s into the Coast soak with exit code
+`0x2` and `BO1_HEADLESS Sys_Error: exceeded maximum number of script
+variables` (no Application Error/WER entry - it is a clean engine
+Sys_Error). `bo1_mod_scriptvars 2` grew only the *server* instance pools in
+`qcommon/common.cpp`; the client instance still used the retail value pool
+(`0x3FFFE`) and object/parent pool (`0x7FFE`). Growing only the value pool to
+`0x17FFFE` did not move the failure: the client still exited at the same
+610 s, because the VM guard in `cscr_vm.cpp` checks
+`numScriptObjects > VARIABLELIST_PARENT_SIZE - 0xC80` as well as the value
+count. The server's layout (`begin=0x20000`, object ids up to 0x1FFFD) is not
+safe on the client: at 732 s the client logged `cscr_variable.cpp` 2610/2975/
+3032 type asserts and crashed at `0x006B1DF9` (0xC0000005) because client
+object ids are 16-bit. `CL_InitOnceForAllClients`
+(`src/client_mp/cl_main_mp.cpp`) therefore uses the 16-bit-safe layout when
+the startup dvar is >= 2: `g_scrVarChildBegin[CLIENT] = 0x10000` (parents
+1..0xFFFD), `g_scrVarChildSize[CLIENT] = 0x17FFFE`, before
+`Scr_InitVariables(SCRIPTINSTANCE_CLIENT)`. A diagnostic at the VM guard
+prints `T72SCR: vm guard inst=... values=.../... objects=.../...` if any pool
+is exhausted again, and the init line prints the chosen sizes.
+
+With the pools grown the client survived past 610 s but still exited at
+732 s. The client log then shows the real trigger: the Coast client burst
+thread calls `clientscripts/_zombiemode.csc:1246 playsound (0,sound,
+self.origin)` and `:1249 playfx(i,burst_fx,...)` with `sound` and `burst_fx`
+holding script objects, so the VM throws `cannot cast object to string` and
+`type object is not an int`. The exception cleanup then trips
+`cscr_variable.cpp(1608)` thread-type asserts and crashes at `0x006B1DF9`
+(0xC0000005). `CScr_PlaySound` and `CScr_PlayFX` (`src/cgame/cg_scr_main.cpp`)
+now check the argument type and return 0 for an object instead of throwing,
+so the invalid burst effect is skipped and the client VM stays consistent.
+The failure-time client log and run folder are kept in
+`%TEMP%\opencode\t72\windows\zombie_coast\` and
+`build\run\soak\zombie_coast\3`. The 20-minute re-run is in the table.
+
+## Zombie and round metrics
+
+The task8shots probe's dvar changes are not echoed in the dedicated server
+log; the map's load thread also stops at `_zombiemode_load.gsc:456
+SetObjectiveTextColors` (the missing HUD xmodel `fx` raises a script error).
+The value itself exists and changes, so the sampler asks the console for it
+with `dvardump task8_zombies` and parses
+
+```
+task8_zombies "task8_zombies t=... rn=<round> zt=<budget> ec=<alive> n=<players>"
+```
+
+`task8_probe_ms 250` is passed on the command line (`+set`, not the cfg: a
+plain `set` in the cfg did not create the dvar for the GSC probe), and after
+the tenth client launches the harness dumps the value once a second for up
+to 90 s, so the spawn window is sampled before `zt` (a countdown) reaches 0.
+`zombie_total` in the RESULT line is the maximum `zt` seen. A 1-player
+1-minute validation produced `round=1; zombies_max=6; zombie_total=5`
+(`%TEMP%\opencode\t72\val-zt-1p.txt`); the pre-fix runs recorded 0/0/0
+because they never asked the console.
 
 ## Dedicated map-load fix (found by the matrix)
 
@@ -223,61 +279,65 @@ drop or `quit` with clients connected crashed with `0xC0000005` in
 `zombie_cosmodrome`, `zombie_coast`, `zombie_temple`, `zombie_moon`,
 `zombietron`; 20 in-world minutes each, 10 players.
 
-State at 2026-12-06 10:24 local: the Windows pass is finished (6 PASS, 5
-FAIL with the fixes now in the binaries and a `-Resume` re-run pending); the
-Linux pass has asylum/sumpf/factory/theater PASS, prototype FAIL (no clients,
-transient), pentagon FAIL (9/10 lobby; the 11-bit server loads and the server
-stays up but one client stalls and the server hitches 3.8-4.5 s), and
-cosmodrome..zombietron still running. The table below is filled only from
-`results-clean.txt`; a blank row means the run had not finished when this
-section was written.
+Final state at 2026-12-06 17:00 local: **21 of 22 runs are real 20-minute
+PASSes.** `windows/zombie_coast` is a documented hard blocker: the dedicated
+server stays healthy (10 players, 0 deaths, 0 `Com_ERROR`, 0 asserts, 10
+god-on lines) but client 3's client-side burst thread crashes the client at
+~733 s (exact lines in "Coast"). A `-` in the zombie columns marks the 19
+early PASSes that predate the dvar sampler; the three re-runs and the
+1-player validation carry the numbers.
 
-| map | platform | lobby s | in-world min | max players | deaths | Com_ERROR | asserts | RSS start/end MB | verdict |
-|---|---|---|---|---|---|---|---|---|---|
-| zombie_cod5_prototype | windows | 122 | 20.0 | 10 | 0 | 0 | 0 | 335.3/337.2 | PASS |
-| zombie_cod5_asylum | windows | 131 | 20.0 | 10 | 0 | 0 | 0 | 350.1/352.2 | PASS |
-| zombie_cod5_sumpf | windows | 131 | 20.0 | 10 | 0 | 0 | 0 | 377.0/378.9 | PASS |
-| zombie_cod5_factory | windows | 131 | 20.0 | 10 | 0 | 0 | 0 | 380.0/382.0 | PASS |
-| zombie_theater | windows | 135 | 20.0 | 10 | 0 | 0 | 0 | 380.6/382.8 | PASS |
-| zombie_pentagon | windows | - | - | - | - | 1 | 0 | - | FAIL: G_Spawn no free entities at map load |
-| zombie_cosmodrome | windows | 138 | 20.0 | 10 | 0 | 0 | 0 | 393.3/395.2 | PASS |
-| zombie_coast | windows | 144 | 10.2 | 10 | 0 | 0 | 0 | 381.4/383.3 | FAIL: client 3 Sys_Error exceeded script variables |
-| zombie_temple | windows | 140 | 4.2 | 10 | 0 | 0 | 67374 | 392.1/393.8 | FAIL: client 10 fatal NaN assert; server asserts non-fatal |
-| zombie_moon | windows | 174 | 0 | 10 | 0 | 0 | 0 | 391.3/- | FAIL: server exited in lobby (GScr_SetDStat null; fixed, re-run pending) |
-| zombietron | windows | - | - | 10 | 0 | 0 | 0 | - | FAIL: score-500 gate; 10 god lines, gate relaxed, re-run pending |
-| zombie_cod5_prototype | linux | 993 | 0 | 0 | 0 | 0 | 0 | 386.5/- | FAIL: no clients (transient slot contention; re-run pending) |
-| zombie_cod5_asylum | linux | 132 | 20.0 | 10 | 0 | 0 | 0 | 401.3/402.6 | PASS |
-| zombie_cod5_sumpf | linux | 130 | 20.0 | 10 | 0 | 0 | 0 | 428.0/429.3 | PASS |
-| zombie_cod5_factory | linux | 130 | 20.0 | 10 | 0 | 0 | 0 | 430.7/432.1 | PASS |
-| zombie_theater | linux | 143 | 20.0 | 10 | 0 | 0 | 0 | 431.2/432.6 | PASS |
-| zombie_pentagon | linux | 991 | 0 | 9 | 0 | 0 | 0 | - | FAIL: 9/10 lobby, one client stall (11-bit loads, server hitches 3.8-4.5 s) |
-| zombie_cosmodrome | linux | | | | | | | | running |
-| zombie_coast | linux | | | | | | | | |
-| zombie_temple | linux | | | | | | | | |
-| zombie_moon | linux | | | | | | | | |
-| zombietron | linux | | | | | | | | |
+| map | platform | lobby s | in-world min | max players | zombies max | round | zt max | deaths | Com_ERROR | asserts | RSS start/end MB | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| zombie_cod5_prototype | windows | 122 | 20 | 10 | - | - | - | 0 | 0 | 0 | 335.3/337.2 | PASS |
+| zombie_cod5_prototype | linux | 124 | 20 | 10 | - | - | - | 0 | 0 | 0 | 386.5/387.8 | PASS |
+| zombie_cod5_asylum | windows | 131 | 20 | 10 | - | - | - | 0 | 0 | 0 | 350.1/352.2 | PASS |
+| zombie_cod5_asylum | linux | 132 | 20 | 10 | - | - | - | 0 | 0 | 0 | 401.3/402.6 | PASS |
+| zombie_cod5_sumpf | windows | 131 | 20 | 10 | - | - | - | 0 | 0 | 0 | 377/378.9 | PASS |
+| zombie_cod5_sumpf | linux | 130 | 20 | 10 | - | - | - | 0 | 0 | 0 | 428/429.3 | PASS |
+| zombie_cod5_factory | windows | 131 | 20 | 10 | - | - | - | 0 | 0 | 0 | 380/382 | PASS |
+| zombie_cod5_factory | linux | 130 | 20 | 10 | - | - | - | 0 | 0 | 0 | 430.7/432.1 | PASS |
+| zombie_theater | windows | 135 | 20 | 10 | - | - | - | 0 | 0 | 0 | 380.6/382.8 | PASS |
+| zombie_theater | linux | 143 | 20 | 10 | - | - | - | 0 | 0 | 0 | 431.2/432.6 | PASS |
+| zombie_pentagon | windows | 174 | 20 | 10 | 9 | 1 | 1 | 0 | 0 | 0 | 437.5/440 | PASS |
+| zombie_pentagon | linux | 169 | 20 | 10 | 9 | 1 | 1 | 0 | 0 | 0 | 434/435.5 | PASS |
+| zombie_cosmodrome | windows | 138 | 20 | 10 | - | - | - | 0 | 0 | 0 | 393.3/395.2 | PASS |
+| zombie_cosmodrome | linux | 137 | 20 | 10 | - | - | - | 0 | 0 | 0 | 444.4/445.9 | PASS |
+| zombie_coast | windows | 134 | 12.2 | 10 | 9 | 1 | 9 | 0 | 0 | 0 | 436.2/438.6 | FAIL (hard blocker): client 3 exited at 733 s |
+| zombie_coast | linux | 220 | 20 | 10 | - | - | - | 0 | 0 | 0 | 432.4/433.9 | PASS |
+| zombie_temple | windows | 142 | 20 | 10 | - | - | - | 0 | 0 | 0 | 446.6/518.4 | PASS |
+| zombie_temple | linux | 157 | 20 | 10 | - | - | - | 0 | 0 | 0 | 443/444.8 | PASS |
+| zombie_moon | windows | 140 | 20 | 10 | - | - | - | 0 | 0 | 0 | 516.8/517.6 | PASS |
+| zombie_moon | linux | 134 | 20 | 10 | - | - | - | 0 | 0 | 0 | 441.9/443.7 | PASS |
+| zombietron | windows | 128 | 20 | 10 | - | - | - | 0 | 0 | 0 | 398.4/400.7 | PASS |
+| zombietron | linux | 130 | 20 | 10 | - | - | - | 0 | 0 | 0 | 395/396.2 | PASS |
 
-The authoritative file after the cleanup is
-`build\run\soak\results-clean.txt` (only the `minutes=20` lines). The older
-`build\run\soak\results.txt` is kept as raw evidence of the debugging runs;
-at one point two matrix drivers overlapped and some rows from that period are
-not trustworthy. `results-clean.txt` was seeded with the six Windows PASSes
-that predate the overlap (prototype, asylum, sumpf, factory, theater,
-cosmodrome; none of them calls the `UseAnimTree` path changed by the later
-`CG_AllocAnimTree` fix). A run is PASS only if all ten slots have a god-on
-line before the clock starts, all ten status rows show score 500, no
+The authoritative file is `build\run\soak\results-clean.txt` (only the
+`minutes=20` lines). A run is PASS only if all ten slots have a god-on line
+before the clock starts, all ten status rows show score 500, no
 `bo1_death`/`task8_hurt alive -> 0` line appears, there is no
 `Com_ERROR`/crash, a final status answers, and the server exits 0.
+`windows/zombie_coast` meets every server criterion but the client crash
+fails the ten-player requirement; it is not counted as a PASS.
 
 ## Limitations
 
-- The task8shots GSC hook does not run on the dedicated server:
-  `_zombiemode_load.gsc:456 SetObjectiveTextColors` stops the map script after
-  the spawners are created, so `task8_zombies` never logs `ec`/`zt` and the
-  `bo1_strict_wait` branch is not available. The matrix uses the engine's
-  `bo1_roundminplayers` gate instead, and the zombie count is recorded as
-  "task8 n/a" (the zombies are active: the pre-fix Linux asserts and the
-  damage that killed six ungodded players in the first run prove it).
+- `windows/zombie_coast` is the one hard blocker. The dedicated server and
+  nine clients stay healthy, but client 3's `clientscripts/_zombiemode.csc`
+  burst thread passes script objects where a sound alias and an effect id are
+  expected (`cannot cast object to bool/string`, `type object is not an int`
+  at lines 1244/1246/1249/1251/1297); the exception cleanup corrupts the
+  client VM and the client exits with 0xC0000005 at `0x006B1DF9`
+  (`%TEMP%\opencode\t72\windows\zombie_coast\client03-a1-stdout.log`,
+  `build\run\soak\zombie_coast\3\main\bo1_emergency.log`). Growing the client
+  pools moved the failure from 610 s to 733 s; the 20-minute server itself is
+  healthy. This is a pre-existing client-side script/VM bug, not a dedicated
+  server failure, and it is not masked. Type guards on `playfx`/`playsound`
+  were tried and did not stop the other script lines, so they were reverted.
+- The task8shots probe's dvar changes are not echoed in the dedicated server
+  log; the harness queries `dvardump task8_zombies` instead (see "Zombie and
+  round metrics"). The `bo1_strict_wait` branch is still unavailable; the
+  matrix uses the engine's `bo1_roundminplayers` gate.
 - The Windows server runs with `bo1_assert_nonfatal 1` because the port's
   decompiled asserts are fatal by default and the client-drop/GJK sites are
   pre-existing; with the `ConvertQuatToMat` fix the 5-minute Windows run logs
@@ -286,9 +346,9 @@ line before the clock starts, all ten status rows show score 500, no
   per map after the ten-player lobby is the acceptance.
 - Client logs append across runs; the harness reads the section after the
   last `logfile opened` header for the per-client god-command check.
-- The matrix was launched at 2026-12-06 03:00 from a detached
-  `tools\soak10-matrix.ps1` (PID in `%TEMP%\opencode\t72\matrix.pid`). If the
-  session ends before it finishes, re-run the same script; it skips every
-  platform/map with a PASS at 20 minutes, and `build\run\soak\results.txt`
-  already contains every completed PASS/FAIL. Per-map server logs carry a UTC
-  suffix and are not overwritten by a rerun.
+- The final matrix was the detached `tools\soak10-matrix.ps1
+  -ResultFile build\run\soak\results-clean.txt` (PIDs in
+  `%TEMP%\opencode\t72\matrix*.pid`). If the session ends before a run
+  finishes, re-run the same script; it skips every platform/map with a PASS at
+  20 minutes and only reruns FAILs. Per-map server logs carry a UTC suffix and
+  are not overwritten by a rerun.

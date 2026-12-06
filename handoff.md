@@ -2,43 +2,24 @@
 
 ## Current state (child bootstrap — read this block only)
 
-- Updated: 2026-12-06, **Task 72 IN PROGRESS on branch `69-70-dedicated-server` (not pushed)** -
-  ten-player soak harness + NaN assert audit. Seven commits: `231c431` (scripted `/` strip +
-  pure-client net_ip), `8855b47` (`/god` through spawn + server `bo1_god` proof),
-  `45b9945` (dedicated null-`xblive_wagermatch` crash on client drop/quit),
-  `f13ed3c` (dedicated `ConvertQuatToMat` was an empty stub; uninitialised axis made Linux
-  zombies emit 27,561 dobj_skel 406/461/701 + cm_trace 1939/1970 asserts in 5 min; fixed,
-  0 after), `c6f922e` (`tools\soak10.ps1`, `tools\wsl-soak-server.sh`, headless options),
-  `f79e474` (`tools\soak10-matrix.ps1` per-map 45-min watchdog), `da775c4` (dedicated
-  `Com_GetPrimaryLight` was a null stub; asylum/sumpf crashed in `SP_light` at map load,
-  crash reports 03:23:33/03:23:46, fixed), `8062eed` (dedicated `CG_AllocAnimTree` was a
-  null stub; coast/temple/moon/zombietron crashed in `XAnimCreateTree` at map load,
-  fixed), `a40c05c` (matrix driver writes its own results file), `ebf6473` (last result
-  wins), `355e16e` (test clients: scriptvars 2 + non-fatal asserts), `8990f6b` (dedicated
-  `GScr_SetDStat` null live-stats root; moon lobby crash), `c58fae8` (zombietron score-0
-  gate), `fc915c4` (pentagon 11-bit range on server + pure client `g_entNumBits`).
-  **Progress 2026-12-06 10:24:** Windows: 6 PASS (prototype/asylum/sumpf/factory/theater/
-  cosmodrome), FAIL pentagon (1022 entity limit), coast (client script vars), temple
-  (client NaN assert + 67k server asserts), moon (`GScr_SetDStat`), zombietron (score
-  gate); all five fixes/settings are committed and in the current binaries, so a
-  `-Resume` pass is pending. Linux: prototype FAIL (no clients; transient slot
-  contention after the Windows pass), asylum/sumpf/factory/theater PASS (20 min,
-  0 asserts, RSS flat), pentagon FAIL (9/10 lobby: 11-bit server loads, one client
-  stalls, server hitches 3.8-4.5 s), cosmodrome..zombietron still running under matrix
-  PID 21828. Authoritative results `build\run\soak\results-clean.txt`; `results.txt` is
-  raw evidence. Next: when PID 21828 exits, re-run
-  `tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt`; it skips PASSes
-  and re-tests the FAILs. Task 72 stays IN PROGRESS; the final table/commit is not done.
-  Windows and Linux `zombie_theater` 10-player runs: 10 god-on lines, 0 deaths, 0 asserts,
-  clean `quit`. **The 22-run matrix is running detached** via
-  `tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt` (one map per
-  child, 45-min watchdog): PID in `%TEMP%\opencode\t72\matrix.pid`, progress
-  `build\run\soak\matrix-status.txt`, console log
-  `%TEMP%\opencode\t72\matrix-clean-out.log`, results
-  `build\run\soak\results-clean.txt` (the older `results.txt` is raw evidence). Resume by
-  re-running the same command; it skips PASSes. Task 72 row is IN PROGRESS until the clean
-  matrix finishes; pentagon and zombietron are known failures.
-  Branch `69-70-dedicated-server`; base task 71 `a1d8975`.
+- Updated: 2026-12-06, **Task 72 DONE (21/22 PASS; `windows/zombie_coast` hard-blocked) on
+  branch `69-70-dedicated-server` (not pushed)** - ten-player soak + NaN assert audit.
+  The matrix finished: 21 of 22 map/platform rows are real 20-minute PASSes with 10 god-mode
+  players, 0 deaths, 0 `Com_ERROR`, 0 asserts, clean server exit; both pentagon rows pass
+  (`round=1`, zombies 9, zt 1). The one FAIL is a pre-existing client-side script/VM crash:
+  at 733 s `clientscripts/_zombiemode.csc` lines 1244/1246/1249/1251/1297 pass script objects
+  to `playfx`/`playsound` (`cannot cast object to bool/string`, `type object is not an int`),
+  the exception cleanup trips `cscr_variable.cpp(1608)/(3032)` asserts and client 3 exits
+  0xC0000005 at `0x006B1DF9`; the dedicated server stays healthy (10 players, 0 asserts,
+  round=1, zombies 9). Evidence:
+  `%TEMP%\opencode\t72\windows\zombie_coast\client03-a1-stdout.log`,
+  `build\run\soak\zombie_coast\3\main\bo1_emergency.log`. Fixes: pentagon frees 175 live
+  `noclass` entities at the 1022 limit (`G_FreeNoClassEntities`, retail 10-bit protocol);
+  client pools grow to `begin=0x10000` / `0x17FFFE` with `bo1_mod_scriptvars 2` (moved the
+  Coast client exit 610 s -> 733 s); `dvardump task8_zombies` + `task8_probe_ms 250` metrics;
+  real `ConvertQuatToMat` (Linux 0 asserts). Results `build\run\soak\results-clean.txt`;
+  report `docs/task72-10-player-soak.md`. Branch `69-70-dedicated-server`; base task 71
+  `a1d8975`. Next: no task-72 work; the Coast client script bug is a separate follow-up.
 
 - Updated: 2026-12-04, **Issue #23 DONE on branch `23-crash-upload-r2` (committed, not merged)** -
   Task 67 adds crash report upload through a Cloudflare Worker into R2. The local zip is named

@@ -2161,6 +2161,8 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
                 g_scrVarChildSize[SCRIPTINSTANCE_SERVER] = 0x17FFFE; // hash % 0x17FFFD
             g_xAnimInfoCount = XANIM_INFO_MAX; // anim info pool 4096 -> 16384 (XAnimInit below, and again at restart)
         }
+        Com_Printf(24, "T72SCR: server init dvar=%d childSize=%u begin=%u\n",
+            modScriptVars, g_scrVarChildSize[SCRIPTINSTANCE_SERVER], g_scrVarChildBegin[SCRIPTINSTANCE_SERVER]);
         // mod (L43): read by Scr_ModPatchSource (cscr_parser.cpp) when a server script file is loaded
         _Dvar_RegisterInt("bo1_mod_scriptperf", 0, 0, 1, 0,
             "mod: rewrite Five's O(n^2) script loops (get_enemy_count, find_flesh's crowd count) to natives with the same result");

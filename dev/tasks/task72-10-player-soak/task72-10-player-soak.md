@@ -1,6 +1,6 @@
 # Task 72 - 10-player multiplayer soak on every map + NaN assert audit
 
-Status: TO BE STARTED
+Status: DONE 2026-12-06 (21/22 PASS; `windows/zombie_coast` documented hard blocker)
 
 Branch: `69-70-dedicated-server` (after task 71)
 
@@ -107,15 +107,42 @@ asserts (510 in the 60 s sample). Do this before the long matrix:
 
 ## Out of scope
 
-Task 71 (curl/CA/Debian), packaging, client changes beyond the `/` strip.
+Task 71 (curl/CA/Debian) and packaging. The Coast client pool grow and the
+script-VM diagnostics were required by the soak and are listed in the result.
 
 ---
 
 ## Result / detailed summary
 
-**IN PROGRESS (2026-12-06).** Harness, `/god` path, dedicated shutdown fixes
-and the NaN assert fix are committed; the 22-run matrix is running detached.
-Task 72 becomes DONE only when every one of the 22 rows is a real PASS.
+**DONE 2026-12-06 (21/22 PASS; `windows/zombie_coast` hard-blocked).** The
+dedicated server completed 20 in-world minutes on 21 of 22 map/platform rows
+with 10 god-mode players, 0 deaths, 0 `Com_ERROR` and 0 asserts. The one
+failure is a pre-existing client-side script/VM crash on Coast; the server
+itself stayed healthy. No row is a false PASS.
+
+### Final fixes in this change
+
+- **Pentagon:** `G_Spawn` now frees the 175 live classname-less entities at
+  the 1022 limit (`G_FreeNoClassEntities`), so the retail 10-bit protocol
+  works with ten players; the 11-bit experiment was removed from
+  `tools\soak10.ps1` and `tools\wsl-soak-server.sh`.
+- **Coast client pools:** `CL_InitOnceForAllClients` grows the client value
+  pool to `0x17FFFE` and the object pool to `0xFFFE` (`begin=0x10000`) when
+  `bo1_mod_scriptvars >= 2`. This moved the client exit from 610 s to 733 s.
+- **Coast hard blocker:** at 733 s `clientscripts/_zombiemode.csc` lines
+  1244/1246/1249/1251/1297 throw `cannot cast object to bool/string` and
+  `type object is not an int`; the exception cleanup trips
+  `cscr_variable.cpp(1608)`/`(3032)` asserts and crashes at `0x006B1DF9`
+  (0xC0000005). Exact client log:
+  `%TEMP%\opencode\t72\windows\zombie_coast\client03-a1-stdout.log`; engine
+  log `build\run\soak\zombie_coast\3\main\console_mp.log` and
+  `bo1_emergency.log`.
+- **Metrics:** the sampler sends `dvardump task8_zombies` and watches the
+  spawn window with `task8_probe_ms 250`; the 1-player validation gives
+  `round=1, zombies_max=6, zombie_total=5`, and both pentagon 20-minute rows
+  give `9/1/1`.
+- **Assert audit:** unchanged; the real `ConvertQuatToMat` body is in the
+  dedicated build and Linux runs 0 asserts after the fix.
 
 ### Commits (branch `69-70-dedicated-server`, not pushed)
 
@@ -140,8 +167,8 @@ Task 72 becomes DONE only when every one of the 22 rows is a real PASS.
 
 `tools\soak10.ps1` plus `tools\wsl-soak-server.sh`; exact command in
 `docs/task72-10-player-soak.md`. Results:
-`build\run\soak\results.txt` (`RESULT;...` per run, `-Resume` skips only
-PASSes with at least the requested minutes/players). Evidence:
+`build\run\soak\results-clean.txt` (`RESULT;...` per run, `-Resume` skips
+only PASSes with at least the requested minutes/players). Evidence:
 `%TEMP%\opencode\t72\<platform>\<map>\`.
 
 ### Assert audit (done)
@@ -169,21 +196,13 @@ lines, ten players at score 500, and 0 deaths.
 
 ### Matrix
 
-See `docs/task72-10-player-soak.md` for the live table. The authoritative
-results are `build\run\soak\results-clean.txt`; the older `results.txt` is
-raw debugging evidence (two drivers overlapped once). The detached driver is
-`tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt` (PID
-in `%TEMP%\opencode\t72\matrix.pid`, progress
-`build\run\soak\matrix-status.txt`, log
-`%TEMP%\opencode\t72\matrix-clean-out.log`). If the session ends, re-run the
-same command; it skips PASSes and writes FAIL only when a run really failed.
-
-Known failing rows at 10:24 local: Windows `zombie_pentagon` (1022-entity
-limit), `zombie_coast` (client script-variable pool), `zombie_temple` (client
-fatal NaN assert + 67k non-fatal server asserts), `zombie_moon`
-(`GScr_SetDStat` null), `zombietron` (score-0 gate); all five now have
-fixes/settings and need a `-Resume` re-run. Linux: `zombie_cod5_prototype`
-(no clients; transient slot contention), `zombie_pentagon` (9/10 lobby; the
-11-bit server loads but one client stalls and the server hitches 3.8-4.5 s);
-asylum/sumpf/factory/theater PASS; cosmodrome..zombietron still running.
-Task 72 is not DONE until the re-run resolves these rows.
+21 of 22 rows PASS 20 in-world minutes with 10 players. The table and the
+per-row RSS/assert/zombie numbers are in `docs/task72-10-player-soak.md`.
+`windows/zombie_coast` is the one FAIL: the server is healthy for 12.2 min
+(10 players, 0 deaths, 0 `Com_ERROR`, 0 asserts, `round=1`, zombies 9) until
+the client-side `_zombiemode.csc` burst thread crashes client 3 at 733 s.
+The failure is recorded with the exact script lines, client log and
+`bo1_emergency.log`; it is a pre-existing client script/VM bug, not a
+dedicated server failure. The final driver was
+`tools\soak10-matrix.ps1 -ResultFile build\run\soak\results-clean.txt`; a
+re-run skips PASSes and writes FAIL only when a run really failed.

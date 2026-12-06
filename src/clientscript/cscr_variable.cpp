@@ -1039,6 +1039,11 @@ LABEL_26:
         }
         else
         {
+            // Task 72 diagnostic: which VM and pool ran out (client Coast at ~610 s).
+            Com_Printf(24, "T72SCR: pool empty inst=%d size=%u begin=%u free=%u values=%d objects=%d\n",
+                inst, g_scrVarChildSize[inst], g_scrVarChildBegin[inst],
+                gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next,
+                gScrVarPub[inst].numScriptValues, gScrVarPub[inst].numScriptObjects);
             Scr_TerminalError("exceeded maximum number of script variables", inst);
         }
         if ( !Assert_MyHandler(
@@ -1067,7 +1072,13 @@ LABEL_26:
     {
         newIndexa = gScrVarGlob[inst].variableList[VARIABLELIST_CHILD_BEGIN(inst)].u.next;
         if ( !newIndexa )
+        {
+            // Task 72 diagnostic: the second empty-free-list site.
+            Com_Printf(24, "T72SCR: pool empty (movable) inst=%d size=%u begin=%u free=0 values=%d objects=%d\n",
+                inst, g_scrVarChildSize[inst], g_scrVarChildBegin[inst],
+                gScrVarPub[inst].numScriptValues, gScrVarPub[inst].numScriptObjects);
             Scr_TerminalError("exceeded maximum number of script variables", inst);
+        }
         newEntry = &gScrVarGlob[inst].variableList[newIndexa + VARIABLELIST_CHILD_BEGIN(inst)];
         newEntryValue = &gScrVarGlob[inst].variableList[newEntry->hash.id + VARIABLELIST_CHILD_BEGIN(inst)];
         if ( (newEntryValue->w.status & 0x60) != 0

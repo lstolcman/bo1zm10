@@ -4523,6 +4523,21 @@ void __cdecl CL_InitOnceForAllClients()
     UI_Gametype_Custom_Init();
     CL_QuickMatch_Init();
     CL_GetLocalClientVoiceCommunication(0)->voicePacketCount = 0;
+    // Task 72: bo1_mod_scriptvars grows only the server pools (common.cpp). A ten-player
+    // Coast game overflows the client's retail pools at ~10 in-world minutes and exits
+    // with "exceeded maximum number of script variables". Growing only the value pool
+    // (0x3FFFE -> 0x17FFFE) left the failure at the same 610 s because the guard in
+    // cscr_vm.cpp also checks the object (parent) count. The client's object ids must
+    // stay below 0x10000 (the server's 0x20000 begin corrupted them at 732 s), so use
+    // the 16-bit-safe layout: parents 1..0xFFFD, children at 0x10000, values 0x17FFFE.
+    if (Dvar_GetInt("bo1_mod_scriptvars") >= 2)
+    {
+        g_scrVarChildBegin[SCRIPTINSTANCE_CLIENT] = 0x10000;
+        g_scrVarChildSize[SCRIPTINSTANCE_CLIENT] = 0x17FFFE;
+    }
+    Com_Printf(24, "T72SCR: client init dvar=%d childSize=%u begin=%u\n",
+        Dvar_GetInt("bo1_mod_scriptvars"), g_scrVarChildSize[SCRIPTINSTANCE_CLIENT],
+        g_scrVarChildBegin[SCRIPTINSTANCE_CLIENT]);
     Scr_InitVariables(SCRIPTINSTANCE_CLIENT);
     Scr_Init(SCRIPTINSTANCE_CLIENT);
     CG_ResetClientInitializationState();

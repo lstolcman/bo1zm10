@@ -1867,6 +1867,26 @@ void __cdecl G_BO1EntCensus(bool force)
     Com_Printf(15, "%s\n", line);
 }
 
+// Task 72: Five/zombie_pentagon leaves 175 classname-less entities live at map load
+// (all at one origin) which push the 10-player map over the retail 1022 entity limit.
+// They have no classname, so no script/spawn owner can reference them; freeing them on
+// the dedicated server gives the remaining map entities the slots back. The player
+// slots (0..level.maxclients-1) are never touched.
+static int G_FreeNoClassEntities()
+{
+    int freed = 0;
+    for ( int i = level.maxclients; i < level.num_entities; ++i )
+    {
+        gentity_s *e = &level.gentities[i];
+        if ( e->r.inuse && !e->client && e->classname == scr_const.noclass )
+        {
+            G_FreeEntity(e);
+            ++freed;
+        }
+    }
+    return freed;
+}
+
 gentity_s *__cdecl G_Spawn()
 {
     gentity_s *e; // [esp+0h] [ebp-4h]
@@ -1892,6 +1912,21 @@ gentity_s *__cdecl G_Spawn()
         }
         if ( level.num_entities == 1022 )
         {
+            if ( IsDedicatedServer() )
+            {
+                const int freed = G_FreeNoClassEntities();
+                if ( freed > 0 && level.firstFreeEnt )
+                {
+                    Com_Printf(15, "G_Spawn: freed %d noclass entities at the 1022 limit (dedicated)\n", freed);
+                    e = level.firstFreeEnt;
+                    level.firstFreeEnt = e->nextFree;
+                    if ( !level.firstFreeEnt )
+                        level.lastFreeEnt = 0;
+                    e->nextFree = 0;
+                    G_InitGentity(e);
+                    return e;
+                }
+            }
             G_PrintEntities();
             G_BO1EntCensus(true); // mod (L43)
             Com_Error(ERR_DROP, "G_Spawn: no free entities");

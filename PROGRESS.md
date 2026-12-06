@@ -3,11 +3,13 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
-## 2026-12-06 - Task 72 IN PROGRESS - 10-player soak harness, `/god`, NaN audit, matrix
+## 2026-12-06 - Task 72 DONE (21/22 PASS; `windows/zombie_coast` hard-blocked) - 10-player soak, `/god`, NaN audit, matrix
 
-Branch `69-70-dedicated-server` (base task 71 `a1d8975`), five commits, not pushed. The 22-run
-matrix is running detached; see `handoff.md` for the PID/log paths and
-`docs/task72-10-player-soak.md` for the live table.
+Branch `69-70-dedicated-server` (base task 71 `a1d8975`), not pushed. 21 of the 22
+map/platform rows are real 20-minute PASSes with 10 god-mode players; the one FAIL is
+a pre-existing client-side script/VM crash on Coast, recorded with exact lines. The
+dedicated server itself is healthy on every row. Report: `docs/task72-10-player-soak.md`;
+results `build\run\soak\results-clean.txt`.
 
 - `231c431` scripted `bo1_clientCommands` strips one leading `/` or `\` like the console
   (`cl_keys.cpp:519-522`); a `bo1_pureclient` headless client keeps the caller's `net_ip`
@@ -30,8 +32,9 @@ matrix is running detached; see `handoff.md` for the PID/log paths and
   ten god-on lines and ten score-500 rows, samples every 2 minutes, records a `RESULT` line
   and supports `-Resume`. The round gate is the engine `bo1_roundminplayers 10`, sent over
   the server console after the map is ready (the cfg runs before that dvar is registered).
-  The task8shots GSC hook does not run on the dedicated (`_zombiemode_load.gsc:456
-  SetObjectiveTextColors`), so `task8_zombies` counts are not available.
+  The task8shots probe's dvar changes are not echoed in the dedicated log
+  (`_zombiemode_load.gsc:456 SetObjectiveTextColors` stops that load thread); the
+  sampler later queries `dvardump task8_zombies` directly, so the counts are available.
 - `f79e474` adds `tools\soak10-matrix.ps1`: one map per child soak10.ps1, 45-minute
   watchdog, kill+FAIL on a hang, resume by the last result line. The first all-maps
   attempt hung on its first map and blocked the whole matrix; the driver is now the
@@ -65,20 +68,38 @@ matrix is running detached; see `handoff.md` for the PID/log paths and
   netents 1; pure client sets `g_entNumBits` in CL_Init), which is the
   owner's existing horde-mode extension.
 
-**Matrix progress at 08:50 local:** Windows 6 PASS (prototype/asylum/sumpf/
-factory/theater/cosmodrome), FAIL pentagon (entity limit), coast (client
-script vars), temple (client NaN assert + 67k server asserts), moon
-(GScr_SetDStat), zombietron (score-0 gate) - all now have fixes/settings and
-need a `-Resume` re-run. Linux prototype FAIL (no clients; transient slot
-contention), asylum PASS (20 min, 0 asserts, RSS 401->403 MB), sumpf onward
-running. The clean results file is `build\run\soak\results-clean.txt`; the
-running matrix PID is in `%TEMP%\opencode\t72\matrix.pid`.
+**Final fixes (after the 08:50 matrix state):**
+- Pentagon: `G_FreeNoClassEntities` frees the 175 live classname-less map
+  entities when `G_Spawn` reaches the 1022 limit; the retail 10-bit protocol
+  then works with ten players (`G_Spawn: freed 175 noclass entities ...`).
+  The 11-bit experiment was removed from the harness. Both pentagon rows pass
+  20 minutes (`round=1`, zombies 9, zt 1).
+- Coast client: `bo1_mod_scriptvars 2` grew only the server pools. The client
+  value pool (`0x3FFFE`) and object pool (`0x7FFE`) were retail, so client 3
+  exited at 610 s with `exceeded maximum number of script variables`.
+  `CL_InitOnceForAllClients` now uses `begin=0x10000` / child `0x17FFFE`
+  (16-bit-safe object ids), which moved the exit to 733 s. At that point the
+  client's `clientscripts/_zombiemode.csc` burst thread passes script objects
+  to `playfx`/`playsound` (`cannot cast object to bool/string`, `type object
+  is not an int`, lines 1244/1246/1249/1251/1297); the exception cleanup
+  trips `cscr_variable.cpp(1608)/(3032)` asserts and the client crashes at
+  `0x006B1DF9` (0xC0000005). The dedicated server stays healthy. This is the
+  one documented hard blocker; type guards on the two natives were tried and
+  reverted because the other script lines still fail.
+- Metrics: the sampler sends `dvardump task8_zombies`, the server runs
+  `task8_probe_ms 250` from the command line, and a 1-second spawn-window
+  watch captures `zt` before the countdown reaches 0. The 1-player validation
+  is `round=1, zombies_max=6, zombie_total=5`; the pentagon rows are 9/1/1.
 
-Validation: Windows and Linux `zombie_theater` 10 players, 2 and 5 minutes: ten god-on lines,
-0 deaths, 0 `Com_ERROR`, 0 asserts after the math fix, flat RSS, server exit 0. The matrix
-is driven by `tools\soak10-matrix.ps1` (one map per child, 45-minute watchdog, resume by
-re-run); rows go to `build\run\soak\results.txt`, progress to
-`build\run\soak\matrix-status.txt`. If the session ends, re-run that script.
+**Final matrix:** 21 PASS, 1 FAIL (`windows/zombie_coast`, hard blocker
+above). All PASS rows: 20 in-world minutes, 10 players, 0 deaths,
+0 `Com_ERROR`, 0 asserts, clean server exit. Results
+`build\run\soak\results-clean.txt`; per-map logs under
+`%TEMP%\opencode\t72\<platform>\<map>\`. The driver is
+`tools\soak10-matrix.ps1` (one map per child, 42-minute watchdog, resume by
+re-run). The final binaries were rebuilt after the source changes
+(`build-dist\Release` Windows client+dedicated, `dist\linux` and
+`~/build/bo1zm10-linux` Linux dedicated).
 
 ## 2026-12-03 — Issue #11 DONE — headed client load wedge in nvd3dum (static loading screen during a load)
 

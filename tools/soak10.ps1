@@ -243,6 +243,7 @@ function Reset-Metrics {
         zombieEc = 0
         zombieEcMax = 0
         zombieZt = 0
+        zombieZtMax = 0
         roundMax = 0
         getnumMax = 0
         spawnEvents = 0
@@ -276,10 +277,11 @@ function Process-ServerText([string]$text) {
             $m.strictFull = $true
             $m.strictClose = $line
         }
-        if ($line -match 'task8_zombies t=\d+ rn=(\d+) zt=(\d+) ec=(\d+) n=(\d+)') {
+        if ($line -match 'task8_zombies\s+"?task8_zombies t=\d+ rn=(\d+) zt=(\d+) ec=(\d+) n=(\d+)') {
             $m.lastZombieLine = $line
             $m.roundMax = [math]::Max($m.roundMax, [int]$Matches[1])
             $m.zombieZt = [int]$Matches[2]
+            $m.zombieZtMax = [math]::Max($m.zombieZtMax, [int]$Matches[2])
             $m.zombieEc = [int]$Matches[3]
             $m.zombieEcMax = [math]::Max($m.zombieEcMax, [int]$Matches[3])
         }
@@ -321,6 +323,12 @@ function Send-Server([string]$line) {
 
 function Request-Status([int]$timeoutSec = 10) {
     $acc = ''
+    # Task 72: the task8 probe dvars are not logged when only set from script, so ask the
+    # server console for the value on every sample. dvardump prints
+    #   task8_zombies "task8_zombies t=... rn=... zt=... ec=... n=..."
+    # and Process-ServerText parses the inner value into roundMax/zombieZt/zombieEc.
+    try { Send-Server 'dvardump task8_zombies' } catch { return $null }
+    Start-Sleep -Milliseconds 150
     try { Send-Server 'status' } catch { return $null }
     $deadline = (Get-Date).AddSeconds($timeoutSec)
     while ((Get-Date) -lt $deadline) {
@@ -432,6 +440,8 @@ set logfile 2
 set sv_timeout 120
 set task8_final 0
 set task8_invuln 0
+// task8_probe_ms is passed on the command line (+set), after the dvar system is
+// ready: a plain `set` in this cfg did not create the dvar for the GSC probe.
 "@
     $mainDir = Join-Path $homeDir 'main'
     if (-not (Test-Path -LiteralPath $mainDir)) { New-Item -ItemType Directory -Force -Path $mainDir | Out-Null }
@@ -456,12 +466,10 @@ function Start-WindowsServer([hashtable]$run) {
     if ($ServerExtra) { $argLine += $ServerExtra + ' ' }
     $argLine += "+set fs_b `"$srvRun`" +set fs_h `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
-        "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 "
-    if ($run.map -eq 'zombie_pentagon') {
-        # Pentagon's 955 live map entities exceed the retail 1022 networked limit with
-        # ten player slots; the port's 11-bit range needs maxactors > 32 + netents.
-        $argLine += "+set bo1_mod_maxactors 64 +set bo1_mod_netents 1 "
-    }
+        "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
+        # Task 72: level.zombie_total counts down to 0 in the first spawn burst; probe at
+        # 250 ms so the harness's dvardump sees a non-zero zt. Report cadence only.
+        "+set task8_probe_ms 250 "
     $argLine += "+exec dedicated.cfg +devmap $($run.map)"
     $bat = Join-Path $run.logDir 'server.bat'
     $batText = "@echo off`r`ncd /d `"$srvRun`"`r`n`"$winDedicated`" $argLine > `"$($run.serverLog)`" 2>&1`r`nexit /b %errorlevel%`r`n"
@@ -569,10 +577,7 @@ function Start-Client([hashtable]$run, [int]$n, [int]$attempt) {
     # variable pool on the client. bo1_assert_nonfatal: test clients keep running
     # through the same pre-existing NaN asserts the server logs (the server-side
     # assert audit is unchanged; the client asserts are evidence, not a pass).
-    # Pentagon needs the server's 11-bit entity range on both sides.
-    $mapExtra = ''
-    if ($run.map -eq 'zombie_pentagon') { $mapExtra = '+set bo1_mod_maxactors 64 +set bo1_mod_netents 1 ' }
-    $cmd = "+set name Player$n $mapExtra+set bo1_mod_scriptvars 2 +set bo1_assert_nonfatal 1 " +
+    $cmd = "+set name Player$n +set bo1_mod_scriptvars 2 +set bo1_assert_nonfatal 1 " +
         "+set bo1_clientCommands 0:/god +connect ${addr}:$($run.port)"
     if ($ClientExtra) { $cmd += ' ' + $ClientExtra }
     $tag = ('client{0:D2}-a{1}' -f $n, $attempt)
@@ -710,6 +715,18 @@ function Invoke-SoakRun([string]$map) {
             $clients[$n] = Start-Client $run $n 1
         }
         Write-RunLog ("all {0} client launches issued after {1} s" -f $Players, [int]((Get-Date) - $clientStart).TotalSeconds)
+
+        # Task 72: spawn-window watch. Round 1 starts as soon as the tenth client connects,
+        # and level.zombie_total counts down to 0 inside the first spawn burst (the samples
+        # taken once the soak clock starts only ever see 0). Poll the probe dvar once a
+        # second for up to 90 s so the report has a non-zero zt; console text only.
+        $ztWatchUntil = (Get-Date).AddSeconds(90)
+        while ((Get-Date) -lt $ztWatchUntil) {
+            try { Send-Server 'dvardump task8_zombies' } catch { break }
+            Start-Sleep -Milliseconds 900
+            [void](Pump-ServerText)
+            if ($script:metrics.zombieZtMax -gt 0 -or -not (Get-ServerAlive)) { break }
+        }
 
         # ---- lobby: strict gate + ten god commands + status names
         $lobbyDeadline = (Get-Date).AddSeconds($LobbyTimeoutSec)
@@ -935,7 +952,7 @@ function Invoke-SoakRun([string]$map) {
         max_players = $maxPlayers; deaths_engine = $m.deaths; deaths_hurt = $m.hurtDeaths; hurts = $m.hurts
         com_errors = $m.comErrors; crashes = $m.crashes; asserts = $m.assertTotal; assert_sites = $sites
         god_on = $m.godOn.Count; god_off = $m.godOff; client_god = $clientGod; getnum_max = $m.getnumMax
-        zombies_max = $m.zombieEcMax; zombie_total = $m.zombieZt; round = $m.roundMax
+        zombies_max = $m.zombieEcMax; zombie_total = $m.zombieZtMax; round = $m.roundMax
         rss_start_mb = $rssStart; rss_end_mb = $rssEnd; rss_peak_mb = $rssPeak
         restarts = $clientRestarts; server_exit = $(if ($null -eq $script:serverExitCode) { 'n/a' } else { $script:serverExitCode })
         strict_full = ([int]$m.strictFull); error = ($fatal -replace ';', ',')

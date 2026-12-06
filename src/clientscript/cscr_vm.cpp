@@ -5346,6 +5346,9 @@ thread_return:
             {
                 if (gScrVarPub[inst].numScriptValues > VARIABLELIST_CHILD_SIZE_I(inst) - 0xC80 /* retail 0x3F37E */ || gScrVarPub[inst].numScriptObjects > VARIABLELIST_PARENT_SIZE(inst) - 0xC80)
                 {
+                    Com_Printf(24, "T72SCR: vm guard inst=%d values=%d/%u objects=%d/%u\n",
+                        inst, gScrVarPub[inst].numScriptValues, VARIABLELIST_CHILD_SIZE_I(inst),
+                        gScrVarPub[inst].numScriptObjects, VARIABLELIST_PARENT_SIZE(inst));
                     gFs[inst] = localFs;
                     if (gScrVmPub[inst].showError)
                     {
@@ -5887,6 +5890,9 @@ function_call:
         case OP_jumpback:
             if (gScrVarPub[inst].numScriptValues > VARIABLELIST_CHILD_SIZE_I(inst) - 0xC80 /* retail 0x3F37E */ || gScrVarPub[inst].numScriptObjects > VARIABLELIST_PARENT_SIZE(inst) - 0xC80)
             {
+                Com_Printf(24, "T72SCR: vm guard (jumpback) inst=%d values=%d/%u objects=%d/%u\n",
+                    inst, gScrVarPub[inst].numScriptValues, VARIABLELIST_CHILD_SIZE_I(inst),
+                    gScrVarPub[inst].numScriptObjects, VARIABLELIST_PARENT_SIZE(inst));
                 if (gScrVmPub[inst].showError)
                 {
                     Scr_DumpScriptThreads(inst);
