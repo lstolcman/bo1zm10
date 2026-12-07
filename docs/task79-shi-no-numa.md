@@ -151,9 +151,20 @@ signed-2^23 magic floor is not safe under the build's fast-math/SSE contraction.
 `turns=0.5`/`1.5` the optimiser can keep the fraction, so the normalizer's delta became
 ±180 and `orientdone` never fired. `Actor_FloorTurns_SP` now calls `floorf` directly;
 the epsilon snap, pathnode angle/origin fields and point-relative body update remain.
-The temporary test-watcher `OrientMode( "face point", p.origin )` nudge was removed and a
-clean stock rerun without it (`stock-window-nonudge`) is PENDING; that run decides whether
-the engine fix alone is sufficient or the watcher nudge was masking it.
+The temporary test-watcher `OrientMode( "face point", p.origin )` nudge was removed after
+it was suspected of masking the engine fix. The clean rerun without it
+(`stock-window-nonudge`, same 23:01:31 build, Player1 at `(10226.9,404.296,-528.875)`,
+`dz=0`) kept the full sequence on the test window (`first=(10340,221.5,-502)`,
+`spot=(10368,234.01,-528.875)`): e=645 boardtears at yaw 90,
+`window_attack_arm_l_out`, then `ai_zombie_traverse_v1` with yaw 90 from
+`(10339.5,231.4,-530.5)` through `(10338.2,260.1,-524.4)` to
+`(10343.2,288.7,-510.5)` (inside), then combat at `(10256.2,411.6,-528.9)` with
+`ai_zombie_walk_attack_v2/v3` and `ai_zombie_jap_attack_v3`, i.e. it crossed the
+boards and attacked Player1. The audit is PASS: ping 24/30.9/36 ms with 0/80 rows at
+999, `windowloops=0`, `windowfav03flips=0`, `traversestalls=0`,
+`pathspread_script=0`, `animstalls=0`, animtree 879/879, missing 658/708/656.
+The same run had e=508 die at the window after `boardtear_m_5`/`window_attack`
+(no traverse stall, no 0<->3 flip); e=645 is the completed test-window sequence.
 
 `linux-window-yaw` adds the decisive yaw evidence. The negotiation nodes are correct:
 start `(10340,224.5,-528.9)` yaw 90 / forward `(0,1)` (the window side) and end
