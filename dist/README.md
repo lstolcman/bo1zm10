@@ -14,7 +14,7 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 | `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master list choice, minimum players, late joiners, the folder boxes and an additional command line arguments box. No Dedicated tick and no window / quality / resolution panel: every start is a visible console server that announces to `bo1_master_url1`. |
 | `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master_url1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
 | `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, the same game / assets folder boxes and an additional command line arguments box. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
-| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 5-per-row, 25 px-gap grid. 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
+| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 4-per-row, 5 px-gap grid (ten clients are 4 + 4 + 2). 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
 | `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution and the game / assets folders. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
 | `run game.bat` | The same run from a shell or a double-click, with no panel and no server target. The file holds no machine-specific path: `%~dp0` covers the script folder and the `fs_cdpath` passed to the game is the relative `..\pluto_t5_full_game`, so a copied or moved `dist` still runs. |
 
@@ -169,16 +169,16 @@ Replaces the removed `dev\Run All Clients.bat` and `dev\grid_runs\` scripts with
 | Control | Value passed |
 |---|---|
 | Clients to start (1-10, default 1) | one process per player, `+set name "Player N"` for each; there is no name box, the number is the name |
-| Grid | `COLS=5`, `DECOR_W=20`, `DECOR_H=55`, `MARGIN=25` as in the old `dev\grid_runs\Run.bat`: `STEP_X = width + 20 + 25`, `STEP_Y = height + 55 + 25`, first window at `(0,0)` |
-| Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (685x560 or 845x680) |
+| Grid | `COLS=4`, `DECOR_W=16`, `DECOR_H=39`, `MARGIN_PX=5`: `STEP_X = width + 16 + MARGIN`, `STEP_Y = height + 39 + MARGIN`, first window at `(0,0)`; `MARGIN` is `MARGIN_PX` converted for the display scale so the visible gap stays at or below 5 px. Ten clients fill 4 + 4 + 2, with two windows in the third row |
+| Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (661x524 or 821x644 at 100%) |
 | Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `Documents\BO1Zombies\players\config.cfg` decides |
 | Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
-| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the removed dev scripts used `192.168.1.21` |
+| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the removed dev scripts used `192.168.1.21`. Each client also gets `+set net_port <port>+N` (3075..3084 for ten clients on 3074): all clients share this PC, and the engine only scans ten ports from `net_port`, so without a unique port the local server leaves room for nine clients and the tenth never gets a socket (`WARNING: Couldn't allocate IP port`) |
 | Game / assets folders | the same two boxes as the other launchers, feeding `+set fs_b` / `fs_h` / `fs_cdpath` |
 | Additional command line arguments | added to every client after the generated values and before `+wait 300 +connect`, so the connect command stays last. A line break becomes a space; quote an argument that contains spaces |
 | Start button | `Start N client(s)`; the status box lists every window position plus the first full command line |
 
-Positions with 640x480 (`STEP_X=685`, `STEP_Y=560`): `Player 1` at `(0,0)`, `Player 5` at `(2740,0)`, `Player 6` at `(0,560)`, `Player 10` at `(2740,560)`. A full row needs roughly a 3400 px-wide desktop, which is what the selectable count is for.
+Positions with 640x480 at 100% (`STEP_X=661`, `STEP_Y=524`): row 1 is `Player 1` `(0,0)`, `Player 2` `(661,0)`, `Player 3` `(1322,0)`, `Player 4` `(1983,0)`; row 2 is `Player 5` `(0,524)` through `Player 8` `(1983,524)`; row 3 is `Player 9` `(0,1048)` and `Player 10` `(661,1048)`. A full four-window row is about 2625 units wide and the three-row layout about 1530 units tall in launcher coordinates (multiply by the display scale for physical pixels).
 
 Two notes that matter in practice:
 

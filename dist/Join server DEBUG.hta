@@ -82,9 +82,10 @@
   ];
 
   var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
-  var COLS = 5;                   // 5 per row, the layout the old grid_runs scripts used
-  var DECOR_W = 20, DECOR_H = 55; // window borders / title bar
-  var MARGIN = 25;                // visible gap between game windows
+  var COLS = 4;                   // 4 per row: ten clients are 4 + 4 + 2, the last row has two
+  var DECOR_W = 16, DECOR_H = 39; // real window borders / title bar at 640x480 (measured)
+  var MARGIN_PX = 5;              // visible gap cap in screen pixels
+  var MARGIN = MARGIN_PX;         // launcher units; init() converts it with SCALE
   var BASE_W = 1120, BASE_H = 1250; // tall enough for all panels without a scrollbar
   var SCALE = 1;
 
@@ -446,7 +447,7 @@
     parts.push(r[0] + "x" + r[1] + " windowed");
     parts.push(q === "ultralow" ? "ultra low" : "high (config.cfg)");
     el("summary").innerText = "Next click: " + parts.join("  |  ") +
-      "\r\nGrid: " + Math.min(n, COLS) + " x " + rowCount(n) + ", step " + s[0] + " x " + s[1] + " (" + MARGIN + " px gap, decorations " + DECOR_W + " x " + DECOR_H + ")";
+      "\r\nGrid: " + Math.min(n, COLS) + " x " + rowCount(n) + ", step " + s[0] + " x " + s[1] + " (" + Math.round(MARGIN * SCALE) + " px gap, decorations " + DECOR_W + " x " + DECOR_H + ")";
     el("go").innerText = "Start " + n + (n === 1 ? " client" : " clients");
   }
 
@@ -459,6 +460,14 @@
 
     if (!ip) { say("Enter the host IP (or host name).", true); el("hostip").focus(); return; }
     if (!port) { say("Port must be a number from 1 to 65535.", true); el("port").focus(); return; }
+    // Every client runs on this PC, so each one needs its own UDP port. Without this, all ten
+    // scan 3074..3083 (NET_OpenIP tries ten ports) while the local server already holds 3074:
+    // only nine clients get a socket and exactly one drops out. The server keeps <port>, client N
+    // binds <port> + N, so the launcher covers N ports above the server's.
+    if (port + n > 65535) {
+      say("Port " + port + " leaves fewer than " + n + " ports above it for " + n + " clients.\r\n\r\nUse a port of 65535 - " + n + " or lower.", true);
+      el("port").focus(); return;
+    }
     var bad = pathProblem();
     if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
 
@@ -485,6 +494,7 @@
       p.push("fs_mods \"" + MODS + "\"");
       p.push("sv_maxclients 10");
       p.push("com_maxclients 10");
+      p.push("net_port " + (port + i)); // unique per client: 10 clients + the local server must not share one port
 
       var parts = [sets(p)];
       parts.push(sets(videoPairs(pos[0], pos[1])));
@@ -517,6 +527,8 @@
   function init() {
     SCALE = (screen.deviceXDPI && screen.deviceXDPI > 96) ? screen.deviceXDPI / 96 : 1;
     if (window.devicePixelRatio > SCALE) SCALE = window.devicePixelRatio;
+    // The game window is DPI-scaled by Windows, so a 5 px gap on screen is fewer launcher units.
+    MARGIN = Math.max(0, Math.floor(MARGIN_PX / SCALE));
     applyScale();
     fitWindow();
     window.onresize = applyScale;
