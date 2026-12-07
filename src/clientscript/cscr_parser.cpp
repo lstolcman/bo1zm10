@@ -4,6 +4,7 @@
 #include <cstring>
 #include "cscr_compiler.h"
 #include <win32/win_net.h>
+#include <win32/win_shared.h>
 #include <universal/com_memory.h>
 #include <universal/com_shared.h>
 #include <universal/com_files.h>
@@ -2099,6 +2100,78 @@ void __cdecl RuntimeError(
     }
 }
 
+// Task 78: a map script with a permanent defect can throw and be caught every
+// repeatRate forever. zombie_coast's _vehicle.gsc reads level._vehicle_effect
+// before the table exists: 184,057 identical errors and 16 MB of log per minute
+// in the 3-minute measurement, ~39% of a core on the server thread and multi-
+// second hitches that push every client to ping 999. Printing is the expensive
+// part (Scr_PrintSourcePos walks the source buffer and writes the whole block
+// character by character), so bound identical repeats to one full block per
+// second per site. Distinct message/site pairs still print immediately, and the
+// suppressed count is printed with the next block, so a real error class is not
+// swallowed silently.
+namespace
+{
+struct ScrRuntimeErrorThrottle
+{
+    scriptInstance_t inst;
+    const char *codePos;
+    char msg[120];
+    unsigned int lastPrintMs;
+    unsigned int suppressed;
+};
+ScrRuntimeErrorThrottle s_scrErrorThrottle[8];
+
+bool Scr_ShouldPrintRuntimeError(scriptInstance_t inst, const char *codePos, const char *msg,
+    unsigned int *suppressedOut)
+{
+    const unsigned int now = Sys_Milliseconds();
+    ScrRuntimeErrorThrottle *slot = NULL;
+    ScrRuntimeErrorThrottle *oldest = &s_scrErrorThrottle[0];
+    for (int i = 0; i < (int)ARRAY_COUNT(s_scrErrorThrottle); ++i)
+    {
+        ScrRuntimeErrorThrottle *e = &s_scrErrorThrottle[i];
+        if (!e->codePos)
+        {
+            slot = e;
+            break;
+        }
+        if (e->inst == inst && e->codePos == codePos
+            && !strncmp(e->msg, msg ? msg : "", sizeof(e->msg) - 1))
+        {
+            slot = e;
+            break;
+        }
+        if ((int)(e->lastPrintMs - oldest->lastPrintMs) > 0)
+            oldest = e;
+    }
+    if (!slot)
+        slot = oldest; // full table: evict the least recently printed site
+    const bool same = slot->codePos && slot->inst == inst && slot->codePos == codePos
+        && !strncmp(slot->msg, msg ? msg : "", sizeof(slot->msg) - 1);
+    if (same)
+    {
+        if (now - slot->lastPrintMs < 1000)
+        {
+            ++slot->suppressed;
+            return false;
+        }
+        *suppressedOut = slot->suppressed;
+        slot->suppressed = 0;
+        slot->lastPrintMs = now;
+        return true;
+    }
+    slot->inst = inst;
+    slot->codePos = codePos;
+    strncpy(slot->msg, msg ? msg : "", sizeof(slot->msg) - 1);
+    slot->msg[sizeof(slot->msg) - 1] = 0;
+    slot->lastPrintMs = now;
+    slot->suppressed = 0;
+    *suppressedOut = 0;
+    return true;
+}
+} // namespace
+
 void __cdecl RuntimeErrorInternal(
     scriptInstance_t inst,
     int channel,
@@ -2118,8 +2191,15 @@ void __cdecl RuntimeErrorInternal(
     {
         __debugbreak();
     }
+    unsigned int suppressed = 0;
+    if (!Scr_ShouldPrintRuntimeError(inst, codePos, msg, &suppressed))
+        return;
     Monkey_GrabComPrints(1);
-    Com_PrintError(channel, "\n******* script runtime error *******\n%s: ", msg);
+    if (suppressed)
+        Com_PrintError(channel, "\n******* script runtime error (%u identical repeats suppressed) *******\n%s: ",
+            suppressed, msg);
+    else
+        Com_PrintError(channel, "\n******* script runtime error *******\n%s: ", msg);
     Scr_PrintPrevCodePos(inst, channel, codePos, index);
     if (gScrVmPub[inst].function_count)
     {

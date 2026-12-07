@@ -144,9 +144,36 @@ static void Dedicated_RegisterGameplayDvars()
     // cgame registers its `cg_paused` global as the shared "cl_paused" dvar; alias the same
     // dvar so bg_wind/ragdoll shared code sees a valid pointer on the dedicated server.
     cg_paused = cl_paused;
+    // Task 78: the zombie map scripts SetSavedDvar() these renderer/client dvars during
+    // map init (zombie_coast.gsc -> zombie_coast_fx::main -> createart/zombie_coast_art.gsc
+    // and _load_common.gsc). The dedicated target does not compile r_dvars.cpp or
+    // cl_console.cpp, so they were missing; SetSavedDvar throws "The dvar ... does not
+    // exist", the map-init thread dies, and level._vehicle_effect is never created. The
+    // leftover _vehicle.gsc effect loop then throws "undefined is not an array" every
+    // repeatRate forever (184,057 errors / 16 MB per minute in task 78 run B). Register
+    // the retail types/defaults/flags so the scripts complete; a dedicated server never
+    // reads the values, it only has to provide the same dvar surface as a listen server.
+
+    // r_dvars.cpp: sm_sunShadowSmallScriptPS3OnlyEnable bool 0, flags 0x1000.
+    (void)_Dvar_RegisterBool("sm_sunShadowSmallScriptPS3OnlyEnable", false, 0x1000u,
+        "use quarter resolution sun shadow map");
+    // r_dvars.cpp: r_lightGridEnableTweaks bool 0, 0x1100.
+    (void)_Dvar_RegisterBool("r_lightGridEnableTweaks", false, 0x1100u,
+        "Enable tweaks of the light color from the light grid");
+    // r_dvars.cpp: r_lightGridIntensity float 1.0 [0, 2], 0x1100.
+    (void)_Dvar_RegisterFloat("r_lightGridIntensity", 1.0f, 0.0f, 2.0f, 0x1100u,
+        "Adjust the intensity of light color from the light grid");
+    // r_dvars.cpp: r_lightGridContrast float 0.0 [-1, 1], 0x1100.
+    (void)_Dvar_RegisterFloat("r_lightGridContrast", 0.0f, -1.0f, 1.0f, 0x1100u,
+        "Adjust the contrast of light color from the light grid");
+    // cl_console.cpp: con_typewriterColorBase vec3 1 1 1 [0, 1], 0x1000.
+    (void)_Dvar_RegisterVec3("con_typewriterColorBase", 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0x1000u,
+        "Base color of typewritten objective text.");
     Com_Printf(16, "bo1_dedicated_dvars: registered ui_gv_reloadSpeedModifier=0.0 [0,4], "
         "ui_items_no_cost, custom_class_mode, ui_useCustomClassInfo, ui_readingSaveDevice, "
-        "r_zombieNameAllowDevList, xblive_* mode flags, cg_paused=cl_paused\n");
+        "r_zombieNameAllowDevList, xblive_* mode flags, cg_paused=cl_paused, "
+        "renderer script dvars (sm_sunShadowSmallScriptPS3OnlyEnable, r_lightGrid*, "
+        "con_typewriterColorBase)\n");
 }
 
 // CL_AllocatePerLocalClientMemory lives in client_mp/cl_main_mp.cpp and normally

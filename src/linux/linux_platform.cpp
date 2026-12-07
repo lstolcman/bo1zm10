@@ -407,6 +407,12 @@ struct Bo1Handle
     pthread_cond_t cond;
     bool manual;
     bool signalled;
+    // PulseEvent generation/waiters: Windows releases the threads that were
+    // already waiting when the pulse happened, not the ones that arrive later.
+    // A plain set-then-reset cannot express that with condition variables, so a
+    // pulse bumps a counter that waiters captured before blocking.
+    unsigned int pulse;
+    int waiters;
     void (*start)(void *);
     void *arg;
     DWORD (*startDword)(void *);
@@ -450,7 +456,29 @@ extern "C" BOOL SetEvent(HANDLE handle)
     pthread_mutex_unlock(&h->mutex);
     return TRUE;
 }
-extern "C" BOOL PulseEvent(HANDLE handle) { return SetEvent(handle); }extern "C" BOOL ResetEvent(HANDLE handle)
+// Windows PulseEvent: set the event, release the threads that are waiting at
+// that moment, then reset it. A manual-reset event releases all of them; an
+// auto-reset event releases one. The previous shim was just SetEvent, which on
+// a manual-reset event (jqNewJobAdded) left it signalled forever, so every
+// jqWorkerSleep poll returned immediately and the two jobqueue workers spun at
+// ~93% CPU each (task 78).
+extern "C" BOOL PulseEvent(HANDLE handle)
+{
+    Bo1Handle *h = (Bo1Handle *)handle;
+    if (!h || h->type != HT_EVENT) return FALSE;
+    pthread_mutex_lock(&h->mutex);
+    if (h->waiters > 0)
+    {
+        if (h->manual)
+            ++h->pulse; // waiters compare this; h->signalled stays as it was
+        else
+            h->signalled = true; // the single waiter consumes it
+        pthread_cond_broadcast(&h->cond);
+    }
+    pthread_mutex_unlock(&h->mutex);
+    return TRUE;
+}
+extern "C" BOOL ResetEvent(HANDLE handle)
 {
     Bo1Handle *h = (Bo1Handle *)handle;
     if (!h || h->type != HT_EVENT) return FALSE;
@@ -518,9 +546,11 @@ extern "C" DWORD WaitForSingleObject(HANDLE handle, DWORD ms)
         return pthread_mutex_timedlock(&h->mutex, &ts) == 0 ? WAIT_OBJECT_0 : WAIT_TIMEOUT;
     }
     pthread_mutex_lock(&h->mutex);
+    const unsigned int pulse0 = h->pulse;
+    ++h->waiters;
     if (ms == INFINITE)
     {
-        while (!h->signalled) pthread_cond_wait(&h->cond, &h->mutex);
+        while (!h->signalled && h->pulse == pulse0) pthread_cond_wait(&h->cond, &h->mutex);
     }
     else
     {
@@ -529,16 +559,25 @@ extern "C" DWORD WaitForSingleObject(HANDLE handle, DWORD ms)
         ts.tv_sec += ms / 1000;
         ts.tv_nsec += (long)(ms % 1000) * 1000000L;
         if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
-        while (!h->signalled)
+        while (!h->signalled && h->pulse == pulse0)
         {
             if (pthread_cond_timedwait(&h->cond, &h->mutex, &ts) != 0)
             {
-                pthread_mutex_unlock(&h->mutex);
-                return WAIT_TIMEOUT;
+                // A pulse can land at the deadline; treat that as signalled.
+                if (h->pulse == pulse0)
+                {
+                    --h->waiters;
+                    pthread_mutex_unlock(&h->mutex);
+                    return WAIT_TIMEOUT;
+                }
+                break;
             }
         }
     }
-    if (!h->manual) h->signalled = false;
+    --h->waiters;
+    // A pulse is consumed by the fact that the waiter observed the generation;
+    // it must not clear a separate SetEvent that may also be pending.
+    if (!h->manual && h->signalled) h->signalled = false;
     pthread_mutex_unlock(&h->mutex);
     return WAIT_OBJECT_0;
 }

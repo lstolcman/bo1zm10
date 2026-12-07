@@ -2,6 +2,25 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-07, **Task 78 DONE on branch `69-70-dedicated-server` (not
+  pushed)** - Linux dedicated CPU overload fixed. 3-minute in-world A/B/C with
+  ten headed Coast clients: Windows stock 0.113/0.112 cores, Windows dedicated
+  0.454 -> 0.178, **Linux 2.468 -> 0.297** (per-thread before
+  `0.94|0.93|0.48|0.17`, after no thread > 0.31); Linux in-world ping 999 (100%)
+  -> 26-42 ms, host 57.6 -> ~26%, log 7.46 -> 0.59 MB/min. Root causes: Linux
+  `PulseEvent` was `SetEvent` (manual-reset `jqNewJobAdded` never reset, two
+  `jqWorkerSleep` workers spun) + 1 ms fallback (now 15 ms, Windows timer tick);
+  the dedicated target missed five renderer/client dvars so map init died and
+  `_vehicle.gsc` threw 184,057 times/3 min (92 MB). Both server exes and the
+  Linux ELF rebuilt (`3b87c72-dirty 2026-12-07T09:19:07Z`). Full 20-minute
+  ten-headed Linux acceptance PASS (`linux20b`: lobby 126 s, 20.0 min, 0
+  deaths/Com_ERROR/asserts, exit 0, ping 26-43 ms, 0 rows at 999, RSS
+  432.5/434.2 MB, 13.1 MB log); first attempt `linux20` lost god to three
+  external `/god` toggles and died once (CPU/ping clean). Evidence
+  `%TEMP%\opencode\t78\{before,after,accept}\`, write-up
+  `docs/task78-linux-cpu-overload.md`. Next: push/merge the branch; task 73 can
+  run its remaining two 20-minute Linux runs on this build.
+
 - Updated: 2026-12-07, **Task 74 DONE (3/3 PASS, HEADED) on branch
   `69-70-dedicated-server` (not pushed)** - resumed after tasks 76/77 and 75
   fixed the death path and rebuilt both exes (`41cd6f3-dirty

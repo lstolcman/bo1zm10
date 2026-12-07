@@ -920,6 +920,13 @@ bool __cdecl jqWorkerSleep()
 {
   volatile unsigned int Target; // [esp+0h] [ebp-4h] BYREF
 
+  // Task 78: Windows rounds a 1 ms timed wait up to the ~15.6 ms timer tick, so
+  // the same call polls ~15x less there; Linux honours 1 ms exactly and the two
+  // idle jobqueue workers re-entered the timed wait ~1000x/s. 15 ms matches the
+  // Windows effective granularity. This timeout is only a fallback for a wake
+  // that races with the queue check: a new job pulses jqNewJobAdded (manual
+  // reset), so the worker still wakes immediately when there is work.
+  const DWORD workerSleepFallbackMs = 15;
   while ( !jqPool.group.QueuedBatchCount )
   {
     if ( jqStopSignal )
@@ -927,7 +934,7 @@ bool __cdecl jqWorkerSleep()
     if ( jqKeepWorkersAwakeCount )
       break;
     _InterlockedExchangeAdd(&jqSleepingWorkersCount, 1u);
-    WaitForSingleObject(jqNewJobAdded, 1u);
+    WaitForSingleObject(jqNewJobAdded, workerSleepFallbackMs);
     _InterlockedExchangeAdd(&jqSleepingWorkersCount, 0xFFFFFFFF);
   }
   SwitchToThread();

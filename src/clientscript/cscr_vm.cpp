@@ -2909,6 +2909,62 @@ scr_anim_s __cdecl Scr_GetAnim(unsigned int index, XAnimTree_s *tree, scriptInst
     return 0;
 }
 
+// Task 78: the "throwing/caught script exception" pair is a KB-only diagnostic
+// (retail prints neither line). A caught-in-a-loop defect such as
+// _vehicle.gsc's undefined level._vehicle_effect prints it ~1000x/s, which was
+// 362k lines and ~18 MB of the remaining 20 MB log in a 3-minute run. Print the
+// pair at most twice a second per message; the runtime error block that follows
+// still reports the site (itself throttled to one full block per second) and
+// carries the suppressed-repeat count, so the error is never hidden.
+namespace
+{
+struct ScrThrowDiagnostic
+{
+    scriptInstance_t inst;
+    char msg[120];
+    unsigned int lastMs;
+};
+ScrThrowDiagnostic s_scrThrowDiagnostics[4];
+bool s_scrThrowPrinted[2];
+
+bool Scr_ShouldPrintThrowDiagnostic(scriptInstance_t inst, const char *msg)
+{
+    const unsigned int now = Sys_Milliseconds();
+    ScrThrowDiagnostic *slot = NULL;
+    ScrThrowDiagnostic *oldest = &s_scrThrowDiagnostics[0];
+    for (int i = 0; i < (int)ARRAY_COUNT(s_scrThrowDiagnostics); ++i)
+    {
+        ScrThrowDiagnostic *e = &s_scrThrowDiagnostics[i];
+        if (!e->msg[0])
+        {
+            slot = e;
+            break;
+        }
+        if (e->inst == inst && !strncmp(e->msg, msg ? msg : "", sizeof(e->msg) - 1))
+        {
+            slot = e;
+            break;
+        }
+        if ((int)(e->lastMs - oldest->lastMs) > 0)
+            oldest = e;
+    }
+    if (!slot)
+        slot = oldest;
+    if (slot->msg[0] && slot->inst == inst && !strncmp(slot->msg, msg ? msg : "", sizeof(slot->msg) - 1))
+    {
+        if (now - slot->lastMs < 500)
+            return false;
+        slot->lastMs = now;
+        return true;
+    }
+    slot->inst = inst;
+    strncpy(slot->msg, msg ? msg : "", sizeof(slot->msg) - 1);
+    slot->msg[sizeof(slot->msg) - 1] = 0;
+    slot->lastMs = now;
+    return true;
+}
+} // namespace
+
 void __cdecl Scr_ErrorInternal(scriptInstance_t inst)
 {
     iassert(gScrVarPub[inst].error_message);
@@ -2921,11 +2977,16 @@ void __cdecl Scr_ErrorInternal(scriptInstance_t inst)
             // contains this string. Kept as a KB diagnostic only while the VM developer flag (developer || logfile,
             // Com_SetScriptSettings SP 0x005E9CD0) is set, so a default player (developer 0, logfile 0) sees no
             // console output for a non-fatal runtime error, like SP.
+            s_scrThrowPrinted[inst] = false;
             if (gScrVarPub[inst].developer)
             {
-                Com_PrintMessage(6, (char*)"throwing script exception: ", 0);
-                Com_PrintMessage(6, (char *)gScrVarPub[inst].error_message, 0);
-                Com_PrintMessage(6, (char *)"\n", 0);
+                s_scrThrowPrinted[inst] = Scr_ShouldPrintThrowDiagnostic(inst, gScrVarPub[inst].error_message);
+                if (s_scrThrowPrinted[inst])
+                {
+                    Com_PrintMessage(6, (char*)"throwing script exception: ", 0);
+                    Com_PrintMessage(6, (char *)gScrVarPub[inst].error_message, 0);
+                    Com_PrintMessage(6, (char *)"\n", 0);
+                }
             }
 
             bcassert(g_script_error_level[inst], ARRAY_COUNT(g_script_error[inst]));
@@ -4409,7 +4470,9 @@ unsigned int __cdecl VM_Execute_0(scriptInstance_t inst)
 error_1:
         Monkey_GrabComPrints(1);
         // zombies: not in the SP or MP retail exe (see Scr_ErrorInternal); KB diagnostic gated on the VM developer flag.
-        if (gScrVarPub[inst].developer)
+        // Task 78: pair it with the throttled "throwing" line so a caught loop cannot
+        // print the diagnostic ~1000x/s; the runtime error block below still reports.
+        if (gScrVarPub[inst].developer && s_scrThrowPrinted[inst])
             Com_PrintMessage(6, (char *)"caught script exception\n", 0);
 
         switch (gOpcode[inst])
