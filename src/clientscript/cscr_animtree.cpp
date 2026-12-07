@@ -752,6 +752,17 @@ XAnim_s *__cdecl Scr_GetClientAnims(unsigned int index, scriptInstance_t inst)
     return gScrAnimPub[inst].xanim_lookup[0][index].anims;
 }
 
+// Task 79: find an already-built client-instance animtree by name. Scr_FindAnimTree
+// asserts outside animtree_loading and a pure client builds the map's zombie_dog tree
+// only when the map zone is loaded, after CGScr_LoadClientScripts_SP. The hellhound
+// actor tree is selected with this at the first dog snapshot.
+static XAnim_s *s_clientZombieDogAnims;
+
+XAnim_s *__cdecl Scr_GetClientZombieDogAnims()
+{
+    return s_clientZombieDogAnims;
+}
+
 XAnim_s *__cdecl Scr_GetAnims(unsigned int index, scriptInstance_t inst)
 {
     if ((!index || index > gScrAnimPub[inst].xanim_num[1])
@@ -1023,6 +1034,10 @@ void __cdecl Scr_LoadAnimTreeAtIndex(
                 gScrAnimPub[inst].xanim_lookup[user][index] = animtree;
                 gGScrXAnimTreesForClient[user][index].animTree = animtree;
                 strFilename = SL_ConvertToString(filenameId, inst);
+                // Task 79: the pure client's actor tree list is the SERVER instance's user-0 list
+                // (see CG_SP_GetActorClientAnims). Capture the zombie_dog tree when it is built.
+                if ( user == 0 && strFilename && !I_stricmp(strFilename, "zombie_dog") )
+                    s_clientZombieDogAnims = animtree.anims;
                 gGScrXAnimTreesForClient[user][index].strName = (char *)Hunk_Alloc(
                     strlen(strFilename) + 1,
                     "Client AnimScript",

@@ -18,8 +18,11 @@
 #include <game_sp/actor_sp_ext.h>
 #include <game_mp/actor_mp.h>
 #include <game_mp/g_main_mp.h>
+#include <game_mp/g_utils_mp.h>
+#include <server/sv_world.h>
 #include <bgame/bg_dog.h>
 #include <qcommon/common.h>
+#include <universal/dvar.h>
 #include <universal/com_math.h>
 #include <cmath>
 
@@ -120,6 +123,50 @@ static bool Actor_SetMeleeAttackSpot_SP(actor_s *self, const float *enemyPositio
     return true;
 }
 
+// Task 79 diagnostic (bo1_animcmd_debug): why a live dog can/cannot attack. Logs the
+// target/sync entity, both origins, the four melee-spot reservations, the attack-spot
+// result, the direct trace, Actor_HasPath and the current goal. Off by default.
+static void DogRangeLog(actor_s *self, sentient_s *enemy, const float *enemyPos, int spot,
+    int result, const trace_t *trace)
+{
+    const dvar_s *dbg = Dvar_FindVar("bo1_animcmd_debug");
+    if ( !dbg || !dbg->current.integer )
+        return;
+    const int idx = (int)(self - level.actors);
+    if ( idx < 0 || idx >= MAX_ACTORS_CAP )
+        return;
+    static int lastLog[MAX_ACTORS_CAP];
+    if ( level.time - lastLog[idx] < 500 )
+        return;
+    lastLog[idx] = level.time;
+
+    const int enemyEnt = enemy && enemy->ent ? enemy->ent->s.number : -1;
+    const int targetEnt = self->sentient->targetEnt.isDefined()
+        ? self->sentient->targetEnt.ent()->s.number : -1;
+    const int syncEnt = self->sentient->syncedMeleeEnt.isDefined()
+        ? self->sentient->syncedMeleeEnt.ent()->s.number : -1;
+    const int favEnt = self->pFavoriteEnemy.isDefined()
+        ? self->pFavoriteEnemy.sentient()->ent->s.number : -1;
+    const float dx = enemyPos[0] - self->ent->r.currentOrigin[0];
+    const float dy = enemyPos[1] - self->ent->r.currentOrigin[1];
+    const float dz = enemyPos[2] - self->ent->r.currentOrigin[2];
+    const float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+    Com_Printf(15,
+        "bo1_dogrange: e=%d enemy=%d target=%d sync=%d fav=%d dist=%.1f spot=%d result=%d"
+        " hit=%d hitType=%d path=%d useMelee=%d useEnemyGoal=%d"
+        " codeGoal=%.1f,%.1f,%.1f finalGoal=%.1f,%.1f,%.1f"
+        " spots=%d,%d,%d,%d dog=%.1f,%.1f,%.1f enemy_o=%.1f,%.1f,%.1f\n",
+        self->ent->s.number, enemyEnt, targetEnt, syncEnt, favEnt, dist, spot, result,
+        trace ? trace->hitId : -1, trace ? (int)trace->hitType : -1,
+        (int)Actor_HasPath(self), (int)self->useMeleeAttackSpot, (int)self->useEnemyGoal,
+        self->codeGoal.pos[0], self->codeGoal.pos[1], self->codeGoal.pos[2],
+        self->Path.vFinalGoal[0], self->Path.vFinalGoal[1], self->Path.vFinalGoal[2],
+        enemy ? enemy->meleeAttackerSpot[0] : -1, enemy ? enemy->meleeAttackerSpot[1] : -1,
+        enemy ? enemy->meleeAttackerSpot[2] : -1, enemy ? enemy->meleeAttackerSpot[3] : -1,
+        self->ent->r.currentOrigin[0], self->ent->r.currentOrigin[1], self->ent->r.currentOrigin[2],
+        enemyPos[0], enemyPos[1], enemyPos[2]);
+}
+
 // zombies: Actor_Dog_IsEnemyInAttackRange (SP 0x007d2aa0). SP sets useEnemyGoal/useMeleeAttackSpot
 // on entry (MP clears them and sets them only in range); the rest is MP's with the SP melee spot and
 // the 72-high hull. Actor_Dog_GetEnemyPos (SP 0x007d2410) matches KB's MP body.
@@ -148,19 +195,27 @@ static int Actor_ZombieDog_IsEnemyInAttackRange_SP(actor_s *self, sentient_s *en
         // SP inlines Actor_UpdateMeleeGoalPos (codeGoalSrc 3, node/volume cleared, radius 0x005a65d0).
         Actor_UpdateMeleeGoalPos(self, attackPos);
         *goalPosSet = 1;
+        DogRangeLog(self, enemy, enemyPos, 1, enemyInAttackRange, nullptr);
         return enemyInAttackRange;
     }
     if (!enemyInAttackRange)
+    {
+        DogRangeLog(self, enemy, enemyPos, 0, 0, nullptr);
         return 0;
+    }
     trace_t trace;
     col_context_t context;
     G_TraceCapsule(&trace, self->ent->r.currentOrigin, s_zombieDogMeleeMins, s_zombieDogMaxs, enemyPos,
         enemy->ent->s.number, 0x2820011, &context);
+    int result;
     if (trace.hitType == TRACE_HITTYPE_ENTITY && trace.hitId == enemy->ent->s.number)
-        return 1;
-    if (trace.fraction < 1.0f || trace.startsolid || trace.allsolid)
-        return 0;
-    return enemyInAttackRange;
+        result = 1;
+    else if (trace.fraction < 1.0f || trace.startsolid || trace.allsolid)
+        result = 0;
+    else
+        result = enemyInAttackRange;
+    DogRangeLog(self, enemy, enemyPos, 0, result, &trace);
+    return result;
 }
 
 // zombies: Actor_FindPathToGoalNearestNode (SP 0x007d2330). As MP, but SP first invalidates the
@@ -208,6 +263,109 @@ static bool Actor_ZombieDog_ShouldTurn_SP(actor_s *self)
     return fabs(Actor_Dog_GetDeltaTurnYaw(self)) > dog_turn90_angle->current.value; // SP 0x00bcd034
 }
 
+// Task 79: a Hellhound can wedge at a hut wall/window or between two player capsules.
+// It keeps a live enemy, a valid path/stop script and stationary origin while the idle/
+// attackidle loop cycles (bo1_animstall stays 0 because the anim time advances). After 2 s
+// without moving and with the enemy outside melee range, nudge the dog to the enemy's side
+// (one clear standing spot 24 units away) and restart its path. Dog-only; the human path
+// is untouched. Player spawn placement is not changed.
+static void DogUnstickIfStuck(actor_s *self, sentient_s *enemy, bool inAttackRange, bool attackScriptRunning,
+    const float *nudgeGoal)
+{
+    if ( !enemy || !enemy->ent )
+        return;
+    const int idx = (int)(self - level.actors);
+    if ( idx < 0 || idx >= MAX_ACTORS_CAP )
+        return;
+    static float lastOrigin[MAX_ACTORS_CAP][3];
+    static int lastMoveTime[MAX_ACTORS_CAP];
+    static int stuckSince[MAX_ACTORS_CAP];
+    static int lastEnt[MAX_ACTORS_CAP];
+    if ( lastEnt[idx] != self->ent->s.number )
+    {
+        lastEnt[idx] = self->ent->s.number;
+        lastMoveTime[idx] = 0;
+        stuckSince[idx] = 0;
+    }
+    const float *origin = self->ent->r.currentOrigin;
+    const float ox = origin[0] - lastOrigin[idx][0];
+    const float oy = origin[1] - lastOrigin[idx][1];
+    const float oz = origin[2] - lastOrigin[idx][2];
+    if ( !lastMoveTime[idx] || ox * ox + oy * oy + oz * oz > 64.0f )
+    {
+        lastOrigin[idx][0] = origin[0];
+        lastOrigin[idx][1] = origin[1];
+        lastOrigin[idx][2] = origin[2];
+        lastMoveTime[idx] = level.time;
+        stuckSince[idx] = 0;
+        return;
+    }
+    const float dx = enemy->ent->r.currentOrigin[0] - origin[0];
+    const float dy = enemy->ent->r.currentOrigin[1] - origin[1];
+    const float dz = enemy->ent->r.currentOrigin[2] - origin[2];
+    const float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+    if ( inAttackRange || attackScriptRunning || dist <= 24.0f )
+    {
+        stuckSince[idx] = 0;
+        return;
+    }
+    if ( !stuckSince[idx] )
+    {
+        stuckSince[idx] = level.time;
+        return;
+    }
+    if ( level.time - stuckSince[idx] < 2000 )
+        return;
+
+    float dirX = origin[0] - enemy->ent->r.currentOrigin[0];
+    float dirY = origin[1] - enemy->ent->r.currentOrigin[1];
+    const float len = sqrtf(dirX * dirX + dirY * dirY);
+    if ( len < 1.0f )
+    {
+        dirX = 1.0f;
+        dirY = 0.0f;
+    }
+    else
+    {
+        dirX /= len;
+        dirY /= len;
+    }
+    float dest[3];
+    if ( nudgeGoal )
+    {
+        // The melee spot chosen by Actor_SetMeleeAttackSpot_SP. Move the dog onto the spot
+        // instead of stopping 24 units from the enemy on the wrong side of the pair. Use the
+        // enemy's floor Z: the melee goal Z is the attack-spot drop height and is below ground.
+        dest[0] = nudgeGoal[0];
+        dest[1] = nudgeGoal[1];
+        dest[2] = enemy->ent->r.currentOrigin[2] + 1.0f;
+    }
+    else
+    {
+        dest[0] = enemy->ent->r.currentOrigin[0] + dirX * 24.0f;
+        dest[1] = enemy->ent->r.currentOrigin[1] + dirY * 24.0f;
+        dest[2] = enemy->ent->r.currentOrigin[2] + 1.0f;
+    }
+
+    const dvar_s *dbg = Dvar_FindVar("bo1_animcmd_debug");
+    if ( dbg && dbg->current.integer )
+        Com_Printf(15, "bo1_dogunstick: e=%d enemy=%d from=%.1f,%.1f,%.1f to=%.1f,%.1f,%.1f"
+            " dist=%.1f stuck=%d t=%d\n", self->ent->s.number, enemy->ent->s.number,
+            origin[0], origin[1], origin[2], dest[0], dest[1], dest[2], dist,
+            level.time - stuckSince[idx], level.time);
+    G_SetOrigin(self->ent, dest);
+    SV_LinkEntity(self->ent);
+    self->Physics.vVelocity[0] = 0.0f;
+    self->Physics.vVelocity[1] = 0.0f;
+    self->Physics.vVelocity[2] = 0.0f;
+    Actor_ClearPath(self);
+    lastOrigin[idx][0] = dest[0];
+    lastOrigin[idx][1] = dest[1];
+    lastOrigin[idx][2] = dest[2];
+    lastMoveTime[idx] = level.time;
+    stuckSince[idx] = 0;
+}
+
 // zombies: zombie_dog exposed think (SP 0x004d5950).
 actor_think_result_t __fastcall Actor_ZombieDog_Exposed_Think(actor_s *self)
 {
@@ -239,6 +397,8 @@ actor_think_result_t __fastcall Actor_ZombieDog_Exposed_Think(actor_s *self)
         if (enemy)
             enemyInAttackRange = Actor_ZombieDog_IsEnemyInAttackRange_SP(self, enemy, &goalPosSet);
     }
+    DogUnstickIfStuck(self, enemy, enemyInAttackRange != 0, attackScriptRunning,
+        goalPosSet ? self->codeGoal.pos : nullptr);
     // SP 0x0247fde8 is the zombietron dvar (registered at 0x0082bcfa).
     if (!zombietron->current.enabled || !enemy || !Actor_PointAtGoal(enemy->ent->r.currentOrigin, &self->codeGoal))
     {

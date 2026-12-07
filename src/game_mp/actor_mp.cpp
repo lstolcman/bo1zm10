@@ -4636,6 +4636,15 @@ void __fastcall Actor_UpdateAnglesAndDelta(actor_s *self)
             if (G_SP_IsSPLevel() && !self->ent->tagInfo)
                 G_ScriptedAnim_Think_SP(self->ent);
             Actor_SetDesiredAngles(&self->CodeOrient, self->ent->r.currentAngles[0], self->ent->r.currentAngles[1]);
+            // Task 79 Shi No Numa window: the point-relative path returned before
+            // Actor_DecideOrientation/Actor_UpdateBodyAngle, so a scripted `face angle`
+            // (the window tear/traverse start node yaw 90) never turned the body. The
+            // torso stayed at yaw 0 and the traverse root motion left the window
+            // sideways. Keep the code orientation copy, then apply the script
+            // orientation and look angles as the normal path does.
+            Actor_DecideOrientation(self);
+            Actor_UpdateBodyAngle(self);
+            Actor_UpdateLookAngles(self);
             self->Physics.vVelocity[0] = 0.0f;
             self->Physics.vVelocity[1] = 0.0f;
             self->Physics.vVelocity[2] = 0.0f;

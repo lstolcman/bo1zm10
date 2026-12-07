@@ -152,6 +152,7 @@ void __cdecl SetFloatVariable(scriptInstance_t inst, unsigned int theArray, floa
 int __cdecl DetermineValueType(ScriptTokenizer *tokenizer);
 int __cdecl Scr_GetAnimsIndex(const XAnim_s *anims, scriptInstance_t inst);
 XAnim_s *__cdecl Scr_GetClientAnims(unsigned int index, scriptInstance_t inst);
+XAnim_s *__cdecl Scr_GetClientZombieDogAnims();
 XAnim_s *__cdecl Scr_GetAnims(unsigned int index, scriptInstance_t inst);
 void __cdecl Scr_UsingTree(scriptInstance_t inst, const char *filename, unsigned int sourcePos);
 unsigned int __cdecl Scr_UsingTreeInternal(scriptInstance_t inst, const char *filename, unsigned int *index, int user);

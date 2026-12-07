@@ -9,6 +9,7 @@
 #include "actor_exposed.h"
 #include <game_mp/actor_mp.h>
 #include "actor_senses.h"
+#include <universal/dvar.h>
 
 const float ACTOR_MAX_LOOK_PITCH_RATE = 0.8f;
 const float ACTOR_MAX_LOOK_YAW_RATE = 0.8f;
@@ -28,12 +29,12 @@ const float ACTOR_SP_TURN_RATE = 220.0f;
 // differ from KB's double-intermediate AngleNormalize360 in the last bit, and orientdone depends on an exact 0.
 static float Actor_FloorTurns_SP(float x)
 {
-    const float magic = signbit(x) ? -8388608.0f : 8388608.0f;
-    const float sum = x + magic;
-    float rounded = sum - magic;
-    if ( 0.0f < rounded - x )
-        rounded = rounded - 1.0f;
-    return rounded;
+    // Task 79: the SP signed-2^23 magic floor is not safe under the build's
+    // fast-math/SSE contraction. At x=0.5 or 1.5 the optimiser can keep the
+    // fraction, so `delta` became +/-180 at a desired/current yaw of 0/360 and
+    // `orientdone` never fired (the body stayed sideways). floorf is exactly the
+    // operation both SP readers implement; use it directly.
+    return floorf(x);
 }
 
 // zombies: AngleNormalize360 as the SP exe computes it (SP 0x0047fae0): MULSS by float32(1/360), floor, * 360,
@@ -248,10 +249,38 @@ static void Actor_UpdateBodyAngle_SP(actor_s *self)
     current = self->ent->r.currentAngles[1];
     turns = (self->fDesiredBodyYaw - current) * 0.0027777778f;
     delta = (turns - Actor_FloorTurns_SP(turns + 0.5f)) * 360.0f;
-    if ( delta == 0.0f && self->bNotifyTurnDone )
+    // Task 79 Shi No Numa window: the float32 delta can be tiny but not exactly 0
+    // (the same class as Five's 3.18772e-6 window yaw). The old exact-zero test never
+    // fired orientdone, tear_into_building took its 1 s timeout with the torso still
+    // sideways, and the vault played in the wrong direction. Snap a sub-0.01-degree
+    // residual to the desired yaw and fire the notify; the script then starts the
+    // boardtear/traverse with the body already facing the window.
+    const float rawDelta = delta;
+    const bool nearZero = fabsf(delta) <= 0.01f;
+    const bool notifyBefore = self->bNotifyTurnDone;
+    bool yawSnapped = false;
+    if ( nearZero && self->bNotifyTurnDone )
     {
+        self->ent->r.currentAngles[1] = self->fDesiredBodyYaw;
+        delta = 0.0f;
+        yawSnapped = true;
         Scr_Notify(self->ent, scr_const.orientdone, 0);
         self->bNotifyTurnDone = 0;
+    }
+    if ( Dvar_GetInt("bo1_animcmd_debug") > 0
+        && (notifyBefore || yawSnapped) )
+    {
+        const int yawIdx = (int)(self - level.actors);
+        static int lastYawLog[MAX_ACTORS_CAP];
+        if ( yawIdx >= 0 && yawIdx < MAX_ACTORS_CAP
+            && (yawSnapped || level.time - lastYawLog[yawIdx] >= 500) )
+        {
+            lastYawLog[yawIdx] = level.time;
+            Com_Printf(16, "bo1_yaw: e=%d desired=%.6f current=%.6f delta=%.6f notify=%d snapped=%d scriptmode=%d codemode=%d state=%d\n",
+                self->ent->s.number, self->fDesiredBodyYaw, current, rawDelta,
+                (int)notifyBefore, (int)yawSnapped, (int)self->ScriptOrient.eMode,
+                (int)self->CodeOrient.eMode, (int)self->eState[self->stateLevel]);
+        }
     }
     // (ai_showPaths > 1 only builds a debug direction in SP 0x005bd300; nothing is drawn or stored)
     fYawVeloc = 0.0f;

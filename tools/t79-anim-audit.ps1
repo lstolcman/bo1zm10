@@ -77,6 +77,15 @@ $stallLive = 0
 $stallDead = 0
 $stallKeys = @{}
 $stallMaxHeld = 0
+$traverseStalls = 0
+$traverseStallDetails = New-Object System.Collections.ArrayList
+$windowEvents = @{}
+$pathSpreadScript = 0
+$windowWatch = ''
+$windowFlips = 0
+$window03Flips = 0
+$lastWatchFav = @{}
+$windowFlipDetails = New-Object System.Collections.ArrayList
 $statusLines = New-Object System.Collections.ArrayList
 
 function Add-Count($map, [string]$key) {
@@ -97,9 +106,76 @@ foreach ($line in ($serverText -split "`n")) {
         if ($held -gt $stallMaxHeld) { $stallMaxHeld = $held }
         if ($Matches[6] -eq '1') { $stallLive++ } else { $stallDead++ }
     }
+    if ($line -match 'bo1_traversestall: e=(\d+) model=(\S+) script=(\S+) anim=(\S+) .*held=(\d+).*species=(\d+)') {
+        $traverseStalls++
+        if ($traverseStallDetails.Count -lt 20) {
+            [void]$traverseStallDetails.Add("e=$($Matches[1]) model=$($Matches[2]) script=$($Matches[3]) anim=$($Matches[4]) held=$($Matches[5]) species=$($Matches[6])")
+        }
+    }
+    if ($line -match 'bo1_animcmd_store: time (\d+) ent (\d+) .*\sname\s(\S+)') {
+        $et = [int]$Matches[1]
+        $ee = [int]$Matches[2]
+        $en = $Matches[3]
+        if ($en -match 'boardtear|window_attack|traverse') {
+            if (-not $windowEvents.ContainsKey($ee)) {
+                $windowEvents[$ee] = New-Object System.Collections.ArrayList
+            }
+            [void]$windowEvents[$ee].Add([pscustomobject]@{ t = $et; n = $en })
+        }
+    }
+    if ($line -match 'bo1_pathspread: .*what=(\S+) src=(\d+)') {
+        if ($Matches[1] -eq 'retarget' -and $Matches[2] -ne '3') { $pathSpreadScript++ }
+    }
+    if ($line -match 'dvar set task8_windowwatch (.*)') {
+        $windowWatch = $Matches[1]
+        if ($windowWatch -match 'e=(\d+) .*fav=(\d+)') {
+            $windowFlips++
+            $we = $Matches[1]
+            $wf = [int]$Matches[2]
+            if ($lastWatchFav.ContainsKey($we)) {
+                $prev = [int]$lastWatchFav[$we]
+                if (($prev -eq 0 -and $wf -eq 3) -or ($prev -eq 3 -and $wf -eq 0)) {
+                    $window03Flips++
+                }
+            }
+            $lastWatchFav[$we] = $wf
+            if ($windowFlipDetails.Count -lt 20) { [void]$windowFlipDetails.Add($windowWatch) }
+        }
+    }
     if ($line -match '^map: ') { [void]$statusLines.Add($line); continue }
     if ($line -match '^\s*(\d+)\s+(-?\d+)\s+(CNCT|ZMBI|\d+)\s+(\d+)\s+(\S+)') {
         [void]$statusLines.Add($line)
+    }
+}
+
+# Window/boardtear loop detector (Task 79 Shi No Numa). A normal window tear plays
+# several different boardtear leaves and ends with an ai_zombie_traverse_* entry. A
+# zombie that keeps reissuing boardtear/window_attack for >3 s with no traverse is a
+# scripted-window loop (the anim time advances, so bo1_animstall cannot see it). The
+# C++ bo1_pathspread retarget log is the definitive signal: a retarget with src != 3
+# means the spread fallback overrode a script goal (the window spot).
+$windowLoopDetails = New-Object System.Collections.ArrayList
+$windowLoopEntities = 0
+foreach ($ee in $windowEvents.Keys) {
+    $ev = @($windowEvents[$ee] | Sort-Object t)
+    $we = @($ev | Where-Object { $_.n -match 'boardtear|window_attack' })
+    if ($we.Count -lt 6) { continue }
+    $loop = $false
+    for ($i = 0; $i -lt $we.Count; $i++) {
+        $t0 = [int]$we[$i].t
+        $same = @($we | Where-Object { $_.t -ge $t0 -and $_.t -le $t0 + 3000 })
+        $traverse = @($ev | Where-Object { $_.n -match '^ai_zombie_traverse' -and $_.t -ge $t0 -and $_.t -le $t0 + 3000 })
+        if ($same.Count -ge 6 -and $traverse.Count -eq 0) {
+            $loop = $true
+            break
+        }
+    }
+    if ($loop) {
+        $windowLoopEntities++
+        $first = $we[0]
+        $last = $we[$we.Count - 1]
+        $traverses = @($ev | Where-Object { $_.n -match '^ai_zombie_traverse' }).Count
+        [void]$windowLoopDetails.Add("e=$ee window_events=$($we.Count) span=$($last.t - $first.t)ms first=$($first.n)@$($first.t) last=$($last.n)@$($last.t) traverses=$traverses")
     }
 }
 
@@ -193,6 +269,14 @@ foreach ($k in ($unresolved.Keys | Sort-Object)) { [void]$sb.AppendLine("  hash 
 [void]$sb.AppendLine('=== bo1_animstall (unattended live/dead detector)')
 [void]$sb.AppendLine("lines: live=$stallLive dead=$stallDead unique actor/script/anim=$($stallKeys.Count) max_held=${stallMaxHeld}ms")
 foreach ($k in ($stallKeys.Keys | Sort-Object)) { [void]$sb.AppendLine("  $k x$($stallKeys[$k])") }
+[void]$sb.AppendLine('=== bo1_traversestall (scripted window/vault)')
+[void]$sb.AppendLine("lines=$traverseStalls")
+foreach ($d in $traverseStallDetails) { [void]$sb.AppendLine("  $d") }
+[void]$sb.AppendLine('=== window/boardtear loop detector')
+[void]$sb.AppendLine("windowloops=$windowLoopEntities pathspread_script=$pathSpreadScript favorite_changes=$windowFlips favorite_0_3_flips=$window03Flips")
+if ($windowWatch) { [void]$sb.AppendLine("last_windowwatch=$windowWatch") }
+foreach ($d in $windowLoopDetails) { [void]$sb.AppendLine("  $d") }
+foreach ($d in $windowFlipDetails) { [void]$sb.AppendLine("  flip: $d") }
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('=== server-only missing names')
 foreach ($k in ($serverOnly | Sort-Object)) { [void]$sb.AppendLine("  $k") }
@@ -217,12 +301,13 @@ if ($harnessResult -and $harnessResult -match 'inworld_min=([0-9.]+)') { $inWorl
 $harnessVerdict = if ($harnessResult -and $harnessResult -match 'verdict=([A-Z]+)') { $Matches[1] } else { 'n/a' }
 $logMbMin = if ($inWorldMin -gt 0) { [math]::Round($logMb / $inWorldMin, 2) } else { 0 }
 $verdict = if ($harnessVerdict -eq 'PASS' -or $harnessVerdict -eq 'FAIL') { $harnessVerdict } elseif ($comErrors -eq 0 -and $asserts -eq 0 -and $crashes -eq 0 -and $pings.Count -gt 0 -and ($ping999 -lt $pings.Count)) { 'PASS' } else { 'CHECK' }
-$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30}" -f
+if ($traverseStalls -gt 0 -or $windowLoopEntities -gt 0 -or $pathSpreadScript -gt 0 -or $window03Flips -gt 0) { $verdict = 'CHECK' }
+$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35}" -f
     $Server, $Map, $verdict, $inWorldMin, $pingMin, $pingMean, $pingMax, $ping999, $pings.Count, $interrupted, $logMb, $logMbMin,
     $ally.Count, $clly.Count, $both.Count, $serverOnly.Count, $clientOnly.Count,
     $ghServer, $ghClient, [int](($ghServer -gt 0) -and ($ghServer -eq $ghClient)),
     $dogServer.Count, $dogClientOnly.Count, ($stallLive + $stallDead), $stallLive, $stallDead, $stallKeys.Count, $stallMaxHeld,
-    $comErrors, $asserts, $crashes, $serverLog)
+    $comErrors, $asserts, $crashes, $serverLog, $windowLoopEntities, $pathSpreadScript, $windowFlips, $traverseStalls, $window03Flips)
 Add-Content -LiteralPath (Join-Path $root 'audit-result.txt') -Value $result -Encoding UTF8
 Write-Output $result
 

@@ -413,8 +413,15 @@ double __cdecl R_GetAdjustedLodDist(float dist, XModelLodRampType lodRampType) {
 // R_GetBaseLodDist: double subsystem absent in the dedicated build
 double __cdecl R_GetBaseLodDist(const float *origin) { return 0; }
 
-// R_WaterSimulationGetHeight: double subsystem absent in the dedicated build
-double __cdecl R_WaterSimulationGetHeight(const float *queryPos) { return 0; }
+// R_WaterSimulationGetHeight: renderer water simulation is absent in the
+// dedicated build. It must return the same "no water" sentinel the real
+// R_WaterSimulationGetHeightGlobal() uses (-131072), not 0. CM_GetWaterHeight()
+// feeds this into PM_SetWaterLevel(); a 0 makes every dry room look like deep
+// water (0 >= origin.z + 60), so players on the Shi No Numa spawn floor
+// (z=-528.875) were flung up to the map ceiling/water plane in the dedicated
+// runs while the stock server kept them grounded. The value is far below any
+// playable floor, so waterlevel stays 0 on dry ground.
+double __cdecl R_WaterSimulationGetHeight(const float *queryPos) { return -131072.0; }
 
 // Vec2NormalizeTo: NOT a no-op. This is pure 2D math used by the server-side actor
 // push logic (game_mp/actor_mp.cpp Actor_CalcultatePlayerPushDelta: the pusher velocity

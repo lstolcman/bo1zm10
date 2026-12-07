@@ -232,12 +232,13 @@ void G_SP_AnimStallServerFrame()
             const float speed = sqrtf(actor->Physics.vVelocity[0] * actor->Physics.vVelocity[0]
                 + actor->Physics.vVelocity[1] * actor->Physics.vVelocity[1]);
             Com_Printf(16,
-                "bo1_actorsnap: e=%d model=%s script=%s state=%d sub=%d species=%d dead=%d anim=%s t=%.2f leaves=%d vel=%.1f origin=%.1f,%.1f,%.1f\n",
+                "bo1_actorsnap: e=%d model=%s script=%s state=%d sub=%d species=%d dead=%d anim=%s t=%.2f leaves=%d vel=%.1f origin=%.1f,%.1f,%.1f yaw=%.1f\n",
                 ent->s.number, modelName, script, (int)actor->eState[actor->stateLevel],
                 (int)actor->eSubState[actor->stateLevel], (int)actor->species,
                 (int)(ent->health <= 0 || (int)actor->eState[actor->stateLevel] == AIS_DEATH),
                 snapDominant, (float)snapTime, count, speed,
-                ent->r.currentOrigin[0], ent->r.currentOrigin[1], ent->r.currentOrigin[2]);
+                ent->r.currentOrigin[0], ent->r.currentOrigin[1], ent->r.currentOrigin[2],
+                ent->r.currentAngles[1]);
         }
     }
     if (!s_ms || s_ms->current.integer <= 0)
@@ -290,12 +291,20 @@ void G_SP_AnimStallServerFrame()
                 s.leaves = count;
             }
             const int held = now - s.changedAt;
-            if (held >= hold && state != AIS_SCRIPTEDANIM && now - s.lastLogAt >= 1000)
+            // Task 79 window/vault: AIS_SCRIPTEDANIM was skipped completely, so a
+            // traverse leaf held at its last frame (the window vault never completing)
+            // was invisible to the stall sampler. Log a scripted traverse that stays
+            // at t>=0.99 for the hold time; other scripted anims stay excluded.
+            const bool scriptedTraverse = state == AIS_SCRIPTEDANIM
+                && s.time >= 0.99
+                && (strstr(s.dominant, "traverse") != nullptr || strstr(s.dominant, "window") != nullptr);
+            if (held >= hold && (state != AIS_SCRIPTEDANIM || scriptedTraverse) && now - s.lastLogAt >= 1000)
             {
                 const float speed = sqrtf(actor->Physics.vVelocity[0] * actor->Physics.vVelocity[0]
                     + actor->Physics.vVelocity[1] * actor->Physics.vVelocity[1]);
                 Com_Printf(16,
-                    "bo1_animstall: e=%d model=%s script=%s anim=%s t=%.2f held=%d alive=1 state=%d sub=%d species=%d vel=%.1f leaves=%d origin=%.1f,%.1f,%.1f\n",
+                    "%s: e=%d model=%s script=%s anim=%s t=%.2f held=%d alive=1 state=%d sub=%d species=%d vel=%.1f leaves=%d origin=%.1f,%.1f,%.1f\n",
+                    scriptedTraverse ? "bo1_traversestall" : "bo1_animstall",
                     ent->s.number, modelName, script, s.dominant, (float)s.time, held, state, sub,
                     (int)actor->species, speed, count,
                     ent->r.currentOrigin[0], ent->r.currentOrigin[1], ent->r.currentOrigin[2]);

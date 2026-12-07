@@ -198,6 +198,22 @@ void __cdecl Scr_GetPathnodeField(unsigned int entnum, unsigned int offset)
     }
     f = &fields_3[offset];
     node = &gameWorldCurrent->path.nodes[entnum];
+    // Task 79: the field_3 offsets are the SP console layout, not this pathnode_t.
+    // `angles` at 32 read forward[1] (1.0 for a 90-degree node), so the window
+    // traverse script oriented the zombie to yaw 1 instead of 90; `origin` at 20
+    // read vOrigin[2]/fAngle/forward. Return the real constant fields for the two
+    // GSC pathnode fields the traverse/cover scripts read.
+    if ( offset == 5 )
+    {
+        Scr_AddVector(node->constant.vOrigin, SCRIPTINSTANCE_SERVER);
+        return;
+    }
+    if ( offset == 6 )
+    {
+        float ang[3] = { 0.0f, node->constant.fAngle, 0.0f };
+        Scr_AddVector(ang, SCRIPTINSTANCE_SERVER);
+        return;
+    }
     if ( f->getter )
         f->getter(node, offset);
     else

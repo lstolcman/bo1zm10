@@ -1,5 +1,6 @@
 #include <qcommon/actor_model_state.h>
 #include <clientscript/cscr_stringlist.h>
+#include <clientscript/cscr_animtree.h>
 #include <cgame_mp/cg_anim_commands.h>
 #include <game_sp/actor_sp_ext.h>
 #include <game_sp/g_sp_levelstart.h>
@@ -29,6 +30,7 @@
 #include <game_mp/g_main_mp.h>
 #include <game_mp/g_scr_main_mp.h>
 #include <xanim/xanim.h>
+#include <universal/dvar.h>
 #include <qcommon/cm_trace.h>
 #include <universal/surfaceflags.h>
 #include <bgame/bg_misc.h>
@@ -122,6 +124,19 @@ static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
         anims = s_clientActorAnims;
     if ( !anims )
         anims = CG_GetLocalClientGlobals(0)->bgs.animData->generic_human.tree.anims;
+
+    // Task 79: zombie_dog is the one actor species whose animtree is not generic_human.
+    // The server's es.animtreeIndex cannot be used on a pure client: the client's actor
+    // tree list has the dog at 7 (server 8), so index 8 builds the 2-node MP dog tree and
+    // every zombie-dog anim command is dropped. Use the tree captured when it was built.
+    // This override is additive: every other species keeps the pre-dog tree selection.
+    if ( (cent->nextState.eType == ET_ACTOR || cent->nextState.eType == ET_ACTOR_CORPSE)
+        && cent->nextState.lerp.u.actor.species == AI_SPECIES_ZOMBIE_DOG )
+    {
+        XAnim_s *dogAnims = Scr_GetClientZombieDogAnims();
+        if ( dogAnims )
+            anims = dogAnims;
+    }
     return anims;
 }
 

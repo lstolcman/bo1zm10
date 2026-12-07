@@ -643,6 +643,17 @@ namespace
             }
             AnimCommand resolved = command;
             resolved.anim = anim;
+            // Task 79 window/vault: prove whether the client actually applies a
+            // traverse leaf. The server can hold ai_zombie_traverse_v* at its last
+            // frame while the client dropped the command as out_of_order, so log the
+            // apply with the command time next to the drop line.
+            if (AnimCmdDebugOn())
+            {
+                const char *traverseName = XAnimGetAnimNodeName(tree->anims, anim);
+                if (traverseName && strstr(traverseName, "traverse"))
+                    Com_Printf(15, "bo1_traverseapply: t=%d ent=%d type=%d name=%s cmdtime=%d\n",
+                        cg->time, command.entnum, command.type, traverseName, command.startTime);
+            }
             CG_ApplyAnimCommand(localClientNum, obj, tree, resolved);
             for (ClientCommands::Loss &loss : client.losses)
                 if (loss.ent == command.entnum)

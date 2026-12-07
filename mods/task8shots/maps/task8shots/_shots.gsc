@@ -243,6 +243,9 @@ task8_t79_watch_start()
 	level thread task8_force_dogs_watch();
 	level thread task8_zone_watch();
 	level thread task8_pathmove_watch();
+	level thread task8_pairplayers_watch();
+	level thread task8_windowplayer_watch();
+	level thread task8_windowfindflesh_guard();
 	level thread task8_zdist_watch();
 }
 
@@ -786,6 +789,8 @@ task8_report()
 		{
 			level.task8_spawnchk_done = true;
 			below = "";
+			above = "";
+			clear = "";
 			unmoved = 0;
 			i = 0;
 			while ( i < players.size )
@@ -797,15 +802,37 @@ task8_report()
 					if ( players[i].origin[2] < so[2] - 1.0 )
 						below = below + " " + players[i].playername + " z=" + players[i].origin[2]
 							+ " spawn_z=" + so[2];
+					// Task 79: the dedicated water-height stub returned 0, so a dry
+					// room read as deep water and the players rose ~480 units. The
+					// old check only looked downward and missed it. A grounded
+					// player stays within ~1 unit of the spawn floor; >4 is a drift.
+					if ( players[i].origin[2] > so[2] + 4.0 && IsAlive( players[i] ) )
+						above = above + " " + players[i].playername + " z=" + players[i].origin[2]
+							+ " spawn_z=" + so[2];
 					if ( task8_vdist( players[i].origin, so ) < 1.0 && IsAlive( players[i] ) )
 						unmoved = unmoved + 1;
+					// Task 79 geometry validation (the owner's window/barricade
+					// report): the spawn column must not start inside a brush and
+					// must have a full 72-unit player height clear. Ignore the
+					// player itself so the test sees only world/barricade brushes.
+					up = BulletTrace( ( so[0], so[1], so[2] + 4 ), ( so[0], so[1], so[2] + 72 ), false, players[i] );
+					if ( up["startsolid"] || up["allsolid"] )
+						clear = clear + " " + players[i].playername + " in_brush z=" + so[2];
+					else if ( up["fraction"] < 1.0 )
+						clear = clear + " " + players[i].playername + " low_ceil hit_z="
+							+ up["position"][2];
 				}
 				i = i + 1;
 			}
 			if ( below == "" )
 				below = "none";
+			if ( above == "" )
+				above = "none";
+			if ( clear == "" )
+				clear = "none";
 			SetDvar( "task8_spawnchk", "t=" + GetTime() + " after_ms="
 				+ ( GetTime() - level.task8_spawn_t ) + " below_z=" + below
+				+ " above_z=" + above + " clear=" + clear
 				+ " unmoved=" + unmoved + "/" + players.size );
 		}
 	}
@@ -1071,6 +1098,343 @@ task8_pathmove_watch()
 		+ " old=" + old + " zombie_origin=" + far.origin + " dest=" + dest + " t=" + GetTime() );
 }
 
+// Task 79 test switch (off by default): task8_pairplayers 1 teleports Player2 to 40 units
+// from Player1 (after the ten spawns, before the forced dog wave) so the Hellhound
+// attack-spot/physics path can be tested with two players deliberately standing close.
+// Player spawn placement is not changed: this is a one-shot post-spawn test move.
+task8_pairplayers_watch()
+{
+	level endon( "end_game" );
+	SetDvar( "task8_pairplayers_state", "start 0" );
+	while ( GetDvarInt( "task8_pairplayers" ) <= 0 )
+		wait 0.5;
+	while ( !IsDefined( level.flag ) || !IsDefined( level.flag["all_players_connected"] ) )
+		wait 0.05;
+	flag_wait( "all_players_connected" );
+	wait 20;
+	players = get_players();
+	if ( players.size < 2 )
+	{
+		SetDvar( "task8_pairplayers_state", "players=" + players.size + " t=" + GetTime() );
+		return;
+	}
+	p1 = players[0];
+	p2 = players[1];
+	if ( !IsDefined( p1 ) || !IsDefined( p2 ) || !IsDefined( p1.origin ) || !IsDefined( p2.origin ) )
+		return;
+	base = p1.origin;
+	dir = p2.origin - base;
+	dir[2] = 0;
+	dir = VectorNormalize( dir );
+	dest = base + vector_scale( dir, 40 );
+	p2 SetOrigin( dest );
+	SetDvar( "task8_pairplayers_state", "p1=" + base + " p2=" + dest + " t=" + GetTime() );
+}
+
+// Task 79: pick a player point INSIDE the hut behind a barricaded window, not the
+// trigger_location itself (that sits at the boards and put Player1 inside the
+// barricade). The attacking spot is outside; step away from it in 16-unit increments
+// from the trigger, ground the point, and require a clear player-height column and
+// 40 units of clearance from every barrier chunk. Returns a struct { pos, floor, dist }
+// or undefined when no clear point is found (the caller then does not teleport).
+task8_window_inside_point( node, minDist, roomCenter )
+{
+	if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( node.trigger_location ) )
+		return undefined;
+	center = node.origin;
+	trig = node.trigger_location.origin;
+	// roomCenter is the average of the ten task-54 spawn origins (the starting-room
+	// centre). Stepping only away from the attacking spot stayed on the window
+	// sill/ledge at y=317 (the engine pushed the player 19 units up); the room
+	// centre moves the point toward the middle of the hut.
+	if ( !IsDefined( roomCenter ) )
+		roomCenter = trig;
+	dir = roomCenter - trig;
+	dir[2] = 0;
+	if ( task8_hdist( roomCenter, trig ) < 1.0 )
+	{
+		dir = ( 0, 1, 0 );
+		if ( IsDefined( node.attacking_spot ) )
+		{
+			atk = node.attacking_spot;
+			d2 = trig - atk;
+			d2[2] = 0;
+			if ( task8_hdist( trig, atk ) > 1.0 )
+				dir = VectorNormalize( d2 );
+		}
+	}
+	else
+		dir = VectorNormalize( dir );
+	for ( dist = minDist; dist <= 208; dist = dist + 16 )
+	{
+		cand = trig + vector_scale( dir, dist );
+		// Ground the point. Start below the roof, above the trigger, and trace down.
+		t = BulletTrace( ( cand[0], cand[1], trig[2] + 48 ), ( cand[0], cand[1], trig[2] - 160 ), false, undefined );
+		if ( t["fraction"] >= 1.0 )
+			continue;
+		floorz = t["position"][2];
+		cand[2] = floorz + 1.0;
+		// Not inside a brush: a short vertical trace must not start solid.
+		c = BulletTrace( ( cand[0], cand[1], cand[2] + 8 ), ( cand[0], cand[1], cand[2] - 8 ), false, undefined );
+		if ( c["startsolid"] || c["allsolid"] || c["fraction"] < 0.2 )
+			continue;
+		// A full player-height column, not a low ceiling/brush.
+		ceil = BulletTrace( ( cand[0], cand[1], cand[2] + 8 ), ( cand[0], cand[1], cand[2] + 72 ), false, undefined );
+		if ( ceil["fraction"] < 1.0 )
+			continue;
+		// Keep clear of the actual barrier planks/brush entities.
+		bad = false;
+		if ( IsDefined( node.barrier_chunks ) )
+		{
+			for ( j = 0; j < node.barrier_chunks.size; j++ )
+			{
+				chunk = node.barrier_chunks[j];
+				if ( IsDefined( chunk ) && IsDefined( chunk.origin ) && task8_hdist( cand, chunk.origin ) < 40.0 )
+				{
+					bad = true;
+					break;
+				}
+			}
+		}
+		if ( bad )
+			continue;
+		result = SpawnStruct();
+		result.pos = cand;
+		result.floor = floorz;
+		result.dist = dist;
+		return result;
+	}
+	return undefined;
+}
+
+// Task 79 test switch (off by default): task8_windowplayer 1 moves Player1 to a clear
+// point inside the hut behind the closest barricaded exterior goal after the ten
+// spawns. The window script then has a live target behind the boards, so the
+// boardtear/window_attack sequence can be exercised without the owner moving a client.
+// It also logs favoriteenemy flips of nearby zombies with their
+// first_node/attacking_spot, which is the window-loop evidence. Player spawn placement
+// is not changed: this is a one-shot post-spawn test move.
+task8_windowplayer_watch()
+{
+	level endon( "end_game" );
+	SetDvar( "task8_windowplayer_state", "start 0" );
+	while ( GetDvarInt( "task8_windowplayer" ) <= 0 )
+		wait 0.5;
+	while ( !IsDefined( level.flag ) || !IsDefined( level.flag["all_players_connected"] ) )
+		wait 0.05;
+	flag_wait( "all_players_connected" );
+	wait 20;
+	players = get_players();
+	if ( players.size < 1 )
+	{
+		SetDvar( "task8_windowplayer_state", "players=" + players.size + " t=" + GetTime() );
+		return;
+	}
+	p = players[0];
+	if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+		return;
+	t0 = GetTime();
+	while ( GetTime() - t0 < 10000 && !IsDefined( level.exterior_goals ) )
+		wait 0.25;
+	if ( !IsDefined( level.exterior_goals ) )
+	{
+		SetDvar( "task8_windowplayer_state", "no exterior_goals t=" + GetTime() );
+		return;
+	}
+	nodes = level.exterior_goals;
+	best = undefined;
+	bestd = 100000000.0;
+	for ( i = 0; i < nodes.size; i++ )
+	{
+		node = nodes[i];
+		if ( !IsDefined( node ) || !IsDefined( node.trigger_location ) )
+			continue;
+		if ( !IsDefined( node.barrier_chunks ) )
+			continue;
+		d = DistanceSquared( p.origin, node.trigger_location.origin );
+		if ( d < bestd )
+		{
+			bestd = d;
+			best = node;
+		}
+	}
+	if ( !IsDefined( best ) )
+	{
+		SetDvar( "task8_windowplayer_state", "no window node t=" + GetTime() );
+		return;
+	}
+	attackstr = "none";
+	if ( IsDefined( best.attacking_spot ) )
+		attackstr = "" + best.attacking_spot;
+	// Starting-room centre: average of the ten task-54 spawn origins. The helper
+	// steps from the window trigger toward this point (not just away from the
+	// attacking spot), which avoids the window sill/ledge at y=317.
+	roomCenter = best.trigger_location.origin;
+	cx = 0;
+	cy = 0;
+	cn = 0;
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( IsDefined( players[i] ) && IsDefined( players[i].origin ) )
+		{
+			cx = cx + players[i].origin[0];
+			cy = cy + players[i].origin[1];
+			cn = cn + 1;
+		}
+	}
+	if ( cn > 0 )
+		roomCenter = ( cx / cn, cy / cn, best.origin[2] );
+	orig = p.origin;
+	startdist = 48;
+	inside = undefined;
+	dest = undefined;
+	actual = orig;
+	dz = 0;
+	ok = false;
+	for ( try = 0; try < 6; try++ )
+	{
+		inside = task8_window_inside_point( best, startdist, roomCenter );
+		if ( !IsDefined( inside ) )
+			break;
+		dest = inside.pos;
+		p SetOrigin( dest );
+		wait 0.1;
+		actual = p.origin;
+		dz = actual[2] - inside.floor;
+		// A 16-unit step/ledge behind the boards is still inside the hut and
+		// clear of the barricade; only a push back onto the sill/boards or a
+		// larger lift is rejected. The log keeps the wanted floor and the
+		// engine-settled z so the step height is visible.
+		if ( dz >= -4.0 && dz <= 4.0 )
+		{
+			ok = true;
+			break;
+		}
+		startdist = inside.dist + 32;
+	}
+	if ( !ok )
+	{
+		lastfloor = -999;
+		if ( IsDefined( inside ) )
+			lastfloor = inside.floor;
+		p SetOrigin( orig );
+		SetDvar( "task8_windowplayer_state", "no_clear_inside t=" + GetTime()
+			+ " node=" + best.origin + " trigger=" + best.trigger_location.origin
+			+ " attack=" + attackstr + " room=" + roomCenter
+			+ " last=" + dest + " floor=" + lastfloor + " actual=" + actual
+			+ " dz=" + dz + " reverted" );
+		return;
+	}
+	p SetPlayerAngles( best.angles );
+	SetDvar( "task8_windowplayer_state", "t=" + GetTime() + " node=" + best.origin
+		+ " trigger=" + best.trigger_location.origin + " attack=" + attackstr
+		+ " room=" + roomCenter + " point=" + dest + " floor=" + inside.floor
+		+ " step=" + inside.dist + " actual=" + actual + " dz=" + dz
+		+ " dist=" + sqrt( bestd ) );
+	level thread task8_windowwatch( p, best );
+}
+
+// Task 79: retail find_flesh re-acquires the closest player every 1-3 s. A window
+// zombie that is tearing/traversing can flip favoriteenemy from the player inside to a
+// reachable player outside (the owner's 0/3 loop), because the window script and
+// find_flesh both own the actor's goal. Stop the re-acquisition loop for the window
+// state; keep the current favorite/goal so the script's traversal can finish. Restart
+// find_flesh after the zombie has left the window, or after a 6 s safety timeout.
+// This is the script-side half of the window guard; Actor_FindPathToSpreadReachableEnemy
+// is the engine half (skip for script goals/scripted anims).
+task8_windowfindflesh_guard()
+{
+	level endon( "end_game" );
+	while ( 1 )
+	{
+		ais = GetAIArray();
+		if ( IsDefined( ais ) )
+		{
+			for ( i = 0; i < ais.size; i++ )
+			{
+				ai = ais[i];
+				if ( !IsDefined( ai ) || !IsDefined( ai.origin ) )
+					continue;
+				windowstate = IsDefined( ai.first_node ) && IsDefined( ai.attacking_spot );
+				if ( windowstate && !IsDefined( ai.task8_findflesh_stopped ) )
+				{
+					// Let the first find_flesh pass set favoriteenemy/goal, then stop
+					// the re-acquisition loop. The zombie_pathing child keeps the
+					// current target and drives the traversal.
+					wait 0.5;
+					ai notify( "stop_find_flesh" );
+					ai.task8_findflesh_stopped = GetTime();
+					SetDvar( "task8_windowguard", "t=" + GetTime() + " e=" + ai GetEntityNumber()
+						+ " stop_find_flesh first=" + ai.first_node.origin
+						+ " spot=" + ai.attacking_spot + " origin=" + ai.origin );
+				}
+				else if ( IsDefined( ai.task8_findflesh_stopped ) )
+				{
+					away = true;
+					if ( IsDefined( ai.first_node ) && IsDefined( ai.first_node.origin ) )
+						away = task8_hdist( ai.origin, ai.first_node.origin ) > 200.0;
+					if ( away || GetTime() - ai.task8_findflesh_stopped > 6000 )
+					{
+						ai thread maps\_zombiemode_spawner::find_flesh();
+						ai.task8_findflesh_stopped = undefined;
+						SetDvar( "task8_windowguard", "t=" + GetTime() + " e=" + ai GetEntityNumber()
+							+ " restart_find_flesh origin=" + ai.origin );
+					}
+				}
+			}
+		}
+		wait 0.25;
+	}
+}
+
+task8_windowwatch( p, node )
+{
+	SetDvar( "task8_windowwatch", "start node=" + node.origin + " t=" + GetTime() );
+	while ( 1 )
+	{
+		ais = GetAIArray();
+		if ( IsDefined( ais ) )
+		{
+			for ( i = 0; i < ais.size; i++ )
+			{
+				ai = ais[i];
+				if ( !IsDefined( ai ) || !IsDefined( ai.origin ) )
+					continue;
+				if ( DistanceSquared( ai.origin, node.origin ) > 400 * 400 )
+					continue;
+				fav = ai.favoriteenemy;
+				if ( !IsDefined( fav ) )
+					continue;
+				if ( !IsDefined( ai.task8_lastfav ) || ai.task8_lastfav != fav )
+				{
+					ai.task8_lastfav = fav;
+					firsto = "none";
+					if ( IsDefined( ai.first_node ) && IsDefined( ai.first_node.origin ) )
+						firsto = "" + ai.first_node.origin;
+					spoto = "none";
+					if ( IsDefined( ai.attacking_spot ) )
+						spoto = "" + ai.attacking_spot;
+					ignore = "none";
+					if ( IsDefined( ai.ignore_player ) )
+					{
+						ignore = "";
+						for ( j = 0; j < ai.ignore_player.size; j++ )
+						{
+							if ( IsDefined( ai.ignore_player[j] ) )
+								ignore = ignore + " " + ai.ignore_player[j] GetEntityNumber();
+						}
+					}
+					SetDvar( "task8_windowwatch", "t=" + GetTime()
+						+ " e=" + ai GetEntityNumber() + " fav=" + fav GetEntityNumber()
+						+ " fav_o=" + fav.origin + " ai_o=" + ai.origin
+						+ " first=" + firsto + " spot=" + spoto + " ignore=" + ignore );
+				}
+			}
+		}
+		wait 0.25;
+	}
+}
+
 // Headshot evidence (Task 8, 10-player run 2026-11-25): the scoreboard showed 0 for every player,
 // including User 1 with 18 kills. The server field path is
 //   maps\_gameskill::auto_adjust_enemy_died -> attacker.headshots++ (head/helmet hit location)
@@ -1209,6 +1573,86 @@ task8_spawn()
 	SetDvar( "task8_spawn", "begin t=" + GetTime() + " structs=" + nstruct + " func=task8_spawn" );
 	if ( nstruct > 0 )
 	{
+		// Raw map origins BEFORE the placeSpawnpoint snap (Task 79 Shi No Numa).
+		// The map's own sumpf_player_spawn_placement() uses these directly; on
+		// Shi No Numa the snap can move a dry dock point down to the swamp floor.
+		rawline = "rawpoints t=" + GetTime() + " n=" + nstruct;
+		i = 0;
+		while ( i < nstruct )
+		{
+			rawline = rawline + " | s" + i + " o=" + structs[i].origin + " a=" + structs[i].angles;
+			i = i + 1;
+		}
+		SetDvar( "task8_rawpoints", rawline );
+
+		// Vertical solid profile at each struct x/y (Task 79 spawn diagnosis).
+		// BulletTrace up in 64-unit steps; log every solid surface. The top floor
+		// of the central building is the dry spawn candidate if the struct itself
+		// is below the swamp water surface.
+		probe = "spawnprobe t=" + GetTime() + " n=" + nstruct;
+		i = 0;
+		while ( i < nstruct )
+		{
+			o = structs[i].origin;
+			probe = probe + " | s" + i + " o=" + o
+				+ " wh=" + GetWaterHeight( o )
+				+ " whf=" + GetWaterHeight( ( o[0], o[1], -528.875 ) );
+			z = -700;
+			k = 0;
+			while ( k < 24 )
+			{
+				t = BulletTrace( ( o[0], o[1], z ), ( o[0], o[1], z + 64 ), false, undefined );
+				if ( t["fraction"] < 1.0 )
+				{
+					hitent = t["entity"];
+					hitname = "?";
+					if ( IsDefined( hitent ) )
+						hitname = hitent.classname + "/" + hitent.targetname;
+					probe = probe + " h" + k + "=" + t["position"][2] + "(" + hitname + ")";
+					z = t["position"][2] + 1;
+				}
+				else
+				{
+					z = z + 64;
+				}
+				k = k + 1;
+			}
+			i = i + 1;
+		}
+		ips = getentarray( "info_player_start", "classname" );
+		if ( IsDefined( ips ) )
+		{
+			probe = probe + " | ips=" + ips.size;
+			i = 0;
+			while ( i < ips.size )
+			{
+				probe = probe + " ip" + i + "=" + ips[i].origin;
+				i = i + 1;
+			}
+		}
+		ipd = getentarray( "info_player_deathmatch", "classname" );
+		if ( IsDefined( ipd ) )
+		{
+			probe = probe + " | ipd=" + ipd.size;
+			i = 0;
+			while ( i < ipd.size )
+			{
+				probe = probe + " ipd" + i + "=" + ipd[i].origin;
+				i = i + 1;
+			}
+		}
+		prp = getentarray( "player_respawn_point", "targetname" );
+		if ( IsDefined( prp ) )
+		{
+			probe = probe + " | prp=" + prp.size;
+			i = 0;
+			while ( i < prp.size )
+			{
+				probe = probe + " r" + i + "=" + prp[i].origin + " t=" + prp[i].target;
+				i = i + 1;
+			}
+		}
+		SetDvar( "task8_spawnprobe", probe );
 		temp_ent = Spawn( "script_model", (0,0,0) );
 		i = 0;
 		while ( i < nstruct )

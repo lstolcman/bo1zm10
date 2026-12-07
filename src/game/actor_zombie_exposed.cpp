@@ -3781,10 +3781,59 @@ static bool Actor_FindPathToGoalDirectInternal_SP(actor_s *self)
 // starts at a per-entity hash, so the population splits over the reachable players
 // instead of every zombie taking the nearest one. It never moves a zombie to a player
 // it cannot path to, and it never changes spawn placement.
+// Task 79: log the spread fallback when bo1_pathdebug is on. The Shi No Numa window
+// loop was not a path-node failure: the window/boardtear script owns a SCRIPT goal and
+// the fallback retargeted the actor to a reachable player, so the tear/attack anims
+// replayed away from the barricade. Log the goal source, scripted-anim flag and both
+// targets so the A/B can show the flip.
+static void PathSpreadLog(actor_s *self, const char *what, int oldFav, int newFav,
+    const float *newGoal)
+{
+    if ( Dvar_GetInt("bo1_pathdebug") <= 0 )
+        return;
+    const int idx = (int)(self - level.actors);
+    if ( idx < 0 || idx >= MAX_ACTORS_CAP )
+        return;
+    static int lastSkipLog[MAX_ACTORS_CAP];
+    if ( what[0] == 's' && level.time - lastSkipLog[idx] < 500 )
+        return;
+    if ( what[0] == 's' )
+        lastSkipLog[idx] = level.time;
+    const int fav = self->pFavoriteEnemy.isDefined()
+        ? self->pFavoriteEnemy.sentient()->ent->s.number : -1;
+    const bool specific = self->pAnimScriptFunc == &self->AnimScriptSpecific;
+    Com_Printf(16,
+        "bo1_pathspread: e=%d what=%s src=%d oldFav=%d newFav=%d fav=%d safe=%d specific=%d"
+        " state=%d level=%d goal=%.1f,%.1f,%.1f newGoal=%.1f,%.1f,%.1f\n",
+        self->ent->s.number, what, (int)self->codeGoalSrc, oldFav, newFav, fav,
+        (int)self->safeToChangeScript, (int)specific,
+        (int)self->eState[self->stateLevel], (int)self->stateLevel,
+        self->codeGoal.pos[0], self->codeGoal.pos[1], self->codeGoal.pos[2],
+        newGoal ? newGoal[0] : 0.0f, newGoal ? newGoal[1] : 0.0f, newGoal ? newGoal[2] : 0.0f);
+}
+
 static bool Actor_FindPathToSpreadReachableEnemy_SP(actor_s *self)
 {
     if ( !self->sentient || !level.sentients || !level.maxclients )
         return false;
+
+    // Task 79: never override a script goal. The window/boardtear script sets the
+    // attacking spot with SetGoalPos() and waits for "goal"; retargeting the actor to a
+    // reachable player sends it away from the window and the tear/attack anims replay in
+    // the opposite direction. The spread is for enemy goals only (the Verruckt case).
+    if ( self->codeGoalSrc != AI_GOAL_SRC_ENEMY )
+    {
+        PathSpreadLog(self, "skip_script_goal", -1, -1, nullptr);
+        return false;
+    }
+    // The tear/window_melee AnimScripted() runs as the actor's specific script. Do not
+    // replace its goal while it is playing; let the script finish and the retail bad_path
+    // path decide the next move.
+    if ( self->pAnimScriptFunc == &self->AnimScriptSpecific || !self->safeToChangeScript )
+    {
+        PathSpreadLog(self, "skip_script_anim", -1, -1, nullptr);
+        return false;
+    }
     sentient_s *enemies[16];
     int enemyCount = 0;
     for ( int i = 0; i < level.maxclients && enemyCount < 16; ++i )
@@ -3812,6 +3861,9 @@ static bool Actor_FindPathToSpreadReachableEnemy_SP(actor_s *self)
             s->ent->r.currentOrigin, 1, self->badPlaceAwareness == 0.0f);
         if ( Actor_HasPath(self) )
         {
+            const int oldFav = self->pFavoriteEnemy.isDefined()
+                ? self->pFavoriteEnemy.sentient()->ent->s.number : -1;
+            PathSpreadLog(self, "retarget", oldFav, s->ent->s.number, s->ent->r.currentOrigin);
             Vec3Copy(s->ent->r.currentOrigin, self->codeGoal.pos);
             self->pFavoriteEnemy.setSentient(s);
             return true;

@@ -23,6 +23,7 @@
 #include "actor_events.h"
 #include "actor_dog_exposed.h"
 #include <bgame/bg_dog.h>
+#include <universal/dvar.h>
 #include <game_mp/g_combat_mp.h>
 #include "g_weapon.h"
 #include <game_mp/g_client_script_cmd_mp.h>
@@ -1722,6 +1723,15 @@ void __cdecl ScrCmd_GetNegotiationStartNode(scr_entref_t entref)
             __debugbreak();
         }
         v1 = Path_ConvertIndexToNode(self->Path.pts[self->Path.wNegotiationStartNode].iNodeNum);
+        // Task 79 window/vault: the traverse script orients to this node's angles.
+        // A start/end swap or a wrong node angle makes the generic traverse leave
+        // the window in the opposite direction (e=953 walked out to 10410,209 and
+        // back). Log the node the script actually gets.
+        if (Dvar_GetInt("bo1_animcmd_debug") > 0 && v1)
+            Com_Printf(16, "bo1_negotiation: e=%d which=start idx=%d pos=%.1f,%.1f,%.1f yaw=%.1f fwd=%.2f,%.2f\n",
+                self->ent->s.number, (int)self->Path.wNegotiationStartNode,
+                v1->constant.vOrigin[0], v1->constant.vOrigin[1], v1->constant.vOrigin[2],
+                v1->constant.fAngle, v1->constant.forward[0], v1->constant.forward[1]);
         Scr_AddPathnode(v1);
     }
 }
@@ -1757,6 +1767,11 @@ void __cdecl ScrCmd_GetNegotiationEndNode(scr_entref_t entref)
             __debugbreak();
         }
         v1 = Path_ConvertIndexToNode(self->Path.pts[self->Path.wNegotiationStartNode - 1].iNodeNum);
+        if (Dvar_GetInt("bo1_animcmd_debug") > 0 && v1)
+            Com_Printf(16, "bo1_negotiation: e=%d which=end idx=%d pos=%.1f,%.1f,%.1f yaw=%.1f fwd=%.2f,%.2f\n",
+                self->ent->s.number, (int)self->Path.wNegotiationStartNode - 1,
+                v1->constant.vOrigin[0], v1->constant.vOrigin[1], v1->constant.vOrigin[2],
+                v1->constant.fAngle, v1->constant.forward[0], v1->constant.forward[1]);
         Scr_AddPathnode(v1);
     }
 }
