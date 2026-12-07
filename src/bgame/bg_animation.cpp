@@ -28,6 +28,8 @@
 #include <qcommon/ent.h>
 #include <cgame_mp/cg_predict_mp.h>
 
+#undef GetObject // windows.h GetObjectA macro; cscr_variable.h declares its own GetObject
+
 animStringItem_t defineStr[23][16];
 char defineStrings[10000];
 unsigned int defineBits[23][16];
@@ -3405,6 +3407,87 @@ scr_animtree_t __cdecl BG_FindAnimTree(const char *filename, int bEnforceExists)
 }
 
 unsigned int iNumPlayerAnims;
+
+// Task 76: the AI-only zombie leaves that only the game server's script set names (the
+// cgame script set is smaller). Historically the pure client seeded these into its
+// generic_human names object (Task 23/47, cgame_mp/cg_main_mp.cpp); the game server did
+// not, so the two realms parsed different pruned trees from the same
+// animtrees/generic_human.atr. On zombie_coast the server built 956 nodes and the client
+// 957 (`ai_zombie_quad_jump_down_vent` is seeded on every map but only named by
+// pentagon's scripts), shifting 849 of 910 created leaf indices by one. Both sides now
+// seed this one list, so the parsed trees (nodes, order and indices) are identical.
+const char *const g_bgActorExtraAnimNames[] =
+{
+    "ai_zombie_idle_v1", "ai_zombie_idle_base", "ai_zombie_idle_crawl", "ai_zombie_idle_crawl_base",
+    "exposed_idle_alert_v1", "exposed_idle_alert_v2", "exposed_idle_alert_v3",
+    "exposed_crouch_idle_alert_v1", "exposed_crouch_idle_alert_v2", "exposed_crouch_idle_alert_v3",
+    "exposed_crouch_2_stand",
+    "ai_zombie_traverse_v1", "ai_zombie_traverse_v2", "ai_zombie_traverse_v3", "ai_zombie_traverse_v4",
+    "ai_zombie_traverse_v5", "ai_zombie_traverse_v6", "ai_zombie_traverse_v7", "ai_zombie_traverse_crawl_v1",
+    "ai_zombie_spets_roll_a", "ai_zombie_spets_roll_b", "ai_zombie_spets_roll_c",
+    "ai_zombie_spets_sidestep_left_a", "ai_zombie_spets_sidestep_left_b",
+    "ai_zombie_spets_sidestep_right_a", "ai_zombie_spets_sidestep_right_b",
+    "ai_zombie_shot_leg_left_2_crawl", "ai_zombie_shot_leg_right_2_crawl",
+    "bog_melee_r_attack", "bog_melee_r_defend",
+    "ai_zombie_boss_idle_a", "ai_zombie_boss_idle_b",
+    "ai_zombie_quad_idle", "ai_zombie_quad_idle_2",
+    // Task 47: pentagon names this one too; without it the client tree was 927 nodes against the
+    // server's 928 and the anim could never resolve on a pure client (bo1_animcmd_drop unresolved).
+    "ai_zombie_quad_jump_down_vent",
+};
+const int g_bgActorExtraAnimNamesCount = ARRAY_COUNT(g_bgActorExtraAnimNames);
+static_assert(ARRAY_COUNT(g_bgActorExtraAnimNames) == BG_ACTOR_EXTRA_ANIM_NAME_COUNT,
+    "BG_ACTOR_EXTRA_ANIM_NAME_COUNT must match g_bgActorExtraAnimNames");
+
+// The names object of a #using_animtree registration (same lookup the cgame seed uses).
+static unsigned int BG_SP_AnimTreeNames(scriptInstance_t inst, const char *filename)
+{
+    unsigned int nameId = SL_GetString_(inst, filename, 2u, 4);
+    unsigned int id = FindVariable(inst, gScrAnimPub[inst].animtrees, nameId);
+    if ( !id )
+        return 0;
+    unsigned int fileId = FindObject(inst, id);
+    unsigned int names = fileId ? FindVariable(inst, fileId, 0u) : 0;
+    return names ? GetObject(inst, names) : 0;
+}
+
+// Task 76: add the shared AI-only leaf names to this instance's generic_human names
+// object so ParseNode (cscr_animtree.cpp:1556, bIgnore) creates those nodes. Called
+// right before Scr_PrecacheAnimTrees, while gScrAnimPub[inst].animtrees still exists.
+// `bo1_animtree_preload 0` (registered by cgame; absent on the dedicated build, where
+// seeding is unconditional) keeps the old diagnostic comparison possible.
+void __cdecl BG_SP_SeedActorAnimNames(scriptInstance_t inst)
+{
+    if ( !Com_IsSPLevel() )
+        return;
+    const dvar_s *preload = Dvar_FindVar("bo1_animtree_preload");
+    if ( preload && !preload->current.enabled )
+        return;
+    const unsigned int names = BG_SP_AnimTreeNames(inst, "generic_human");
+    if ( !names )
+    {
+        Com_Printf(14, "bo1_animtree_seed: inst=%d generic_human names not found, tree stays pruned\n", (int)inst);
+        return;
+    }
+    // Static, not stack: Scr_PrecacheAnimTrees (the next call) walks the name chain and
+    // writes each node index back through these addresses, after this function returns.
+    static scr_anim_s scratch[BG_ACTOR_EXTRA_ANIM_NAME_COUNT];
+    int seeded = 0;
+    for ( int i = 0; i < g_bgActorExtraAnimNamesCount; ++i )
+    {
+        const unsigned int name = SL_GetString_(inst, g_bgActorExtraAnimNames[i], 2u, 4);
+        // Only names the loaded scripts do not reference: a duplicate entry would add a
+        // second scratch pointer to the same name and the animtree data build walks that
+        // chain (the Linux server hung in it when the whole list was emitted again).
+        if ( FindVariable(inst, names, name) )
+            continue;
+        Scr_EmitAnimationInternal(inst, (char *)&scratch[seeded], name, names);
+        ++seeded;
+    }
+    Com_Printf(14, "bo1_animtree_seed: inst=%d seeded %d of %d AI-only actor names into generic_human\n",
+        (int)inst, seeded, g_bgActorExtraAnimNamesCount);
+}
+
 void __cdecl BG_LoadAnim(const char *levelName)
 {
     LargeLocal playerAnims_large_local(sizeof(loadAnim_t) * 1024 /*73728*/); // [esp+0h] [ebp-Ch] BYREF
@@ -3424,6 +3507,7 @@ void __cdecl BG_LoadAnim(const char *levelName)
         playerAnims,
         &iNumPlayerAnims,
         levelName);
+    BG_SP_SeedActorAnimNames(SCRIPTINSTANCE_SERVER);
     Scr_PrecacheAnimTrees(
         SCRIPTINSTANCE_SERVER,
         (void*(*)(int))bgs->AllocXAnim,

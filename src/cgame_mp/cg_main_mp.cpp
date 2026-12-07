@@ -22,6 +22,7 @@
 #include <cgame/cg_weapon_options.h>
 #include <turret/turret_placement.h>
 #include <bgame/bg_misc.h>
+#include <bgame/bg_animation.h>
 #include <game_mp/g_main_mp.h>
 #include "cg_local_mp.h"
 #include <ragdoll/ragdoll.h>
@@ -2484,33 +2485,12 @@ static const char *const s_clientZombieAnimScripts[] =
     "animscripts/zombie_dog_stop", "animscripts/zombie_dog_flashed", "animscripts/zombie_dog_turn",
 };
 
-// zombies (Task 23): the 34 leaf animations only the game server's scripts name (measured: 860-node server tree vs
-// 824-node pure-client tree on animtrees/generic_human.atr, same 282432-byte file, FNV hash e4b8ec4c on both). They
-// are exactly the leaves the server tree has and the cgame-built client tree lacks; with their two parent groups
-// they make the missing 36 nodes. Seeded before Scr_PrecacheAnimTrees so ParseNode (cscr_animtree.cpp bIgnore)
-// creates the nodes and their groups; the xanim parts are already in the map zone (they are the server's own anims).
-// Task 47: a 35th name (ai_zombie_quad_jump_down_vent) is named by zombie_pentagon's scripts, so on that map the seed
-// makes the tree 928 nodes, the server's size. The script load in CGScr_LoadScripts now supplies these names on a
-// zombie map, so this list is the fallback when the map entity string is not resident at script-load time.
-static const char *const s_clientActorExtraAnimNames[] =
-{
-    "ai_zombie_idle_v1", "ai_zombie_idle_base", "ai_zombie_idle_crawl", "ai_zombie_idle_crawl_base",
-    "exposed_idle_alert_v1", "exposed_idle_alert_v2", "exposed_idle_alert_v3",
-    "exposed_crouch_idle_alert_v1", "exposed_crouch_idle_alert_v2", "exposed_crouch_idle_alert_v3",
-    "exposed_crouch_2_stand",
-    "ai_zombie_traverse_v1", "ai_zombie_traverse_v2", "ai_zombie_traverse_v3", "ai_zombie_traverse_v4",
-    "ai_zombie_traverse_v5", "ai_zombie_traverse_v6", "ai_zombie_traverse_v7", "ai_zombie_traverse_crawl_v1",
-    "ai_zombie_spets_roll_a", "ai_zombie_spets_roll_b", "ai_zombie_spets_roll_c",
-    "ai_zombie_spets_sidestep_left_a", "ai_zombie_spets_sidestep_left_b",
-    "ai_zombie_spets_sidestep_right_a", "ai_zombie_spets_sidestep_right_b",
-    "ai_zombie_shot_leg_left_2_crawl", "ai_zombie_shot_leg_right_2_crawl",
-    "bog_melee_r_attack", "bog_melee_r_defend",
-    "ai_zombie_boss_idle_a", "ai_zombie_boss_idle_b",
-    "ai_zombie_quad_idle", "ai_zombie_quad_idle_2",
-    // Task 47: pentagon names this one too; without it the client tree was 927 nodes against the
-    // server's 928 and the anim could never resolve on a pure client (bo1_animcmd_drop unresolved).
-    "ai_zombie_quad_jump_down_vent",
-};
+// zombies (Task 23/47, Task 76): the AI-only leaf animations the game server's scripts name are
+// listed once in bgame/bg_animation.cpp (g_bgActorExtraAnimNames) and seeded by both realms right
+// before Scr_PrecacheAnimTrees, so the server and client build the same generic_human tree.
+// Task 23 measured 860-node server tree vs 824-node pure-client tree on animtrees/generic_human.atr;
+// Task 47 added ai_zombie_quad_jump_down_vent (pentagon names it, so without the seed the client
+// tree was 927 against the server's 928 and the anim could never resolve on a pure client).
 
 // zombies (Task 23): the names object of an animtree registered by Scr_UsingTreeInternal ('#using_animtree'). The
 // pure client seeds its AI-only leaf names here before Scr_PrecacheAnimTrees so ParseNode creates their nodes.
@@ -2543,7 +2523,7 @@ void __cdecl CGScr_LoadScripts(const char *mapname, const char *gametype, Script
         CGScr_LoadScriptAndLabel(SCRIPTINSTANCE_SERVER, spFilename, "main", functions);
         // zombies (follow-up to Task 23): the game server registers the map's AI anim names by compiling
         // animscripts/zombie_* (GScr_SP_LoadZombieAnimScripts) and the map script. A pure client never runs
-        // those anim scripts, so its generic_human tree only got the hardcoded seed list below and lacked
+        // those anim scripts, so its generic_human tree only got the shared seed list and lacked
         // every AI leaf that only they name. On zombie_cod5_factory that was 19 leaves (862 nodes against
         // the server's 880), including ai_zombie_jump_up_2_climb and the jump_down set: a climbing zombie's
         // anim command never resolved and the model floated up the wall. Compile the same scripts here for
@@ -2576,29 +2556,36 @@ void __cdecl CGScr_LoadScripts(const char *mapname, const char *gametype, Script
     G_ResetEntityParsePoint();
     Scr_PostCompileScripts(SCRIPTINSTANCE_SERVER);
     Scr_EndLoadScripts(SCRIPTINSTANCE_SERVER);
-    // zombies (Task 23): on a pure client this cgame-side load of the SP server scripts is the only place its
+    // zombies (Task 23/76): on a pure client this cgame-side load of the SP server scripts is the only place its
     // actor animtree is built (a listen server uses the game server's tree). ParseNode drops every .atr node the
-    // compiled scripts do not name, and the 34 AI-only zombie leaves below are named only by the game server's
-    // scripts, not by cgame's, so the client tree was 824 nodes against the server's 860 and the name-hashed
-    // snapshot commands for those anims were skipped. Retail SP's client loaded a precompiled, complete tree from
-    // its client fastfile; seed the names of this map's AI-only anims here instead (the .atr has them, and their
-    // xanim parts are in the same map zone the server plays them from), so the client tree gets exactly those
-    // extra nodes and groups - 860 nodes, the same names as the server's tree.
+    // compiled scripts do not name, and the AI-only zombie leaves in g_bgActorExtraAnimNames are named only by the
+    // game server's scripts, not by cgame's, so the client tree was 824 nodes against the server's 860 and the
+    // name-hashed snapshot commands for those anims were skipped. Retail SP's client loaded a precompiled, complete
+    // tree from its client fastfile; seed the names of this map's AI-only anims here instead (the .atr has them, and
+    // their xanim parts are in the same map zone the server plays them from), so the client tree gets exactly those
+    // extra nodes and groups. The game server seeds the same list in BG_LoadAnim (Task 76), which is what makes the
+    // two trees identical rather than one node apart.
     const bool preloadClientActorTree = !com_sv_running->current.enabled && Com_IsSPLevel()
         && bo1_animtree_preload && bo1_animtree_preload->current.enabled;
-    scr_anim_s preloadScratch[ARRAY_COUNT(s_clientActorExtraAnimNames)];
+    scr_anim_s preloadScratch[BG_ACTOR_EXTRA_ANIM_NAME_COUNT];
     if ( preloadClientActorTree )
     {
         const unsigned int names = CG_SP_AnimTreeNames(SCRIPTINSTANCE_SERVER, "generic_human");
         if ( names )
         {
-            for ( int i = 0; i < ARRAY_COUNT(s_clientActorExtraAnimNames); ++i )
+            int seeded = 0;
+            for ( int i = 0; i < g_bgActorExtraAnimNamesCount; ++i )
             {
-                const unsigned int name = SL_GetString_(SCRIPTINSTANCE_SERVER, s_clientActorExtraAnimNames[i], 2u, 4);
-                Scr_EmitAnimationInternal(SCRIPTINSTANCE_SERVER, (char *)&preloadScratch[i], name, names);
+                const unsigned int name = SL_GetString_(SCRIPTINSTANCE_SERVER, g_bgActorExtraAnimNames[i], 2u, 4);
+                // Task 76: the script load usually names these already; a second reference is
+                // unnecessary and the Linux animtree data build hung on the duplicated chain.
+                if ( FindVariable(SCRIPTINSTANCE_SERVER, names, name) )
+                    continue;
+                Scr_EmitAnimationInternal(SCRIPTINSTANCE_SERVER, (char *)&preloadScratch[seeded], name, names);
+                ++seeded;
             }
-            Com_Printf(14, "bo1_animtree_preload: seeded %d AI-only anim names into generic_human\n",
-                (int)ARRAY_COUNT(s_clientActorExtraAnimNames));
+            Com_Printf(14, "bo1_animtree_preload: seeded %d of %d AI-only anim names into generic_human\n",
+                seeded, g_bgActorExtraAnimNamesCount);
         }
         else
             Com_Printf(14, "bo1_animtree_preload: generic_human names not found; actor tree stays pruned\n");
@@ -3999,8 +3986,8 @@ static void CG_SP_LogActorAnimTree(const XAnim_s *anims)
     int checked = 0;
     for ( int pass = 0; pass < 2; ++pass )
     {
-        const char *const *names = pass ? controls : s_clientActorExtraAnimNames;
-        const int nameCount = pass ? ARRAY_COUNT(controls) : ARRAY_COUNT(s_clientActorExtraAnimNames);
+        const char *const *names = pass ? controls : g_bgActorExtraAnimNames;
+        const int nameCount = pass ? ARRAY_COUNT(controls) : g_bgActorExtraAnimNamesCount;
         for ( int i = 0; i < nameCount; ++i )
         {
             const char *name = names[i];

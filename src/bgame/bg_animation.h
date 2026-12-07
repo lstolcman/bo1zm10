@@ -397,6 +397,16 @@ int __cdecl BG_GetPlayerWeaponForDObj(int localClientNum, entityState_s *es);
 int __cdecl BG_GetPlayerOffhandWeaponForDObj(int localClientNum, entityState_s *es);
 void __cdecl BG_FindAnimTrees();
 scr_animtree_t __cdecl BG_FindAnimTree(const char *filename, int bEnforceExists);
+// Task 76: the AI-only zombie leaf names that the cgame's pruned script set alone does
+// not name. The game server and the client both seed this exact list into the
+// generic_human names object before Scr_PrecacheAnimTrees, so both parse the same node
+// set from animtrees/generic_human.atr. Skip one side and every node after the first
+// missing name gets a different index (measured on zombie_coast: 849 of 910 created
+// leaves off by one when the client carried one seeded name the server did not).
+extern const char *const g_bgActorExtraAnimNames[];
+extern const int g_bgActorExtraAnimNamesCount;
+constexpr int BG_ACTOR_EXTRA_ANIM_NAME_COUNT = 35;
+void __cdecl BG_SP_SeedActorAnimNames(scriptInstance_t inst);
 void __cdecl BG_LoadAnim(const char *levelName);
 void __cdecl BG_AnimParseAnimScript(
                 animScriptData_t *scriptData,

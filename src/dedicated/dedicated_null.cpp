@@ -25,6 +25,11 @@
 #include <ragdoll/ragdoll.h>
 #include <server_mp/sv_init_mp.h>
 #include <server_mp/sv_main_mp.h>
+#include <cgame_mp/cg_main_mp.h>
+#include <qcommon/com_gamemodes.h>
+#include <ui/ui_main.h>
+#include <ui_mp/ui_gametype_custom_mp.h>
+#include <ui_mp/ui_gametype_variants_mp.h>
 #include <universal/com_expressions_eval.h>
 #include <universal/dvar.h>
 #include <universal/mem_userhunk.h>
@@ -35,6 +40,10 @@
 #include <win32/win_splash.h>
 #include <win32/win_steam.h>
 #include <win32/win_syscon.h>
+
+// live/live_win.h has this one; live_win.cpp is not part of the dedicated build and
+// com_gamemodes.h does not declare it. The storage is in dedicated_stubs.cpp.
+extern const dvar_t *xblive_matchEndingSoon;
 
 // The one local client slot the shared UI/input helpers read. A dedicated server
 // has no local player, so the slot stays zero (CA_DISCONNECTED, no key catchers);
@@ -89,6 +98,55 @@ void __cdecl R_RegisterDvars()
 {
     r_smp_worker_threads = _Dvar_RegisterInt("r_smp_worker_threads",
         Sys_GetDefaultWorkerThreadsCount(), 2, 8, 0, "Number of worker threads");
+}
+
+// Task 76: a normal client process registers these in its UI/cgame module. The
+// dedicated build does not compile those TUs, so the stubs in dedicated_stubs.cpp
+// stay NULL, but shared server code still runs the same paths. The first one is a
+// real fault, not a debug switch:
+//
+//   ui_gv_reloadSpeedModifier  bg_weapons.cpp PM_Weapon_WeaponTimeAdjust reads
+//                              `ui_gv_reloadSpeedModifier->current.value` on the
+//                              weapon-state 10..16 (reload) branch. On the dedicated
+//                              build the pointer stayed NULL, so the first reload or
+//                              weapon raise died with 0xC0000005 at 0x004485F9
+//                              (`movss xmm1,[eax+0x18]`, eax = the dvar; task 74 run 3
+//                              and the task 76 baseline). Retail default 0.0, range
+//                              0..4, flags 0 (UI_InitGametypeVariants).
+//
+// The rest are read by shared bgame/game code or set by SP code through null-safe
+// Dvar_GetInt(), or are game-mode flags ValidateGameModes() dereferences without a
+// null check. Registering the retail UI/live defaults keeps the dedicated server's
+// dvar set the same as a listen server's for those paths, instead of silently
+// answering "missing dvar" to scripts.
+static void Dedicated_RegisterGameplayDvars()
+{
+    ui_gv_reloadSpeedModifier = _Dvar_RegisterFloat("ui_gv_reloadSpeedModifier", 0.0, 0.0, 4.0, 0,
+        "Adjusts the reload speed");
+    // bg_unlockable_items.cpp (weapon attachments / custom classes) reads these with Dvar_GetInt.
+    ui_items_no_cost = _Dvar_RegisterInt("ui_items_no_cost", 0, 0, 1, 0x80u,
+        "Set to 1 if you want items to have no cost");
+    custom_class_mode = _Dvar_RegisterInt("custom_class_mode", 0, 0, 1, 0,
+        "Set to 1 if you want to use custom classes");
+    ui_useCustomClassInfo = _Dvar_RegisterInt("ui_useCustomClassInfo", 0, 0, 4, 0,
+        "set to 1 to divert ui class functions to use custmo class data");
+    // game_sp/g_sp_loadgame.cpp sets this through Dvar_SetBool (which is not null-safe).
+    ui_readingSaveDevice = _Dvar_RegisterBool("ui_readingSaveDevice", false, 0, "");
+    // game_sp/g_scr_sp_ai.cpp setzombiename reads it; retail r_dvars.cpp default is true.
+    r_zombieNameAllowDevList = _Dvar_RegisterBool("r_zombieNameAllowDevList", true, 0x1000u, "Allow Dev List");
+    // qcommon/com_gamemodes.cpp ValidateGameModes dereferences these live flags. With the
+    // retail `false` defaults the function takes its "no mode set" path instead of faulting.
+    xblive_clanmatch = _Dvar_RegisterBool("xblive_clanmatch", 0, 0, "Current game is a clan match");
+    xblive_theater = _Dvar_RegisterBool("xblive_theater", 0, 0, "Current game is a theater mode");
+    xblive_wagermatch = _Dvar_RegisterBool("xblive_wagermatch", 0, 4u, "Current game is a wager match");
+    xblive_basictraining = _Dvar_RegisterBool("xblive_basictraining", 0, 4u, "Current game is basic training");
+    xblive_matchEndingSoon = _Dvar_RegisterBool("xblive_matchEndingSoon", 0, 0, "True if the match is ending soon");
+    // cgame registers its `cg_paused` global as the shared "cl_paused" dvar; alias the same
+    // dvar so bg_wind/ragdoll shared code sees a valid pointer on the dedicated server.
+    cg_paused = cl_paused;
+    Com_Printf(16, "bo1_dedicated_dvars: registered ui_gv_reloadSpeedModifier=0.0 [0,4], "
+        "ui_items_no_cost, custom_class_mode, ui_useCustomClassInfo, ui_readingSaveDevice, "
+        "r_zombieNameAllowDevList, xblive_* mode flags, cg_paused=cl_paused\n");
 }
 
 // CL_AllocatePerLocalClientMemory lives in client_mp/cl_main_mp.cpp and normally
@@ -156,6 +214,7 @@ void __cdecl Con_Restricted_AddBuf(char *buf)
 void __cdecl CL_InitDedicated()
 {
     R_RegisterDvars();
+    Dedicated_RegisterGameplayDvars();
     DB_LoadGraphicsAssetsForPC();
     Sys_HideSplashWindow();
     Sys_ShowConsole();
