@@ -1,0 +1,228 @@
+﻿<#
+.SYNOPSIS
+  Task 79 soak audit: ping statistics and missing-animation report for one
+  map/server evidence tree produced by tools\soak10-headed.ps1.
+
+.DESCRIPTION
+  Reads:
+    <EvidenceRoot>\<Map>\server-*.log      Windows dedicated / Linux stdout
+    <EvidenceRoot>\<Map>\home\main\console_mp.log   stock BO1Zombies.exe engine log
+    <EvidenceRoot>\clients\clientNN\console_mp.log  the ten headed clients
+  Writes <EvidenceRoot>\missing-anims.txt and <EvidenceRoot>\audit-result.txt.
+
+  Missing-asset scan: Could not load xanim/model/rawfile, unique sets per realm,
+  server-only / client-only / both. Animtree node counts per file and realm.
+  Used attack/melee/death anim names from bo1_animcmd_store (server, needs
+  +set bo1_animcmd_debug 1) and the client anim-command drop counters.
+  Dog/monkey names (german_shepherd*, zd_attack_player*, *_miss*, cymbal,
+  monkey) are classified separately.
+
+  Ping: every complete status table's rows with score >= 500 (in-world rows);
+  the status ping is the third column. min/mean/max and the 999 count.
+  "Connection interrupted" is counted from every client console log.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$EvidenceRoot,
+    [string]$Map = 'zombie_cod5_prototype',
+    [string]$Server = 'stock'
+)
+
+$ErrorActionPreference = 'Stop'
+[System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
+$root = [IO.Path]::GetFullPath($EvidenceRoot)
+$mapDir = Join-Path $root $Map
+
+function Read-Shared([string]$p) {
+    if (-not (Test-Path -LiteralPath $p)) { return '' }
+    try {
+        $fs = [IO.File]::Open($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try { $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8); return $sr.ReadToEnd() }
+        finally { $fs.Dispose() }
+    }
+    catch { return '' }
+}
+
+# ---------------------------------------------------------------- input files
+
+$serverLog = ''
+$stockLog = Join-Path $mapDir 'home\main\console_mp.log'
+if (Test-Path -LiteralPath $stockLog) {
+    $len = (Get-Item -LiteralPath $stockLog).Length
+    if ($len -gt 100000) { $serverLog = $stockLog }
+}
+if (-not $serverLog) {
+    $cand = Get-ChildItem -LiteralPath $mapDir -Filter 'server-*.log' -File -ErrorAction SilentlyContinue |
+        Sort-Object Length -Descending | Select-Object -First 1
+    if ($cand) { $serverLog = $cand.FullName }
+}
+if (-not $serverLog) { throw "no server log under $mapDir" }
+$serverText = Read-Shared $serverLog
+
+$clientFiles = @(Get-ChildItem -LiteralPath (Join-Path $root 'clients') -Directory -ErrorAction SilentlyContinue |
+    Sort-Object Name | ForEach-Object {
+        $p = Join-Path $_.FullName 'console_mp.log'
+        if (Test-Path -LiteralPath $p) { [pscustomobject]@{ name = $_.Name; path = $p; text = (Read-Shared $p) } }
+    })
+
+# ---------------------------------------------------------------- scans
+
+$missingX = @{}; $missingM = @{}; $missingR = @{}
+$animtreeServer = @{}; $animtreeClient = @{}
+$animsServer = @{}; $animsClient = @{}
+$deadAnims = @{}
+$unresolved = @{}
+$interrupted = 0
+$stallLive = 0
+$stallDead = 0
+$stallKeys = @{}
+$stallMaxHeld = 0
+$statusLines = New-Object System.Collections.ArrayList
+
+function Add-Count($map, [string]$key) {
+    if ($map.ContainsKey($key)) { $map[$key]++ } else { $map[$key] = 1 }
+}
+
+foreach ($line in ($serverText -split "`n")) {
+    if ($line -match 'Could not load xanim "([^"]+)"') { Add-Count $missingX $Matches[1] }
+    elseif ($line -match 'Could not load model "([^"]+)"') { Add-Count $missingM $Matches[1] }
+    elseif ($line -match 'Could not load rawfile "([^"]+)"') { Add-Count $missingR $Matches[1] }
+    if ($line -match 'bo1_animtree: .*file=(\S+) .*nodes=(\d+)') { $animtreeServer[$Matches[1]] = [int]$Matches[2] }
+    if ($line -match 'bo1_animcmd_store: .*\sname\s(\S+)') { Add-Count $animsServer $Matches[1] }
+    if ($line -match 'bo1_deadactor: .*"anim":"([^"]+)"') { Add-Count $deadAnims $Matches[1] }
+    if ($line -match 'bo1_animstall: e=(\d+) model=(\S+) script=(\S+) anim=(\S+) .*held=(\d+).*alive=(\d)') {
+        $skey = ('{0}|{1}|{2}' -f $Matches[2], $Matches[3], $Matches[4])
+        Add-Count $stallKeys $skey
+        $held = [int]$Matches[5]
+        if ($held -gt $stallMaxHeld) { $stallMaxHeld = $held }
+        if ($Matches[6] -eq '1') { $stallLive++ } else { $stallDead++ }
+    }
+    if ($line -match '^map: ') { [void]$statusLines.Add($line); continue }
+    if ($line -match '^\s*(\d+)\s+(-?\d+)\s+(CNCT|ZMBI|\d+)\s+(\d+)\s+(\S+)') {
+        [void]$statusLines.Add($line)
+    }
+}
+
+# status rows: ping = third column (group 3), score = group 2, name = group 5
+$pings = New-Object System.Collections.ArrayList
+foreach ($line in $statusLines) {
+    if ($line -match '^\s*(\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+(\S+)') {
+        $score = [int]$Matches[2]
+        if ($score -lt 500) { continue }
+        [void]$pings.Add([int]$Matches[3])
+    }
+}
+$pingMin = if ($pings.Count) { ($pings | Measure-Object -Minimum).Minimum } else { -1 }
+$pingMax = if ($pings.Count) { ($pings | Measure-Object -Maximum).Maximum } else { -1 }
+$pingMean = if ($pings.Count) { [math]::Round(($pings | Measure-Object -Average).Average, 1) } else { -1 }
+$ping999 = @($pings | Where-Object { $_ -eq 999 }).Count
+
+$missingClientX = @{}; $missingClientM = @{}; $missingClientR = @{}
+foreach ($cf in $clientFiles) {
+    foreach ($line in ($cf.text -split "`n")) {
+        if ($line -match 'Could not load xanim "([^"]+)"') { Add-Count $missingClientX $Matches[1] }
+        elseif ($line -match 'Could not load model "([^"]+)"') { Add-Count $missingClientM $Matches[1] }
+        elseif ($line -match 'Could not load rawfile "([^"]+)"') { Add-Count $missingClientR $Matches[1] }
+        if ($line -match 'bo1_animtree(?:_client)?: .*file=(\S+) .*nodes=(\d+)') { $animtreeClient[$Matches[1]] = [int]$Matches[2] }
+        if ($line -match 'bo1_animcmd_(?:store|hit).*\sname[= ](\S+)') { Add-Count $animsClient $Matches[1] }
+        if ($line -match 'bo1_animcmd: anim name hash (\d+) not in this tree') { Add-Count $unresolved $Matches[1] }
+        if ($line -match 'Connection interrupted') { $interrupted++ }
+    }
+}
+
+$ally = @{}
+foreach ($m in @($missingX, $missingM, $missingR)) { foreach ($k in $m.Keys) { $ally[$k] = 1 } }
+$clly = @{}
+foreach ($m in @($missingClientX, $missingClientM, $missingClientR)) { foreach ($k in $m.Keys) { $clly[$k] = 1 } }
+$both = @($ally.Keys | Where-Object { $clly.ContainsKey($_) })
+$serverOnly = @($ally.Keys | Where-Object { -not $clly.ContainsKey($_) })
+$clientOnly = @($clly.Keys | Where-Object { -not $ally.ContainsKey($_) })
+
+function Is-DogMonkey([string]$n) {
+    return ($n -match 'german_shep|zd_attack_player|zd_|cymbal|monkey|_miss|dog')
+}
+$dogServer = @($ally.Keys | Where-Object { Is-DogMonkey $_ })
+$dogClientOnly = @($clientOnly | Where-Object { Is-DogMonkey $_ })
+$dogBoth = @($both | Where-Object { Is-DogMonkey $_ })
+
+$usedAttack = @($animsServer.Keys | Where-Object { $_ -match 'attack|melee|death|dazed|shepherd|monkey|zd_|zombie' } | Sort-Object)
+$usedAttackClient = @($animsClient.Keys | Where-Object { $_ -match 'attack|melee|death|dazed|shepherd|monkey|zd_|zombie' } | Sort-Object)
+
+$ghServer = if ($animtreeServer.ContainsKey('generic_human')) { $animtreeServer['generic_human'] } else { -1 }
+$ghClient = if ($animtreeClient.ContainsKey('generic_human')) { $animtreeClient['generic_human'] } else { -1 }
+$treeMismatch = New-Object System.Collections.ArrayList
+foreach ($k in ($animtreeServer.Keys | Sort-Object)) {
+    if ($animtreeClient.ContainsKey($k) -and $animtreeServer[$k] -ne $animtreeClient[$k]) {
+        [void]$treeMismatch.Add(("{0}: server={1} client={2}" -f $k, $animtreeServer[$k], $animtreeClient[$k]))
+    }
+}
+
+$comErrors = ([regex]::Matches($serverText, 'Com_ERROR')).Count
+$asserts = ([regex]::Matches($serverText, 'BO1_HEADLESS ASSERT:')).Count
+$crashes = ([regex]::Matches($serverText, 'BO1_HEADLESS CRASH:|EXCEPTION_ACCESS_VIOLATION|SIGSEGV|Unhandled exception')).Count
+
+# ---------------------------------------------------------------- report
+
+$sb = New-Object System.Text.StringBuilder
+[void]$sb.AppendLine("map=$Map server=$Server evidence=$root")
+[void]$sb.AppendLine("server_log=$serverLog ($([math]::Round((Get-Item -LiteralPath $serverLog).Length / 1MB, 2)) MB)")
+[void]$sb.AppendLine("client_logs=$($clientFiles.Count)")
+[void]$sb.AppendLine("missing unique: server=$($ally.Count) client=$($clly.Count) both=$($both.Count) server_only=$($serverOnly.Count) client_only=$($clientOnly.Count)")
+[void]$sb.AppendLine("animtree generic_human: server=$ghServer client=$ghClient match=$([int](($ghServer -gt 0) -and ($ghServer -eq $ghClient)))")
+[void]$sb.AppendLine("animtree mismatches: $($treeMismatch.Count)")
+foreach ($m in $treeMismatch) { [void]$sb.AppendLine("  $m") }
+[void]$sb.AppendLine("ping rows=$($pings.Count) min=$pingMin mean=$pingMean max=$pingMax count999=$ping999")
+[void]$sb.AppendLine("connection interrupted: $interrupted client-log line(s)")
+[void]$sb.AppendLine("Com_ERROR=$comErrors asserts=$asserts crashes=$crashes")
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('=== dog/monkey names')
+[void]$sb.AppendLine("server missing ($($dogServer.Count)):")
+foreach ($k in ($dogServer | Sort-Object)) { [void]$sb.AppendLine("  $k") }
+[void]$sb.AppendLine("client-only ($($dogClientOnly.Count)):")
+foreach ($k in ($dogClientOnly | Sort-Object)) { [void]$sb.AppendLine("  $k") }
+[void]$sb.AppendLine("both ($($dogBoth.Count)):")
+foreach ($k in ($dogBoth | Sort-Object)) { [void]$sb.AppendLine("  $k") }
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('=== human zombie attack/melee/death anims used on the server')
+foreach ($k in $usedAttack) { [void]$sb.AppendLine("  $k  x$($animsServer[$k])") }
+[void]$sb.AppendLine('=== attack/melee/death anims seen by the client')
+foreach ($k in $usedAttackClient) { [void]$sb.AppendLine("  $k  x$($animsClient[$k])") }
+[void]$sb.AppendLine("unresolved client anim hashes: $($unresolved.Count)")
+foreach ($k in ($unresolved.Keys | Sort-Object)) { [void]$sb.AppendLine("  hash $k x$($unresolved[$k])") }
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('=== bo1_animstall (unattended live/dead detector)')
+[void]$sb.AppendLine("lines: live=$stallLive dead=$stallDead unique actor/script/anim=$($stallKeys.Count) max_held=${stallMaxHeld}ms")
+foreach ($k in ($stallKeys.Keys | Sort-Object)) { [void]$sb.AppendLine("  $k x$($stallKeys[$k])") }
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('=== server-only missing names')
+foreach ($k in ($serverOnly | Sort-Object)) { [void]$sb.AppendLine("  $k") }
+[void]$sb.AppendLine('=== client-only missing names')
+foreach ($k in ($clientOnly | Sort-Object)) { [void]$sb.AppendLine("  $k") }
+[void]$sb.AppendLine('=== server missing xanim (all)')
+foreach ($k in ($missingX.Keys | Sort-Object)) { [void]$sb.AppendLine("  $k x$($missingX[$k])") }
+[void]$sb.AppendLine('=== client missing xanim (all)')
+foreach ($k in ($missingClientX.Keys | Sort-Object)) { [void]$sb.AppendLine("  $k x$($missingClientX[$k])") }
+[void]$sb.AppendLine('=== server missing model/rawfile')
+foreach ($k in ($missingM.Keys | Sort-Object)) { [void]$sb.AppendLine("  model $k") }
+foreach ($k in ($missingR.Keys | Sort-Object)) { [void]$sb.AppendLine("  rawfile $k") }
+[void]$sb.AppendLine('=== client missing model/rawfile')
+foreach ($k in ($missingClientM.Keys | Sort-Object)) { [void]$sb.AppendLine("  model $k") }
+foreach ($k in ($missingClientR.Keys | Sort-Object)) { [void]$sb.AppendLine("  rawfile $k") }
+Set-Content -LiteralPath (Join-Path $root 'missing-anims.txt') -Value $sb.ToString() -Encoding UTF8
+
+$logMb = [math]::Round((Get-Item -LiteralPath $serverLog).Length / 1MB, 2)
+$harnessResult = Get-Content -LiteralPath (Join-Path $root 'result.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^RESULT;' } | Select-Object -Last 1
+$inWorldMin = 0.0
+if ($harnessResult -and $harnessResult -match 'inworld_min=([0-9.]+)') { $inWorldMin = [double]$Matches[1] }
+$harnessVerdict = if ($harnessResult -and $harnessResult -match 'verdict=([A-Z]+)') { $Matches[1] } else { 'n/a' }
+$logMbMin = if ($inWorldMin -gt 0) { [math]::Round($logMb / $inWorldMin, 2) } else { 0 }
+$verdict = if ($harnessVerdict -eq 'PASS' -or $harnessVerdict -eq 'FAIL') { $harnessVerdict } elseif ($comErrors -eq 0 -and $asserts -eq 0 -and $crashes -eq 0 -and $pings.Count -gt 0 -and ($ping999 -lt $pings.Count)) { 'PASS' } else { 'CHECK' }
+$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30}" -f
+    $Server, $Map, $verdict, $inWorldMin, $pingMin, $pingMean, $pingMax, $ping999, $pings.Count, $interrupted, $logMb, $logMbMin,
+    $ally.Count, $clly.Count, $both.Count, $serverOnly.Count, $clientOnly.Count,
+    $ghServer, $ghClient, [int](($ghServer -gt 0) -and ($ghServer -eq $ghClient)),
+    $dogServer.Count, $dogClientOnly.Count, ($stallLive + $stallDead), $stallLive, $stallDead, $stallKeys.Count, $stallMaxHeld,
+    $comErrors, $asserts, $crashes, $serverLog)
+Add-Content -LiteralPath (Join-Path $root 'audit-result.txt') -Value $result -Encoding UTF8
+Write-Output $result
+

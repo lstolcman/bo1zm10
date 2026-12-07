@@ -88,6 +88,7 @@
 #include <game/actor_spawner.h>
 #include "pregame.h"
 #include <game_sp/g_sp_playtrace.h>
+#include <game_sp/g_sp_animstall.h>
 
 const char *g_entcountNames[8] =
 {
@@ -915,6 +916,7 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     level.startTime = levelTime;
     G_SP_MeasureInit();
     G_SP_PlayTraceRegister(); // j1: play-session recorder dvars (tool, off by default)
+    G_SP_AnimStallRegister(); // task 79: unattended actor anim-stall sampler (off by default)
     SND_BO1TraceInit(); // zombies (a1): bo1_audio, trace only
     SND_BO1TraceBanks("G_InitGame");
 
@@ -3649,6 +3651,7 @@ void    G_RunFrame(int levelTime)
     G_SP_MeasureFrame();
     G_SP_HeadlessScriptAtFrame(); // L27 TEST SWITCH bo1_testclient_scriptat (headless only, off by default)
     G_SP_PlayTraceServerFrame(); // j1: bo1_playtrace recorder (tool, off by default)
+    G_SP_AnimStallServerFrame(); // task 79: actor anim-stall sampler (off by default)
     G_SP_FeelTraceServerFrame(); // p1 TEST SWITCH bo1_feeltrace (headless client only)
     G_SP_ProfileMark(SP_PROFILE_TAIL);
 }

@@ -61,7 +61,13 @@ echo $$ > "$PID_FILE"
 # only after every client has its god-on line, so no zombie can spawn before
 # every player is protected. The dvar must be a command-line +set (a plain set
 # in dedicated.cfg is too early for the mod, like task8_probe_ms).
+# Task 73/74: the server-side test client (bo1_testclient + knife) only
+# registers when Sys_IsHeadless() is true; the dedicated target is windowless
+# but the dvar is separate. The headed harness sets BO1_HEADLESS=1 for its
+# death-path run and 0 for the plain soaks.
+HEADLESS="${BO1_HEADLESS:-0}"
 exec "$BIN" bo1_assert_nonfatal \
+    +set bo1_headless "$HEADLESS" \
     +set bo1_strict_wait 1 \
     +set fs_b "$RUN" \
     +set fs_h "$HOME_DIR" \

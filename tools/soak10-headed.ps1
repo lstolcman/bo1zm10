@@ -103,6 +103,10 @@ param(
     [ValidateRange(0, 120)][int]$ShotCount = 18,
     [ValidateRange(0, 300)][int]$ShotDelaySec = 10,
     [int]$SampleSec = 120,
+    # Task 79: unattended actor anim-stall sampler (server dvar, 0 = off). The sampler
+    # is registered by the game module at init; the harness sets it over the server
+    # console after the map is ready so every cell (stock/dedicated/Linux) uses it.
+    [ValidateRange(0, 60000)][int]$AnimStallMs = 500,
     [int]$LobbyTimeoutSec = 900,
     [int]$StartStaggerSec = 10,
     [int]$LoadTimeoutSec = 300,
@@ -461,8 +465,8 @@ set sv_maxclients $ServerSlots
 set fs_mods "$mods"
 set logfile 2
 set sv_timeout 120
-// Task 73: task8_final/task8_invuln/task8_invuln_off_ms are passed with +set on the
-// server command line (a cfg set is too early for the task8shots mod).
+// Task 73: the task8shots strict gate (bo1_strict_wait) is passed with +set on
+// the server command line (a cfg set is too early for the mod, like task8_probe_ms).
 "@
     $mainDir = Join-Path $run.home 'main'
     if (-not (Test-Path -LiteralPath $mainDir)) { New-Item -ItemType Directory -Force -Path $mainDir | Out-Null }
@@ -557,6 +561,7 @@ function Start-LinuxServer([hashtable]$run) {
     $scriptWsl = ConvertTo-WslPath (Join-Path $PSScriptRoot 'wsl-soak-server.sh')
     $bash = "export BO1_RUN_DIR='$linuxRunWsl'; export BO1_HOME_DIR='$homeWsl'; export BO1_RUN_LOG='$logWsl'; " +
         "export BO1_PID_FILE='$pidWsl'; export BO1_BIN='$binWsl'; " +
+        "export BO1_HEADLESS=$(if ($KillAtSec -gt 0) { 1 } else { 0 }); " +
         "exec '$scriptWsl' $($run.map) $($run.port) $ServerSlots"
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'wsl.exe'
@@ -1141,6 +1146,13 @@ function Invoke-HeadedRun([string]$map) {
         Start-Sleep -Seconds 1
         [void](Pump-ServerText)
         Write-RunLog ("roundminplayers set to $($Players + 1) (strict gate closed) over the server console")
+        if ($AnimStallMs -gt 0) {
+            Send-Server "set bo1_animstall_ms $AnimStallMs"
+            Send-Server "set bo1_animstall_hold_ms 2000"
+            Start-Sleep -Milliseconds 300
+            [void](Pump-ServerText)
+            Write-RunLog ("animstall sampler: bo1_animstall_ms=$AnimStallMs hold_ms=2000 (server log bo1_animstall lines)")
+        }
         Send-Server 'dvardump task8_strict_wait'
         Start-Sleep -Milliseconds 200
         [void](Pump-ServerText)
@@ -1410,6 +1422,18 @@ function Invoke-HeadedRun([string]$map) {
         # ---- final evidence
         if (-not $fatal -or (Get-ServerAlive)) {
             $finalStatus = Request-Status 15
+            # The server can be in a multi-second hitch at the end; Request-Status may then
+            # see a partial status table (task 73 run 2: 4 rows while the log's last table
+            # had all 10). Fall back to the last complete table in the log tail; a real drop
+            # still shows fewer players there.
+            if (-not $finalStatus -or $finalStatus.players -lt $Players) {
+                $tailStatus = Get-StatusBlock (Read-Tail $script:serverLog 1048576)
+                if ($tailStatus -and $tailStatus.players -ge $Players) {
+                    Write-RunLog ("final status fallback: Request-Status saw {0} players; log tail has {1}" -f
+                        $(if ($finalStatus) { $finalStatus.players } else { -1 }), $tailStatus.players)
+                    $finalStatus = $tailStatus
+                }
+            }
             if (-not $finalStatus) { if (-not $fatal) { $fatal = 'final status did not answer' } }
             elseif (-not $fatal -and $finalStatus.players -lt $Players) {
                 $fatal = ("final status has {0} players, expected {1}" -f $finalStatus.players, $Players)
