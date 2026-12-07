@@ -41,6 +41,13 @@
 .PARAMETER ServerExtra
   Extra command-line tokens before +exec (Windows only; e.g. "+set dedicated 1").
 
+.PARAMETER StockServer
+  Task 75: run the full BO1Zombies.exe as the server with '+set dedicated 1' instead of
+  bo1zombies_dedicated.exe. The stock exe has no BO1_DEDICATED stdin path: it reads console
+  commands only through its Task 68 console window. The harness drives that window with
+  WM_CHAR (no focus needed), hides it, reads the engine log from
+  <home>\main\console_mp.log, and uses the same ready/status/soak/quit checks.
+
 .PARAMETER Maps
   Comma-separated map list. Default zombie_coast.
 
@@ -69,6 +76,7 @@ param(
     [ValidateSet('windows', 'linux')][string]$Platform = 'linux',
     [string]$ServerExe = '',
     [string]$ServerExtra = '',
+    [switch]$StockServer,
     [string]$Maps = 'zombie_coast',
     [ValidateRange(1, 600)][int]$Minutes = 20,
     [ValidateRange(1, 16)][int]$Players = 10,
@@ -102,6 +110,15 @@ $allMaps = @(
 
 if ($ServerSlots -le 0) { $ServerSlots = $Players }
 if ($Minutes * 60 -lt $SampleSec) { $SampleSec = $Minutes * 60 }
+# Task 75: stock exe server mode. Explicit -StockServer, or the documented -ServerExe
+# build-dist\Release\BO1Zombies.exe -ServerExtra '+set dedicated 1' pair.
+if ($StockServer -or ((Split-Path -Leaf $ServerExe) -eq 'BO1Zombies.exe' -and $ServerExtra -match 'dedicated\s+1')) {
+    $StockServer = $true
+    $Platform = 'windows'
+    if (-not $ServerExe) { $ServerExe = 'build-dist\Release\BO1Zombies.exe' }
+    if ($ServerExtra -notmatch 'dedicated\s+1') { $ServerExtra = ('+set dedicated 1 ' + $ServerExtra).Trim() }
+    if ($ServerExtra -notmatch 'bo1_assert_nonfatal') { $ServerExtra = ('+set bo1_assert_nonfatal 1 ' + $ServerExtra).Trim() }
+}
 if (-not $ResultFile) { $ResultFile = Join-Path $repo 'build\run\soak\results-headed.txt' }
 if (-not $LogRoot) { $LogRoot = Join-Path $env:TEMP 'opencode\t73\headed' }
 if (-not $RunRoot) { $RunRoot = Join-Path $repo 'build\run\soak-headed' }
@@ -305,6 +322,23 @@ function Pump-ServerText {
     return $t
 }
 
+function Find-StockConsole([int]$waitSec = 0) {
+    # Task 75: the stock server's Task 68 console window (class from win_syscon.cpp). It
+    # may already be hidden by this harness, so visibility is not required.
+    if ($script:serverConsoleWindow) { return [IntPtr]$script:serverConsoleWindow }
+    if (-not $script:serverExePid) { return [IntPtr]::Zero }
+    $deadline = (Get-Date).AddSeconds($waitSec)
+    while ($true) {
+        $h = [HeadedWin]::FindWindowByClass([uint32]$script:serverExePid, 'CoD Black Ops WinConsole', $false)
+        if ($h -ne [IntPtr]::Zero) {
+            $script:serverConsoleWindow = $h.ToInt64()
+            return $h
+        }
+        if ((Get-Date) -ge $deadline) { return [IntPtr]::Zero }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
 function Send-Server([string]$line) {
     if ($Platform -eq 'linux') {
         if (-not $script:wslProcess -or $script:wslProcess.HasExited) { throw 'the WSL server process is not running' }
@@ -313,6 +347,16 @@ function Send-Server([string]$line) {
     }
     else {
         if (-not $script:serverProcess -or $script:serverProcess.HasExited) { throw 'the Windows server process is not running' }
+        if ($StockServer) {
+            # The stock exe's stdin reader is compiled only into the dedicated target
+            # (BO1_DEDICATED); the full exe reads its Task 68 console window instead.
+            if (-not (Find-StockConsole 0)) { throw 'the stock server console window is not available' }
+            if (-not [HeadedWin]::SendConsoleLine([uint32]$script:serverExePid, $line)) {
+                throw 'cannot post a console line to the stock server window'
+            }
+            Start-Sleep -Milliseconds 200
+            return
+        }
         $script:serverProcess.StandardInput.WriteLine($line)
         $script:serverProcess.StandardInput.Flush()
     }
@@ -348,6 +392,14 @@ function Get-ServerRssMb {
         return 0
     }
     try {
+        if ($StockServer) {
+            # Task 75: the cmd wrapper's RSS is not the engine's; use the engine child pid.
+            if ($script:serverExePid) {
+                $proc = Get-Process -Id $script:serverExePid -ErrorAction SilentlyContinue
+                if ($proc) { $proc.Refresh(); return (Format-Mb $proc.WorkingSet64) }
+            }
+            return 0
+        }
         $procs = @(Get-Process -Name bo1zombies_dedicated -ErrorAction SilentlyContinue |
             Where-Object { $_.StartTime -ge $script:serverStartTime.AddSeconds(-2) })
         if ($procs.Count -gt 0) { $procs[0].Refresh(); return (Format-Mb $procs[0].WorkingSet64) }
@@ -358,6 +410,14 @@ function Get-ServerRssMb {
 
 function Get-ServerAlive {
     if ($Platform -eq 'linux') { return ($script:wslProcess -and -not $script:wslProcess.HasExited) }
+    if ($StockServer) {
+        if (-not $script:serverProcess -or $script:serverProcess.HasExited) { return $false }
+        if ($script:serverExePid) {
+            $ep = Get-Process -Id $script:serverExePid -ErrorAction SilentlyContinue
+            if (-not $ep) { return $false }
+        }
+        return $true
+    }
     return ($script:serverProcess -and -not $script:serverProcess.HasExited)
 }
 
@@ -401,6 +461,12 @@ function Start-WindowsServer([hashtable]$run) {
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
         "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
         "+set task8_probe_ms 250 +set bo1_strict_wait 1 "
+    if ($StockServer) {
+        # Task 75: the full exe's default config has g_inactivity 120; ten idle /god
+        # players were dropped at server time ~168 s in the 2-player smoke run. The
+        # dedicated target's default config does not. Harness-only setting.
+        $argLine += "+set g_inactivity 0 "
+    }
     $argLine += "+exec dedicated.cfg +devmap $($run.map)"
     $bat = Join-Path $run.logDir 'server.bat'
     $batText = "@echo off`r`ncd /d `"$srvRun`"`r`n`"$exe`" $argLine > `"$($run.serverLog)`" 2>&1`r`nexit /b %errorlevel%`r`n"
@@ -418,7 +484,29 @@ function Start-WindowsServer([hashtable]$run) {
     $p.StandardInput.AutoFlush = $true
     $script:serverProcess = $p
     $script:serverStartTime = Get-Date
-    Write-RunLog ("server exe: $exe (windows, port $($run.port))")
+    $script:serverExePid = 0
+    $script:serverConsoleWindow = 0
+    if ($StockServer) {
+        # Task 75: the full exe writes logfile 2 to <home>\main\console_mp.log (nothing on
+        # stdout without BO1_DEDICATED), and reads console commands from its Task 68 window.
+        $script:serverLog = Join-Path $run.home 'main\console_mp.log'
+        $deadline = (Get-Date).AddSeconds(15)
+        while ((Get-Date) -lt $deadline) {
+            $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -like 'BO1Zombies*' } | Select-Object -First 1
+            if ($child) { $script:serverExePid = [int]$child.ProcessId; break }
+            Start-Sleep -Milliseconds 200
+        }
+        if (-not $script:serverExePid) { throw 'the stock server engine process did not start under the cmd wrapper' }
+        $h = Find-StockConsole 60
+        if ($h -eq [IntPtr]::Zero) {
+            throw ('the stock server console window (CoD Black Ops WinConsole) did not appear; log tail:' + "`n" + (Get-LogTail $script:serverLog 4000))
+        }
+        [void][HeadedWin]::Hide($h)
+        Write-RunLog ("stock console hidden: " + [HeadedWin]::Describe($h))
+    }
+    Write-RunLog ("server exe: $exe (windows, port $($run.port), engine pid $($script:serverExePid))")
+    if ($StockServer) { Write-RunLog ("engine log: $($script:serverLog)") }
 }
 
 function Start-LinuxServer([hashtable]$run) {
@@ -472,7 +560,16 @@ function Wait-MapReady([hashtable]$run, [int]$timeoutSec = 240) {
     $pump = ''
     while ((Get-Date) -lt $deadline) {
         $pump += (Pump-ServerText)
-        if ($pump -match "Loaded fastfile '$($run.map)'" -or $pump -match "Server: $($run.map)") {
+        if ($StockServer) {
+            # Task 75: the full exe's log has no "Loaded fastfile" line and "Server: <map>"
+            # is printed before the level is in. sv_running 1 is the end of server init;
+            # the status block's map line then proves the console works.
+            if ($pump -match 'sv_running 1' -or $pump -match "Server: $($run.map)") {
+                $st = Request-Status 10
+                if ($st -and $st.map -match [regex]::Escape($run.map) -and $pump -match 'sv_running 1') { return $st }
+            }
+        }
+        elseif ($pump -match "Loaded fastfile '$($run.map)'" -or $pump -match "Server: $($run.map)") {
             $st = Request-Status 10
             if ($st -and $st.map -match [regex]::Escape($run.map)) { return $st }
         }
@@ -482,7 +579,7 @@ function Wait-MapReady([hashtable]$run, [int]$timeoutSec = 240) {
         }
         Start-Sleep -Seconds 1
     }
-    throw "server did not load $($run.map) within $timeoutSec s; log tail:`n" + (Get-LogTail $run.serverLog 4000)
+    throw "server did not load $($run.map) within $timeoutSec s; log tail:`n" + (Get-LogTail $script:serverLog 4000)
 }
 
 function Stop-Server {
@@ -543,6 +640,8 @@ public static class HeadedWin
     public delegate bool EnumProc(IntPtr h, IntPtr lp);
 
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lp);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lp);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desk, EnumProc cb, IntPtr lp);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -589,6 +688,54 @@ public static class HeadedWin
         return found;
     }
 
+    // Task 75: the full BO1Zombies.exe in dedicated mode reads console commands from its
+    // Task 68 console window (WM_CHAR), because the piped-stdin path is BO1_DEDICATED only.
+    // visibleOnly=false so a window hidden by the harness is still found.
+    public static IntPtr FindWindowByClass(uint pid, string cls, bool visibleOnly)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumProc cb = (h, lp) => {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p == pid && (!visibleOnly || IsWindowVisible(h)) && ClassName(h) == cls) { found = h; return false; }
+            return true;
+        };
+        EnumWindows(cb, IntPtr.Zero);
+        return found;
+    }
+
+    // The Task 68 console's input line is the short single-line Edit at the bottom.
+    public static IntPtr FindConsoleInputLine(IntPtr console)
+    {
+        IntPtr found = IntPtr.Zero;
+        int bestTop = -1;
+        EnumProc cb = (h, lp) => {
+            if (ClassName(h) != "Edit") return true;
+            RECT r; if (!GetWindowRect(h, out r)) return true;
+            if (r.Bottom - r.Top > 60) return true;
+            if (r.Top > bestTop) { bestTop = r.Top; found = h; }
+            return true;
+        };
+        EnumChildWindows(console, cb, IntPtr.Zero);
+        return found;
+    }
+
+    // Post WM_CHAR straight to the input line: SendInput needs that child focused, and a
+    // background harness cannot rely on it. The subclass submits on WM_CHAR 13.
+    public static bool SendConsoleLine(uint pid, string line)
+    {
+        IntPtr console = FindWindowByClass(pid, "CoD Black Ops WinConsole", false);
+        if (console == IntPtr.Zero) return false;
+        IntPtr input = FindConsoleInputLine(console);
+        if (input == IntPtr.Zero) return false;
+        foreach (char c in line)
+        {
+            SendMessageW(input, 0x0102, (IntPtr)c, IntPtr.Zero);
+            System.Threading.Thread.Sleep(8);
+        }
+        SendMessageW(input, 0x0102, (IntPtr)13, IntPtr.Zero);
+        return true;
+    }
+
     public static string Describe(IntPtr h)
     {
         RECT r; GetWindowRect(h, out r);
@@ -604,6 +751,10 @@ public static class HeadedWin
 
     public static IntPtr Foreground() { return GetForegroundWindow(); }
     public static bool IsForeground(IntPtr h) { return GetForegroundWindow() == h; }
+
+    // Task 75: keep the stock server's Task 68 console off the user's desktop. The console
+    // still receives WM_CHAR and logs, as the probe with a hidden window showed.
+    public static bool Hide(IntPtr h) { return ShowWindow(h, 0); }
 
     public static bool Focus(IntPtr h)
     {
@@ -893,6 +1044,8 @@ function Invoke-HeadedRun([string]$map) {
     $script:linuxPid = 0
     $script:serverStartTime = Get-Date
     $script:serverExitCode = $null
+    $script:serverExePid = 0
+    $script:serverConsoleWindow = 0
     $script:fileOffsets = @{}
     $script:emergencyReset = $false
     Reset-Metrics
@@ -1206,6 +1359,7 @@ function Invoke-HeadedRun([string]$map) {
     $inWorldMin = [math]::Round($inWorldSec / 60.0, 1)
     $result = [ordered]@{
         platform = $Platform; map = $map; verdict = $verdict; headed = 1; minutes = $Minutes; players = $Players
+        server_mode = $(if ($StockServer) { 'stock' } else { 'dedicated' })
         slots = $ServerSlots; lobby_sec = $lobbySec; inworld_min = $inWorldMin; windows = $windows
         max_players = $maxPlayers; deaths_engine = $m.deaths; com_errors = $m.comErrors; crashes = $m.crashes
         asserts = $m.assertTotal; assert_sites = $sites; god_on = $m.godOn.Count; god_off = $m.godOff
@@ -1213,7 +1367,7 @@ function Invoke-HeadedRun([string]$map) {
         round = $m.roundMax; rss_start_mb = $rssStart; rss_end_mb = $rssEnd; rss_peak_mb = $rssPeak
         server_exit = $(if ($null -eq $script:serverExitCode) { 'n/a' } else { $script:serverExitCode })
         error = ($fatal -replace ';', ','); utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        logdir = $logDir; runroot = $script:clientRunBase; server_log = $serverLog
+        logdir = $logDir; runroot = $script:clientRunBase; server_log = $script:serverLog
     }
     $line = 'RESULT;' + (($result.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ';')
     Add-Content -LiteralPath $ResultFile -Value $line -Encoding ASCII

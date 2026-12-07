@@ -1220,9 +1220,19 @@ void __cdecl SV_UpdateBots()
     {
         if ( bot->header.state != CS_FREE && bot->header.state != CS_RECONNECTING && bot->bIsTestClient && !bot->bIsDemoClient )
         {
+            // Task 75: SV_UpdateBots runs from SV_PreFrame, outside ClientThink's bgs
+            // scope. The bot's aim trace can hit a player, which goes
+            // SV_TracePoint -> G_DObjCalcPose -> G_PlayerController ->
+            // BG_Player_DoControllersSetup; that function reads bgs->proneTime[es->number]
+            // and bgs was null (0xC0000005 at BO1Zombies.exe+0xDFFDA, read at 0x1C).
+            // Set the server bgs for the command generation only: ClientThink sets and
+            // clears bgs itself and asserts bgs == 0 on entry.
+            bgs_t *const savedBgs = bgs;
+            bgs = &level_bgs;
             if (!G_SP_HeadlessReplayCommand(bot, &botcmd) && !G_SP_HeadlessMoveCommand(bot, &botcmd)
                 && !G_SP_HeadlessFightCommand(bot, &botcmd))
                 SV_BotThink(bot, &botcmd);
+            bgs = savedBgs;
             SV_ClientThink(bot, &botcmd);
         }
         ++i;

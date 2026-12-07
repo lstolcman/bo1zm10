@@ -5261,3 +5261,33 @@ IW5/MW3 test copy in `gsc-tool`, no T5 script.
   the results file; the strict gate logs `expected=1` while the live minimum is
   11 and is proven by the wait `n=10/11` + the ten spawns after the lowering.
   Tasks 74/75 must reuse the headed harness.
+
+## 2026-12-07 - Task 75: stock-exe Coast soak (3/3 PASS) and bot `bgs` crash fix
+
+- **Harness:** `tools\soak10-headed.ps1 -StockServer` starts
+  `build-dist\Release\BO1Zombies.exe +set dedicated 1`, reads the engine log
+  `<home>\main\console_mp.log`, drives `status`/`dvardump`/`quit` as `WM_CHAR` to the
+  Task 68 `CoD Black Ops WinConsole` (the stock exe has no piped-stdin path; that is
+  `BO1_DEDICATED` only), hides the console, tracks the engine child for RSS/liveness,
+  and passes `+set g_inactivity 0` (retail 120 drops idle god players).
+- **Three runs:** `zombie_coast`, ten headed visible 640x480 `/god` clients, 20 in-world
+  minutes each. Lobbies 130/130/130 s, 10/10 windows and god-on lines, 0 deaths,
+  0 `Com_ERROR`, 0 asserts, server exit 0, RSS 507-607 MB. Stock server
+  `generic_human` 957 = client 957 (task-76 seed). Results
+  `build\run\soak\results-coast-stock-headed.txt`.
+- **Death check found a new crash:** stock headless dedicated + server test client +
+  one headed client; after 50 `bo1_deadactor` lines the server exited `0xC0000005` at
+  `0x004DFFDA` (`BG_Player_DoControllersSetup+0x5A`) at 256 s. Dump: `EDX=0` (thread
+  `bgs`), read at `0x1C`. `SV_UpdateBots` runs from `SV_PreFrame` outside
+  `ClientThink`'s `bgs` scope; the bot's aim trace hit the player
+  (`SV_TracePoint -> G_DObjCalcPose -> G_PlayerController ->
+  BG_Player_DoControllersSetup`). Fixed with a scoped `bgs = &level_bgs` around bot
+  command generation in `src/server_mp/sv_main_mp.cpp`; restored before
+  `SV_ClientThink`. Both exes rebuilt.
+- **Post-fix:** death run exit 0, 35 deadactor lines, 0 crash/assert/`Com_ERROR`;
+  listen-host `watchkill` JPGs show the death pose and a body flat on its back
+  (`bo1_watch3_5/12.jpg`); post-fix 5-minute 10-player stock run PASS.
+- **Evidence:** `%TEMP%\opencode\t75\` (`run1-3`, `death-run1`, `crash-052841`,
+  `death-postfix`, `death-listen-postfix2`, `postfix5`), write-up
+  `docs/task75-coast-stock.md`.
+

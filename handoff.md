@@ -2,6 +2,25 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-07, **Task 75 DONE (3/3 PASS, HEADED) on branch
+  `69-70-dedicated-server` (not pushed)** - `zombie_coast` against the **stock**
+  `build-dist\Release\BO1Zombies.exe +set dedicated 1` server with ten headed visible
+  `/god` clients. Three 20-minute runs: lobbies 130/130/130 s, 10/10 windows and
+  `bo1_god: client N on` lines, 0 deaths/`Com_ERROR`/asserts, server exit 0, RSS
+  507-607 MB; stock/server `generic_human` 957 = client 957 (task-76 seed active).
+  New `-StockServer` mode in `tools\soak10-headed.ps1`: engine log
+  `<home>\main\console_mp.log`, `status`/`dvardump`/`quit` via `WM_CHAR` to the Task 68
+  console (the stock exe has no `BO1_DEDICATED` stdin pipe), hidden console,
+  `+set g_inactivity 0`. The death check found a new server crash: `0xC0000005` at
+  `0x004DFFDA` (`BG_Player_DoControllersSetup+0x5A`) after 50 `bo1_deadactor` lines,
+  because `SV_UpdateBots` ran outside `ClientThink`'s `bgs` scope (`EDX=0`, read at
+  `0x1C`) when a test-client trace hit a player. Fixed with a scoped
+  `bgs = &level_bgs` in `SV_UpdateBots`; both exes rebuilt (`41cd6f3-dirty
+  2026-12-07T04:34:25Z`). Post-fix death run exit 0/35 deaths/0 asserts; listen-host
+  watchkill JPGs show the body flat on the floor; post-fix 5-min 10-player run PASS.
+  Evidence `%TEMP%\opencode\t75\`; write-up `docs/task75-coast-stock.md`. Next: push
+  and merge the branch; task 74 can be rerun on the rebuilt dedicated if desired.
+
 - Updated: 2026-12-06, **Task 74 HELD (1/3 PASS) on branch
   `69-70-dedicated-server` (not pushed)** - `zombie_coast` on the **Windows**
   dedicated server with ten headed visible clients. Run 1 (pre-fix) FAILed on a
