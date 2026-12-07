@@ -1,8 +1,11 @@
 # Task 73 - Coast retest on the Linux WSL dedicated server (headed clients)
 
-**Status: DONE (2026-12-06): 3/3 PASS with ten headed clients.**
+**Status: INTERRUPTED (2026-12-07): the final-build (`52c6df3`) rerun was
+stopped by the Linux jobqueue polling CPU burn (fix tracked as task 78); the
+earlier pre-fix build (`67b0cb0`) has 3/3 PASS. The Linux config will be re-run
+after task 78.**
 
-Branch `69-70-dedicated-server`, after task 72 (`1a7ce2d`). Nothing is pushed.
+Branch `69-70-dedicated-server`, after task 74 (`52c6df3`). Nothing is pushed.
 
 ## What was asked
 
@@ -79,11 +82,89 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10-headed.ps1 `
   -LogRoot "$env:TEMP\opencode\t73\headed\runN"
 ```
 
+## Final-build rerun (HEAD `52c6df3`, 2026-12-07) - interrupted
+
+The Linux dedicated was rebuilt from HEAD with
+`wsl -e bash /mnt/c/dev/projects/github/bo1zm10/tools/wsl-build-dedicated.sh`.
+`dist/linux/bo1zombies_dedicated`: 42,282,924 B, 2026-12-07 07:15:58, banner
+`BO1 52c6df3-dirty 2026-12-07T06:14:21Z Release Win32 - Linux 32-bit dedicated
+server build`. The headed client is the task-74/76 build
+(`build-dist\Release\BO1Zombies.exe`, 2026-12-07 05:34:25, banner
+`41cd6f3-dirty`).
+
+A short load (`%TEMP%\opencode\t73final\smoke`, one headed client, 1 min)
+logged:
+
+```text
+bo1_animtree_seed: inst=0 seeded 1 of 35 AI-only actor names into generic_human
+bo1_animtree: inst=0 user=1 index=1 file=generic_human nodes=957 values=1 animcheck=0
+bo1_animtree_client: file=generic_human source=0 tree=1 nodes=957
+```
+
+The server and client `generic_human` trees are 957; the smoke PASSed.
+
+**The final-build rerun was interrupted on 2026-12-07.** The Linux dedicated
+burns ~2.2 CPU cores in jobqueue worker polling: `jqWorkerSleep` waits 1 ms and
+the Linux `PulseEvent` shim is just `SetEvent` on a manual-reset event, while
+Windows rounds the 1 ms wait up to ~15 ms, so the same code polls far less. On
+the ten-client single-host rig the owner saw ping 999 / "Connection
+interrupted" every few seconds and stopped the rerun; run 3b had already
+stopped producing status output for 499 s
+(`server unresponsive ... log stopped at 11989229 bytes`). The fix is tracked as
+task 78; the Linux config will be re-run after it. The final-build rows below
+are kept as server-side evidence with that caveat; they are **not** three
+final-build PASSes.
+
+| run | mode | started | lobby s | in-world min | windows | god on | players | deadactors | deaths | Com_ERROR | asserts | nodes srv/cli | RSS start/end MB | exit | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | plain | 07:20:01 | 197 | 20.2 | 10/10 | 10 | 10 | 0 | 0 | 0 | 0 | 957/957 | 432.6/434.2 | 0 | PASS (server-side; CPU caveat) |
+| 2 | plain | 08:11:55 | 187 | 20.1 | 10/10 | 10 | 10 | 0 | 0 | 0 | 0 | 957/957 | 432.5/434.2 | 0 | PASS (server-side; CPU caveat) |
+| 3 attempt | kill t=480 | 08:36:44 | 185 | 18.7 | 10/10 | 10 | 11 | 166 | 0 | 0 | 0 | 957/957 | 432.4/434.1 | 0 | **FAIL** (client 10 renderer crash) |
+| 3b attempt | kill t=480 | 09:06:01 | 191 | 8.3 | 10/10 | 10 | 10 | 0 | 0 | 0 | 0 | 957/957 | 432.5/0 (last sample 434.1) | 15 | **FAIL** (server unresponsive; task 78) |
+
+The first run-2 attempt (`%TEMP%\opencode\t73final\run2`, started 07:44:51) had
+ten players in every sample through t=1200, and the server log's last status
+table has all ten (score 3000), but the final `Request-Status` read a 4-row
+partial table during an 11.6 s server hitch and the harness wrote `final status
+has 4 players, expected 10`. The harness now falls back to the last complete
+status table in the 1 MB log tail; run 2 (`run2b`) is the final run 2 attempt.
+The false-FAIL line is kept in
+`build\run\soak\results-coast-linux-headed-final.txt`; no false PASS.
+
+### Death path (run 3)
+
+Run 3 starts the Linux server with `+set bo1_headless 1` (the new
+`BO1_HEADLESS` env in `tools\wsl-soak-server.sh`), `sv_maxclients 11`, and at
+in-world t=480 s the harness sends `bo1_testclient 1`,
+`bo1_testclient_fight 1`, `bo1_testclient_knife bowie_knife_zm`,
+`bo1_testclient_firerange 80`, `bo1_testclient_god 1`. The bot joined as the
+eleventh player; the ten real players stayed `/god`. Run 3 recorded **166
+`bo1_deadactor` lines** (`ch_dazed_a/b/c/d_death`, anim time advancing 0.06 ->
+0.99, gravity `g:800`, `dead:200/400/...`), 0 player deaths, 0 server
+`Com_ERROR`, 0 asserts and server exit 0. Client 10 then crashed at in-world
+1123 s in the renderer job worker: `0xC0000005` at `0x008E489D`
+(`R_AllocModelLighting`, read at `0x20`), called from
+`R_AddAllSceneEntSurfacesCamera` on `jqTempWorkerLoop`. This is not the task-72
+script/VM crash; the crash report is
+`%USERPROFILE%\Documents\BO1Zombies\crashdumps\20261207-085903-41cd6f3-dirty-client\`.
+The perturbed run 3b produced 0 `bo1_deadactor` before the server became
+unresponsive at 8.3 min (task 78); the death-path PASS is not complete. The
+server-side death evidence above is valid with the client-crash/CPU caveat.
+
+### Node counts
+
+Every final-build attempt sampled server
+`bo1_animtree: inst=0 ... file=generic_human nodes=957` and client
+`bo1_animtree_client: file=generic_human ... nodes=957` in all ten client logs
+(run1 10/10, run2b 10/10, run3 10/10, run3b 10/10). The client
+`bo1_animtree_seed` line says `generic_human names not found, tree stays
+pruned`; the tree is 957, equal to the server.
+
+## Results - earlier pre-fix build (`67b0cb0`, 2026-12-06)
+
 Run 1 used the first version of the harness; runs 2 and 3 use the same harness
 plus the emergency-log/WerFault watcher added before run 2. The game behavior is
 unchanged.
-
-## Results
 
 | run | lobby s | in-world min | windows | god on | deaths | Com_ERROR | asserts | RSS start/end MB | verdict |
 |---|---|---|---|---|---|---|---|---|---|
