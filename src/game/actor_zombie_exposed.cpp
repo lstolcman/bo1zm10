@@ -3832,14 +3832,13 @@ void Actor_FindPathToGoalDirect_SP(actor_s *self)
     if ( !Actor_HasPath(self) )
     {
         Actor_ClearPileUp(self);
-        // Task 79: the goal has no path. Keep the actor's own target and only give the
-        // PATH a fallback (bo1_pathfallback 0 is the control, 1 = default):
+        // Task 79: the goal has no path (bo1_pathfallback 0 is the control, 1 = default):
         // 1) If the goal point is in clear line of sight, steer at it directly (the AI's
         //    movement layer already does this; returning here only skips the bad_path
         //    notification that would otherwise be raised every 500 ms).
-        // 2) Otherwise walk to the closest reachable path node toward that same target
-        //    (closed purchase door / disconnected room). favoriteenemy is never changed,
-        //    so the zombie population keeps its per-player spread.
+        // 2) Otherwise pick a reachable player for THIS zombie (hash-rotated order) and
+        //    set favoriteenemy/codeGoal to it. Per-zombie, never one global target; this
+        //    is where the population spreads over the players each actor can reach.
         // 3) Nothing reachable: keep the retail bad_path path (script fallback, 500 ms wait).
         if ( Dvar_GetInt("bo1_pathfallback") > 0 )
         {
