@@ -1,6 +1,6 @@
 # Task 74 - Coast retest: dedicated server on Windows
 
-Status: HELD 2026-12-06 (1/3 PASS; death-path server crash -> task 77)
+Status: DONE 2026-12-07 (3/3 PASS; run 4 kill path 340 zombie deaths)
 
 Branch: `69-70-dedicated-server` (after task 73)
 
@@ -51,28 +51,45 @@ Tasks 73 and 75, other maps.
 
 ## Result / detailed summary
 
-**HELD / NOT ACCEPTED (2026-12-06): 1 of 3 20-minute PASSes.**
+**DONE (2026-12-07): 3/3 20-minute PASSes.**
 
-- Run 1 (pre-fix, 22:49:31): FAIL. The Windows dedicated server began a NaN
+The resume used the task-75-built final exes (`41cd6f3-dirty
+2026-12-07T04:34:25Z`, console title `Build 2026-12-07 05:34:25`), which
+contain the task-76/77 death-path and animtree fixes.
+
+- Run 1 (pre-fix, 2026-12-06 22:49:31): FAIL. The dedicated server began a NaN
   assert flood between in-world t=364 s and t=486 s (39,988 asserts at t=486 s,
-  224,518 at t=626 s, 498,807 at t=850 s); the clients stayed healthy. Cause:
-  the dedicated `Vec2NormalizeTo` stub returned 0 without writing `out` and the
+  224,518 at t=626 s, 498,807 at t=850 s); clients stayed healthy. Cause: the
+  dedicated `Vec2NormalizeTo` stub returned 0 without writing `out`, and the
   server AI player-push path used the uninitialized vector. Fixed with the real
-  client pure-math body; the dedicated was rebuilt (`67b0cb0-dirty
-  2026-12-06T22:10:16Z`).
-- Run 2 (23:10:57): **PASS**. Lobby 131 s, 20.0 in-world minutes, 10/10 visible
-  windows, ten god-on lines, 0 deaths, 0 `Com_ERROR`, 0 server asserts, 0 client
-  crashes/asserts, RSS 436.3/439.1 MB, server exit 0. RESULT line in
+  client pure-math body (`dc475f6`); not counted.
+- Run 2 (2026-12-06 23:10:57): **PASS**. Lobby 131 s, 20.0 in-world minutes,
+  10/10 visible windows, ten god-on lines, 0 deaths/`Com_ERROR`/asserts, 0
+  client crashes/asserts, RSS 436.3/439.1 MB, exit 0. RESULT line in
   `build\run\soak\results-coast-windows-headed.txt`.
-- Run 3 (23:34:15): FAIL. The owner took control of one client and knifed
-  zombies; on the first real zombie death the dedicated server exited
-  `0xC0000005` at `0x004485F9` (RVA `0x485F9`, exit code 3), emergency log
-  `run3\server-bo1_emergency.log`, harness error `server unresponsive: no
-  status output for 487 s (log stopped at 20605663 bytes)`. This is the
-  death-path issue assigned to task 77; no game code was changed for it here.
-  Exact binary/PDB are preserved in `run3\exe\`.
+- Run 3 (2026-12-06 23:34:15): FAIL (historical). The owner knifed a zombie; the
+  server exited `0xC0000005` at `0x004485F9` (exit 3). Task 76 fixed the null
+  `ui_gv_reloadSpeedModifier` and rebuilt; task 77 fixed the animtree on `main`.
+  Exact exe/PDB preserved in `run3\exe\`.
+- Run 4 (2026-12-07 06:23:48, **kill path**): **PASS**. Lobby 131 s, 20.0
+  in-world minutes, 10/10 windows, ten god-on lines. At in-world t=489 s the
+  server-side test client joined as an 11th player (`bo1_testclient 1`,
+  `fight 1`, `knife bowie_knife_zm`, `firerange 80`, `god 1`, with
+  `+set bo1_headless 1` and `sv_maxclients 11`) and produced **340
+  `bo1_deadactor` kills** (`ch_dazed_a/b/c_death`, anim time advancing,
+  gravity 800). 0 player deaths, 0 `Com_ERROR`, 0 asserts, 0 client
+  crashes/asserts, RSS 432.2/503.8 MB, exit 0. 300 `PrintWindow` frames in
+  `run4\zombie_coast\shots\`; the dedicated has no renderer and the cameras
+  are in the horde, so the clear corpse close-up is task 76's controlled
+  `bo1_watchkill` JPGs.
+- Run 5 (2026-12-07 06:46:59, plain): **PASS**. Lobby 130 s, 20.0 in-world
+  minutes, 10/10 windows, ten god-on lines, 0 deaths/`Com_ERROR`/asserts,
+  RSS 507.1/508.1 MB, exit 0.
+- Animtree node counts: server `bo1_animtree: inst=0 user=1 ... generic_human
+  nodes=957`; client `bo1_animtree_client: file=generic_human ... nodes=957`
+  (957 = 957).
 - The task-72 client `_zombiemode.csc`/VM crash did **not** reproduce in any
-  run. Evidence: `%TEMP%\opencode\t74\run1|run2|run3\`, write-up
-  `docs/task74-coast-windows.md`. No false PASS; the remaining runs are held
-  until task 77 fixes the death-path crash.
+  run. Evidence: `%TEMP%\opencode\t74\run1..run5\`, write-up
+  `docs/task74-coast-windows.md`. No false PASS.
+
 

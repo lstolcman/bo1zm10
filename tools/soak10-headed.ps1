@@ -60,6 +60,22 @@
 .PARAMETER RunTag
   Run folder name under RunRoot\<map>\. Default: UTC timestamp.
 
+.PARAMETER KillAtSec
+  Task 74/76 death-path option: at this in-world second, enable the server-side
+  test client (bo1_testclient 1, fight + bowie knife + firerange 80 + god) so
+  zombies die while the real players stay in-world. Adds one server slot
+  (ServerSlots = Players + 1) and requires at least one bo1_deadactor line for a
+  PASS. 0 = never (normal soak).
+
+.PARAMETER ShotClient
+  Task 74 screenshot option: 0 = capture every headed client window, N = only
+  client N. Used only when KillAtSec > 0.
+
+.PARAMETER ShotEverySec / ShotCount / ShotDelaySec
+  After the kill switch, wait ShotDelaySec, then take ShotCount batches of
+  PrintWindow PNGs every ShotEverySec seconds into LogRoot\shots\. Each batch
+  captures ShotClient (or all ten).
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10-headed.ps1 `
     -Platform linux -Maps zombie_coast -Minutes 20 -Players 10 `
@@ -81,6 +97,11 @@ param(
     [ValidateRange(1, 600)][int]$Minutes = 20,
     [ValidateRange(1, 16)][int]$Players = 10,
     [int]$ServerSlots = 0,
+    [ValidateRange(0, 36000)][int]$KillAtSec = 0,
+    [ValidateRange(0, 16)][int]$ShotClient = 1,
+    [ValidateRange(2, 60)][int]$ShotEverySec = 5,
+    [ValidateRange(0, 120)][int]$ShotCount = 18,
+    [ValidateRange(0, 300)][int]$ShotDelaySec = 10,
     [int]$SampleSec = 120,
     [int]$LobbyTimeoutSec = 900,
     [int]$StartStaggerSec = 10,
@@ -108,11 +129,15 @@ $allMaps = @(
     'zombie_moon', 'zombietron'
 )
 
-if ($ServerSlots -le 0) { $ServerSlots = $Players }
+if ($ServerSlots -le 0) { $ServerSlots = $Players + $(if ($KillAtSec -gt 0) { 1 } else { 0 }) }
+elseif ($KillAtSec -gt 0 -and $ServerSlots -le $Players) {
+    Write-Warning "KillAtSec needs one free slot for the server test client; raising ServerSlots from $ServerSlots to $($Players + 1)"
+    $ServerSlots = $Players + 1
+}
 if ($Minutes * 60 -lt $SampleSec) { $SampleSec = $Minutes * 60 }
 # Task 75: stock exe server mode. Explicit -StockServer, or the documented -ServerExe
 # build-dist\Release\BO1Zombies.exe -ServerExtra '+set dedicated 1' pair.
-if ($StockServer -or ((Split-Path -Leaf $ServerExe) -eq 'BO1Zombies.exe' -and $ServerExtra -match 'dedicated\s+1')) {
+if ($StockServer -or ($ServerExe -and (Split-Path -Leaf $ServerExe) -eq 'BO1Zombies.exe' -and $ServerExtra -match 'dedicated\s+1')) {
     $StockServer = $true
     $Platform = 'windows'
     if (-not $ServerExe) { $ServerExe = 'build-dist\Release\BO1Zombies.exe' }
@@ -274,6 +299,8 @@ function Reset-Metrics {
         zombieZtMax = 0
         roundMax = 0
         getnumMax = 0
+        deadactors = 0
+        deadactorLines = (New-Object System.Collections.ArrayList)
         serverMapLoaded = $false
     }
 }
@@ -288,6 +315,10 @@ function Process-ServerText([string]$text) {
             if ($Matches[2] -eq 'on') { $m.godOn[$num] = $true } else { $m.godOff++ }
         }
         if ($line -match 'bo1_death:') { $m.deaths++ }
+        if ($line -match 'bo1_deadactor:') {
+            $m.deadactors++
+            if ($m.deadactorLines.Count -lt 250) { [void]$m.deadactorLines.Add($line) }
+        }
         if ($line -match 'Com_ERROR') { $m.comErrors++ }
         if ($line -match 'BO1_HEADLESS CRASH:|SIGSEGV|EXCEPTION_ACCESS_VIOLATION|Unhandled exception') { $m.crashes++ }
         if ($line -match 'BO1_HEADLESS ASSERT: ([^(]+)\((\d+)\):') {
@@ -461,6 +492,10 @@ function Start-WindowsServer([hashtable]$run) {
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
         "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
         "+set task8_probe_ms 250 +set bo1_strict_wait 1 "
+    # Task 74/76: Sys_IsHeadless() is the bo1_headless dvar, not the dedicated target.
+    # It registers the server test-client switches; the bot itself stays off until
+    # the harness sets bo1_testclient 1 at KillAtSec.
+    if ($KillAtSec -gt 0) { $argLine += "+set bo1_headless 1 " }
     if ($StockServer) {
         # Task 75: the full exe's default config has g_inactivity 120; ten idle /god
         # players were dropped at server time ~168 s in the 2-player smoke run. The
@@ -743,6 +778,15 @@ public static class HeadedWin
             "' rect=" + r.Left + "," + r.Top + "," + (r.Right - r.Left) + "x" + (r.Bottom - r.Top);
     }
 
+    // Task 74: PrintWindow(PW_RENDERFULLCONTENT) capture of a headed client window.
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+    public static int[] Rect(IntPtr h)
+    {
+        RECT r; GetWindowRect(h, out r);
+        return new int[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
+    }
+    public static bool PrintTo(IntPtr h, IntPtr hdc) { return PrintWindow(h, hdc, 2); }
+
     public static void Move(IntPtr h, int x, int y)
     {
         // keep the game's own window size; only move it into a 5x2 grid
@@ -813,6 +857,25 @@ function Get-ClientWindow($c) {
         return $h
     }
     return [IntPtr]::Zero
+}
+
+# Task 74: PrintWindow capture of a headed client window (PNG). Used only when
+# KillAtSec > 0 so a normal soak pays nothing.
+Add-Type -AssemblyName System.Drawing
+function Save-ClientShot($c, [string]$path) {
+    $h = Get-ClientWindow $c
+    if ($h -eq [IntPtr]::Zero) { return $false }
+    $r = [HeadedWin]::Rect($h)
+    if ($r[2] -le 0 -or $r[3] -le 0) { return $false }
+    $bmp = New-Object System.Drawing.Bitmap -ArgumentList $r[2], $r[3]
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $hdc = $g.GetHdc()
+    $ok = [HeadedWin]::PrintTo($h, $hdc)
+    $g.ReleaseHdc($hdc)
+    $g.Dispose()
+    $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Dispose()
+    return $ok
 }
 
 function Invoke-God($c) {
@@ -1239,9 +1302,62 @@ function Invoke-HeadedRun([string]$map) {
         $inWorldStart = Get-Date
         $lastSample = $inWorldStart
         $sampleIndex = 0
+        $killDone = $false
+        $shotsTaken = 0
+        $shotDir = Join-Path $logDir 'shots'
+        if ($KillAtSec -gt 0 -and $ShotCount -gt 0) {
+            New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+        }
         while ($true) {
             $elapsed = ((Get-Date) - $inWorldStart).TotalSeconds
             if ($elapsed -ge ($Minutes * 60)) { break }
+            if ($KillAtSec -gt 0 -and -not $killDone -and $elapsed -ge $KillAtSec) {
+                $killDone = $true
+                Write-RunLog ("kill switch at t={0:N0}s: server test client joins (fight, bowie_knife_zm, firerange 80, god); slots {1}" -f $elapsed, $ServerSlots)
+                Send-Server 'set bo1_testclient 1'
+                Send-Server 'set bo1_testclient_fight 1'
+                Send-Server 'set bo1_testclient_knife bowie_knife_zm'
+                Send-Server 'set bo1_testclient_firerange 80'
+                Send-Server 'set bo1_testclient_god 1'
+                Send-Server 'set bo1_testclient_watchkill 0'
+                Start-Sleep -Milliseconds 500
+                [void](Pump-ServerText)
+                if ($ShotCount -gt 0) {
+                    Write-RunLog ("kill capture: waiting {0}s, then {1} batches every {2}s, client {3}" -f
+                        $ShotDelaySec, $ShotCount, $ShotEverySec, $(if ($ShotClient -gt 0) { $ShotClient } else { 'all' }))
+                    Start-Sleep -Seconds $ShotDelaySec
+                    for ($b = 0; $b -lt $ShotCount; ++$b) {
+                        [void](Pump-ServerText)
+                        if (-not (Get-ServerAlive)) { $fatal = 'server exited during the kill capture'; break }
+                        foreach ($k in @($script:clients.Keys)) {
+                            $c = $script:clients[$k]
+                            if ($c.proc.HasExited -and -not $c.killed) {
+                                $fatal = ("client {0} exited during the kill capture at {1:N0} s (exit 0x{2:X})" -f $k, $elapsed, $c.exitCode)
+                                $clientLost = $true
+                                break
+                            }
+                        }
+                        if ($fatal) { break }
+                        $targets = @()
+                        if ($ShotClient -gt 0) {
+                            if ($script:clients.ContainsKey($ShotClient)) { $targets = @($script:clients[$ShotClient]) }
+                        }
+                        else {
+                            $targets = @($script:clients.Values)
+                        }
+                        foreach ($c in $targets) {
+                            if ($c -and -not $c.proc.HasExited) {
+                                $path = Join-Path $shotDir ("kill-{0:D2}-client{1:D2}.png" -f $b, $c.n)
+                                if (Save-ClientShot $c $path) { ++$shotsTaken }
+                            }
+                        }
+                        Start-Sleep -Seconds $ShotEverySec
+                    }
+                    [void](Pump-ServerText)
+                    Write-RunLog ("kill capture done: {0} shots, deadactors={1}" -f $shotsTaken, $script:metrics.deadactors)
+                    if ($fatal) { break }
+                }
+            }
             foreach ($k in @($script:clients.Keys)) {
                 Update-ClientState $script:clients[$k]
                 if ($script:clients[$k].crashed) {
@@ -1276,15 +1392,15 @@ function Invoke-HeadedRun([string]$map) {
             if ($rss -gt $rssPeak) { $rssPeak = $rss }
             $m = $script:metrics
             $assertSites = (($m.assertSites.GetEnumerator() | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ',')
-            $line = ("SAMPLE;platform={0};map={1};headed=1;t={2:N1};players={3};god={4};deaths={5};ec={6};zt={7};rn={8};comerr={9};asserts={10};sites={11};rss={12};utc={13}" -f
-                $Platform, $map, $elapsed, $(if ($st) { $st.players } else { -1 }), $m.godOn.Count, $m.deaths, $m.zombieEc, $m.zombieZt,
+            $line = ("SAMPLE;platform={0};map={1};headed=1;t={2:N1};players={3};god={4};deaths={5};deadactors={6};ec={7};zt={8};rn={9};comerr={10};asserts={11};sites={12};rss={13};utc={14}" -f
+                $Platform, $map, $elapsed, $(if ($st) { $st.players } else { -1 }), $m.godOn.Count, $m.deaths, $m.deadactors, $m.zombieEc, $m.zombieZt,
                 $m.roundMax, $m.comErrors, $m.assertTotal, $assertSites, $rss,
                 (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
             [void]$sampleLines.Add($line)
             Add-Content -LiteralPath $samplePath -Value $line -Encoding UTF8
-            Write-RunLog ("sample t={0:N0}s players={1} god={2} ec={3} rn={4} deaths={5} comerr={6} asserts={7} rss={8}MB" -f
+            Write-RunLog ("sample t={0:N0}s players={1} god={2} ec={3} rn={4} deaths={5} deadactors={6} comerr={7} asserts={8} rss={9}MB" -f
                 $elapsed, $(if ($st) { $st.players } else { -1 }), $m.godOn.Count, $m.zombieEc, $m.roundMax,
-                $m.deaths, $m.comErrors, $m.assertTotal, $rss)
+                $m.deaths, $m.deadactors, $m.comErrors, $m.assertTotal, $rss)
         }
         $inWorldSec = [int]((Get-Date) - $inWorldStart).TotalSeconds
         if (-not $fatal -and $inWorldSec -lt ($Minutes * 60 - 5)) {
@@ -1302,6 +1418,11 @@ function Invoke-HeadedRun([string]$map) {
         $rssEnd = Get-ServerRssMb
         if ($rssEnd -gt $rssPeak) { $rssPeak = $rssEnd }
         [void](Pump-ServerText)
+        if ($KillAtSec -gt 0) {
+            Set-Content -LiteralPath (Join-Path $logDir 'deadactors.txt') -Value @($script:metrics.deadactorLines) -Encoding UTF8
+            Write-RunLog ("kill evidence: {0} bo1_deadactor line(s), {1} shot(s) -> {2}" -f
+                $script:metrics.deadactors, $shotsTaken, $logDir)
+        }
 
         for ($n = 1; $n -le $Players; ++$n) {
             $c = $script:clients[$n]
@@ -1315,6 +1436,9 @@ function Invoke-HeadedRun([string]$map) {
         if (-not $fatal -and $script:metrics.comErrors -gt 0) { $fatal = ("{0} Com_ERROR line(s)" -f $script:metrics.comErrors) }
         if (-not $fatal -and $script:metrics.crashes -gt 0) { $fatal = ("{0} crash line(s)" -f $script:metrics.crashes) }
         if (-not $fatal -and $script:metrics.assertTotal -gt 0) { $fatal = ("{0} assert(s) on the server" -f $script:metrics.assertTotal) }
+        if (-not $fatal -and $KillAtSec -gt 0 -and $script:metrics.deadactors -lt 1) {
+            $fatal = 'kill run produced no bo1_deadactor line (the server test client did not kill a zombie)'
+        }
 
         Stop-Server
         if (-not $fatal -and $null -ne $script:serverExitCode -and $script:serverExitCode -ne 0) {
@@ -1365,6 +1489,7 @@ function Invoke-HeadedRun([string]$map) {
         asserts = $m.assertTotal; assert_sites = $sites; god_on = $m.godOn.Count; god_off = $m.godOff
         client_god = $clientGod; client_asserts = $clientAsserts; client_crashes = $clientCrashes; getnum_max = $m.getnumMax; zombies_max = $m.zombieEcMax; zombie_total = $m.zombieZtMax
         round = $m.roundMax; rss_start_mb = $rssStart; rss_end_mb = $rssEnd; rss_peak_mb = $rssPeak
+        zombie_deadactors = $m.deadactors; kill_at_sec = $KillAtSec; shots = $shotsTaken
         server_exit = $(if ($null -eq $script:serverExitCode) { 'n/a' } else { $script:serverExitCode })
         error = ($fatal -replace ';', ','); utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         logdir = $logDir; runroot = $script:clientRunBase; server_log = $script:serverLog
@@ -1372,7 +1497,7 @@ function Invoke-HeadedRun([string]$map) {
     $line = 'RESULT;' + (($result.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ';')
     Add-Content -LiteralPath $ResultFile -Value $line -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $logDir 'summary.txt') -Value ($result.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -Encoding UTF8
-    Write-RunLog ("$verdict $map ($Platform) HEADED: windows=$windows/$Players lobby=$($lobbySec)s inworld=$inWorldMin min deaths=$($m.deaths) comerr=$($m.comErrors) asserts=$($m.assertTotal) god=$($m.godOn.Count)/off=$($m.godOff) rss=$rssStart/$rssEnd/$rssPeak MB error='$fatal'")
+    Write-RunLog ("$verdict $map ($Platform) HEADED: windows=$windows/$Players lobby=$($lobbySec)s inworld=$inWorldMin min deaths=$($m.deaths) deadactors=$($m.deadactors) comerr=$($m.comErrors) asserts=$($m.assertTotal) god=$($m.godOn.Count)/off=$($m.godOff) rss=$rssStart/$rssEnd/$rssPeak MB error='$fatal'")
     return $result
 }
 

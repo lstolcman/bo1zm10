@@ -3,6 +3,38 @@
 Complements `handoff.md` (state for the next session) and `PLAN.md` (goals/tasks).
 This file is a chronological log of what was done, when, and what was learned.
 
+## 2026-12-07 - Task 74 DONE (3/3 PASS; resumed after tasks 76/77 and 75)
+
+Branch `69-70-dedicated-server`, not pushed. Resumed with the task-75-built
+final exes (`41cd6f3-dirty 2026-12-07T04:34:25Z`, title `Build 2026-12-07
+05:34:25`), which contain the task-76/77 death-path and animtree fixes.
+
+- Run 2 (2026-12-06) is the first 20-minute PASS; the two new runs are run 4
+  and run 5 on the final build.
+- Run 4 (06:23:48, kill path): PASS. Lobby 131 s, 20.0 in-world min, 10/10
+  windows, ten god lines; at t=489 s the server-side test client joined as the
+  11th player (`bo1_headless 1`, `bo1_testclient 1/fight/knife
+  bowie_knife_zm/firerange 80/god 1`, `sv_maxclients 11`). 340 `bo1_deadactor`
+  kills (`ch_dazed_a/b/c_death`, anim time advancing 0.47 -> 0.94, gravity
+  800); 0 player deaths/`Com_ERROR`/asserts, 0 client crashes/asserts, RSS
+  432.2/503.8 MB, exit 0. 300 `PrintWindow` frames in
+  `%TEMP%\opencode\t74\run4\zombie_coast\shots\` (cameras in the horde; task
+  76's controlled `bo1_watchkill` JPGs are the corpse close-up).
+- Run 5 (06:46:59, plain): PASS. Lobby 130 s, 20.0 in-world min, 10/10 windows,
+  ten god lines, 0 deaths/`Com_ERROR`/asserts, RSS 507.1/508.1 MB, exit 0.
+- `generic_human` server `bo1_animtree: inst=0 user=1 ... nodes=957` = client
+  `bo1_animtree_client: ... nodes=957`.
+- Harness (no game code): `-KillAtSec`, `-ShotClient`, `-ShotEverySec`,
+  `-ShotCount`, `-ShotDelaySec`, `deadactors=` in samples/RESULT, auto 11th
+  server slot, `+set bo1_headless 1` for the test client, and the task-75
+  `Split-Path -Leaf ''` dedicated-mode regression fix.
+- Historical run 1 (dedicated `Vec2NormalizeTo` NaN flood, fixed `dc475f6`) and
+  run 3 (death-path `0xC0000005`, fixed by task 76/77) stay in the report.
+  The task-72 client `_zombiemode.csc`/VM crash did not reproduce. Evidence
+  `%TEMP%\opencode\t74\run1..run5\`; results
+  `build\run\soak\results-coast-windows-headed.txt`; report
+  `docs/task74-coast-windows.md`.
+
 ## 2026-12-06 - Task 74 HELD (1/3 PASS) - Windows dedicated Coast, headed clients, server NaN fix, death-path crash
 
 Branch `69-70-dedicated-server`, after task 73 (`67b0cb0`), not pushed. Three

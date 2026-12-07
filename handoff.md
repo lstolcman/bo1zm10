@@ -2,6 +2,28 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-07, **Task 74 DONE (3/3 PASS, HEADED) on branch
+  `69-70-dedicated-server` (not pushed)** - resumed after tasks 76/77 and 75
+  fixed the death path and rebuilt both exes (`41cd6f3-dirty
+  2026-12-07T04:34:25Z`, title `Build 2026-12-07 05:34:25`). Three 20-minute
+  PASSes: run 2 (2026-12-06), run 4 (kill path) and run 5 (plain) on the final
+  build. Run 4: ten headed `/god` clients plus the server-side test client
+  (`bo1_headless 1`, `bo1_testclient 1/fight/knife bowie_knife_zm/firerange 80/
+  god 1`, `sv_maxclients 11`) joined at in-world t=489 s and killed **340
+  zombies** (`bo1_deadactor`, `ch_dazed_*_death`, anim time advancing, gravity
+  800); 0 player deaths/`Com_ERROR`/asserts, 0 client crashes/asserts, exit 0,
+  300 `PrintWindow` shots in `%TEMP%\opencode\t74\run4\zombie_coast\shots\`.
+  Run 5: plain 20 min, 0 deaths/`Com_ERROR`/asserts, exit 0. Server and client
+  `generic_human` are both **957** nodes. The task-72 client `_zombiemode.csc`
+  crash did not reproduce. Historical run 1 (dedicated `Vec2NormalizeTo` NaN
+  flood, fixed `dc475f6`) and run 3 (death-path `0xC0000005`, fixed by task
+  76/77) are kept as before/after evidence. New harness options
+  `-KillAtSec/-ShotClient/-ShotEverySec/-ShotCount/-ShotDelaySec` and the
+  `Split-Path` dedicated-mode regression fix. Evidence
+  `%TEMP%\opencode\t74\run1..run5\`, write-up `docs/task74-coast-windows.md`;
+  results `build\run\soak\results-coast-windows-headed.txt`. Next: push/merge
+  the branch.
+
 - Updated: 2026-12-07, **Task 75 DONE (3/3 PASS, HEADED) on branch
   `69-70-dedicated-server` (not pushed)** - `zombie_coast` against the **stock**
   `build-dist\Release\BO1Zombies.exe +set dedicated 1` server with ten headed visible
