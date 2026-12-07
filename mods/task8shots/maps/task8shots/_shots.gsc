@@ -477,6 +477,7 @@ task8_arm()
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn_timeout", "arm t=" + GetTime() );
 	SetDvar( "task8_spawnwarn", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnlate", "arm t=" + GetTime() );
 	SetDvar( "task8_spawnchk", "arm t=" + GetTime() );
 	SetDvar( "task8_wait", "arm t=" + GetTime() );
 	SetDvar( "task8_join_window", "arm t=" + GetTime() );
@@ -492,12 +493,14 @@ task8_arm()
 	// pre-filled so no undefined element is ever read.
 	level.task8_spawn_o = [];
 	level.task8_maxd = [];
+	level.task8_spawn_placed = [];
 	level.task8_ground_fallback = 0;
 	i = 0;
 	while ( i < 32 )
 	{
 		level.task8_spawn_o[i] = (0,0,-100000);
 		level.task8_maxd[i] = 0;
+		level.task8_spawn_placed[i] = 0;
 		i = i + 1;
 	}
 	level thread task8_round_watch();
@@ -593,6 +596,47 @@ task8_ground_point( p, base )
 		return base;
 	}
 	return q;
+}
+
+// Place one player on struct idx with the Task 54 layout state. cnt[idx] is the
+// total number of players assigned to that struct, used[idx] the next ring slot.
+// The caller owns both arrays so a later pre-round joiner can extend the same
+// layout without renumbering the players already placed.
+task8_place_on_struct( p, structs, idx, cnt, used )
+{
+	base = structs[idx].origin;
+	spawno = base;
+	yaw = structs[idx].angles[1];
+	k = used[idx];
+	used[idx] = used[idx] + 1;
+	// Balanced round-robin puts 2-3 players on one struct. Never leave two
+	// bodies at distance 0: spread them on a small horizontal ring, each
+	// facing away from the struct point. The ring is grounded with the same
+	// placeSpawnpoint idiom as the struct itself (task8_ground_point), so a
+	// spread point can never sit in the floor; a point in a wall falls back
+	// to the struct origin (the engine push still separates the bodies).
+	// A single player stays exactly on the struct point and keeps its yaw
+	// (this is also what "User 1" wants: the human aims with the mouse).
+	if ( cnt[idx] > 1 )
+	{
+		ang = 360.0 * k / cnt[idx] + structs[idx].angles[1];
+		off = ( base[0] + sin( ang ) * 32, base[1] + cos( ang ) * 32, base[2] + 8 );
+		spawno = task8_ground_point( off, base );
+		// Hard rule: never write a z below the grounded struct origin.
+		if ( spawno[2] < base[2] )
+			spawno = ( spawno[0], spawno[1], base[2] );
+		yaw = ang;
+	}
+	p setorigin( spawno );
+	p setplayerangles( ( 0, yaw, 0 ) );
+	p.spectator_respawn = structs[idx];
+	// Spawn-window only: task8_round_watch disables this at start_of_round.
+	p EnableInvulnerability();
+	e = p GetEntityNumber();
+	level.task8_spawn_o[e] = spawno;
+	level.task8_maxd[e] = 0;
+	level.task8_spawn_placed[e] = 1;
+	return spawno;
 }
 
 // EVERY start_of_round: unfreeze all players (the Task 6/7 finding), end the
@@ -816,7 +860,16 @@ task8_report()
 					// must have a full 72-unit player height clear. Ignore the
 					// player itself so the test sees only world/barricade brushes.
 					up = BulletTrace( ( so[0], so[1], so[2] + 4 ), ( so[0], so[1], so[2] + 72 ), false, players[i] );
-					if ( up["startsolid"] || up["allsolid"] )
+					// The trace result does not always carry startsolid/allsolid
+					// (observed on the 2-player Shi No Numa spawn check, 2026-12-07):
+					// an undefined field made this diagnostic throw every probe.
+					solidstart = false;
+					solidall = false;
+					if ( IsDefined( up["startsolid"] ) )
+						solidstart = up["startsolid"];
+					if ( IsDefined( up["allsolid"] ) )
+						solidall = up["allsolid"];
+					if ( solidstart || solidall )
 						clear = clear + " " + players[i].playername + " in_brush z=" + so[2];
 					else if ( up["fraction"] < 1.0 )
 						clear = clear + " " + players[i].playername + " low_ceil hit_z="
@@ -2000,41 +2053,21 @@ task8_spawn()
 		if ( nstruct > 0 )
 		{
 			idx = task8_wrap( idx, nstruct );
-			base = structs[idx].origin;
-			spawno = base;
-			yaw = structs[idx].angles[1];
-			k = used[idx];
-			used[idx] = used[idx] + 1;
-			// Balanced round-robin puts 2-3 players on one struct. Never leave two
-			// bodies at distance 0: spread them on a small horizontal ring, each
-			// facing away from the struct point. The ring is grounded with the same
-			// placeSpawnpoint idiom as the struct itself (task8_ground_point), so a
-			// spread point can never sit in the floor; a point in a wall falls back
-			// to the struct origin (the engine push still separates the bodies).
-			// A single player stays exactly on the struct point and keeps its yaw
-			// (this is also what "User 1" wants: the human aims with the mouse).
-			if ( cnt[idx] > 1 )
-			{
-				ang = 360.0 * k / cnt[idx] + structs[idx].angles[1];
-				off = ( base[0] + sin( ang ) * 32, base[1] + cos( ang ) * 32, base[2] + 8 );
-				spawno = task8_ground_point( off, base );
-				// Hard rule: never write a z below the grounded struct origin.
-				if ( spawno[2] < base[2] )
-					spawno = ( spawno[0], spawno[1], base[2] );
-				yaw = ang;
-			}
-			players[i] setorigin( spawno );
-			players[i] setplayerangles( ( 0, yaw, 0 ) );
-			players[i].spectator_respawn = structs[idx];
-			// Spawn-window only: task8_round_watch disables this at start_of_round.
-			players[i] EnableInvulnerability();
-			e = players[i] GetEntityNumber();
-			level.task8_spawn_o[e] = spawno;
-			level.task8_maxd[e] = 0;
+			task8_place_on_struct( players[i], structs, idx, cnt, used );
 		}
 		i = i + 1;
 	}
 	level.task8_spawn_t = GetTime();
+	// The placement above is a snapshot: a client can reach CS_ACTIVE after it
+	// but still before start_of_round. Its normal first spawn would then have no
+	// placed origin and put the body at the map origin (live Shi No Numa run
+	// 2026-12-07: Player 2 at (0,0,-5512), falling to z=-135k). Keep the layout
+	// state and place every such pre-round joiner with the same rule.
+	level.task8_spawn_structs = structs;
+	level.task8_spawn_cnt = cnt;
+	level.task8_spawn_used = used;
+	level.task8_spawn_nstruct = nstruct;
+	level thread task8_pre_round_place_watch();
 
 	// Full placement table (the Task 8 spawn evidence).
 	players = getplayers();
@@ -2072,4 +2105,44 @@ task8_spawn()
 		j = j + 1;
 	}
 	SetDvar( "task8_slots", line );
+}
+
+// A client can reach CS_ACTIVE after task8_spawn's placement pass (that pass
+// uses a getplayers() snapshot) but still before start_of_round. Its normal
+// first spawn then has no placed origin and puts the body at the map origin; on
+// Shi No Numa the 2026-12-07 live run showed Player 2 at (0,0,-5512) and falling
+// to z=-135k. Place every such pre-round joiner with the same balanced struct
+// and ring rule as the main pass. The thread ends at start_of_round; kbcoop owns
+// post-start late joiners. task8_spawn_placed is separate from the origin table
+// because task8_report anchors an unplaced late joiner to its first observed
+// origin (which can be the out-of-map fall) and would otherwise hide it.
+task8_pre_round_place_watch()
+{
+	level endon( "end_game" );
+	level endon( "start_of_round" );
+	if ( level.task8_spawn_nstruct <= 0 )
+		return;
+	while ( true )
+	{
+		players = getplayers();
+		i = 0;
+		while ( i < players.size )
+		{
+			e = players[i] GetEntityNumber();
+			if ( level.task8_spawn_placed[e] == 0 )
+			{
+				// The player's slot in getplayers() continues the round-robin, so
+				// the ninth client gets the same struct the restart placement gives
+				// it; cnt is extended for the ring fan.
+				idx = task8_wrap( i, level.task8_spawn_nstruct );
+				level.task8_spawn_cnt[idx] = level.task8_spawn_cnt[idx] + 1;
+				spawno = task8_place_on_struct( players[i], level.task8_spawn_structs, idx,
+					level.task8_spawn_cnt, level.task8_spawn_used );
+				SetDvar( "task8_spawnlate", "t=" + GetTime() + " player=" + players[i].playername
+					+ " e=" + e + " g=" + idx + " o=" + spawno + " n=" + players.size );
+			}
+			i = i + 1;
+		}
+		wait 0.05;
+	}
 }
