@@ -342,7 +342,11 @@ pathnode_t *__fastcall Sentient_NearestNode(sentient_s *self)
                          &iNodeCount,
                          64,
                          NEAREST_NODE_DO_HEIGHT_CHECK);
-        if ( !node && !iNodeCount && self->ent->client )
+        // Task 79: the 512-unit retry used to be for clients only. An actor spawned or
+        // pushed off the path graph (spawn closet, doorway, map edge) then had no
+        // nearest node at all and every path query failed with no way to recover.
+        // bo1_pathfallback 0 is the A/B control (the old client-only behaviour).
+        if ( !node && !iNodeCount && Dvar_GetInt("bo1_pathfallback") > 0 )
             node = Path_NearestNodeNotCrossPlanes(
                              vOrigin,
                              nodes,

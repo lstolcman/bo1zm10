@@ -3768,6 +3768,58 @@ static bool Actor_FindPathToGoalDirectInternal_SP(actor_s *self)
     return Actor_HasPath(self);
 }
 
+// Task 79: per-zombie spread over the players this actor can actually reach.
+//
+// Verruckt with ten players: the eight initial_spawn_points span two zones whose only
+// connection is the power switch, and idle /god players never use it. The retail
+// find_flesh picks the closest valid player by distance with no reachability test, so
+// a zombie on one side of the closed door can target a player on the other side, fail
+// forever, and ignore the reachable player next to it (the ignore list then keeps it
+// off that player for several loops). This runs only when the actor's CURRENT target
+// has no path. It walks the live enemy players in a hash-rotated order, keeps the
+// first one with a path, and sets favoriteenemy/codeGoal to that player. The rotation
+// starts at a per-entity hash, so the population splits over the reachable players
+// instead of every zombie taking the nearest one. It never moves a zombie to a player
+// it cannot path to, and it never changes spawn placement.
+static bool Actor_FindPathToSpreadReachableEnemy_SP(actor_s *self)
+{
+    if ( !self->sentient || !level.sentients || !level.maxclients )
+        return false;
+    sentient_s *enemies[16];
+    int enemyCount = 0;
+    for ( int i = 0; i < level.maxclients && enemyCount < 16; ++i )
+    {
+        sentient_s *s = &level.sentients[i];
+        if ( !s->inuse || !s->ent || !s->ent->client )
+            continue;
+        if ( s->eTeam == self->sentient->eTeam || s->ent->health <= 0 )
+            continue;
+        enemies[enemyCount++] = s;
+    }
+    if ( enemyCount <= 0 )
+        return false;
+    unsigned int hash = (unsigned int)self->ent->s.number * 2654435761u;
+    hash ^= hash >> 16;
+    const int start = (int)(hash % (unsigned int)enemyCount);
+    for ( int k = 0; k < enemyCount; ++k )
+    {
+        sentient_s *s = enemies[(start + k) % enemyCount];
+        Sentient_InvalidateNearestNode(self->sentient);
+        pathnode_t *from = Sentient_NearestNode(self->sentient);
+        if ( !from )
+            return false;
+        Path_FindPathFrom(&self->Path, self->sentient->eTeam, from, self->ent->r.currentOrigin,
+            s->ent->r.currentOrigin, 1, self->badPlaceAwareness == 0.0f);
+        if ( Actor_HasPath(self) )
+        {
+            Vec3Copy(s->ent->r.currentOrigin, self->codeGoal.pos);
+            self->pFavoriteEnemy.setSentient(s);
+            return true;
+        }
+    }
+    return false;
+}
+
 // zombies: Actor_FindPathToGoalDirect (SP 0x005fc8b0)
 void Actor_FindPathToGoalDirect_SP(actor_s *self)
 {
@@ -3780,8 +3832,26 @@ void Actor_FindPathToGoalDirect_SP(actor_s *self)
     if ( !Actor_HasPath(self) )
     {
         Actor_ClearPileUp(self);
+        // Task 79: the goal has no path. Keep the actor's own target and only give the
+        // PATH a fallback (bo1_pathfallback 0 is the control, 1 = default):
+        // 1) If the goal point is in clear line of sight, steer at it directly (the AI's
+        //    movement layer already does this; returning here only skips the bad_path
+        //    notification that would otherwise be raised every 500 ms).
+        // 2) Otherwise walk to the closest reachable path node toward that same target
+        //    (closed purchase door / disconnected room). favoriteenemy is never changed,
+        //    so the zombie population keeps its per-player spread.
+        // 3) Nothing reachable: keep the retail bad_path path (script fallback, 500 ms wait).
+        if ( Dvar_GetInt("bo1_pathfallback") > 0 )
+        {
+            if ( Actor_SightTrace_SP(self, self->ent->r.currentOrigin, self->codeGoal.pos, ENTITYNUM_NONE) )
+                return;
+            // Per-zombie reachable target: only when the current target has no path.
+            // The hash rotation spreads the population over the reachable players.
+            if ( Actor_FindPathToSpreadReachableEnemy_SP(self) )
+                return;
+        }
         if ( !validPath )
-            Actor_HandleInvalidPath(self); // SP Actor_BadPath, KB's diagnostic/notify helper
+            Actor_HandleInvalidPath(self);
     }
 }
 

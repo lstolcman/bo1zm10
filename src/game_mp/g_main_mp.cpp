@@ -30,6 +30,7 @@
 #include <game/teams.h>
 #include <demo/demo_common.h>
 #include <game/pathnode.h>
+#include <game/g_bsp.h>
 #include <universal/com_memory.h>
 #include <clientscript/cscr_stringlist.h>
 #include <bgame/bg_misc.h>
@@ -812,6 +813,24 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     if (!g_modAnimCmdDebugDvar)
         g_modAnimCmdDebugDvar = _Dvar_RegisterBool("bo1_animcmd_debug", false, 0,
             "Anim-command diagnostics: 5 s pool headroom, every failed store, each late deferred send (server) and each dropped/stalled command (client)");
+    // Task 79: pathfinding failure instrumentation. 0 = off (default, no behaviour change);
+    // 1 = one bo1_pathdebug line per Actor_HandleInvalidPath failure with the actor, its
+    // nearest pathnode (and whether that node is "bad"), the goal and its nearest node, and
+    // the map pathnode count at load. The original red "couldn't find path to goal" line is
+    // unchanged.
+    static const dvar_t *g_modPathDebugDvar;
+    if (!g_modPathDebugDvar)
+        g_modPathDebugDvar = _Dvar_RegisterInt("bo1_pathdebug", 0, 0, 2, 0,
+            "Task 79: 1 logs the start/goal pathnode facts of every failed actor path (no behaviour change)");
+    // Task 79: the path-fallback switch. 1 (default) keeps the actor's own target and
+    // gives only the PATH a fallback when the goal is closed off (LoS direct chase, the
+    // closest reachable node toward the same target, 512-unit actor nearest node).
+    // 0 reproduces the stock failure for A/B runs; it never changes spawn placement.
+    static const dvar_t *g_modPathFallbackDvar;
+    if (!g_modPathFallbackDvar)
+        g_modPathFallbackDvar = _Dvar_RegisterInt("bo1_pathfallback", 1, 0, 1, 0,
+            "Task 79: 0 = stock path failure; 1 (default) = per-actor path fallbacks and a hash-spread "
+            "reachable target when the current favoriteenemy has no path (never the nearest only)");
     { extern int g_modSentientCopy; g_modSentientCopy = zombiemode->current.enabled && g_maxActors > MAX_ACTORS_RETAIL ? (g_modSentientCopyDvar->current.integer ? g_modSentientCopyDvar->current.integer : svFast) : 0; }
     g_entNumBits = g_maxActors > MAX_ACTORS_RETAIL && g_modNetEnts->current.integer ? 11 : 10;
     g_entNumCscEnd = g_entNumBits > 10 && g_modNetEnts->current.integer >= 2 ? 0x500 : ENTNUM_CSC_END; // mod (L55): q_shared.h
@@ -1159,6 +1178,13 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
                 if (!r_reflectionProbeGenerate->current.enabled)
                 {
                     Path_InitPaths();
+                    // Task 79: the node count the map data provides, next to the one the
+                    // validator kept (g_path.actualNodeCount). A map with too few nodes near
+                    // its spawners cannot path from them; this line separates map data from
+                    // an actor/goal problem.
+                    if (Dvar_GetInt("bo1_pathdebug") > 0)
+                        Com_Printf(16, "bo1_pathdebug: map=%s pathnodes=%d actual=%d\n",
+                            Dvar_GetString("mapname"), gameWorldCurrent->path.nodeCount, g_path.actualNodeCount);
                     // zombies: aitype spawner / precache functions (SP 0x0049CC70)
                     if (G_SP_IsSPLevel())
                         G_SP_RunAITypeLoadScripts();

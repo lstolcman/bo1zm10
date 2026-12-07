@@ -40,6 +40,7 @@
 #include <universal/com_math_anglevectors.h>
 #include <xanim/dobj_utils.h>
 #include <game/actor_team_move.h>
+#include <game/g_bsp.h>
 #include <glass/glass_server.h>
 #include <qcommon/common.h>
 #include <game_sp/actor_sp_ext.h>
@@ -4149,6 +4150,38 @@ void __fastcall Actor_HandleInvalidPath(actor_s *self)
             self->ent->r.currentOrigin[0],
             self->ent->r.currentOrigin[1],
             self->ent->r.currentOrigin[2]);
+        if ( Dvar_GetInt("bo1_pathdebug") > 0 )
+        {
+            // Task 79: what the failed query saw. from/to -1 = no pathnode within the
+            // 192-unit search radius (the A* then returns 0 before it runs), so a line
+            // with a valid from and to is "nodes exist but no path between them".
+            pathnode_t *fromNode = self->sentient ? Sentient_NearestNode(self->sentient) : 0;
+            pathsort_t goalNodes[64];
+            int goalCandidates = 0;
+            pathnode_t *toNode = Path_NearestNode(self->codeGoal.pos, goalNodes, -2, 192.0, &goalCandidates, 64,
+                NEAREST_NODE_DO_HEIGHT_CHECK);
+            const int fromIndex = fromNode ? (int)(fromNode - gameWorldCurrent->path.nodes) : -1;
+            const int toIndex = toNode ? (int)(toNode - gameWorldCurrent->path.nodes) : -1;
+            Com_Printf(16,
+                "bo1_pathdebug: e=%d origin=%.1f,%.1f,%.1f goal=%.1f,%.1f,%.1f radius=%.1f "
+                "from=%d from_pos=%.1f,%.1f,%.1f from_bad=%d from_valid=%d "
+                "to=%d to_candidates=%d to_pos=%.1f,%.1f,%.1f team=%d state=%d species=%d\n",
+                self->ent->s.number,
+                self->ent->r.currentOrigin[0], self->ent->r.currentOrigin[1], self->ent->r.currentOrigin[2],
+                self->codeGoal.pos[0], self->codeGoal.pos[1], self->codeGoal.pos[2], self->codeGoal.radius,
+                fromIndex,
+                fromNode ? fromNode->constant.vOrigin[0] : 0.0f,
+                fromNode ? fromNode->constant.vOrigin[1] : 0.0f,
+                fromNode ? fromNode->constant.vOrigin[2] : 0.0f,
+                self->sentient ? (int)self->sentient->bNearestNodeBad : -1,
+                self->sentient ? (int)self->sentient->bNearestNodeValid : -1,
+                toIndex, goalCandidates,
+                toNode ? toNode->constant.vOrigin[0] : 0.0f,
+                toNode ? toNode->constant.vOrigin[1] : 0.0f,
+                toNode ? toNode->constant.vOrigin[2] : 0.0f,
+                self->sentient ? (int)self->sentient->eTeam : -1,
+                (int)self->eState[self->stateLevel], (int)self->species);
+        }
         if ( !self->ent
             && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\game_mp\\actor_mp.cpp", 3630, 0, "%s", "self->ent") )
         {

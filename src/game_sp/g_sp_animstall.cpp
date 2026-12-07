@@ -44,7 +44,9 @@ namespace
 const dvar_s *s_ms;
 const dvar_s *s_holdMs;
 const dvar_s *s_deadDvar;
+const dvar_s *s_snapMs;
 int s_lastSample = -1;
+int s_lastSnap = -1;
 int s_lastLevelTime = -1;
 
 const int kMaxLeaves = 8;
@@ -183,18 +185,22 @@ void G_SP_AnimStallRegister()
         "TEST SWITCH (task 79): log a stall when no weighted leaf changes this long");
     s_deadDvar = _Dvar_RegisterBool("bo1_animstall_dead", true, 0,
         "TEST SWITCH (task 79): also sample dead actors (death set not advancing / body not falling)");
+    // Task 79 pathfinding work: a periodic snapshot of every live actor, including the
+    // state/substate the sampler normally only prints on a stall. A zombie held in a
+    // scripted state (AIS_SCRIPTEDANIM is skipped by the stall detector) is visible here.
+    s_snapMs = _Dvar_RegisterInt("bo1_actorsnap_ms", 0, 0, 60000, 0,
+        "TEST SWITCH (task 79): log every live actor (model/script/state/anim/velocity/origin) every N ms; 0 = off");
 }
 
 void G_SP_AnimStallServerFrame()
 {
-    if (!s_ms || s_ms->current.integer <= 0)
-        return;
     if (!G_SP_IsZombieMode() || !level.actors)
         return;
     const int now = level.time;
     if (now < s_lastLevelTime) // map restart
     {
         s_lastSample = -1;
+        s_lastSnap = -1;
         for (int i = 0; i < MAX_ACTORS_CAP; ++i)
         {
             s_live[i].ent = -1;
@@ -202,6 +208,40 @@ void G_SP_AnimStallServerFrame()
         }
     }
     s_lastLevelTime = now;
+    // Task 79: full live-actor snapshot (pathfinding debug). Independent of the stall
+    // sampler so a scripted/held state, which the sampler skips, can be seen.
+    if (s_snapMs && s_snapMs->current.integer > 0
+        && (s_lastSnap < 0 || now - s_lastSnap >= s_snapMs->current.integer))
+    {
+        s_lastSnap = now;
+        Leaf snapLeaves[kMaxLeaves];
+        char snapDominant[64];
+        double snapTime = -1.0;
+        double snapLength = 0.0;
+        for (int i = 0; i < MAX_ACTORS; ++i)
+        {
+            const actor_s *actor = &level.actors[i];
+            if (!actor->inuse || !actor->ent)
+                continue;
+            gentity_s *ent = actor->ent;
+            const XModel *xmodel = G_GetModel(ent->model);
+            const char *modelName = xmodel ? XModelGetName(xmodel) : "?";
+            const char *script = G_SP_PlayTraceScriptName(actor);
+            XAnimTree_s *tree = G_GetEntAnimTree(ent);
+            const int count = CollectLeaves(tree, snapLeaves, snapDominant, sizeof(snapDominant), &snapTime, &snapLength);
+            const float speed = sqrtf(actor->Physics.vVelocity[0] * actor->Physics.vVelocity[0]
+                + actor->Physics.vVelocity[1] * actor->Physics.vVelocity[1]);
+            Com_Printf(16,
+                "bo1_actorsnap: e=%d model=%s script=%s state=%d sub=%d species=%d dead=%d anim=%s t=%.2f leaves=%d vel=%.1f origin=%.1f,%.1f,%.1f\n",
+                ent->s.number, modelName, script, (int)actor->eState[actor->stateLevel],
+                (int)actor->eSubState[actor->stateLevel], (int)actor->species,
+                (int)(ent->health <= 0 || (int)actor->eState[actor->stateLevel] == AIS_DEATH),
+                snapDominant, (float)snapTime, count, speed,
+                ent->r.currentOrigin[0], ent->r.currentOrigin[1], ent->r.currentOrigin[2]);
+        }
+    }
+    if (!s_ms || s_ms->current.integer <= 0)
+        return;
     if (s_lastSample >= 0 && now - s_lastSample < s_ms->current.integer)
         return;
     s_lastSample = now;

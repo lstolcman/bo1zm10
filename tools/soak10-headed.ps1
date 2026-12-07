@@ -107,6 +107,10 @@ param(
     # is registered by the game module at init; the harness sets it over the server
     # console after the map is ready so every cell (stock/dedicated/Linux) uses it.
     [ValidateRange(0, 60000)][int]$AnimStallMs = 500,
+    # Task 79: extra server dvars set over the server console after the map is ready,
+    # as "name value,name value". The audit uses bo1_animcmd_debug 1 to log the stored
+    # anim names; the Verruckt dog check uses bo1_testclient_dogs 1. Nothing else.
+    [string]$ServerSets = '',
     [int]$LobbyTimeoutSec = 900,
     [int]$StartStaggerSec = 10,
     [int]$LoadTimeoutSec = 300,
@@ -1137,6 +1141,17 @@ function Invoke-HeadedRun([string]$map) {
     Write-RunLog ("input desktop at start: '$desktopLock' (headed windows are on the Default desktop only)")
 
     try {
+        # Task 79: the Windows server and clients load mods from build-dist\Release\mods,
+        # which a build copies from the repository. A harness run on an older build-dist
+        # would otherwise use an old task8shots (the anim/dog test switches live there), and
+        # a Linux server reads the repository mods, so sync the test mod before every run.
+        $modSrc = Join-Path $repo 'mods\task8shots'
+        $modDst = Join-Path $buildDir 'mods\task8shots'
+        if (Test-Path -LiteralPath $modSrc) {
+            if (-not (Test-Path -LiteralPath $modDst)) { New-Item -ItemType Directory -Force -Path $modDst | Out-Null }
+            Copy-Item -Path (Join-Path $modSrc '*') -Destination $modDst -Recurse -Force
+            Write-RunLog ("task8shots mod synced: $modSrc -> $modDst")
+        }
         Start-Server $run
         $ready = Wait-MapReady $run 240
         # Keep the round closed until every client is loaded and god is on. A dvar change is
@@ -1152,6 +1167,16 @@ function Invoke-HeadedRun([string]$map) {
             Start-Sleep -Milliseconds 300
             [void](Pump-ServerText)
             Write-RunLog ("animstall sampler: bo1_animstall_ms=$AnimStallMs hold_ms=2000 (server log bo1_animstall lines)")
+        }
+        if ($ServerSets) {
+            foreach ($pair in ($ServerSets -split ',')) {
+                $setting = $pair.Trim()
+                if (-not $setting) { continue }
+                Send-Server ("set " + $setting)
+            }
+            Start-Sleep -Milliseconds 300
+            [void](Pump-ServerText)
+            Write-RunLog ("server dvars applied (task 79): $ServerSets")
         }
         Send-Server 'dvardump task8_strict_wait'
         Start-Sleep -Milliseconds 200

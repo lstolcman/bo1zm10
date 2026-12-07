@@ -221,6 +221,7 @@ main_start()
 	// not log), then install_spawn() sets the real values, which then do log.
 	task8_arm();
 	task8_install_spawn();
+	task8_t79_watch_start();
 }
 
 main_end()
@@ -228,6 +229,21 @@ main_end()
 	SetDvar( "task8_hook", "main_end t=" + GetTime() );
 	task8_arm();
 	task8_install_spawn();
+	task8_t79_watch_start();
+}
+
+// Task 79 test threads (all off by default): dog-spawn attempt, zone occupancy and
+// the path-goal move. main_start and main_end both run depending on the map's hook
+// set, so start them once from whichever ran first.
+task8_t79_watch_start()
+{
+	if ( IsDefined( level.task8_t79_watch_started ) )
+		return;
+	level.task8_t79_watch_started = true;
+	level thread task8_force_dogs_watch();
+	level thread task8_zone_watch();
+	level thread task8_pathmove_watch();
+	level thread task8_zdist_watch();
 }
 
 // Replace the retail spawn function (see the header). Runs before
@@ -830,6 +846,231 @@ task8_probe_watch()
 	}
 }
 
+// Task 79 test switch (off by default): task8_force_dogs N.
+//
+// Verruckt (zombie_cod5_asylum) sets level.dogs_enabled = false in its own main()
+// and never calls maps\_zombiemode_ai_dogs::init(), so its retail dog round
+// tracker never starts. This watchdog lets a soak (a) run that init and (b) call
+// the retail mixed-round entry point special_dog_spawn( undefined, N ), then logs
+// in task8_dogs_state what the map actually provides (dog spawner entities, dog
+// locations). It writes nothing unless task8_force_dogs > 0 and does not change
+// round spawning. The retail dog-round path itself is not started here.
+task8_force_dogs_watch()
+{
+	level endon( "end_game" );
+	SetDvar( "task8_dogs_watch", "start t=0" );
+	SetDvar( "task8_dogs_watch", "start t=" + GetTime() );
+	polls = 0;
+	while ( !IsDefined( level.task8_force_dogs ) )
+	{
+		wait 0.5;
+		polls++;
+		if ( polls % 20 == 0 )
+			SetDvar( "task8_dogs_watch", "poll force=" + GetDvarInt( "task8_force_dogs" ) + " t=" + GetTime() );
+		if ( GetDvarInt( "task8_force_dogs" ) <= 0 )
+			continue;
+		level.task8_force_dogs = GetDvarInt( "task8_force_dogs" );
+	}
+	SetDvar( "task8_dogs_state", "requested " + level.task8_force_dogs + " t=" + GetTime() );
+	SetDvar( "task8_dogs_watch", "flag wait t=" + GetTime() );
+	// Same waits as the shared mods\_stack dog module: the retail flag is set at
+	// spawn and the zone manager fills the dog location list after zone init.
+	while ( !IsDefined( level.flag ) || !IsDefined( level.flag["all_players_connected"] ) )
+		wait 0.05;
+	flag_wait( "all_players_connected" );
+	SetDvar( "task8_dogs_watch", "flag ready t=" + GetTime() );
+	SetDvar( "task8_dogs_state", "players_ready t=" + GetTime() );
+	dogs_on = 0;
+	rounds_on = 0;
+	if ( IsDefined( level.dogs_enabled ) )
+		dogs_on = level.dogs_enabled;
+	if ( IsDefined( level.dog_rounds_enabled ) )
+		rounds_on = level.dog_rounds_enabled;
+	SetDvar( "task8_dogs_state", "before init dogs_enabled=" + dogs_on + " dog_rounds_enabled=" + rounds_on + " t=" + GetTime() );
+	maps\_zombiemode_ai_dogs::init();
+	// dog_spawner_init returns before enemy_dog_spawns is set when the map has no
+	// zombie_dog_spawner entity; special_dog_spawn would then index an empty array.
+	if ( !IsDefined( level.enemy_dog_spawns ) )
+	{
+		SetDvar( "task8_dogs_state", "init done, enemy_dog_spawns undefined t=" + GetTime() );
+		return;
+	}
+	if ( level.enemy_dog_spawns.size <= 0 )
+	{
+		locs = 0;
+		if ( IsDefined( level.enemy_dog_locations ) )
+			locs = level.enemy_dog_locations.size;
+		SetDvar( "task8_dogs_state", "init done, no zombie_spawner_dog_init entity, enemy_dog_spawns empty, dog_locations=" + locs + " t=" + GetTime() );
+		return;
+	}
+	if ( !IsDefined( level.enemy_dog_locations ) )
+	{
+		SetDvar( "task8_dogs_state", "init done, spawns=" + level.enemy_dog_spawns.size + " enemy_dog_locations undefined t=" + GetTime() );
+		return;
+	}
+	SetDvar( "task8_dogs_state", "init done, spawns=" + level.enemy_dog_spawns.size
+		+ " locations=" + level.enemy_dog_locations.size + " t=" + GetTime() );
+	maps\_zombiemode_ai_dogs::special_dog_spawn( undefined, level.task8_force_dogs );
+	SetDvar( "task8_dogs_state", "special_dog_spawn " + level.task8_force_dogs
+		+ " dog(s) requested, spawns=" + level.enemy_dog_spawns.size
+		+ " locations=" + level.enemy_dog_locations.size + " t=" + GetTime() );
+}
+
+// Task 79 distribution probe: task8_zdist S logs every S seconds how many live
+// zombies target each player (actor.favoriteenemy), plus each zombie's own target and
+// origin. Proves the path fallback keeps the per-player spread (the fallback never
+// changes favoriteenemy). Off by default.
+task8_zdist_watch()
+{
+	level endon( "end_game" );
+	wait 2;
+	while ( true )
+	{
+		secs = GetDvarInt( "task8_zdist" );
+		if ( secs <= 0 )
+		{
+			wait 2;
+			continue;
+		}
+		players = get_players();
+		zombies = GetAISpeciesArray( "axis", "all" );
+		line = "t=" + GetTime() + " zombies=" + zombies.size + " players=" + players.size;
+		targets = "";
+		none = 0;
+		for ( i = 0; i < players.size; i++ )
+		{
+			n = 0;
+			for ( j = 0; j < zombies.size; j++ )
+			{
+				z = zombies[j];
+				if ( !IsDefined( z ) || !IsAlive( z ) || !IsDefined( z.favoriteenemy ) )
+					continue;
+				if ( z.favoriteenemy == players[i] )
+					n++;
+			}
+			line = line + " p" + (i+1) + "=" + n;
+		}
+		for ( j = 0; j < zombies.size; j++ )
+		{
+			z = zombies[j];
+			if ( !IsDefined( z ) || !IsAlive( z ) )
+				continue;
+			if ( IsDefined( z.favoriteenemy ) )
+				targets = targets + " e" + z GetEntityNumber() + ">p" + (z.favoriteenemy GetEntityNumber() + 1)
+					+ "@" + z.origin[0] + "," + z.origin[1];
+			else
+			{
+				none++;
+				targets = targets + " n" + z GetEntityNumber() + "@" + z.origin[0] + "," + z.origin[1];
+			}
+		}
+		SetDvar( "task8_zdist_line", line + " none=" + none + targets );
+		wait secs;
+	}
+}
+
+// Task 79 test switch (off by default): task8_zones > 0 logs, every 10 s, how many
+// players are inside each enabled zone volume. The Verruckt soak spread ten players
+// over eight spawn structs; if those structs fall in different zones that are only
+// connected through a closed purchase door, a zombie on one side cannot path to a
+// player on the other. This line is the occupancy evidence for that split.
+task8_zone_watch()
+{
+	level endon( "end_game" );
+	SetDvar( "task8_zone_watch_state", "start 0" );
+	SetDvar( "task8_zone_watch_state", "start zones_dvar=" + GetDvarInt( "task8_zones" ) + " t=" + GetTime() );
+	while ( GetDvarInt( "task8_zones" ) <= 0 )
+		wait 2;
+	while ( !IsDefined( level.flag ) || !IsDefined( level.flag["all_players_connected"] ) )
+		wait 0.2;
+	flag_wait( "all_players_connected" );
+	while ( true )
+	{
+		players = get_players();
+		zkeys = GetArrayKeys( level.zones );
+		line = "t=" + GetTime() + " players=" + players.size + " power_on=" + flag( "power_on" );
+		for ( i = 0; i < zkeys.size; i++ )
+		{
+			zone = level.zones[ zkeys[i] ];
+			if ( !IsDefined( zone ) || !IsDefined( zone.is_enabled ) || !zone.is_enabled )
+				continue;
+			n = 0;
+			for ( j = 0; j < players.size; j++ )
+			{
+				if ( players[j].sessionstate == "spectator" )
+					continue;
+				for ( k = 0; k < zone.volumes.size; k++ )
+				{
+					if ( players[j] IsTouching( zone.volumes[k] ) )
+					{
+						n++;
+						break;
+					}
+				}
+			}
+			if ( n > 0 )
+				line = line + " | " + zkeys[i] + "=" + n;
+		}
+		SetDvar( "task8_zones", line );
+		wait 10;
+	}
+}
+
+// Task 79 test switch (off by default): task8_pathmove N teleports headed player N
+// (1-based) next to the live zombie farthest from that player, once, and logs it.
+// Verruckt's path failures were all "valid start node + valid goal node + no path";
+// moving the goal to the zombie's side tests whether the goal (a player across a
+// closed door) or the map graph is at fault. No round/game behaviour change.
+task8_pathmove_watch()
+{
+	level endon( "end_game" );
+	SetDvar( "task8_pathmove_state", "start 0" );
+	SetDvar( "task8_pathmove_state", "start move_dvar=" + GetDvarInt( "task8_pathmove" ) + " t=" + GetTime() );
+	while ( GetDvarInt( "task8_pathmove" ) <= 0 )
+		wait 0.5;
+	while ( !IsDefined( level.flag ) || !IsDefined( level.flag["all_players_connected"] ) )
+		wait 0.05;
+	flag_wait( "all_players_connected" );
+	// let the first zombie wave emerge before moving a player next to it
+	wait 45;
+	idx = GetDvarInt( "task8_pathmove" );
+	level.task8_pathmove_done = true;
+	players = get_players();
+	SetDvar( "task8_pathmove_result", "request player=" + idx + " players=" + players.size + " t=" + GetTime() );
+	if ( idx > players.size )
+		return;
+	p = players[ idx - 1 ];
+	if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+		return;
+	zombies = GetAISpeciesArray( "axis", "all" );
+	far = undefined;
+	farD = -1;
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		z = zombies[ i ];
+		if ( !IsDefined( z ) || !IsDefined( z.animname ) || !IsAlive( z ) )
+			continue;
+		d = DistanceSquared( p.origin, z.origin );
+		if ( d > farD )
+		{
+			farD = d;
+			far = z;
+		}
+	}
+	if ( !IsDefined( far ) )
+	{
+		SetDvar( "task8_pathmove_result", "no live zombie t=" + GetTime() );
+		return;
+	}
+	old = p.origin;
+	dir = far.origin - p.origin;
+	dir = VectorNormalize( dir );
+	dest = far.origin - vector_scale( dir, 48 );
+	p SetOrigin( dest );
+	SetDvar( "task8_pathmove_result", "moved player=" + idx + " zombie=" + far GetEntityNumber()
+		+ " old=" + old + " zombie_origin=" + far.origin + " dest=" + dest + " t=" + GetTime() );
+}
+
 // Headshot evidence (Task 8, 10-player run 2026-11-25): the scoreboard showed 0 for every player,
 // including User 1 with 18 kills. The server field path is
 //   maps\_gameskill::auto_adjust_enemy_died -> attacker.headshots++ (head/helmet hit location)
@@ -960,6 +1201,7 @@ task8_spawned_watch()
 }
 
 // The replacement for maps\_zombiemode::coop_player_spawn_placement().
+
 task8_spawn()
 {
 	structs = getstructarray( "initial_spawn_points", "targetname" );
