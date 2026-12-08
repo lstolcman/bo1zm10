@@ -232,10 +232,11 @@ void G_SP_AnimStallServerFrame()
             const float speed = sqrtf(actor->Physics.vVelocity[0] * actor->Physics.vVelocity[0]
                 + actor->Physics.vVelocity[1] * actor->Physics.vVelocity[1]);
             Com_Printf(16,
-                "bo1_actorsnap: e=%d model=%s script=%s state=%d sub=%d species=%d dead=%d anim=%s t=%.2f leaves=%d vel=%.1f origin=%.1f,%.1f,%.1f yaw=%.1f\n",
+                "bo1_actorsnap: e=%d model=%s script=%s state=%d sub=%d species=%d dead=%d ad=%d ap=%d anim=%s t=%.2f leaves=%d vel=%.1f origin=%.1f,%.1f,%.1f yaw=%.1f\n",
                 ent->s.number, modelName, script, (int)actor->eState[actor->stateLevel],
                 (int)actor->eSubState[actor->stateLevel], (int)actor->species,
                 (int)(ent->health <= 0 || (int)actor->eState[actor->stateLevel] == AIS_DEATH),
+                (int)actor->allowDeath, (int)actor->allowPain,
                 snapDominant, (float)snapTime, count, speed,
                 ent->r.currentOrigin[0], ent->r.currentOrigin[1], ent->r.currentOrigin[2],
                 ent->r.currentAngles[1]);
