@@ -483,6 +483,9 @@ task8_arm()
 	SetDvar( "task8_spawnwarn", "arm t=" + GetTime() );
 	SetDvar( "task8_spawnlate", "arm t=" + GetTime() );
 	SetDvar( "task8_spawnchk", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnent", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnent2", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnsettle", "arm t=" + GetTime() );
 	SetDvar( "task8_wait", "arm t=" + GetTime() );
 	SetDvar( "task8_join_window", "arm t=" + GetTime() );
 	SetDvar( "task8_strict_wait", "arm t=" + GetTime() );
@@ -589,6 +592,23 @@ task8_ground_point( p, base )
 	m Delete();
 	if ( q[2] < base[2] - 1.0 )
 		q = ( q[0], q[1], base[2] );
+	// Task 79 cosmodrome: placeSpawnpoint prints "Spawn point entity N is in
+	// solid" and leaves the model on the REQUESTED point when its player capsule
+	// starts inside another body. The requested ring point is base+8, so the old
+	// bounds check accepted it and the extra players on a struct started 8 units
+	// above the floor and dropped. A point that did not settle above the grounded
+	// struct origin is invalid; fall back to the struct origin (the engine push
+	// still separates the bodies).
+	settled = task8_vdist( q, p ) > 0.5;
+	if ( !settled && p[2] > base[2] + 1.0 )
+	{
+		level.task8_ground_fallback = level.task8_ground_fallback + 1;
+		SetDvar( "task8_spawnwarn", "t=" + GetTime() + " fallback_unsettled off=( "
+			+ p[0] + ", " + p[1] + ", " + p[2] + " ) got=( " + q[0] + ", " + q[1] + ", " + q[2]
+			+ " ) base=( " + base[0] + ", " + base[1] + ", " + base[2] + " ) fallbacks="
+			+ level.task8_ground_fallback );
+		return base;
+	}
 	dz = q[2] - base[2];
 	if ( task8_hdist( q, base ) > 56.0 || dz > 40.0 || dz < -1.0 )
 	{
@@ -603,16 +623,21 @@ task8_ground_point( p, base )
 }
 
 // Place one player on struct idx with the Task 54 layout state. cnt[idx] is the
-// total number of players assigned to that struct, used[idx] the next ring slot.
-// The caller owns both arrays so a later pre-round joiner can extend the same
-// layout without renumbering the players already placed.
-task8_place_on_struct( p, structs, idx, cnt, used )
+// total number of players assigned to that struct, k the ring slot of this
+// player (0..cnt-1). The caller owns both arrays so a later pre-round joiner can
+// extend the same layout without renumbering the players already placed.
+//
+// Task 79: k is passed as a NUMBER, not read from an array parameter. The GSC VM
+// copies an array argument, so `used[idx] = used[idx] + 1` inside this function
+// never reached the caller: every player on a struct got k=0, the same base+8
+// ring point (in solid after the first body), and the first body plus 2-3 more
+// at distance 0. That also made the ring face angle collapse to the struct yaw.
+// The caller now reads used[idx], passes it, and increments used[idx] itself.
+task8_place_on_struct( p, structs, idx, cnt, k )
 {
 	base = structs[idx].origin;
 	spawno = base;
 	yaw = structs[idx].angles[1];
-	k = used[idx];
-	used[idx] = used[idx] + 1;
 	// Balanced round-robin puts 2-3 players on one struct. Never leave two
 	// bodies at distance 0: spread them on a small horizontal ring, each
 	// facing away from the struct point. The ring is grounded with the same
@@ -643,6 +668,202 @@ task8_place_on_struct( p, structs, idx, cnt, used )
 	return spawno;
 }
 
+// Task 79 cosmodrome spawn diagnosis (read-only): the map's own start array put
+// the first four players in a 56x56 box at z=753. Log the spawn-point classes
+// the engine/map can use, one dvar line per class (the heavy combined probe
+// overflowed the 1 KB va() buffer on Nacht), so a future spawn failure names its
+// source instead of only the final origin.
+task8_spawn_ent_dump()
+{
+	names = [];
+	names[0] = "mp_dm_spawn";
+	names[1] = "mp_uspawn_point";
+	names[2] = "mp_wager_spawn";
+	names[3] = "mp_tdm_spawn";
+	names[4] = "info_player_start";
+	names[5] = "info_player_deathmatch";
+	names[6] = "player_respawn_point";
+	names[7] = "zombie_spawner";
+	names[8] = "actor_spawner";
+	k = 0;
+	while ( k < names.size )
+	{
+		arr = getentarray( names[k], "classname" );
+		n = 0;
+		s = "";
+		if ( IsDefined( arr ) )
+		{
+			n = arr.size;
+			i = 0;
+			while ( i < n && i < 12 )
+			{
+				if ( IsDefined( arr[i] ) && IsDefined( arr[i].origin ) )
+				{
+					tname = "none";
+					if ( IsDefined( arr[i].targetname ) )
+						tname = arr[i].targetname;
+					s = s + " | o=" + arr[i].origin + " t=" + tname;
+				}
+				i = i + 1;
+			}
+		}
+		SetDvar( "task8_spawnent", "t=" + GetTime() + " c=" + names[k] + " n=" + n + s );
+		k = k + 1;
+	}
+}
+
+// Task 79 cosmodrome: the four-player box is not one of the standard spawn
+// entity classes (the dump above is all zero, info_player_start is elsewhere).
+// Dump script structs/origins that look like spawn data or sit high up (the box
+// is at z=753), so the actual map array is named in the evidence.
+task8_spawn_struct_dump()
+{
+	names = [];
+	names[0] = "script_struct";
+	names[1] = "script_origin";
+	names[2] = "script_model";
+	k = 0;
+	while ( k < names.size )
+	{
+		arr = getentarray( names[k], "classname" );
+		n = 0;
+		hits = 0;
+		s = "";
+		if ( IsDefined( arr ) )
+		{
+			n = arr.size;
+			i = 0;
+			while ( i < n && hits < 16 )
+			{
+				if ( IsDefined( arr[i] ) && IsDefined( arr[i].origin ) )
+				{
+					tname = "";
+					if ( IsDefined( arr[i].targetname ) )
+						tname = arr[i].targetname;
+					interesting = false;
+					if ( arr[i].origin[2] > 600.0 )
+						interesting = true;
+					else if ( tname != "" && ( IsSubStr( tname, "spawn" ) || IsSubStr( tname, "respawn" ) ) )
+						interesting = true;
+					if ( interesting )
+					{
+						hits = hits + 1;
+						s = s + " | o=" + arr[i].origin + " t=" + tname;
+					}
+				}
+				i = i + 1;
+			}
+		}
+		SetDvar( "task8_spawnent2", "t=" + GetTime() + " c=" + names[k] + " n=" + n
+			+ " hits=" + hits + s );
+		k = k + 1;
+	}
+}
+
+// Task 79 cosmodrome: the map's own four-player start array moves Players 1-4
+// into a 56x56 box at z=753 after task8_spawn placed them (the retail start of
+// a four-player co-op party), holds them ~1.7 s and drops them to a floor at
+// z=-478.875, so only 6/10 keep the separate-area spawn. The mod cannot change
+// that map script, so it re-asserts the recorded task8 origin afterwards.
+// Ground the recorded origin at the SAME x/y; no grouping, no zone filtering
+// and no change to the balanced struct assignment.
+task8_ground_origin( so )
+{
+	t = BulletTrace( ( so[0], so[1], so[2] + 64 ), ( so[0], so[1], so[2] - 192 ), false, undefined );
+	if ( task8_trace_ok( t ) && t["fraction"] < 1.0 && IsDefined( t["position"] ) )
+	{
+		fz = t["position"][2];
+		// Same floor band as task8_ground_point: a ledge/steps of up to 24 units
+		// is the struct's own floor; anything farther is another floor and the
+		// recorded point is kept.
+		if ( fz <= so[2] + 24.0 && fz >= so[2] - 24.0 )
+			return ( so[0], so[1], fz );
+	}
+	return so;
+}
+
+// Put every player that task8_spawn placed back on its own recorded struct
+// origin. force=1 settles all of them once (after the map's first-spawn
+// sequence); force=0 only corrects a player that drifted far from its point
+// (the intro box is ~1250 units away), so the engine push and a few units of
+// physics settle are not fought. Each player gets its own origin: the four
+// separate areas and the per-player assignment are unchanged.
+task8_settle_players( force )
+{
+	players = getplayers();
+	n = 0;
+	i = 0;
+	while ( i < players.size )
+	{
+		if ( IsDefined( players[i] ) && IsDefined( players[i].origin ) )
+		{
+			e = players[i] GetEntityNumber();
+			if ( IsDefined( level.task8_spawn_placed[e] ) && level.task8_spawn_placed[e] != 0 )
+			{
+				so = level.task8_spawn_o[e];
+				if ( so[2] > -90000 )
+				{
+					cur = players[i].origin;
+					drift = task8_hdist( cur, so ) > 64.0 || cur[2] > so[2] + 16.0
+						|| cur[2] < so[2] - 64.0;
+					if ( force || drift )
+					{
+						dest = task8_ground_origin( so );
+						// Task 79 cosmodrome: the map's pf21_auto265 start
+						// platform keeps Players 1-4 linked to its four seats and
+						// re-applies the seat origin every frame, so a plain
+						// SetOrigin is overwritten until the ride ends (~9.5 s,
+						// past the 6 s spawn check). Unlink drops the script/
+						// vehicle link first; if the map script re-links them the
+						// next 250 ms tick repeats this. Harmless for the six
+						// players that were never linked.
+						players[i] Unlink();
+						players[i] SetOrigin( dest );
+						n = n + 1;
+						SetDvar( "task8_spawnsettle", "t=" + GetTime() + " player="
+							+ players[i].playername + " e=" + e + " from=" + cur + " to=" + dest
+							+ " force=" + force + " d=" + task8_vdist( cur, so ) );
+					}
+				}
+			}
+		}
+		i = i + 1;
+	}
+	return n;
+}
+
+// Runs from the placement until start_of_round. The first settle is delayed
+// task8_spawn_settle_ms (default 2500 ms) so the map's intro/first-spawn
+// sequence has finished moving the four retail players; later ticks repair any
+// further teleport. On maps without an intro this is a no-op teleport to the
+// same grounded struct origin.
+task8_settle_watch()
+{
+	level endon( "end_game" );
+	level endon( "start_of_round" );
+	if ( !IsDefined( level.task8_spawn_t ) )
+		return;
+	ms = GetDvarInt( "task8_spawn_settle_ms" );
+	if ( ms <= 0 )
+		ms = 2500;
+	SetDvar( "task8_spawnsettle", "armed t=" + GetTime() + " settle_ms=" + ms );
+	first = false;
+	while ( true )
+	{
+		if ( GetTime() - level.task8_spawn_t >= ms )
+		{
+			if ( !first )
+			{
+				first = true;
+				task8_settle_players( 1 );
+			}
+			else
+				task8_settle_players( 0 );
+		}
+		wait 0.25;
+	}
+}
+
 // EVERY start_of_round: unfreeze all players (the Task 6/7 finding), end the
 // placement spawn-window invulnerability (see task8_spawn) in normal play and
 // log it.
@@ -652,6 +873,15 @@ task8_round_watch()
 	{
 		level waittill( "start_of_round" );
 		players = getplayers();
+		// Task 79 cosmodrome: round 1 only. If a map's intro/start sequence
+		// teleports the placed players after the settle watcher ended, restore
+		// each one on its own recorded struct point exactly at the round start.
+		// Round 2+ keeps the retail respawn path unchanged.
+		if ( level.round_number <= 1 && !IsDefined( level.task8_round_settle_done ) )
+		{
+			level.task8_round_settle_done = true;
+			task8_settle_players( 1 );
+		}
 		// The Task 8 soak owns the flag: task8_guard_watch re-applies it every
 		// 50 ms, so disabling it here would open a 50 ms window a tracker tick
 		// could hit. Only normal play removes the placement flag.
@@ -1905,6 +2135,8 @@ task8_spawn()
 	structs = getstructarray( "initial_spawn_points", "targetname" );
 	nstruct = structs.size;
 	SetDvar( "task8_spawn", "begin t=" + GetTime() + " structs=" + nstruct + " func=task8_spawn" );
+	task8_spawn_ent_dump();
+	task8_spawn_struct_dump();
 	if ( nstruct > 0 )
 	{
 		// Raw map origins BEFORE the placeSpawnpoint snap (Task 79 Shi No Numa).
@@ -2349,7 +2581,8 @@ task8_spawn()
 		if ( nstruct > 0 )
 		{
 			idx = task8_wrap( idx, nstruct );
-			task8_place_on_struct( players[i], structs, idx, cnt, used );
+			task8_place_on_struct( players[i], structs, idx, cnt, used[idx] );
+			used[idx] = used[idx] + 1;
 		}
 		i = i + 1;
 	}
@@ -2364,6 +2597,11 @@ task8_spawn()
 	level.task8_spawn_used = used;
 	level.task8_spawn_nstruct = nstruct;
 	level thread task8_pre_round_place_watch();
+	if ( !IsDefined( level.task8_settle_started ) )
+	{
+		level.task8_settle_started = true;
+		level thread task8_settle_watch();
+	}
 
 	// Full placement table (the Task 8 spawn evidence).
 	players = getplayers();
@@ -2433,7 +2671,8 @@ task8_pre_round_place_watch()
 				idx = task8_wrap( i, level.task8_spawn_nstruct );
 				level.task8_spawn_cnt[idx] = level.task8_spawn_cnt[idx] + 1;
 				spawno = task8_place_on_struct( players[i], level.task8_spawn_structs, idx,
-					level.task8_spawn_cnt, level.task8_spawn_used );
+					level.task8_spawn_cnt, level.task8_spawn_used[idx] );
+				level.task8_spawn_used[idx] = level.task8_spawn_used[idx] + 1;
 				SetDvar( "task8_spawnlate", "t=" + GetTime() + " player=" + players[i].playername
 					+ " e=" + e + " g=" + idx + " o=" + spawno + " n=" + players.size );
 			}
