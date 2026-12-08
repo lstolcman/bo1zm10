@@ -52,6 +52,14 @@
 //    task8_wraponly still exists (it selects the same wrap) and task8_nospawnfix
 //    still disables this override.
 //
+//    ISSUE 31, VERRUCKT (zombie_cod5_asylum): the map labels its eight
+//    initial_spawn_points with script_noteworthy "north_spawn"/"south_spawn".
+//    When both labels exist, the picker groups them and places each player on
+//    the least-populated side, then on the least-used struct of that side, so
+//    2p is 1/1, 3p 2/1, 4p 2/2, 6p 3/3 and 10p 5/5. For those maps the chosen
+//    struct also sets respawn_point and spawn_side, and spectator_respawn as
+//    before. Maps without both labels keep the Task 54 round-robin.
+//
 // 1a) NO BODY-TO-BODY SPAWN (Task 54): players sharing a struct are spread on a
 //    small horizontal ring (radius 32, angle 2*pi*k/cnt + struct yaw) instead of
 //    all standing on the same point at distance 0. Each offset point is grounded
@@ -184,12 +192,13 @@
 //
 // Debug dvars (Dvar_Set is what reaches the server log; println goes to the
 // unlogged script channel 25): task8_hook, task8_spawnfix, task8_modelfix,
-// task8_model, task8_points, task8_spawn, task8_spawn_timeout, task8_spawnwarn,
-// task8_spawnchk, task8_wait, task8_slots, task8_guard, task8_killguard,
-// task8_round, task8_probe, task8_probe2, task8_zombies, task8_snapnotify,
-// task8_hurt, task8_strict_wait, task8_force_dogs, task8_zone, task8_zdist,
-// task9_shot. The cosmodrome-only monkey probe (task8_force_monkeys, state dvars)
-// is in _monkeys.gsc and is not referenced from this always-loaded script.
+// task8_model, task8_points, task8_spawn, task8_spawnside, task8_spawn_timeout,
+// task8_spawnwarn, task8_spawnchk, task8_wait, task8_slots, task8_guard,
+// task8_killguard, task8_round, task8_probe, task8_probe2, task8_zombies,
+// task8_snapnotify, task8_hurt, task8_strict_wait, task8_force_dogs, task8_zone,
+// task8_zdist, task9_shot. The cosmodrome-only monkey probe (task8_force_monkeys,
+// state dvars) is in _monkeys.gsc and is not referenced from this always-loaded
+// script.
 //
 // BO1 SP GSC gotchas (from Tasks 4-7, each was a fatal compile error):
 //   - no `local` keyword, declare by assignment;
@@ -483,6 +492,7 @@ task8_arm()
 	SetDvar( "task8_snapnotify", "arm t=" + GetTime() );
 	SetDvar( "task8_round", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn", "arm t=" + GetTime() );
+	SetDvar( "task8_spawnside", "arm t=" + GetTime() );
 	SetDvar( "task8_spawn_timeout", "arm t=" + GetTime() );
 	SetDvar( "task8_spawnwarn", "arm t=" + GetTime() );
 	SetDvar( "task8_spawnlate", "arm t=" + GetTime() );
@@ -544,15 +554,67 @@ task8_wrap( idx, nstruct )
 	return idx;
 }
 
-// Balanced round-robin: slot i -> struct (i mod nstruct). This is the whole
-// placement rule since Task 54; the old name-keyed ring (Player 1 alone on
-// struct 0, Players 2..N on 1+((N-2) mod 3)) produced 1/3/3/3 at 10 players and
-// left struct 0 unused. The name is kept in the signature so callers and the
-// Task 6/7-style table logs do not change, and a malformed nstruct still falls
-// back to the safe wrap. task8_wraponly now selects exactly this same layout.
-task8_pick_struct( name, i, nstruct, wraponly )
+// Spawn picker (Task 54, extended by issue 31): balanced round-robin by
+// default; when the map labels its initial_spawn_points with
+// script_noteworthy "north_spawn"/"south_spawn", fill the two sides evenly.
+// slot i -> struct (i mod nstruct) is the fallback for maps without both
+// labels; the side-aware path picks the least-populated side, then the
+// least-used struct on that side. The name parameter is gone; callers pass the
+// struct array and the live per-struct counts.
+task8_pick_struct( i, structs, cnt, nstruct, wraponly )
 {
-	return task8_wrap( i, nstruct );
+	if ( nstruct <= 0 )
+		return 0;
+
+	north = [];
+	south = [];
+	j = 0;
+	while ( j < nstruct )
+	{
+		if ( IsDefined( structs[j].script_noteworthy ) )
+		{
+			if ( structs[j].script_noteworthy == "north_spawn" )
+				north[north.size] = j;
+			else if ( structs[j].script_noteworthy == "south_spawn" )
+				south[south.size] = j;
+		}
+		j = j + 1;
+	}
+
+	// Maps without the Verruckt side labels keep the Task 54 layout.
+	if ( north.size <= 0 || south.size <= 0 )
+		return task8_wrap( i, nstruct );
+
+	northn = 0;
+	j = 0;
+	while ( j < north.size )
+	{
+		northn = northn + cnt[north[j]];
+		j = j + 1;
+	}
+	southn = 0;
+	j = 0;
+	while ( j < south.size )
+	{
+		southn = southn + cnt[south[j]];
+		j = j + 1;
+	}
+
+	// Tie goes to north, so 2 players get 1/1; the least-used struct on the
+	// chosen side then keeps both start rooms filling together.
+	side = north;
+	if ( southn < northn )
+		side = south;
+
+	best = side[0];
+	j = 1;
+	while ( j < side.size )
+	{
+		if ( cnt[side[j]] < cnt[best] )
+			best = side[j];
+		j = j + 1;
+	}
+	return best;
 }
 
 // Horizontal distance between two origins (Task 54 spread check).
@@ -663,6 +725,17 @@ task8_place_on_struct( p, structs, idx, cnt, k )
 	p setorigin( spawno );
 	p setplayerangles( ( 0, yaw, 0 ) );
 	p.spectator_respawn = structs[idx];
+	// Issue 31: the map's spawn_point_override sets these from the side split;
+	// the retail round-end path reads respawn_point and spawn_side names the
+	// room. Only for the north/south labels, so maps using script_noteworthy for
+	// something else keep their previous behaviour.
+	if ( IsDefined( structs[idx].script_noteworthy )
+		&& ( structs[idx].script_noteworthy == "north_spawn"
+			|| structs[idx].script_noteworthy == "south_spawn" ) )
+	{
+		p.respawn_point = structs[idx];
+		p.spawn_side = structs[idx].script_noteworthy;
+	}
 	// Spawn-window only: task8_round_watch disables this at start_of_round.
 	p EnableInvulnerability();
 	e = p GetEntityNumber();
@@ -2154,13 +2227,24 @@ task8_spawn()
 		// The map's own sumpf_player_spawn_placement() uses these directly; on
 		// Shi No Numa the snap can move a dry dock point down to the swamp floor.
 		rawline = "rawpoints t=" + GetTime() + " n=" + nstruct;
+		northstr = "";
+		southstr = "";
 		i = 0;
 		while ( i < nstruct )
 		{
 			rawline = rawline + " | s" + i + " o=" + structs[i].origin + " a=" + structs[i].angles;
+			if ( IsDefined( structs[i].script_noteworthy ) )
+			{
+				if ( structs[i].script_noteworthy == "north_spawn" )
+					northstr = northstr + " " + i;
+				else if ( structs[i].script_noteworthy == "south_spawn" )
+					southstr = southstr + " " + i;
+			}
 			i = i + 1;
 		}
 		SetDvar( "task8_rawpoints", rawline );
+		SetDvar( "task8_spawnside", "t=" + GetTime() + " n=" + nstruct
+			+ " north=" + northstr + " south=" + southstr );
 
 		// Vertical solid profile at each struct x/y (Task 79 spawn diagnosis).
 		// BulletTrace up in 64-unit steps; log every solid surface. The top floor
@@ -2574,7 +2658,7 @@ task8_spawn()
 	i = 0;
 	while ( i < players.size )
 	{
-		idx = task8_pick_struct( players[i].playername, i, nstruct, wraponly );
+		idx = task8_pick_struct( i, structs, cnt, nstruct, wraponly );
 		idxarr[i] = idx;
 		if ( idx >= 0 && idx < nstruct )
 			cnt[idx] = cnt[idx] + 1;
@@ -2646,7 +2730,11 @@ task8_spawn()
 	j = 0;
 	while ( j < players.size )
 	{
-		line = line + " | slot" + j + "=" + players[j].playername + " ent=" + players[j] GetEntityNumber();
+		sidestr = "none";
+		if ( IsDefined( players[j].spawn_side ) )
+			sidestr = players[j].spawn_side;
+		line = line + " | slot" + j + "=" + players[j].playername + " ent=" + players[j] GetEntityNumber()
+			+ " side=" + sidestr;
 		j = j + 1;
 	}
 	SetDvar( "task8_slots", line );
@@ -2676,16 +2764,21 @@ task8_pre_round_place_watch()
 			e = players[i] GetEntityNumber();
 			if ( level.task8_spawn_placed[e] == 0 )
 			{
-				// The player's slot in getplayers() continues the round-robin, so
-				// the ninth client gets the same struct the restart placement gives
-				// it; cnt is extended for the ring fan.
-				idx = task8_wrap( i, level.task8_spawn_nstruct );
+				// Issue 31: the same side-aware picker as the main pass, with
+				// the live counts; maps without side labels fall back to the
+				// slot round-robin.
+				idx = task8_pick_struct( i, level.task8_spawn_structs, level.task8_spawn_cnt,
+					level.task8_spawn_nstruct, 0 );
 				level.task8_spawn_cnt[idx] = level.task8_spawn_cnt[idx] + 1;
 				spawno = task8_place_on_struct( players[i], level.task8_spawn_structs, idx,
 					level.task8_spawn_cnt, level.task8_spawn_used[idx] );
 				level.task8_spawn_used[idx] = level.task8_spawn_used[idx] + 1;
+				sidestr = "none";
+				if ( IsDefined( players[i].spawn_side ) )
+					sidestr = players[i].spawn_side;
 				SetDvar( "task8_spawnlate", "t=" + GetTime() + " player=" + players[i].playername
-					+ " e=" + e + " g=" + idx + " o=" + spawno + " n=" + players.size );
+					+ " e=" + e + " g=" + idx + " side=" + sidestr + " o=" + spawno
+					+ " n=" + players.size );
 			}
 			i = i + 1;
 		}
