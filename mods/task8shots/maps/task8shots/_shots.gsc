@@ -1337,6 +1337,52 @@ task8_window_inside_point( node, minDist, roomCenter )
 	return undefined;
 }
 
+// Task 79: windows that retail zombies have actually taken. The exterior-goal
+// node has no attacking_spot on factory; the zombie carries it. first_node is the
+// window node the zombie picked, and ai.attacking_spot is its board/attack spot,
+// so (first_node + attacking_spot) is the live "this window is in use" marker.
+// Returns a list of SpawnStruct { node, spot, ai }.
+task8_window_used_list()
+{
+	list = [];
+	ais = GetAIArray();
+	if ( !IsDefined( ais ) )
+		return list;
+	for ( i = 0; i < ais.size; i++ )
+	{
+		ai = ais[i];
+		if ( !IsDefined( ai ) || !IsDefined( ai.first_node ) || !IsDefined( ai.first_node.origin ) )
+			continue;
+		if ( !IsDefined( ai.attacking_spot ) )
+			continue;
+		u = SpawnStruct();
+		u.node = ai.first_node;
+		u.spot = ai.attacking_spot;
+		u.ai = ai;
+		list[list.size] = u;
+	}
+	return list;
+}
+
+// Index of node in a task8_window_used_list() result, or -1. Reference identity
+// is tried first; a small horizontal origin match covers a copied struct.
+task8_window_used_index( node, list )
+{
+	if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( list ) )
+		return -1;
+	for ( i = 0; i < list.size; i++ )
+	{
+		u = list[i];
+		if ( !IsDefined( u ) || !IsDefined( u.node ) )
+			continue;
+		if ( u.node == node )
+			return i;
+		if ( IsDefined( u.node.origin ) && task8_hdist( u.node.origin, node.origin ) < 8.0 )
+			return i;
+	}
+	return -1;
+}
+
 // Task 79 test switch (off by default): task8_windowplayer 1 moves Player1 to a clear
 // point inside the hut behind the closest barricaded exterior goal after the ten
 // spawns. The window script then has a live target behind the boards, so the
@@ -1374,10 +1420,26 @@ task8_windowplayer_watch()
 		return;
 	}
 	nodes = level.exterior_goals;
-	// Task 79: diagnostic scan of every usable window node. Factory's nearest node
-	// carries an origin.z sentinel; one run now shows all node origins/triggers.
+	// Task 79: wait for a window that retail zombies have actually taken. The first
+	// factory boardtear starts ~20 s after the first spawn; without this wait the
+	// scan sees no used window and the probe falls back to a window the game ignores.
+	used = [];
+	uwait = GetTime();
+	while ( GetTime() - uwait < 30000 )
+	{
+		used = task8_window_used_list();
+		if ( used.size > 0 )
+			break;
+		wait 1;
+	}
+	usedwait = GetTime() - uwait;
+	// Task 79: diagnostic scan of every usable window node. The node origin z can
+	// be a sentinel on factory; a=1 means the window is in use (node attack spot or
+	// a zombie whose first_node is this node and which has an attacking_spot).
 	scan = "t=" + GetTime() + " n=" + nodes.size;
+	entries = "";
 	ns = 0;
+	na = 0;
 	for ( i = 0; i < nodes.size; i++ )
 	{
 		node = nodes[i];
@@ -1385,17 +1447,32 @@ task8_windowplayer_watch()
 			continue;
 		if ( !IsDefined( node.barrier_chunks ) )
 			continue;
-		if ( ns < 8 )
-			scan = scan + " | o=" + node.origin + " t=" + node.trigger_location.origin
-				+ " b=" + node.barrier_chunks.size + " z=" + task8_window_zbase( node );
+		astr = "0";
+		if ( IsDefined( node.attacking_spot ) || task8_window_used_index( node, used ) >= 0 )
+		{
+			astr = "1";
+			na = na + 1;
+		}
+		entries = entries + " | o=" + node.origin + " a=" + astr;
 		ns = ns + 1;
 	}
-	SetDvar( "task8_windowplayer_scan", scan );
+	SetDvar( "task8_windowplayer_scan", scan + " used=" + used.size + " usedwait=" + usedwait
+		+ " na=" + na + entries );
 	if ( ns <= 0 )
 	{
 		SetDvar( "task8_windowplayer_state", "no window node t=" + GetTime() );
 		return;
 	}
+	// Task 79: retail zombies pick windows they are near, so a window with a live
+	// attacking_spot is the one the game actually uses. Require such a node when at
+	// least one exists (up to 8 nearest attack windows); fall back to the old
+	// nearest-any-node order only when no node has an attack spot yet.
+	attackpick = 0;
+	if ( na > 0 )
+		attackpick = 1;
+	maxpick = 4;
+	if ( attackpick > 0 )
+		maxpick = 8;
 	orig = p.origin;
 	attackstr = "none";
 	yawstr = "none";
@@ -1415,11 +1492,11 @@ task8_windowplayer_watch()
 	roomCenter = orig;
 	failreason = "";
 	tracewhy = "";
-	// Nearest usable window first, then the next-nearest (up to 4). A map can carry
-	// a sentinel/bogus window entry or a window whose inside point is a wall; one
-	// rejected node must not abort the probe. Every skipped node is logged with the
-	// reason: no inside point plus the trace counters, or the settle z.
-	for ( pick = 0; pick < 4; pick++ )
+	// Nearest attack window first, then the next-nearest attack window (up to 8).
+	// When no node has an attack spot, the old nearest-any-node order (up to 4) is
+	// used. A rejected node is restored and the next one tried; the reason is
+	// logged in skipped[].
+	for ( pick = 0; pick < maxpick; pick++ )
 	{
 		best = undefined;
 		bestd = 100000000.0;
@@ -1429,6 +1506,8 @@ task8_windowplayer_watch()
 			if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( node.trigger_location ) || !IsDefined( node.trigger_location.origin ) )
 				continue;
 			if ( !IsDefined( node.barrier_chunks ) )
+				continue;
+			if ( attackpick > 0 && !IsDefined( node.attacking_spot ) && task8_window_used_index( node, used ) < 0 )
 				continue;
 			if ( !IsDefined( p ) || !IsDefined( p.origin ) )
 				return;
@@ -1456,8 +1535,11 @@ task8_windowplayer_watch()
 		chosen = best;
 		picked = pick + 1;
 		attackstr = "none";
+		uidx = task8_window_used_index( best, used );
 		if ( IsDefined( best.attacking_spot ) )
 			attackstr = "" + best.attacking_spot;
+		else if ( uidx >= 0 )
+			attackstr = "" + used[uidx].spot;
 		// Task 79 acceptance: the window node yaw goes in the state line so the audit can
 		// compare the engine's bo1_yaw desired yaw with the node the player was placed at.
 		yawstr = "none";
@@ -1548,7 +1630,7 @@ task8_windowplayer_watch()
 			+ " attack=" + attackstr + " room=" + roomCenter + " yaw=" + yawstr
 			+ " last=" + dest + " floor=" + lastfloor + " actual=" + actual
 			+ " dz=" + dz + " reverted tried=" + tried.size + " picked=" + picked
-			+ " skipped=" + skipped );
+			+ " attackpick=" + attackpick + " na=" + na + " skipped=" + skipped );
 		return;
 	}
 	if ( !IsDefined( p ) || !IsDefined( p.origin ) )
@@ -1562,7 +1644,8 @@ task8_windowplayer_watch()
 		+ " trigger=" + chosen.trigger_location.origin + " attack=" + attackstr
 		+ " room=" + roomCenter + " yaw=" + yawstr + " point=" + dest + " floor=" + inside.floor
 		+ " step=" + inside.dist + " actual=" + actual + " dz=" + dz
-		+ " dist=" + sqrt( bestd ) + " picked=" + picked + " skipped=[" + skipped + "]" );
+		+ " dist=" + sqrt( bestd ) + " picked=" + picked + " attackpick=" + attackpick
+		+ " na=" + na + " skipped=[" + skipped + "]" );
 	level thread task8_windowwatch( p, chosen );
 }
 

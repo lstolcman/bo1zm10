@@ -83,6 +83,7 @@ $windowEvents = @{}
 $pathSpreadScript = 0
 $windowWatch = ''
 $windowFlips = 0
+$windowwatchRecords = 0
 $window03Flips = 0
 $lastWatchFav = @{}
 $windowFlipDetails = New-Object System.Collections.ArrayList
@@ -155,6 +156,7 @@ foreach ($line in ($serverText -split "`n")) {
     if ($line -match 'dvar set task8_windowwatch (.*)') {
         $windowWatch = $Matches[1]
         if ($windowWatch -match 'e=(\d+) .*fav=(\d+)') {
+            $windowwatchRecords++
             $windowFlips++
             $we = $Matches[1]
             $wf = [int]$Matches[2]
@@ -432,6 +434,20 @@ elseif ($windowPlayerText -match 'actual=\(([-0-9.eE+]+),\s*([-0-9.eE+]+)') {
 if ($windowPlayerText -match 'node=\(([-0-9.eE+]+),\s*([-0-9.eE+]+)') {
     $nodeX = [double]$Matches[1]; $nodeY = [double]$Matches[2]
 }
+# Task 79: only snaps of actors that were at the chosen window count. A traverse at
+# another window is not evidence for this node (factory produced a false positive:
+# traverse_inward=1 from y=+-693 while the chosen node was never used).
+function Test-SnapNearChosen([double]$x, [double]$y) {
+    if ($null -ne $nodeX) {
+        $dx = $x - $nodeX; $dy = $y - $nodeY
+        if ([math]::Sqrt($dx * $dx + $dy * $dy) -le 400.0) { return $true }
+    }
+    if ($null -ne $insideX) {
+        $dx = $x - $insideX; $dy = $y - $insideY
+        if ([math]::Sqrt($dx * $dx + $dy * $dy) -le 400.0) { return $true }
+    }
+    return $false
+}
 $traverseInward = 0
 if ($null -ne $insideX -and $null -ne $nodeX) {
     $dx = $insideX - $nodeX; $dy = $insideY - $nodeY
@@ -440,8 +456,9 @@ if ($null -ne $insideX -and $null -ne $nodeX) {
         $ux = $dx / $len; $uy = $dy / $len
         foreach ($g in @($actorSnaps | Where-Object { $_.anim -match 'traverse' } | Group-Object e)) {
             $samples = @($g.Group | Sort-Object idx)
-            if ($samples.Count -lt 2) { continue }
-            $first = $samples[0]; $last = $samples[$samples.Count - 1]
+            $near = @($samples | Where-Object { Test-SnapNearChosen $_.x $_.y })
+            if ($near.Count -lt 2) { continue }
+            $first = $near[0]; $last = $near[$near.Count - 1]
             $prog = ($last.x - $first.x) * $ux + ($last.y - $first.y) * $uy
             if ($prog -gt 10.0) { $traverseInward = 1; break }
         }
@@ -451,10 +468,11 @@ $combatInside = 0
 if ($null -ne $insideX) {
     foreach ($g in @($actorSnaps | Group-Object e)) {
         $samples = @($g.Group | Sort-Object idx)
+        $near = @($samples | Where-Object { Test-SnapNearChosen $_.x $_.y })
         $lastTraverseIdx = -1
-        foreach ($s in $samples) { if ($s.anim -match 'traverse') { $lastTraverseIdx = $s.idx } }
+        foreach ($s in $near) { if ($s.anim -match 'traverse') { $lastTraverseIdx = $s.idx } }
         if ($lastTraverseIdx -lt 0) { continue }
-        foreach ($s in $samples) {
+        foreach ($s in $near) {
             if ($s.idx -lt $lastTraverseIdx -or $s.anim -notmatch 'attack') { continue }
             $ddx = $s.x - $insideX; $ddy = $s.y - $insideY
             if ([math]::Sqrt($ddx * $ddx + $ddy * $ddy) -le 300.0) { $combatInside = 1; break }
@@ -486,6 +504,11 @@ elseif ($windowPlayerOk -and $windowNodeYawKnown -and $windowYawSnapped -and $bo
     $windowpass = 'PASS'
 }
 else {
+    $windowpass = 'CHECK'
+}
+# Task 79: with no watcher observation the in-breach favourite metric is not
+# evaluable (0 changes is vacuous), so missing watcher records can never be a PASS.
+if ($windowwatchRecords -eq 0 -and $windowpass -eq 'PASS') {
     $windowpass = 'CHECK'
 }
 # Factory's chosen test window was never used in the task-79 probe (the zombies use
@@ -581,7 +604,7 @@ foreach ($d in $windowLoopDetails) { [void]$sb.AppendLine("  $d") }
 foreach ($d in $windowFlipDetails) { [void]$sb.AppendLine("  flip: $d") }
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('=== window acceptance (Task 79)')
-[void]$sb.AppendLine("windowpass=$windowpass windowplayer_dz=$windowPlayerDz windowplayer_ok=$windowPlayerOk windowyaw=$windowNodeYaw known=$([int]$windowNodeYawKnown) windowyaw_snapped=$windowYawSnapped boardtear_yaw_ok=$boardtearYawOk traverse_inward=$traverseInward combat_inside=$combatInside")
+[void]$sb.AppendLine("windowpass=$windowpass windowplayer_dz=$windowPlayerDz windowplayer_ok=$windowPlayerOk windowyaw=$windowNodeYaw known=$([int]$windowNodeYawKnown) windowyaw_snapped=$windowYawSnapped boardtear_yaw_ok=$boardtearYawOk traverse_inward=$traverseInward combat_inside=$combatInside windowwatch_records=$windowwatchRecords")
 [void]$sb.AppendLine("windowfavchanges_inbreach=$windowFavChangesInBreach (mode-selected) raw=$windowFavChangesRaw strict=$windowFavChangesStrict breachlock_mode=$breachlockMode breachlock_acquires=$breachlockAcquires breachlock_blocked=$breachLockBlocked breachlock_released=$breachLockReleased release_predicate=$releasePredicate release_invalid=$releaseInvalid release_timeout=$releaseTimeout breachlock_timeouts=$breachlockTimeouts pathfail=$pathFail players_max=$playersMax")
 [void]$sb.AppendLine("blocked phases: script_goal=$blockedScriptGoal specific=$blockedSpecific unsafe=$blockedUnsafe scripted=$blockedScripted custom=$blockedCustom negotiation=$blockedNegotiation")
 foreach ($v in $windowViolationDetails) { [void]$sb.AppendLine("  violation: $v") }
@@ -610,7 +633,7 @@ $harnessVerdict = if ($harnessResult -and $harnessResult -match 'verdict=([A-Z]+
 $logMbMin = if ($inWorldMin -gt 0) { [math]::Round($logMb / $inWorldMin, 2) } else { 0 }
 $verdict = if ($harnessVerdict -eq 'PASS' -or $harnessVerdict -eq 'FAIL') { $harnessVerdict } elseif ($comErrors -eq 0 -and $asserts -eq 0 -and $crashes -eq 0 -and $pings.Count -gt 0 -and ($ping999 -lt $pings.Count)) { 'PASS' } else { 'CHECK' }
 if ($traverseStalls -gt 0 -or $windowLoopEntities -gt 0 -or $pathSpreadScript -gt 0 -or $window03Flips -gt 0) { $verdict = 'CHECK' }
-$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35};windowplayer_dz={36};windowplayer_ok={37};windowyaw_snapped={38};boardtear_yaw_ok={39};traverse_inward={40};windowfavchanges_inbreach={41};breachlock_blocked={42};breachlock_released={43};pathfail={44};players_max={45};windowpass={46};release_predicate={47};release_invalid={48};release_timeout={49};breachlock_timeouts={50};breachlock_mode={51};breachlock_acquires={52};windowfavchanges_raw={53};windowfavchanges_strict={54};blocked_script_goal={55};blocked_specific={56};blocked_unsafe={57};blocked_scripted={58};blocked_custom={59};blocked_negotiation={60}" -f
+$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35};windowplayer_dz={36};windowplayer_ok={37};windowyaw_snapped={38};boardtear_yaw_ok={39};traverse_inward={40};windowfavchanges_inbreach={41};breachlock_blocked={42};breachlock_released={43};pathfail={44};players_max={45};windowpass={46};release_predicate={47};release_invalid={48};release_timeout={49};breachlock_timeouts={50};breachlock_mode={51};breachlock_acquires={52};windowfavchanges_raw={53};windowfavchanges_strict={54};blocked_script_goal={55};blocked_specific={56};blocked_unsafe={57};blocked_scripted={58};blocked_custom={59};blocked_negotiation={60};windowwatch_records={61}" -f
     $Server, $Map, $verdict, $inWorldMin, $pingMin, $pingMean, $pingMax, $ping999, $pings.Count, $interrupted, $logMb, $logMbMin,
     $ally.Count, $clly.Count, $both.Count, $serverOnly.Count, $clientOnly.Count,
     $ghServer, $ghClient, [int](($ghServer -gt 0) -and ($ghServer -eq $ghClient)),
@@ -620,7 +643,8 @@ $result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping
     $breachLockBlocked, $breachLockReleased, $pathFail, $playersMax, $windowpass,
     $releasePredicate, $releaseInvalid, $releaseTimeout, $breachlockTimeouts,
     $breachlockMode, $breachlockAcquires, $windowFavChangesRaw, $windowFavChangesStrict,
-    $blockedScriptGoal, $blockedSpecific, $blockedUnsafe, $blockedScripted, $blockedCustom, $blockedNegotiation)
+    $blockedScriptGoal, $blockedSpecific, $blockedUnsafe, $blockedScripted, $blockedCustom, $blockedNegotiation,
+    $windowwatchRecords)
 Add-Content -LiteralPath (Join-Path $root 'audit-result.txt') -Value $result -Encoding UTF8
 Write-Output $result
 

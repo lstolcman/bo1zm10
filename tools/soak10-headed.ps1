@@ -251,6 +251,12 @@ function Get-LogTail([string]$path, [int]$bytes) {
     catch { return '' }
 }
 
+# The final-status fallback below calls Read-Tail; soak10.ps1 defines it, this
+# headed harness only had Get-LogTail. Keep one implementation and alias the name.
+function Read-Tail([string]$path, [int]$bytes) {
+    return Get-LogTail $path $bytes
+}
+
 # ---------------------------------------------------------------- server log parsing
 
 $script:fileOffsets = @{}
