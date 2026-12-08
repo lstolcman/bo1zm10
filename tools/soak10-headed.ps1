@@ -68,13 +68,17 @@
   PASS. 0 = never (normal soak).
 
 .PARAMETER DropClientAtSec / DropClientN / AllowClientDrop
-  Task 79 client-drop option: at this in-world second type "disconnect" into
-  client DropClientN's real console (default 2; the same SendInput/console path
-  as /god, never bo1_clientCommands). 0 = off. The client process may stay at
-  the menu; the server drops it. With -AllowClientDrop the intentional
-  (Players-1)-player final status is accepted and dropped_client=N is written to
-  the RESULT line; without the switch the verdict logic is unchanged and a drop
-  is a failure.
+  Task 79 client-drop option. A pure client's "disconnect" console command is a
+  no-op (it reaches the server as chat) and clientkick is rejected for NA_LOOPBACK,
+  so the drop is done the way the successful Nacht E2 did it: after the map is
+  ready the harness sets sv_timeout 3 and sv_zombietime 0 over the server console,
+  then at this in-world second kills client DropClientN's process with
+  Stop-Process -Force (default 2). The server times the silent client out,
+  frees its slot and the harness waits up to 10 s for Players-1. 0 = off.
+  With -AllowClientDrop the intentional (Players-1)-player final status is
+  accepted and dropped_client=N / allow_client_drop=1 / expected_players are
+  written to the RESULT line; without the switch the verdict logic is unchanged
+  and a drop is a failure.
 
 .PARAMETER ShotClient
   Task 74 screenshot option: 0 = capture every headed client window, N = only
@@ -107,10 +111,12 @@ param(
     [ValidateRange(1, 16)][int]$Players = 10,
     [int]$ServerSlots = 0,
     [ValidateRange(0, 36000)][int]$KillAtSec = 0,
-    # Task 79: intentional client drop. At this in-world second type "disconnect"
-    # into DropClientN's real console (same focus/console path as /god). 0 = off.
-    # AllowClientDrop accepts the intentional 9-player final state and records
-    # dropped_client in the RESULT line; without it the run fails as before.
+    # Task 79: intentional client drop. Set sv_timeout 3 / sv_zombietime 0 on the
+    # server, then stop DropClientN's process; the server times the silent client
+    # out and frees the slot. A client-console "disconnect" is a no-op on a pure
+    # client and clientkick rejects NA_LOOPBACK. 0 = off. AllowClientDrop accepts
+    # the intentional 9-player final state and records dropped_client in RESULT;
+    # without it the run fails as before.
     [ValidateRange(0, 36000)][int]$DropClientAtSec = 0,
     [ValidateRange(1, 16)][int]$DropClientN = 2,
     [switch]$AllowClientDrop,
@@ -909,32 +915,6 @@ function Save-ClientShot($c, [string]$path) {
     return $ok
 }
 
-# Task 79: type one console command into a headed client's real console. Reuses the
-# Invoke-God focus/SendInput path; never bo1_clientCommands/bo1_testclient_*.
-function Invoke-ClientConsoleLine($c, [string]$text) {
-    $h = Get-ClientWindow $c
-    if ($h -eq [IntPtr]::Zero) {
-        Write-ClientLog $c.n "console: no CoDBlackOps window"
-        return $false
-    }
-    if (-not [HeadedWin]::Focus($h)) {
-        Write-ClientLog $c.n ("console: focus failed, fg=0x{0:X}" -f [HeadedWin]::Foreground().ToInt64())
-        return $false
-    }
-    Start-Sleep -Milliseconds 250
-    if (-not [HeadedWin]::IsForeground($h)) {
-        Write-ClientLog $c.n "console: window lost foreground before the console key"
-        return $false
-    }
-    [HeadedWin]::ConsoleKey()
-    Start-Sleep -Milliseconds 450
-    [HeadedWin]::TypeAscii($text)
-    Start-Sleep -Milliseconds 120
-    [HeadedWin]::Enter()
-    Write-ClientLog $c.n ("console: typed " + $text)
-    return $true
-}
-
 function Invoke-God($c) {
     $c.godAttempts++
     $h = Get-ClientWindow $c
@@ -1028,6 +1008,7 @@ function Start-HeadedClient([string]$map, [int]$n, $status) {
         consoleLog = (Join-Path $dir 'main\console_mp.log')
         emergencyLog = (Join-Path $dir 'main\bo1_emergency.log')
         killed = $false; exitedAt = 0; exitCode = $null; crashed = $false; crashText = ''; assertText = ''
+        dropped = $false; droppedAt = 0
     }
     Set-Content -LiteralPath $harnessLog -Value ("{0} client {1} pid {2}" -f (Get-Date).ToString('HH:mm:ss.fff'), $n, $proc.Id) -Encoding UTF8
     Add-Content -LiteralPath $harnessLog -Value ("launch: " + $argLine) -Encoding UTF8
@@ -1202,6 +1183,12 @@ function Invoke-HeadedRun([string]$map) {
         }
         Start-Server $run
         $ready = Wait-MapReady $run 240
+        if ($DropClientAtSec -gt 0) {
+            # Task 79 drop cell. sv_timeout 3 is not armed during the ten-client load
+            # (a loading client can be silent for >3 s); it is set over the server
+            # console at the drop second, right before the process kill.
+            Write-RunLog ("drop cell: client {0} is killed at in-world {1}s; sv_timeout 3 / sv_zombietime 0 are set over the server console just before the kill" -f $DropClientN, $DropClientAtSec)
+        }
         # Keep the round closed until every client is loaded and god is on. A dvar change is
         # read by getnumexpectedplayers each time _load_common polls, so lowering it later starts
         # round 1 with ten protected players and no spawn window.
@@ -1447,7 +1434,6 @@ function Invoke-HeadedRun([string]$map) {
             }
             if ($DropClientAtSec -gt 0 -and -not $dropDone -and $elapsed -ge $DropClientAtSec) {
                 $dropDone = $true
-                Write-RunLog ("drop switch at t={0:N0}s: type disconnect into client {1}" -f $elapsed, $DropClientN)
                 if (-not $script:clients.ContainsKey($DropClientN)) {
                     $fatal = ("DropClientN {0} has no client" -f $DropClientN)
                 }
@@ -1456,24 +1442,59 @@ function Invoke-HeadedRun([string]$map) {
                 }
                 else {
                     $dc = $script:clients[$DropClientN]
+                    $dropStart = Get-Date
                     $ds = $null
-                    for ($attempt = 1; $attempt -le 3 -and $droppedClient -eq 0; ++$attempt) {
-                        Write-RunLog ("drop attempt {0}/3: client {1}" -f $attempt, $DropClientN)
-                        if (-not (Invoke-ClientConsoleLine $dc 'disconnect')) {
-                            Start-Sleep -Seconds 1
-                            continue
+                    $timeoutLine = ''
+                    Write-RunLog ("drop switch at t={0:N0}s: set sv_timeout 3 + sv_zombietime 0 on the server, then kill client {1}" -f $elapsed, $DropClientN)
+                    Send-Server 'set sv_timeout 3'
+                    Send-Server 'set sv_zombietime 0'
+                    Start-Sleep -Milliseconds 300
+                    [void](Pump-ServerText)
+                    Write-RunLog ("drop cell armed: kill client {0} (pid {1}, slot {2}) with Stop-Process -Force" -f
+                        $DropClientN, $dc.proc.Id, $dc.slot)
+                    try {
+                        Stop-Process -Id $dc.proc.Id -Force -ErrorAction Stop
+                        $dc.killed = $true
+                        $dc.dropped = $true
+                        $dc.droppedAt = [int]$elapsed
+                        Write-ClientLog $dc.n ("intentional drop: Stop-Process -Force at in-world {0}s (slot {1}); server sv_timeout 3" -f
+                            [int]$elapsed, $dc.slot)
+                    }
+                    catch {
+                        $fatal = ("Stop-Process for drop client {0} failed: {1}" -f $DropClientN, $_.Exception.Message)
+                    }
+                    if (-not $fatal) {
+                        # The killed client stops answering; sv_timeout 3 frees the slot.
+                        # Give the server ~10 s and poll status after the timeout can fire.
+                        $deadline = (Get-Date).AddSeconds(10)
+                        while ((Get-Date) -lt $deadline) {
+                            Start-Sleep -Milliseconds 500
+                            $chunk = Pump-ServerText
+                            if ($chunk -match 'EXE_TIMEDOUT') {
+                                $hit = @($chunk -split "`n" | Where-Object { $_ -match 'EXE_TIMEDOUT' } | Select-Object -Last 1)
+                                if ($hit.Count -and $hit[0].Trim()) { $timeoutLine = $hit[0].Trim() }
+                            }
+                            if (((Get-Date) - $dropStart).TotalSeconds -ge 4) {
+                                $ds = Request-Status 8
+                                if ($ds -and $ds.players -le ($Players - 1)) {
+                                    $droppedClient = $DropClientN
+                                    break
+                                }
+                            }
                         }
-                        Start-Sleep -Seconds 2
-                        [void](Pump-ServerText)
-                        $ds = Request-Status 10
-                        if ($ds -and $ds.players -le ($Players - 1)) { $droppedClient = $DropClientN }
-                    }
-                    if ($droppedClient -gt 0) {
-                        Write-RunLog ("drop verified: client {0} left the server, status players={1}" -f
-                            $DropClientN, $(if ($ds) { $ds.players } else { -1 }))
-                    }
-                    else {
-                        $fatal = ("client {0} did not disconnect after 3 console attempts" -f $DropClientN)
+                        if ($droppedClient -gt 0) {
+                            if (-not $timeoutLine) {
+                                $recent = Get-LogTail $script:serverLog 262144
+                                $hit = @($recent -split "`n" | Where-Object { $_ -match 'EXE_TIMEDOUT' } | Select-Object -Last 1)
+                                if ($hit.Count -and $hit[0].Trim()) { $timeoutLine = $hit[0].Trim() }
+                            }
+                            Write-RunLog ("drop verified: client {0} timed out, status players={1}; server line: {2}" -f
+                                $DropClientN, $(if ($ds) { $ds.players } else { -1 }), $(if ($timeoutLine) { $timeoutLine } else { 'not found in the log tail' }))
+                        }
+                        else {
+                            $fatal = ("client {0} did not time out within 10 s after Stop-Process (status players={1})" -f
+                                $DropClientN, $(if ($ds) { $ds.players } else { -1 }))
+                        }
                     }
                 }
                 if ($fatal) { break }
@@ -1495,6 +1516,12 @@ function Invoke-HeadedRun([string]$map) {
             if ($fatal) { break }
             if (-not (Get-ServerAlive)) { $fatal = 'server exited during the in-world soak'; break }
             $sleep = [int][math]::Min($SampleSec, [math]::Max(1, ($Minutes * 60) - $elapsed))
+            # A long sample interval must not swallow the drop second (a 2-minute cell
+            # with SampleSec 120 would otherwise never reach the drop branch).
+            if ($DropClientAtSec -gt 0 -and -not $dropDone) {
+                $untilDrop = [int][math]::Ceiling($DropClientAtSec - $elapsed)
+                if ($untilDrop -ge 1 -and $untilDrop -lt $sleep) { $sleep = $untilDrop }
+            }
             Start-Sleep -Seconds $sleep
             $elapsed = ((Get-Date) - $inWorldStart).TotalSeconds
             $sampleIndex++
@@ -1631,6 +1658,10 @@ function Invoke-HeadedRun([string]$map) {
         error = ($fatal -replace ';', ','); utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         logdir = $logDir; runroot = $script:clientRunBase; server_log = $script:serverLog
     }
+    if ($DropClientAtSec -gt 0) {
+        $result['drop_at_sec'] = $DropClientAtSec
+        $result['drop_client'] = $DropClientN
+    }
     if ($droppedClient -gt 0) {
         $result['dropped_client'] = $droppedClient
         $result['allow_client_drop'] = [int][bool]$AllowClientDrop
@@ -1667,6 +1698,8 @@ function Save-ClientEvidence($c) {
         "crash=$($c.crashText)",
         "client_assert=$($c.assertText)",
         "killed_by_harness=$($c.killed)",
+        "intentionally_dropped=$($c.dropped)",
+        "dropped_at_sec=$($c.droppedAt)",
         "exit_code=$exitText",
         "exited_at_sec=$($c.exitedAt)"
     )
