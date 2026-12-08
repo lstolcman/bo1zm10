@@ -1290,7 +1290,14 @@ function Invoke-HeadedRun([string]$map) {
                     }
                 }
             }
-            $loadedAll = $true; $godAll = $skipLobbyGod
+            # Task 79 10p normal path: start godAll TRUE, exactly like the pre-59bc722
+            # code. A client that already has godDone=true skips the block below, so
+            # initializing this to $skipLobbyGod (false on the 10p path) made the gate
+            # impossible to satisfy: the clients got their /god lines and the loop still
+            # ran to the 900 s lobby timeout (godAll=False, godOn=10, statusPlayers=10).
+            # The spawn-first/NoGod paths still skip the god requirement through the
+            # `-not $skipLobbyGod` guard below, so $true is correct for every path.
+            $loadedAll = $true; $godAll = $true
             foreach ($k in @($script:clients.Keys | Sort-Object)) {
                 $c = $script:clients[$k]
                 if (-not $c.loaded) {
