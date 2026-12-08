@@ -3800,8 +3800,9 @@ static bool Actor_FindPathToGoalDirectInternal_SP(actor_s *self)
 //   * safeToChangeScript == 0,
 //   * the AIS_SCRIPTEDANIM/AIS_CUSTOMANIM/AIS_NEGOTIATION scripted state.
 // A normal enemy-goal zombie merely walking to a barricade has none of these and is
-// never locked. A ~10 s safety release stops a broken script from freezing an actor
-// forever; the lock is not re-acquired until the script hands the actor back.
+// never locked. A valid favourite is held for as long as the script owns the actor;
+// the only timed release is a progress-stalled actor (no movement/state/anim/script
+// change for 60 s), and the lock is not re-acquired until the script hands it back.
 // ---------------------------------------------------------------------------
 
 namespace
@@ -3809,10 +3810,20 @@ namespace
 struct BreachLockSideState
 {
     int locked;            // 1 while the breach holds the current favourite
-    int released;          // 1 after the safety timeout, until the predicate clears
-    int startTime;         // level.time when the lock was acquired
+    int released;          // 1 after the progress-stall safety release, until the predicate clears
     int lastBlockLogTime;  // rate limit so one actor cannot flood the log
     int favEntNum;         // entity number recorded during the lock, -1 = none yet
+    // Progress tracking for the (long, >=60 s) stuck-actor safety release. A normal
+    // window wait cycles boardtear/traverse/taunt scripts, so the script handle or
+    // the state changes and the safety never fires.
+    int progressValid;
+    int lastProgressTime;
+    int lastState;
+    int lastSubState;
+    int lastGoalSrc;
+    int lastAnimHandle;
+    const void *lastScript;
+    float lastOrigin[3];
 };
 BreachLockSideState s_breachLock[MAX_GENTITIES_SV];
 
@@ -3864,15 +3875,57 @@ void Actor_BreachLock_Reset()
         s_breachLock[i].favEntNum = -1;
 }
 
-// Clear a held lock. Called when the script hands the actor back or the safety
-// timeout fires. The reason is part of the audit evidence.
+// Clear a held lock. Called when the script hands the actor back or the stuck-actor
+// safety fires. The reason and server time are part of the audit evidence.
 static void Actor_BreachLock_End(int entNum, BreachLockSideState *st, const char *reason)
 {
     if ( !st->locked )
         return;
     st->locked = 0;
     st->favEntNum = -1;
-    Com_Printf(16, "bo1_breachlock: e=%d release reason=%s\n", entNum, reason);
+    st->progressValid = 0;
+    Com_Printf(16, "bo1_breachlock: e=%d release reason=%s t=%d\n", entNum, reason, level.time);
+}
+
+// Track real progress while the lock is held: movement, state/substate, goal source,
+// anim script or script handle. A window wait that cycles boardtear/traverse/taunt
+// scripts (or a zombie that walks) updates this; a genuinely wedged actor does not.
+static void Actor_BreachLock_TrackProgress(actor_s *self, BreachLockSideState *st)
+{
+    gentity_s *ent = self->ent;
+    const int state = (int)self->eState[self->stateLevel];
+    const int sub = (int)self->eSubState[self->stateLevel];
+    const int goalSrc = (int)self->codeGoalSrc;
+    const int animHandle = (int)self->AnimScriptHandle;
+    const void *script = self->pAnimScriptFunc;
+    if ( !st->progressValid )
+    {
+        st->progressValid = 1;
+        st->lastProgressTime = level.time;
+        st->lastState = state;
+        st->lastSubState = sub;
+        st->lastGoalSrc = goalSrc;
+        st->lastAnimHandle = animHandle;
+        st->lastScript = script;
+        Vec3Copy(ent->r.currentOrigin, st->lastOrigin);
+        return;
+    }
+    const float dx = ent->r.currentOrigin[0] - st->lastOrigin[0];
+    const float dy = ent->r.currentOrigin[1] - st->lastOrigin[1];
+    const float dz = ent->r.currentOrigin[2] - st->lastOrigin[2];
+    const bool moved = dx * dx + dy * dy + dz * dz > 4.0f; // > 2 units
+    const bool changed = state != st->lastState || sub != st->lastSubState
+        || goalSrc != st->lastGoalSrc || animHandle != st->lastAnimHandle
+        || script != st->lastScript;
+    if ( !moved && !changed )
+        return;
+    st->lastProgressTime = level.time;
+    st->lastState = state;
+    st->lastSubState = sub;
+    st->lastGoalSrc = goalSrc;
+    st->lastAnimHandle = animHandle;
+    st->lastScript = script;
+    Vec3Copy(ent->r.currentOrigin, st->lastOrigin);
 }
 
 // Called from the actor think: release as soon as the script hands the actor back,
@@ -3939,18 +3992,24 @@ bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav)
 
     if ( !st->locked )
     {
-        // The safety release stays in force until the script hands the actor back,
-        // so a broken script cannot re-lock the actor every 10 s forever.
+        // The stuck-actor safety release stays in force until the script hands the
+        // actor back, so a broken script cannot re-lock the actor forever.
         if ( st->released )
             return true;
         st->locked = 1;
-        st->startTime = level.time;
         st->lastBlockLogTime = 0;
+        st->progressValid = 0;
+        Actor_BreachLock_TrackProgress(self, st);
         int favNum = -1;
         st->favEntNum = Actor_BreachFavValid(self, &favNum) ? favNum : -1;
     }
 
-    if ( level.time - st->startTime >= 10000 )
+    // A valid favourite is never released by a clock. The only timed release is a
+    // genuinely wedged actor: no movement, state, goal source, anim script or script
+    // handle change for 60 s. A normal window wait (or a crowd at the window) cycles
+    // boardtear/traverse/taunt scripts and keeps the lock.
+    Actor_BreachLock_TrackProgress(self, st);
+    if ( level.time - st->lastProgressTime >= 60000 )
     {
         Actor_BreachLock_End(entNum, st, "timeout");
         st->released = 1;
@@ -3969,8 +4028,9 @@ bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav)
         st->locked = 0;
         st->released = 0;
         st->favEntNum = newNum;
-        Com_Printf(16, "bo1_breachlock: e=%d release reason=fav_invalid old=%d new=%d\n",
-            entNum, curNum, newNum);
+        st->progressValid = 0;
+        Com_Printf(16, "bo1_breachlock: e=%d release reason=fav_invalid old=%d new=%d t=%d\n",
+            entNum, curNum, newNum, level.time);
         return true;
     }
 
@@ -3980,8 +4040,8 @@ bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav)
     if ( level.time - st->lastBlockLogTime >= 2000 )
     {
         st->lastBlockLogTime = level.time;
-        Com_Printf(16, "bo1_breachlock: e=%d phase=%s old=%d new=%d blocked=1\n",
-            entNum, Actor_BreachPhase_SP(self), curNum, newNum);
+        Com_Printf(16, "bo1_breachlock: e=%d phase=%s old=%d new=%d blocked=1 t=%d\n",
+            entNum, Actor_BreachPhase_SP(self), curNum, newNum, level.time);
     }
     return false;
 }

@@ -92,10 +92,17 @@ $windowPlayerStates = New-Object System.Collections.ArrayList
 $yawSnaps = New-Object System.Collections.ArrayList
 $windowCmds = New-Object System.Collections.ArrayList
 $actorSnaps = New-Object System.Collections.ArrayList
+$releaseRecords = New-Object System.Collections.ArrayList
+$watchRecords = New-Object System.Collections.ArrayList
+$breachEvents = @{}
 $breachLockBlocked = 0
 $breachLockReleased = 0
+$releasePredicate = 0
+$releaseInvalid = 0
+$releaseTimeout = 0
 $pathFail = 0
 $windowFavChangesInBreach = 0
+$windowViolationDetails = New-Object System.Collections.ArrayList
 $lineNo = 0
 
 function Add-Count($map, [string]$key) {
@@ -155,9 +162,19 @@ foreach ($line in ($serverText -split "`n")) {
             $lastWatchFav[$we] = $wf
             if ($windowFlipDetails.Count -lt 20) { [void]$windowFlipDetails.Add($windowWatch) }
         }
-        # Task 79: a favourite change with first_node and attacking_spot set is a
-        # change while the zombie is in the window/breach state.
-        if ($windowWatch -match 'first=\(' -and $windowWatch -match 'spot=\(') { $windowFavChangesInBreach++ }
+        # Task 79: keep the raw watcher observations. The in-breach violation metric
+        # is computed after the scan so the first acquisition and the allowed
+        # fav_invalid/predicate_end releases can be excluded per entity.
+        $weRec = -1; $wfRec = -1; $wtRec = -1
+        if ($windowWatch -match 'e=(\d+) .*fav=(\d+)') { $weRec = [int]$Matches[1]; $wfRec = [int]$Matches[2] }
+        if ($windowWatch -match 't=(\d+)') { $wtRec = [int]$Matches[1] }
+        if ($weRec -ge 0) {
+            [void]$watchRecords.Add([pscustomobject]@{
+                    e = $weRec; fav = $wfRec; t = $wtRec; idx = $lineNo
+                    firstDefined = ($windowWatch -match 'first=\(')
+                    spotDefined = ($windowWatch -match 'spot=\(')
+                })
+        }
     }
     # Task 79: the last valid window-player placement (dz within +-4, not reverted).
     if ($line -match 'dvar set task8_windowplayer_state (.*)') {
@@ -175,14 +192,86 @@ foreach ($line in ($serverText -split "`n")) {
                 x = [double]$Matches[3]; y = [double]$Matches[4]; z = [double]$Matches[5]; idx = $lineNo
             })
     }
-    if ($line -match 'bo1_breachlock: .*blocked=1') { $breachLockBlocked++ }
-    if ($line -match 'bo1_breachlock: .*release ') { $breachLockReleased++ }
+    if ($line -match 'bo1_breachlock: e=(\d+) .*blocked=1') {
+        $breachLockBlocked++
+        $be = [int]$Matches[1]
+        $bt = -1
+        if ($line -match ' t=(\d+)') { $bt = [int]$Matches[1] }
+        if (-not $breachEvents.ContainsKey($be)) { $breachEvents[$be] = New-Object System.Collections.ArrayList }
+        [void]$breachEvents[$be].Add([pscustomobject]@{ kind = 'blocked'; t = $bt; idx = $lineNo })
+    }
+    if ($line -match 'bo1_breachlock: e=(\d+) .*release reason=(\w+)') {
+        $breachLockReleased++
+        $relE = [int]$Matches[1]
+        $relReason = $Matches[2]
+        $relT = -1
+        if ($line -match ' t=(\d+)') { $relT = [int]$Matches[1] }
+        [void]$releaseRecords.Add([pscustomobject]@{ e = $relE; reason = $relReason; t = $relT; idx = $lineNo })
+        if (-not $breachEvents.ContainsKey($relE)) { $breachEvents[$relE] = New-Object System.Collections.ArrayList }
+        [void]$breachEvents[$relE].Add([pscustomobject]@{ kind = $relReason; t = $relT; idx = $lineNo })
+        switch ($relReason) {
+            'predicate_end' { $releasePredicate++ }
+            'fav_invalid' { $releaseInvalid++ }
+            'timeout' { $releaseTimeout++ }
+        }
+    }
     if ($line -match "couldn't find path to goal") { $pathFail++ }
     if ($line -match '^map: ') { [void]$statusLines.Add($line); continue }
     if ($line -match '^\s*(\d+)\s+(-?\d+)\s+(CNCT|ZMBI|\d+)\s+(\d+)\s+(\S+)') {
         [void]$statusLines.Add($line)
     }
 }
+
+# Task 79: in-breach favourite-change VIOLATIONS (not activity). Per entity:
+#   * ignore the first watcher observation (the first acquisition);
+#   * count a change only when a previous value exists, the watcher's first_node/
+#     attacking_spot are still defined, and no allowed release (fav_invalid or
+#     predicate_end) for that entity occurred within ~1 s before it.
+# A timeout (progress-stalled) release is not an allowed cause for a retarget under
+# the owner's invariant; it is reported separately and must be 0 in a normal smoke.
+$lastWatch = @{}
+foreach ($wr in @($watchRecords | Sort-Object idx)) {
+    $prevExists = $lastWatch.ContainsKey($wr.e)
+    $prev = if ($prevExists) { [int]$lastWatch[$wr.e] } else { -1 }
+    # Engine lock window for this entity: the last bo1_breachlock event before the
+    # watcher line. A fav_invalid/predicate_end release means the script handed the
+    # actor back (retail re-acquisition is legitimate); a blocked event, a timeout
+    # release, or no event at all means the change is in-breach.
+    $lockActive = $true
+    if ($breachEvents.ContainsKey($wr.e)) {
+        $prior = @($breachEvents[$wr.e] | Where-Object {
+                if ($wr.t -ge 0 -and $_.t -ge 0) { $_.t -le $wr.t } else { $_.idx -lt $wr.idx }
+            } | Sort-Object idx)
+        if ($prior.Count -gt 0) {
+            $lastKind = $prior[$prior.Count - 1].kind
+            if ($lastKind -eq 'fav_invalid' -or $lastKind -eq 'predicate_end') { $lockActive = $false }
+        }
+    }
+    if ($prevExists -and $wr.firstDefined -and $wr.spotDefined -and $wr.fav -ne $prev -and $lockActive) {
+        $allowed = $false
+        foreach ($rel in $releaseRecords) {
+            if ($rel.e -ne $wr.e) { continue }
+            if ($rel.reason -ne 'fav_invalid' -and $rel.reason -ne 'predicate_end') { continue }
+            if ($rel.t -ge 0 -and $wr.t -ge 0) {
+                if ($wr.t -ge $rel.t -and ($wr.t - $rel.t) -le 1000) { $allowed = $true; break }
+            }
+            elseif ($rel.idx -lt $wr.idx -and ($wr.idx - $rel.idx) -le 5) {
+                # Old evidence without bo1_breachlock t=: allow a release immediately
+                # before the watcher line in log order.
+                $allowed = $true
+                break
+            }
+        }
+        if (-not $allowed) {
+            $windowFavChangesInBreach++
+            if ($windowViolationDetails.Count -lt 20) {
+                [void]$windowViolationDetails.Add("e=$($wr.e) prev=$prev new=$($wr.fav) t=$($wr.t) idx=$($wr.idx)")
+            }
+        }
+    }
+    $lastWatch[$wr.e] = $wr.fav
+}
+$breachlockTimeouts = $releaseTimeout
 
 # Window/boardtear loop detector (Task 79 Shi No Numa). A normal window tear plays
 # several different boardtear leaves and ends with an ai_zombie_traverse_* entry. A
@@ -333,8 +422,13 @@ $windowNegativeCount = $windowLoopEntities + $window03Flips + $traverseStalls + 
 if ($windowPlayerPresent -and -not $windowPlayerOk) {
     $windowpass = 'FAIL'
 }
-elseif ($windowNegativeCount -gt 0) {
+elseif ($windowNegativeCount -gt 0 -or $windowFavChangesInBreach -gt 0) {
     $windowpass = 'FAIL'
+}
+elseif ($releaseTimeout -gt 0) {
+    # A timed release of a valid favourite is not an acceptance PASS; it needs the
+    # progress-stall proof (movement/state/anim unchanged for 60 s).
+    $windowpass = 'CHECK'
 }
 elseif ($windowPlayerOk -and $windowNodeYawKnown -and $windowYawSnapped -and $boardtearYawOk -and $traverseInward -and $combatInside) {
     $windowpass = 'PASS'
@@ -430,7 +524,8 @@ foreach ($d in $windowFlipDetails) { [void]$sb.AppendLine("  flip: $d") }
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('=== window acceptance (Task 79)')
 [void]$sb.AppendLine("windowpass=$windowpass windowplayer_dz=$windowPlayerDz windowplayer_ok=$windowPlayerOk windowyaw=$windowNodeYaw known=$([int]$windowNodeYawKnown) windowyaw_snapped=$windowYawSnapped boardtear_yaw_ok=$boardtearYawOk traverse_inward=$traverseInward combat_inside=$combatInside")
-[void]$sb.AppendLine("windowfavchanges_inbreach=$windowFavChangesInBreach breachlock_blocked=$breachLockBlocked breachlock_released=$breachLockReleased pathfail=$pathFail players_max=$playersMax")
+[void]$sb.AppendLine("windowfavchanges_inbreach=$windowFavChangesInBreach (violations) breachlock_blocked=$breachLockBlocked breachlock_released=$breachLockReleased release_predicate=$releasePredicate release_invalid=$releaseInvalid release_timeout=$releaseTimeout breachlock_timeouts=$breachlockTimeouts pathfail=$pathFail players_max=$playersMax")
+foreach ($v in $windowViolationDetails) { [void]$sb.AppendLine("  violation: $v") }
 if ($windowPlayerText) { [void]$sb.AppendLine("last_windowplayer_state=$windowPlayerText") }
 [void]$sb.AppendLine('=== server-only missing names')
 foreach ($k in ($serverOnly | Sort-Object)) { [void]$sb.AppendLine("  $k") }
@@ -456,14 +551,15 @@ $harnessVerdict = if ($harnessResult -and $harnessResult -match 'verdict=([A-Z]+
 $logMbMin = if ($inWorldMin -gt 0) { [math]::Round($logMb / $inWorldMin, 2) } else { 0 }
 $verdict = if ($harnessVerdict -eq 'PASS' -or $harnessVerdict -eq 'FAIL') { $harnessVerdict } elseif ($comErrors -eq 0 -and $asserts -eq 0 -and $crashes -eq 0 -and $pings.Count -gt 0 -and ($ping999 -lt $pings.Count)) { 'PASS' } else { 'CHECK' }
 if ($traverseStalls -gt 0 -or $windowLoopEntities -gt 0 -or $pathSpreadScript -gt 0 -or $window03Flips -gt 0) { $verdict = 'CHECK' }
-$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35};windowplayer_dz={36};windowplayer_ok={37};windowyaw_snapped={38};boardtear_yaw_ok={39};traverse_inward={40};windowfavchanges_inbreach={41};breachlock_blocked={42};breachlock_released={43};pathfail={44};players_max={45};windowpass={46}" -f
+$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35};windowplayer_dz={36};windowplayer_ok={37};windowyaw_snapped={38};boardtear_yaw_ok={39};traverse_inward={40};windowfavchanges_inbreach={41};breachlock_blocked={42};breachlock_released={43};pathfail={44};players_max={45};windowpass={46};release_predicate={47};release_invalid={48};release_timeout={49};breachlock_timeouts={50}" -f
     $Server, $Map, $verdict, $inWorldMin, $pingMin, $pingMean, $pingMax, $ping999, $pings.Count, $interrupted, $logMb, $logMbMin,
     $ally.Count, $clly.Count, $both.Count, $serverOnly.Count, $clientOnly.Count,
     $ghServer, $ghClient, [int](($ghServer -gt 0) -and ($ghServer -eq $ghClient)),
     $dogServer.Count, $dogClientOnly.Count, ($stallLive + $stallDead), $stallLive, $stallDead, $stallKeys.Count, $stallMaxHeld,
     $comErrors, $asserts, $crashes, $serverLog, $windowLoopEntities, $pathSpreadScript, $windowFlips, $traverseStalls, $window03Flips,
     $windowPlayerDz, $windowPlayerOk, $windowYawSnapped, $boardtearYawOk, $traverseInward, $windowFavChangesInBreach,
-    $breachLockBlocked, $breachLockReleased, $pathFail, $playersMax, $windowpass)
+    $breachLockBlocked, $breachLockReleased, $pathFail, $playersMax, $windowpass,
+    $releasePredicate, $releaseInvalid, $releaseTimeout, $breachlockTimeouts)
 Add-Content -LiteralPath (Join-Path $root 'audit-result.txt') -Value $result -Encoding UTF8
 Write-Output $result
 
