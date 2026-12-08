@@ -52,7 +52,8 @@ only the starting `centrifuge_zone` is enabled before power, so
 
 ## Probe (test-only, default off)
 
-`task8_force_monkeys N` in `mods/task8shots/maps/task8shots/_shots.gsc`:
+`task8_force_monkeys N` in
+`mods/task8shots/maps/task8shots/_monkeys.gsc` (cosmodrome-only file):
 
 1. polls the dvar and caps N at 9 (one pack; keeps the state dvar under the
    1023-character SetDvar limit);
@@ -76,6 +77,13 @@ only the starting `centrifuge_zone` is enabled before power, so
 
 The dvar defaults to 0; a normal run never enters the function body past the
 poll. No retail script, engine source or map file is changed.
+
+The probe is deliberately **not referenced from `_shots.gsc`**: a compile-time
+reference to `maps\_zombiemode_ai_monkey` in that always-loaded script made every
+non-cosmodrome map fail the server script compile on 2026-12-08 (Kino:
+`Could not find script 'maps/_zombiemode_ai_monkey'`, `inworld_min=0`). Load
+`_monkeys::task8_force_monkeys_watch` from a cosmodrome-only mod/zone hook when a
+monkey cell is needed.
 
 ## Results
 
