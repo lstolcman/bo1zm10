@@ -12,6 +12,7 @@
 #include <flame/flame_system.h>
 #include <bgame/bg_weapons_def.h>
 #include <game_sp/actor_sp_ext.h>
+#include "actor_zombie_exposed.h"
 
 void __cdecl AIFIELD_NULLSUB(actor_s *pSelf, const actor_fields_s *pField)
 {
@@ -91,7 +92,7 @@ const actor_fields_s aifields[92] =
   { "grenadeweapon", AFOFS(iGrenadeWeaponIndex), { 4 }, F_INT, ActorScr_SetWeapon, ActorScr_GetWeapon },
   { "grenadeammo", AFOFS(iGrenadeAmmo), { 4 }, F_INT, NULL, NULL },
   { "grenadethrowback", AFOFS(bThrowbackGrenades), { 4 }, F_INT, NULL, NULL },
-  { "favoriteenemy", AFOFS(pFavoriteEnemy), { 4 }, F_SENTIENTHANDLE, NULL, NULL },
+  { "favoriteenemy", AFOFS(pFavoriteEnemy), { 4 }, F_SENTIENTHANDLE, ActorScr_SetFavoriteEnemy, NULL },
   { "allowpain", AFOFS(allowPain), { 1 }, F_BYTE, NULL, NULL },
   { "allowdeath", AFOFS(allowDeath), { 1 }, F_BYTE, NULL, NULL },
   { "delayeddeath", AFOFS(delayedDeath), { 1 }, F_BYTE, NULL, NULL },
@@ -213,6 +214,23 @@ void __cdecl ActorScr_GetSpecies(actor_s *pSelf, const actor_fields_s *pField)
         __debugbreak();
     }
     Scr_AddConstString(*g_AISpeciesNames[pSelf->species], SCRIPTINSTANCE_SERVER);
+}
+
+// Task 79: the favoriteenemy field used to go through GScr_SetGenericField with a NULL
+// setter. While a humanoid zombie is in a window/barricade breach the retail find_flesh
+// pass must not replace the target the script is taking through the tear/traverse. The
+// engine-side gate is shared with Actor_FindPathToSpreadReachableEnemy_SP; bo1_breachlock
+// 0 keeps the exact old behaviour (the value is written through unchanged).
+void __cdecl ActorScr_SetFavoriteEnemy(actor_s *pSelf, const actor_fields_s *pField)
+{
+    if ( !pSelf && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\game\\actor_fields.cpp", 332, 0, "%s", "pSelf") )
+        __debugbreak();
+    gentity_s *ent = Scr_GetEntityAllowNull(0, SCRIPTINSTANCE_SERVER);
+    sentient_s *newFav = ent ? ent->sentient : NULL;
+    // The VM pops the script value after the setter returns, so a blocked write just
+    // discards it here; the current pFavoriteEnemy stays in place.
+    if ( Actor_BreachLock_FavoriteAllowed(pSelf, newFav) )
+        pSelf->pFavoriteEnemy.setSentient(newFav);
 }
 
 void __cdecl ActorScr_GetIsDog(actor_s *pSelf, const actor_fields_s *pField)

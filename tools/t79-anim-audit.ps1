@@ -87,12 +87,23 @@ $window03Flips = 0
 $lastWatchFav = @{}
 $windowFlipDetails = New-Object System.Collections.ArrayList
 $statusLines = New-Object System.Collections.ArrayList
+# Task 79 window acceptance evidence.
+$windowPlayerStates = New-Object System.Collections.ArrayList
+$yawSnaps = New-Object System.Collections.ArrayList
+$windowCmds = New-Object System.Collections.ArrayList
+$actorSnaps = New-Object System.Collections.ArrayList
+$breachLockBlocked = 0
+$breachLockReleased = 0
+$pathFail = 0
+$windowFavChangesInBreach = 0
+$lineNo = 0
 
 function Add-Count($map, [string]$key) {
     if ($map.ContainsKey($key)) { $map[$key]++ } else { $map[$key] = 1 }
 }
 
 foreach ($line in ($serverText -split "`n")) {
+    $lineNo++
     if ($line -match 'Could not load xanim "([^"]+)"') { Add-Count $missingX $Matches[1] }
     elseif ($line -match 'Could not load model "([^"]+)"') { Add-Count $missingM $Matches[1] }
     elseif ($line -match 'Could not load rawfile "([^"]+)"') { Add-Count $missingR $Matches[1] }
@@ -122,6 +133,9 @@ foreach ($line in ($serverText -split "`n")) {
             }
             [void]$windowEvents[$ee].Add([pscustomobject]@{ t = $et; n = $en })
         }
+        if ($en -match 'boardtear|window_attack') {
+            [void]$windowCmds.Add([pscustomobject]@{ e = $ee; n = $en; t = $et; idx = $lineNo })
+        }
     }
     if ($line -match 'bo1_pathspread: .*what=(\S+) src=(\d+)') {
         if ($Matches[1] -eq 'retarget' -and $Matches[2] -ne '3') { $pathSpreadScript++ }
@@ -141,7 +155,29 @@ foreach ($line in ($serverText -split "`n")) {
             $lastWatchFav[$we] = $wf
             if ($windowFlipDetails.Count -lt 20) { [void]$windowFlipDetails.Add($windowWatch) }
         }
+        # Task 79: a favourite change with first_node and attacking_spot set is a
+        # change while the zombie is in the window/breach state.
+        if ($windowWatch -match 'first=\(' -and $windowWatch -match 'spot=\(') { $windowFavChangesInBreach++ }
     }
+    # Task 79: the last valid window-player placement (dz within +-4, not reverted).
+    if ($line -match 'dvar set task8_windowplayer_state (.*)') {
+        [void]$windowPlayerStates.Add($Matches[1])
+    }
+    # Task 79: torso yaw evidence (bo1_yaw) and traverse origins (bo1_actorsnap).
+    if ($line -match 'bo1_yaw: e=(\d+) desired=([-0-9.]+) current=([-0-9.]+) delta=([-0-9.]+) notify=(\d+) snapped=(\d)') {
+        if ([int]$Matches[6] -eq 1) {
+            [void]$yawSnaps.Add([pscustomobject]@{ e = [int]$Matches[1]; desired = [double]$Matches[2]; idx = $lineNo })
+        }
+    }
+    if ($line -match 'bo1_actorsnap: e=(\d+) .*anim=(\S+) .*origin=([-0-9.]+),([-0-9.]+),([-0-9.]+)') {
+        [void]$actorSnaps.Add([pscustomobject]@{
+                e = [int]$Matches[1]; anim = $Matches[2]
+                x = [double]$Matches[3]; y = [double]$Matches[4]; z = [double]$Matches[5]; idx = $lineNo
+            })
+    }
+    if ($line -match 'bo1_breachlock: .*blocked=1') { $breachLockBlocked++ }
+    if ($line -match 'bo1_breachlock: .*release ') { $breachLockReleased++ }
+    if ($line -match "couldn't find path to goal") { $pathFail++ }
     if ($line -match '^map: ') { [void]$statusLines.Add($line); continue }
     if ($line -match '^\s*(\d+)\s+(-?\d+)\s+(CNCT|ZMBI|\d+)\s+(\d+)\s+(\S+)') {
         [void]$statusLines.Add($line)
@@ -192,6 +228,120 @@ $pingMin = if ($pings.Count) { ($pings | Measure-Object -Minimum).Minimum } else
 $pingMax = if ($pings.Count) { ($pings | Measure-Object -Maximum).Maximum } else { -1 }
 $pingMean = if ($pings.Count) { [math]::Round(($pings | Measure-Object -Average).Average, 1) } else { -1 }
 $ping999 = @($pings | Where-Object { $_ -eq 999 }).Count
+
+# Task 79: players_max = the largest complete status table (the 10-player gate).
+$playersMax = 0
+$inTable = $false; $sawDashes = $false; $tableRows = 0
+foreach ($raw in ($serverText -split "`n")) {
+    $ln = ($raw -replace "\^[0-9]", '').TrimEnd()
+    if ($ln -match '^map: ') {
+        if ($inTable -and $sawDashes -and $tableRows -gt $playersMax) { $playersMax = $tableRows }
+        $inTable = $true; $sawDashes = $false; $tableRows = 0
+        continue
+    }
+    if (-not $inTable) { continue }
+    if (-not $sawDashes) {
+        if ($ln -match '^--- ') { $sawDashes = $true }
+        continue
+    }
+    if ($ln.Trim() -eq '') {
+        if ($tableRows -gt $playersMax) { $playersMax = $tableRows }
+        $inTable = $false; $sawDashes = $false; $tableRows = 0
+        continue
+    }
+    if ($ln -match '^\s*(\d+)\s+(-?\d+)\s+(CNCT|ZMBI|\d+)\s+(\d+)\s+(\S+)') { $tableRows++ }
+}
+if ($inTable -and $sawDashes -and $tableRows -gt $playersMax) { $playersMax = $tableRows }
+
+# ---------------------------------------------------------------- window acceptance (Task 79)
+# The window/barricade PASS needs: a valid inside placement, the torso yaw snapped to
+# the window node yaw, boardtear/window_attack after that snap, traverse origins moving
+# inward, combat inside, and zero loop/flip/stall counters. Missing evidence is CHECK;
+# it is never a silent PASS. Old evidence roots have no windowplayer state -> CHECK.
+$windowPlayerPresent = $windowPlayerStates.Count -gt 0
+$windowPlayerText = if ($windowPlayerPresent) { [string]$windowPlayerStates[$windowPlayerStates.Count - 1] } else { '' }
+$windowPlayerDz = -999.0
+$windowPlayerOk = 0
+if ($windowPlayerPresent -and $windowPlayerText -match 'dz=([-0-9.eE+]+)') {
+    $windowPlayerDz = [double]$Matches[1]
+    if ($windowPlayerText -notmatch 'no_clear_inside|no window node|no exterior_goals|player_left|reverted' -and $windowPlayerDz -ge -4.0 -and $windowPlayerDz -le 4.0) {
+        $windowPlayerOk = 1
+    }
+}
+$windowNodeYaw = 0.0
+$windowNodeYawKnown = $false
+if ($windowPlayerOk -and $windowPlayerText -match 'yaw=([-0-9.eE+]+)') {
+    $windowNodeYaw = [double]$Matches[1]
+    $windowNodeYawKnown = $true
+}
+$windowYawSnapped = 0
+if ($windowNodeYawKnown) {
+    foreach ($ys in $yawSnaps) {
+        if ([math]::Abs($ys.desired - $windowNodeYaw) -le 1.0) { $windowYawSnapped = 1; break }
+    }
+}
+$boardtearYawOk = 0
+if ($windowYawSnapped) {
+    foreach ($wc in $windowCmds) {
+        $snap = @($yawSnaps | Where-Object {
+                $_.e -eq $wc.e -and $_.idx -lt $wc.idx -and [math]::Abs($_.desired - $windowNodeYaw) -le 1.0
+            })
+        if ($snap.Count -gt 0) { $boardtearYawOk = 1; break }
+    }
+}
+$insideX = $null; $insideY = $null; $nodeX = $null; $nodeY = $null
+if ($windowPlayerText -match 'point=\(([-0-9.eE+]+),\s*([-0-9.eE+]+)') {
+    $insideX = [double]$Matches[1]; $insideY = [double]$Matches[2]
+}
+elseif ($windowPlayerText -match 'actual=\(([-0-9.eE+]+),\s*([-0-9.eE+]+)') {
+    $insideX = [double]$Matches[1]; $insideY = [double]$Matches[2]
+}
+if ($windowPlayerText -match 'node=\(([-0-9.eE+]+),\s*([-0-9.eE+]+)') {
+    $nodeX = [double]$Matches[1]; $nodeY = [double]$Matches[2]
+}
+$traverseInward = 0
+if ($null -ne $insideX -and $null -ne $nodeX) {
+    $dx = $insideX - $nodeX; $dy = $insideY - $nodeY
+    $len = [math]::Sqrt($dx * $dx + $dy * $dy)
+    if ($len -gt 1.0) {
+        $ux = $dx / $len; $uy = $dy / $len
+        foreach ($g in @($actorSnaps | Where-Object { $_.anim -match 'traverse' } | Group-Object e)) {
+            $samples = @($g.Group | Sort-Object idx)
+            if ($samples.Count -lt 2) { continue }
+            $first = $samples[0]; $last = $samples[$samples.Count - 1]
+            $prog = ($last.x - $first.x) * $ux + ($last.y - $first.y) * $uy
+            if ($prog -gt 10.0) { $traverseInward = 1; break }
+        }
+    }
+}
+$combatInside = 0
+if ($null -ne $insideX) {
+    foreach ($g in @($actorSnaps | Group-Object e)) {
+        $samples = @($g.Group | Sort-Object idx)
+        $lastTraverseIdx = -1
+        foreach ($s in $samples) { if ($s.anim -match 'traverse') { $lastTraverseIdx = $s.idx } }
+        if ($lastTraverseIdx -lt 0) { continue }
+        foreach ($s in $samples) {
+            if ($s.idx -lt $lastTraverseIdx -or $s.anim -notmatch 'attack') { continue }
+            $ddx = $s.x - $insideX; $ddy = $s.y - $insideY
+            if ([math]::Sqrt($ddx * $ddx + $ddy * $ddy) -le 300.0) { $combatInside = 1; break }
+        }
+        if ($combatInside) { break }
+    }
+}
+$windowNegativeCount = $windowLoopEntities + $window03Flips + $traverseStalls + $pathSpreadScript + ($stallLive + $stallDead)
+if ($windowPlayerPresent -and -not $windowPlayerOk) {
+    $windowpass = 'FAIL'
+}
+elseif ($windowNegativeCount -gt 0) {
+    $windowpass = 'FAIL'
+}
+elseif ($windowPlayerOk -and $windowNodeYawKnown -and $windowYawSnapped -and $boardtearYawOk -and $traverseInward -and $combatInside) {
+    $windowpass = 'PASS'
+}
+else {
+    $windowpass = 'CHECK'
+}
 
 $missingClientX = @{}; $missingClientM = @{}; $missingClientR = @{}
 foreach ($cf in $clientFiles) {
@@ -278,6 +428,10 @@ if ($windowWatch) { [void]$sb.AppendLine("last_windowwatch=$windowWatch") }
 foreach ($d in $windowLoopDetails) { [void]$sb.AppendLine("  $d") }
 foreach ($d in $windowFlipDetails) { [void]$sb.AppendLine("  flip: $d") }
 [void]$sb.AppendLine('')
+[void]$sb.AppendLine('=== window acceptance (Task 79)')
+[void]$sb.AppendLine("windowpass=$windowpass windowplayer_dz=$windowPlayerDz windowplayer_ok=$windowPlayerOk windowyaw=$windowNodeYaw known=$([int]$windowNodeYawKnown) windowyaw_snapped=$windowYawSnapped boardtear_yaw_ok=$boardtearYawOk traverse_inward=$traverseInward combat_inside=$combatInside")
+[void]$sb.AppendLine("windowfavchanges_inbreach=$windowFavChangesInBreach breachlock_blocked=$breachLockBlocked breachlock_released=$breachLockReleased pathfail=$pathFail players_max=$playersMax")
+if ($windowPlayerText) { [void]$sb.AppendLine("last_windowplayer_state=$windowPlayerText") }
 [void]$sb.AppendLine('=== server-only missing names')
 foreach ($k in ($serverOnly | Sort-Object)) { [void]$sb.AppendLine("  $k") }
 [void]$sb.AppendLine('=== client-only missing names')
@@ -302,12 +456,14 @@ $harnessVerdict = if ($harnessResult -and $harnessResult -match 'verdict=([A-Z]+
 $logMbMin = if ($inWorldMin -gt 0) { [math]::Round($logMb / $inWorldMin, 2) } else { 0 }
 $verdict = if ($harnessVerdict -eq 'PASS' -or $harnessVerdict -eq 'FAIL') { $harnessVerdict } elseif ($comErrors -eq 0 -and $asserts -eq 0 -and $crashes -eq 0 -and $pings.Count -gt 0 -and ($ping999 -lt $pings.Count)) { 'PASS' } else { 'CHECK' }
 if ($traverseStalls -gt 0 -or $windowLoopEntities -gt 0 -or $pathSpreadScript -gt 0 -or $window03Flips -gt 0) { $verdict = 'CHECK' }
-$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35}" -f
+$result = ("AUDIT;server={0};map={1};verdict={2};inworld_min={3};players=10;ping_min={4};ping_mean={5};ping_max={6};ping_999={7};ping_rows={8};interrupted={9};log_mb={10};log_mb_min={11};missing_server={12};missing_client={13};missing_both={14};missing_server_only={15};missing_client_only={16};animtree_server={17};animtree_client={18};animtree_match={19};dog_server_missing={20};dog_client_only={21};animstalls={22};stall_live={23};stall_dead={24};stall_anim={25};stall_max_held={26};comerr={27};asserts={28};crashes={29};server_log={30};windowloops={31};pathspread_script={32};windowfavflips={33};traversestalls={34};windowfav03flips={35};windowplayer_dz={36};windowplayer_ok={37};windowyaw_snapped={38};boardtear_yaw_ok={39};traverse_inward={40};windowfavchanges_inbreach={41};breachlock_blocked={42};breachlock_released={43};pathfail={44};players_max={45};windowpass={46}" -f
     $Server, $Map, $verdict, $inWorldMin, $pingMin, $pingMean, $pingMax, $ping999, $pings.Count, $interrupted, $logMb, $logMbMin,
     $ally.Count, $clly.Count, $both.Count, $serverOnly.Count, $clientOnly.Count,
     $ghServer, $ghClient, [int](($ghServer -gt 0) -and ($ghServer -eq $ghClient)),
     $dogServer.Count, $dogClientOnly.Count, ($stallLive + $stallDead), $stallLive, $stallDead, $stallKeys.Count, $stallMaxHeld,
-    $comErrors, $asserts, $crashes, $serverLog, $windowLoopEntities, $pathSpreadScript, $windowFlips, $traverseStalls, $window03Flips)
+    $comErrors, $asserts, $crashes, $serverLog, $windowLoopEntities, $pathSpreadScript, $windowFlips, $traverseStalls, $window03Flips,
+    $windowPlayerDz, $windowPlayerOk, $windowYawSnapped, $boardtearYawOk, $traverseInward, $windowFavChangesInBreach,
+    $breachLockBlocked, $breachLockReleased, $pathFail, $playersMax, $windowpass)
 Add-Content -LiteralPath (Join-Path $root 'audit-result.txt') -Value $result -Encoding UTF8
 Write-Output $result
 

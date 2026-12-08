@@ -62,6 +62,7 @@
 #include <server_mp/sv_main_mp.h>
 #include <server_mp/sv_init_mp.h>
 #include <game/actor_script_cmd.h>
+#include <game/actor_zombie_exposed.h>
 #include <client_mp/cl_cgame_mp.h>
 #include "g_misc_mp.h"
 #include "g_combat_mp.h"
@@ -831,6 +832,14 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
         g_modPathFallbackDvar = _Dvar_RegisterInt("bo1_pathfallback", 1, 0, 1, 0,
             "Task 79: 0 = stock path failure; 1 (default) = per-actor path fallbacks and a hash-spread "
             "reachable target when the current favoriteenemy has no path (never the nearest only)");
+    // Task 79: the window/barricade breach lock. While a humanoid zombie is in the
+    // script-owned tear/traverse (and has not crossed) the retail find_flesh pass keeps
+    // its favoriteenemy. Per-zombie only; spawn placement and the goal write are
+    // untouched. 0 = exact old behaviour (A/B control).
+    static const dvar_t *g_modBreachLockDvar;
+    if (!g_modBreachLockDvar)
+        g_modBreachLockDvar = _Dvar_RegisterInt("bo1_breachlock", 1, 0, 1, 0,
+            "Task 79: 1 (default) = hold favoriteenemy through a window/barricade breach; 0 = stock (control)");
     { extern int g_modSentientCopy; g_modSentientCopy = zombiemode->current.enabled && g_maxActors > MAX_ACTORS_RETAIL ? (g_modSentientCopyDvar->current.integer ? g_modSentientCopyDvar->current.integer : svFast) : 0; }
     g_entNumBits = g_maxActors > MAX_ACTORS_RETAIL && g_modNetEnts->current.integer ? 11 : 10;
     g_entNumCscEnd = g_entNumBits > 10 && g_modNetEnts->current.integer >= 2 ? 0x500 : ENTNUM_CSC_END; // mod (L55): q_shared.h
@@ -841,6 +850,7 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     EntHandle::Init();
     G_SP_ResetAnimCommands();
     G_SP_ResetActorModels();
+    Actor_BreachLock_Reset();
     SentientHandle::Init();
     memset((unsigned __int8 *)&level, 0, sizeof(level));
     G_SP_ClearLevelBuiltinState();

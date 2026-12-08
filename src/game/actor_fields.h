@@ -28,6 +28,7 @@ struct actor_field_t // sizeof=0xC
 
 void __cdecl ActorScr_SetSpecies(actor_s *pSelf, const actor_fields_s *pField);
 void __cdecl ActorScr_GetSpecies(actor_s *pSelf, const actor_fields_s *pField);
+void __cdecl ActorScr_SetFavoriteEnemy(actor_s *pSelf, const actor_fields_s *pField);
 void __cdecl ActorScr_GetIsDog(actor_s *pSelf, const actor_fields_s *pField);
 void __cdecl ActorScr_Clamp_0_1(actor_s *pSelf, const actor_fields_s *pField);
 void __cdecl ActorScr_Clamp_0_Positive(actor_s *pSelf, const actor_fields_s *pField);

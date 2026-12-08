@@ -245,6 +245,10 @@ task8_t79_watch_start()
 	level thread task8_pathmove_watch();
 	level thread task8_pairplayers_watch();
 	level thread task8_windowplayer_watch();
+	// Task 79: the script find_flesh guard is opt-in. The engine breach lock
+	// (bo1_breachlock) now holds favoriteenemy in the breach, so the default run
+	// tests the engine alone. task8_fleshguard 0 (default) = off; set it to 1 on
+	// the server command line (or before the level starts) for the old A/B.
 	level thread task8_windowfindflesh_guard();
 	level thread task8_zdist_watch();
 }
@@ -1300,10 +1304,12 @@ task8_windowplayer_watch()
 	for ( i = 0; i < nodes.size; i++ )
 	{
 		node = nodes[i];
-		if ( !IsDefined( node ) || !IsDefined( node.trigger_location ) )
+		if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( node.trigger_location ) || !IsDefined( node.trigger_location.origin ) )
 			continue;
 		if ( !IsDefined( node.barrier_chunks ) )
 			continue;
+		if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+			return;
 		d = DistanceSquared( p.origin, node.trigger_location.origin );
 		if ( d < bestd )
 		{
@@ -1319,6 +1325,11 @@ task8_windowplayer_watch()
 	attackstr = "none";
 	if ( IsDefined( best.attacking_spot ) )
 		attackstr = "" + best.attacking_spot;
+	// Task 79 acceptance: the window node yaw goes in the state line so the audit can
+	// compare the engine's bo1_yaw desired yaw with the node the player was placed at.
+	yawstr = "none";
+	if ( IsDefined( best.angles ) )
+		yawstr = "" + best.angles[1];
 	// Starting-room centre: average of the ten task-54 spawn origins. The helper
 	// steps from the window trigger toward this point (not just away from the
 	// attacking spot), which avoids the window sill/ledge at y=317.
@@ -1340,18 +1351,22 @@ task8_windowplayer_watch()
 	orig = p.origin;
 	startdist = 48;
 	inside = undefined;
-	dest = undefined;
+	dest = orig;
 	actual = orig;
 	dz = 0;
 	ok = false;
 	for ( try = 0; try < 6; try++ )
 	{
 		inside = task8_window_inside_point( best, startdist, roomCenter );
-		if ( !IsDefined( inside ) )
+		if ( !IsDefined( inside ) || !IsDefined( inside.pos ) )
 			break;
 		dest = inside.pos;
 		p SetOrigin( dest );
 		wait 0.1;
+		// Task 79: a dropped player must not produce "undefined is not a field
+		// object" while the placement loop is running.
+		if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+			break;
 		actual = p.origin;
 		dz = actual[2] - inside.floor;
 		// A 16-unit step/ledge behind the boards is still inside the hut and
@@ -1368,20 +1383,27 @@ task8_windowplayer_watch()
 	if ( !ok )
 	{
 		lastfloor = -999;
-		if ( IsDefined( inside ) )
+		if ( IsDefined( inside ) && IsDefined( inside.floor ) )
 			lastfloor = inside.floor;
-		p SetOrigin( orig );
+		if ( IsDefined( p ) && IsDefined( p.origin ) )
+			p SetOrigin( orig );
 		SetDvar( "task8_windowplayer_state", "no_clear_inside t=" + GetTime()
 			+ " node=" + best.origin + " trigger=" + best.trigger_location.origin
-			+ " attack=" + attackstr + " room=" + roomCenter
+			+ " attack=" + attackstr + " room=" + roomCenter + " yaw=" + yawstr
 			+ " last=" + dest + " floor=" + lastfloor + " actual=" + actual
 			+ " dz=" + dz + " reverted" );
 		return;
 	}
-	p SetPlayerAngles( best.angles );
+	if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+	{
+		SetDvar( "task8_windowplayer_state", "player_left t=" + GetTime() + " yaw=" + yawstr );
+		return;
+	}
+	if ( IsDefined( best.angles ) )
+		p SetPlayerAngles( best.angles );
 	SetDvar( "task8_windowplayer_state", "t=" + GetTime() + " node=" + best.origin
 		+ " trigger=" + best.trigger_location.origin + " attack=" + attackstr
-		+ " room=" + roomCenter + " point=" + dest + " floor=" + inside.floor
+		+ " room=" + roomCenter + " yaw=" + yawstr + " point=" + dest + " floor=" + inside.floor
 		+ " step=" + inside.dist + " actual=" + actual + " dz=" + dz
 		+ " dist=" + sqrt( bestd ) );
 	level thread task8_windowwatch( p, best );
@@ -1398,6 +1420,11 @@ task8_windowplayer_watch()
 task8_windowfindflesh_guard()
 {
 	level endon( "end_game" );
+	// Task 79: opt-in only. The engine breach lock (bo1_breachlock) now holds the
+	// favoriteenemy through the tear/traverse, so the default run must exercise the
+	// engine alone. task8_fleshguard 1 re-enables the old script-side guard for A/B.
+	while ( GetDvarInt( "task8_fleshguard" ) <= 0 )
+		wait 0.5;
 	while ( 1 )
 	{
 		ais = GetAIArray();
@@ -1408,13 +1435,15 @@ task8_windowfindflesh_guard()
 				ai = ais[i];
 				if ( !IsDefined( ai ) || !IsDefined( ai.origin ) )
 					continue;
-				windowstate = IsDefined( ai.first_node ) && IsDefined( ai.attacking_spot );
+				windowstate = IsDefined( ai.first_node ) && IsDefined( ai.first_node.origin ) && IsDefined( ai.attacking_spot );
 				if ( windowstate && !IsDefined( ai.task8_findflesh_stopped ) )
 				{
 					// Let the first find_flesh pass set favoriteenemy/goal, then stop
 					// the re-acquisition loop. The zombie_pathing child keeps the
 					// current target and drives the traversal.
 					wait 0.5;
+					if ( !IsDefined( ai ) || !IsDefined( ai.origin ) )
+						continue;
 					ai notify( "stop_find_flesh" );
 					ai.task8_findflesh_stopped = GetTime();
 					SetDvar( "task8_windowguard", "t=" + GetTime() + " e=" + ai GetEntityNumber()
@@ -1428,6 +1457,8 @@ task8_windowfindflesh_guard()
 						away = task8_hdist( ai.origin, ai.first_node.origin ) > 200.0;
 					if ( away || GetTime() - ai.task8_findflesh_stopped > 6000 )
 					{
+						if ( !IsDefined( ai ) || !IsDefined( ai.origin ) )
+							continue;
 						ai thread maps\_zombiemode_spawner::find_flesh();
 						ai.task8_findflesh_stopped = undefined;
 						SetDvar( "task8_windowguard", "t=" + GetTime() + " e=" + ai GetEntityNumber()
@@ -1442,6 +1473,11 @@ task8_windowfindflesh_guard()
 
 task8_windowwatch( p, node )
 {
+	if ( !IsDefined( node ) || !IsDefined( node.origin ) )
+	{
+		SetDvar( "task8_windowwatch", "no node t=" + GetTime() );
+		return;
+	}
 	SetDvar( "task8_windowwatch", "start node=" + node.origin + " t=" + GetTime() );
 	while ( 1 )
 	{
@@ -1453,10 +1489,12 @@ task8_windowwatch( p, node )
 				ai = ais[i];
 				if ( !IsDefined( ai ) || !IsDefined( ai.origin ) )
 					continue;
+				if ( !IsDefined( node ) || !IsDefined( node.origin ) )
+					return;
 				if ( DistanceSquared( ai.origin, node.origin ) > 400 * 400 )
 					continue;
 				fav = ai.favoriteenemy;
-				if ( !IsDefined( fav ) )
+				if ( !IsDefined( fav ) || !IsDefined( fav.origin ) )
 					continue;
 				if ( !IsDefined( ai.task8_lastfav ) || ai.task8_lastfav != fav )
 				{
@@ -1642,6 +1680,12 @@ task8_spawn()
 		// BulletTrace up in 64-unit steps; log every solid surface. The top floor
 		// of the central building is the dry spawn candidate if the struct itself
 		// is below the swamp water surface.
+		//
+		// Task 79 (2026-12-08): the full profile plus the info_player_* dump is
+		// data-dependent and exceeded the engine's 1024-byte va() buffer on Nacht
+		// ("Com_ERROR: Attempted to overrun string in call to va()", ERR_DROP at
+		// t=0). Keep the compact origin/water summary always; the heavy dump is
+		// opt-in with "+set task8_spawnprobe_detail 1" on the server command line.
 		probe = "spawnprobe t=" + GetTime() + " n=" + nstruct;
 		i = 0;
 		while ( i < nstruct )
@@ -1650,59 +1694,68 @@ task8_spawn()
 			probe = probe + " | s" + i + " o=" + o
 				+ " wh=" + GetWaterHeight( o )
 				+ " whf=" + GetWaterHeight( ( o[0], o[1], -528.875 ) );
-			z = -700;
-			k = 0;
-			while ( k < 24 )
-			{
-				t = BulletTrace( ( o[0], o[1], z ), ( o[0], o[1], z + 64 ), false, undefined );
-				if ( t["fraction"] < 1.0 )
-				{
-					hitent = t["entity"];
-					hitname = "?";
-					if ( IsDefined( hitent ) )
-						hitname = hitent.classname + "/" + hitent.targetname;
-					probe = probe + " h" + k + "=" + t["position"][2] + "(" + hitname + ")";
-					z = t["position"][2] + 1;
-				}
-				else
-				{
-					z = z + 64;
-				}
-				k = k + 1;
-			}
 			i = i + 1;
 		}
-		ips = getentarray( "info_player_start", "classname" );
-		if ( IsDefined( ips ) )
+		if ( GetDvarInt( "task8_spawnprobe_detail" ) != 0 )
 		{
-			probe = probe + " | ips=" + ips.size;
 			i = 0;
-			while ( i < ips.size )
+			while ( i < nstruct )
 			{
-				probe = probe + " ip" + i + "=" + ips[i].origin;
+				o = structs[i].origin;
+				z = -700;
+				k = 0;
+				while ( k < 24 )
+				{
+					t = BulletTrace( ( o[0], o[1], z ), ( o[0], o[1], z + 64 ), false, undefined );
+					if ( t["fraction"] < 1.0 )
+					{
+						hitent = t["entity"];
+						hitname = "?";
+						if ( IsDefined( hitent ) )
+							hitname = hitent.classname + "/" + hitent.targetname;
+						probe = probe + " s" + i + "h" + k + "=" + t["position"][2] + "(" + hitname + ")";
+						z = t["position"][2] + 1;
+					}
+					else
+					{
+						z = z + 64;
+					}
+					k = k + 1;
+				}
 				i = i + 1;
 			}
-		}
-		ipd = getentarray( "info_player_deathmatch", "classname" );
-		if ( IsDefined( ipd ) )
-		{
-			probe = probe + " | ipd=" + ipd.size;
-			i = 0;
-			while ( i < ipd.size )
+			ips = getentarray( "info_player_start", "classname" );
+			if ( IsDefined( ips ) )
 			{
-				probe = probe + " ipd" + i + "=" + ipd[i].origin;
-				i = i + 1;
+				probe = probe + " | ips=" + ips.size;
+				i = 0;
+				while ( i < ips.size )
+				{
+					probe = probe + " ip" + i + "=" + ips[i].origin;
+					i = i + 1;
+				}
 			}
-		}
-		prp = getentarray( "player_respawn_point", "targetname" );
-		if ( IsDefined( prp ) )
-		{
-			probe = probe + " | prp=" + prp.size;
-			i = 0;
-			while ( i < prp.size )
+			ipd = getentarray( "info_player_deathmatch", "classname" );
+			if ( IsDefined( ipd ) )
 			{
-				probe = probe + " r" + i + "=" + prp[i].origin + " t=" + prp[i].target;
-				i = i + 1;
+				probe = probe + " | ipd=" + ipd.size;
+				i = 0;
+				while ( i < ipd.size )
+				{
+					probe = probe + " ipd" + i + "=" + ipd[i].origin;
+					i = i + 1;
+				}
+			}
+			prp = getentarray( "player_respawn_point", "targetname" );
+			if ( IsDefined( prp ) )
+			{
+				probe = probe + " | prp=" + prp.size;
+				i = 0;
+				while ( i < prp.size )
+				{
+					probe = probe + " r" + i + "=" + prp[i].origin + " t=" + prp[i].target;
+					i = i + 1;
+				}
 			}
 		}
 		SetDvar( "task8_spawnprobe", probe );

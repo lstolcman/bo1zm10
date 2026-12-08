@@ -67,6 +67,15 @@
   (ServerSlots = Players + 1) and requires at least one bo1_deadactor line for a
   PASS. 0 = never (normal soak).
 
+.PARAMETER DropClientAtSec / DropClientN / AllowClientDrop
+  Task 79 client-drop option: at this in-world second type "disconnect" into
+  client DropClientN's real console (default 2; the same SendInput/console path
+  as /god, never bo1_clientCommands). 0 = off. The client process may stay at
+  the menu; the server drops it. With -AllowClientDrop the intentional
+  (Players-1)-player final status is accepted and dropped_client=N is written to
+  the RESULT line; without the switch the verdict logic is unchanged and a drop
+  is a failure.
+
 .PARAMETER ShotClient
   Task 74 screenshot option: 0 = capture every headed client window, N = only
   client N. Used only when KillAtSec > 0.
@@ -98,6 +107,13 @@ param(
     [ValidateRange(1, 16)][int]$Players = 10,
     [int]$ServerSlots = 0,
     [ValidateRange(0, 36000)][int]$KillAtSec = 0,
+    # Task 79: intentional client drop. At this in-world second type "disconnect"
+    # into DropClientN's real console (same focus/console path as /god). 0 = off.
+    # AllowClientDrop accepts the intentional 9-player final state and records
+    # dropped_client in the RESULT line; without it the run fails as before.
+    [ValidateRange(0, 36000)][int]$DropClientAtSec = 0,
+    [ValidateRange(1, 16)][int]$DropClientN = 2,
+    [switch]$AllowClientDrop,
     [ValidateRange(0, 16)][int]$ShotClient = 1,
     [ValidateRange(2, 60)][int]$ShotEverySec = 5,
     [ValidateRange(0, 120)][int]$ShotCount = 18,
@@ -887,6 +903,32 @@ function Save-ClientShot($c, [string]$path) {
     return $ok
 }
 
+# Task 79: type one console command into a headed client's real console. Reuses the
+# Invoke-God focus/SendInput path; never bo1_clientCommands/bo1_testclient_*.
+function Invoke-ClientConsoleLine($c, [string]$text) {
+    $h = Get-ClientWindow $c
+    if ($h -eq [IntPtr]::Zero) {
+        Write-ClientLog $c.n "console: no CoDBlackOps window"
+        return $false
+    }
+    if (-not [HeadedWin]::Focus($h)) {
+        Write-ClientLog $c.n ("console: focus failed, fg=0x{0:X}" -f [HeadedWin]::Foreground().ToInt64())
+        return $false
+    }
+    Start-Sleep -Milliseconds 250
+    if (-not [HeadedWin]::IsForeground($h)) {
+        Write-ClientLog $c.n "console: window lost foreground before the console key"
+        return $false
+    }
+    [HeadedWin]::ConsoleKey()
+    Start-Sleep -Milliseconds 450
+    [HeadedWin]::TypeAscii($text)
+    Start-Sleep -Milliseconds 120
+    [HeadedWin]::Enter()
+    Write-ClientLog $c.n ("console: typed " + $text)
+    return $true
+}
+
 function Invoke-God($c) {
     $c.godAttempts++
     $h = Get-ClientWindow $c
@@ -1340,6 +1382,8 @@ function Invoke-HeadedRun([string]$map) {
         $lastSample = $inWorldStart
         $sampleIndex = 0
         $killDone = $false
+        $dropDone = $false
+        $droppedClient = 0
         $shotsTaken = 0
         $shotDir = Join-Path $logDir 'shots'
         if ($KillAtSec -gt 0 -and $ShotCount -gt 0) {
@@ -1395,6 +1439,39 @@ function Invoke-HeadedRun([string]$map) {
                     if ($fatal) { break }
                 }
             }
+            if ($DropClientAtSec -gt 0 -and -not $dropDone -and $elapsed -ge $DropClientAtSec) {
+                $dropDone = $true
+                Write-RunLog ("drop switch at t={0:N0}s: type disconnect into client {1}" -f $elapsed, $DropClientN)
+                if (-not $script:clients.ContainsKey($DropClientN)) {
+                    $fatal = ("DropClientN {0} has no client" -f $DropClientN)
+                }
+                elseif ($script:clients[$DropClientN].proc.HasExited) {
+                    $fatal = ("drop client {0} already exited" -f $DropClientN)
+                }
+                else {
+                    $dc = $script:clients[$DropClientN]
+                    $ds = $null
+                    for ($attempt = 1; $attempt -le 3 -and $droppedClient -eq 0; ++$attempt) {
+                        Write-RunLog ("drop attempt {0}/3: client {1}" -f $attempt, $DropClientN)
+                        if (-not (Invoke-ClientConsoleLine $dc 'disconnect')) {
+                            Start-Sleep -Seconds 1
+                            continue
+                        }
+                        Start-Sleep -Seconds 2
+                        [void](Pump-ServerText)
+                        $ds = Request-Status 10
+                        if ($ds -and $ds.players -le ($Players - 1)) { $droppedClient = $DropClientN }
+                    }
+                    if ($droppedClient -gt 0) {
+                        Write-RunLog ("drop verified: client {0} left the server, status players={1}" -f
+                            $DropClientN, $(if ($ds) { $ds.players } else { -1 }))
+                    }
+                    else {
+                        $fatal = ("client {0} did not disconnect after 3 console attempts" -f $DropClientN)
+                    }
+                }
+                if ($fatal) { break }
+            }
             foreach ($k in @($script:clients.Keys)) {
                 Update-ClientState $script:clients[$k]
                 if ($script:clients[$k].crashed) {
@@ -1445,23 +1522,28 @@ function Invoke-HeadedRun([string]$map) {
         }
 
         # ---- final evidence
+        $expectedPlayers = $Players
+        if ($droppedClient -gt 0 -and $AllowClientDrop) { $expectedPlayers = $Players - 1 }
+        if (-not $fatal -and $DropClientAtSec -gt 0 -and $AllowClientDrop -and $droppedClient -le 0) {
+            $fatal = 'AllowClientDrop requested but no client drop was verified'
+        }
         if (-not $fatal -or (Get-ServerAlive)) {
             $finalStatus = Request-Status 15
             # The server can be in a multi-second hitch at the end; Request-Status may then
             # see a partial status table (task 73 run 2: 4 rows while the log's last table
             # had all 10). Fall back to the last complete table in the log tail; a real drop
             # still shows fewer players there.
-            if (-not $finalStatus -or $finalStatus.players -lt $Players) {
+            if (-not $finalStatus -or $finalStatus.players -lt $expectedPlayers) {
                 $tailStatus = Get-StatusBlock (Read-Tail $script:serverLog 1048576)
-                if ($tailStatus -and $tailStatus.players -ge $Players) {
+                if ($tailStatus -and $tailStatus.players -ge $expectedPlayers) {
                     Write-RunLog ("final status fallback: Request-Status saw {0} players; log tail has {1}" -f
                         $(if ($finalStatus) { $finalStatus.players } else { -1 }), $tailStatus.players)
                     $finalStatus = $tailStatus
                 }
             }
             if (-not $finalStatus) { if (-not $fatal) { $fatal = 'final status did not answer' } }
-            elseif (-not $fatal -and $finalStatus.players -lt $Players) {
-                $fatal = ("final status has {0} players, expected {1}" -f $finalStatus.players, $Players)
+            elseif (-not $fatal -and $finalStatus.players -lt $expectedPlayers) {
+                $fatal = ("final status has {0} players, expected {1}" -f $finalStatus.players, $expectedPlayers)
             }
         }
         $rssEnd = Get-ServerRssMb
@@ -1542,6 +1624,11 @@ function Invoke-HeadedRun([string]$map) {
         server_exit = $(if ($null -eq $script:serverExitCode) { 'n/a' } else { $script:serverExitCode })
         error = ($fatal -replace ';', ','); utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         logdir = $logDir; runroot = $script:clientRunBase; server_log = $script:serverLog
+    }
+    if ($droppedClient -gt 0) {
+        $result['dropped_client'] = $droppedClient
+        $result['allow_client_drop'] = [int][bool]$AllowClientDrop
+        $result['expected_players'] = $expectedPlayers
     }
     $line = 'RESULT;' + (($result.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ';')
     Add-Content -LiteralPath $ResultFile -Value $line -Encoding ASCII

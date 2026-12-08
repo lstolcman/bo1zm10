@@ -53,3 +53,13 @@ void Actor_MoveAlongPathWithTeam_SP(actor_s *self, bool run, bool useInterval, b
 void Actor_PostThink_SP(actor_s *self); // SP 0x0065a350
 void Actor_UpdateGoalPos_SP(actor_s *self); // SP 0x0040aaa0
 void Actor_FindPathToGoalDirect_SP(actor_s *self); // SP 0x005fc8b0
+
+// Task 79: window/barricade breach lock (favoriteenemy only). While a humanoid
+// zombie is in the script-owned window tear/traverse (and has not crossed) the
+// retail find_flesh pass must not replace its target. The same predicate is used
+// by the script field setter (actor_fields.cpp) and the path-spread fallback.
+// bo1_breachlock 0 = exact old behaviour (A/B control).
+bool Actor_InBreach_SP(actor_s *self);
+bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav);
+void Actor_BreachLock_Tick(actor_s *self);
+void Actor_BreachLock_Reset();

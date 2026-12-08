@@ -3781,6 +3781,211 @@ static bool Actor_FindPathToGoalDirectInternal_SP(actor_s *self)
 // starts at a per-entity hash, so the population splits over the reachable players
 // instead of every zombie taking the nearest one. It never moves a zombie to a player
 // it cannot path to, and it never changes spawn placement.
+// ---------------------------------------------------------------------------
+// Task 79: window/barricade breach lock (favoriteenemy only).
+//
+// Owner rule: while a zombie is in a breach (window tear/traverse) and has NOT
+// crossed, keep favoriteenemy and do not change the goal. Once crossed, the zombie
+// may re-route if the current target has no path. This is per-zombie only: never a
+// global retarget, never grouping/zone filtering.
+//
+// This first phase locks the SCRIPT FIELD only (the favoriteenemy setter). The
+// goal-write lock is a later, evidence-driven extension.
+//
+// The actor_s layout is not touched (the offsets above depend on it); the small
+// side table is keyed by entity number. The predicate is the same window/scripted
+// anim test the spread fallback already uses. A breach is any of:
+//   * a script-owned goal (AI_GOAL_SRC_SCRIPT_GOAL/ENTITY_GOAL/FRIENDLY_CHAIN),
+//   * the specific/custom anim script,
+//   * safeToChangeScript == 0,
+//   * the AIS_SCRIPTEDANIM/AIS_CUSTOMANIM/AIS_NEGOTIATION scripted state.
+// A normal enemy-goal zombie merely walking to a barricade has none of these and is
+// never locked. A ~10 s safety release stops a broken script from freezing an actor
+// forever; the lock is not re-acquired until the script hands the actor back.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+struct BreachLockSideState
+{
+    int locked;            // 1 while the breach holds the current favourite
+    int released;          // 1 after the safety timeout, until the predicate clears
+    int startTime;         // level.time when the lock was acquired
+    int lastBlockLogTime;  // rate limit so one actor cannot flood the log
+    int favEntNum;         // entity number recorded during the lock, -1 = none yet
+};
+BreachLockSideState s_breachLock[MAX_GENTITIES_SV];
+
+static const char *Actor_BreachPhase_SP(const actor_s *self)
+{
+    if ( self->pAnimScriptFunc == &self->AnimScriptSpecific )
+        return "specific";
+    if ( !self->safeToChangeScript )
+        return "unsafe";
+    switch ( self->eState[self->stateLevel] )
+    {
+        case AIS_SCRIPTEDANIM:
+            return "scripted";
+        case AIS_CUSTOMANIM:
+            return "custom";
+        case AIS_NEGOTIATION:
+            return "negotiation";
+        default:
+            return "script_goal";
+    }
+}
+} // namespace
+
+// True while the actor is owned by the window/barricade script and has not been
+// handed back. This mirrors the existing spread-fallback skip: a script goal, the
+// specific anim script, safeToChangeScript == 0, or a scripted/custom/negotiation
+// anim state is a breach. A normal enemy-goal zombie walking to a barricade has
+// none of these and is never locked.
+bool Actor_InBreach_SP(actor_s *self)
+{
+    if ( !self || !self->ent )
+        return false;
+    if ( self->species != AI_SPECIES_ZOMBIE )
+        return false;
+    if ( self->codeGoalSrc != AI_GOAL_SRC_ENEMY )
+        return true;
+    if ( self->pAnimScriptFunc == &self->AnimScriptSpecific )
+        return true;
+    if ( !self->safeToChangeScript )
+        return true;
+    const ai_state_t state = self->eState[self->stateLevel];
+    return state == AIS_SCRIPTEDANIM || state == AIS_CUSTOMANIM || state == AIS_NEGOTIATION;
+}
+
+void Actor_BreachLock_Reset()
+{
+    memset(s_breachLock, 0, sizeof(s_breachLock));
+    for ( int i = 0; i < MAX_GENTITIES_SV; ++i )
+        s_breachLock[i].favEntNum = -1;
+}
+
+// Clear a held lock. Called when the script hands the actor back or the safety
+// timeout fires. The reason is part of the audit evidence.
+static void Actor_BreachLock_End(int entNum, BreachLockSideState *st, const char *reason)
+{
+    if ( !st->locked )
+        return;
+    st->locked = 0;
+    st->favEntNum = -1;
+    Com_Printf(16, "bo1_breachlock: e=%d release reason=%s\n", entNum, reason);
+}
+
+// Called from the actor think: release as soon as the script hands the actor back,
+// even if no script write follows. Keeps a stale lock from surviving a re-entry.
+void Actor_BreachLock_Tick(actor_s *self)
+{
+    if ( !self || !self->ent )
+        return;
+    if ( Dvar_GetInt("bo1_breachlock") <= 0 )
+        return;
+    if ( self->species != AI_SPECIES_ZOMBIE )
+        return;
+    const int entNum = self->ent->s.number;
+    if ( entNum < 0 || entNum >= MAX_GENTITIES_SV )
+        return;
+    BreachLockSideState *st = &s_breachLock[entNum];
+    if ( st->locked && !Actor_InBreach_SP(self) )
+    {
+        Actor_BreachLock_End(entNum, st, "predicate_end");
+        st->released = 0;
+    }
+}
+
+// The recorded favourite is usable only while it is a live, connected player.
+// A freed sentient slot, a dead player, a disconnect and entity-number reuse all
+// make it invalid, so the lock must release instead of freezing a stale target.
+static bool Actor_BreachFavValid(actor_s *self, int *favEntNum)
+{
+    *favEntNum = -1;
+    const unsigned int number = self->pFavoriteEnemy.number;
+    if ( !number || number > (unsigned int)MAX_SENTIENTS_CAP )
+        return false;
+    sentient_s *fav = &g_sentients[number - 1];
+    if ( !fav->inuse || !fav->ent || !fav->ent->r.inuse )
+        return false;
+    gentity_s *ent = fav->ent;
+    if ( ent->health <= 0 )
+        return false;
+    if ( !ent->client || ent->client->sess.connected != CON_CONNECTED )
+        return false;
+    *favEntNum = ent->s.number;
+    return true;
+}
+
+bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav)
+{
+    if ( !self || !self->ent )
+        return true;
+    if ( Dvar_GetInt("bo1_breachlock") <= 0 )
+        return true;
+    if ( self->species != AI_SPECIES_ZOMBIE )
+        return true;
+    const int entNum = self->ent->s.number;
+    if ( entNum < 0 || entNum >= MAX_GENTITIES_SV )
+        return true;
+    BreachLockSideState *st = &s_breachLock[entNum];
+
+    if ( !Actor_InBreach_SP(self) )
+    {
+        Actor_BreachLock_End(entNum, st, "predicate_end");
+        st->released = 0;
+        return true;
+    }
+
+    if ( !st->locked )
+    {
+        // The safety release stays in force until the script hands the actor back,
+        // so a broken script cannot re-lock the actor every 10 s forever.
+        if ( st->released )
+            return true;
+        st->locked = 1;
+        st->startTime = level.time;
+        st->lastBlockLogTime = 0;
+        int favNum = -1;
+        st->favEntNum = Actor_BreachFavValid(self, &favNum) ? favNum : -1;
+    }
+
+    if ( level.time - st->startTime >= 10000 )
+    {
+        Actor_BreachLock_End(entNum, st, "timeout");
+        st->released = 1;
+        return true;
+    }
+
+    int curNum = -1;
+    const bool curValid = Actor_BreachFavValid(self, &curNum);
+    const int newNum = (newFav && newFav->ent) ? newFav->ent->s.number : -1;
+
+    // Undefined/dead/disconnected target, or a different entity number than the
+    // one recorded for this lock: release and let the script write the new target.
+    // The next call re-locks the fresh target (the edge case the owner added).
+    if ( !curValid || (curNum >= 0 && st->favEntNum >= 0 && curNum != st->favEntNum) )
+    {
+        st->locked = 0;
+        st->released = 0;
+        st->favEntNum = newNum;
+        Com_Printf(16, "bo1_breachlock: e=%d release reason=fav_invalid old=%d new=%d\n",
+            entNum, curNum, newNum);
+        return true;
+    }
+
+    if ( newNum == curNum )
+        return true;
+
+    if ( level.time - st->lastBlockLogTime >= 2000 )
+    {
+        st->lastBlockLogTime = level.time;
+        Com_Printf(16, "bo1_breachlock: e=%d phase=%s old=%d new=%d blocked=1\n",
+            entNum, Actor_BreachPhase_SP(self), curNum, newNum);
+    }
+    return false;
+}
+
 // Task 79: log the spread fallback when bo1_pathdebug is on. The Shi No Numa window
 // loop was not a path-node failure: the window/boardtear script owns a SCRIPT goal and
 // the fallback retargeted the actor to a reachable player, so the tear/attack anims
@@ -3834,6 +4039,14 @@ static bool Actor_FindPathToSpreadReachableEnemy_SP(actor_s *self)
         PathSpreadLog(self, "skip_script_anim", -1, -1, nullptr);
         return false;
     }
+    // Task 79: the breach lock uses the same predicate as the script-field setter.
+    // This catches the AIS_SCRIPTEDANIM/CUSTOMANIM/NEGOTIATION state too, so the
+    // engine fallback can never bypass a held favourite.
+    if ( Actor_InBreach_SP(self) )
+    {
+        PathSpreadLog(self, "skip_breachlock", -1, -1, nullptr);
+        return false;
+    }
     sentient_s *enemies[16];
     int enemyCount = 0;
     for ( int i = 0; i < level.maxclients && enemyCount < 16; ++i )
@@ -3875,6 +4088,9 @@ static bool Actor_FindPathToSpreadReachableEnemy_SP(actor_s *self)
 // zombies: Actor_FindPathToGoalDirect (SP 0x005fc8b0)
 void Actor_FindPathToGoalDirect_SP(actor_s *self)
 {
+    // Task 79: drop the breach favourite lock as soon as the script hands the
+    // actor back, even when no favourite write follows.
+    Actor_BreachLock_Tick(self);
     if ( !Actor_HasPath(self) && level.time < self->pathWaitTime )
     {
         Actor_ClearPileUp(self);
