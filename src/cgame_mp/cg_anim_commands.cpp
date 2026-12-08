@@ -38,13 +38,19 @@ namespace
         ANIMCMD_DROP_INDEX_RANGE,   // anim index outside the tree
         ANIMCMD_DROP_COUNT
     };
+    // Task 79: ResolveAnimHash used to return 0 both for "not found" and for the tree's root
+    // node (index 0). The server's ClearAnim(%root) command is the only root clear the actor
+    // scripts issue, so every one of those was counted unresolved and skipped on the client
+    // (the only named unresolved hash on the Phase 2 cells is FNV-1a("root")). Keep a distinct
+    // sentinel so index 0 can be applied.
+    constexpr unsigned int kAnimHashNotFound = 0xFFFFFFFFu;
     struct SnapshotCommands
     {
         const snapshot_s *snapshot;
         int count;
-        AnimCommand commands[1024];
-        unsigned int hashes[1024];
-        bool done[1024];
+        AnimCommand commands[2048];
+        unsigned int hashes[2048];
+        bool done[2048];
     };
     struct ClientCommands
     {
@@ -53,6 +59,11 @@ namespace
         unsigned int ringHashes[4096];
         ParsedCommands parsed[32];
         SnapshotCommands snapshots[2];
+        // Task 79: every command parsed since the last frame's replay. The two snapshot batches
+        // above serve the actor entity-reset rebuild; the frame replay drains this list so an
+        // intermediate snapshot's commands (parsed but whose batch slot was overwritten) are not
+        // lost before they are applied.
+        SnapshotCommands pending;
         int lastTime;
         // Task 47: the replay watermark per entity (networked entity number). The old global
         // watermark dropped a command this client had not applied for that entity whenever another
@@ -68,12 +79,26 @@ namespace
         int replayCount;
         int lastLogTime;
         int lastDropLogTime;
+        // Task 79: the parse-ring index one past the last command copied into a snapshot batch.
+        // CL_SP_GetAnimCommands used to copy only the commands parsed from the snapshot being read;
+        // commands parsed from intermediate snapshots (the client runs at 12 fps and the server
+        // sends more snapshots per frame) were never copied into any batch and never applied, even
+        // though the server had already stopped re-sending them after the ack. That lost a newer
+        // sprint/walk group while an older attack had been applied (Moon/Temple).
+        unsigned int ringRead;
         // Task 47: an actor command dropped as out_of_order, waiting for any later applied command.
         struct Loss { int ent; int cmdTime; int dropTime; } losses[32];
         // Task 47: why commands were not applied (see AnimCmdDropReason) and how many lines of each
         // were logged. Counted always (trivial), printed with bo1_animcmd_debug.
         int drops[ANIMCMD_DROP_COUNT];
         int dropLogs[ANIMCMD_DROP_COUNT];
+        // Task 79: the last applied positive-weight pose command per entity (type 3/4/5). A
+        // finished one-shot leaf is only a legitimate held end pose while this command's own
+        // node is the visible leaf; a newer walk/sprint command that did not take over the
+        // weighted tree must not suppress the stall report (Moon/Temple stale attack pose).
+        unsigned int lastPoseAnim[MAX_CL_ENTNUM];
+        int lastPoseTime[MAX_CL_ENTNUM];
+        bool lastPoseValid[MAX_CL_ENTNUM];
     };
     ClientCommands clients[MAX_LOCAL_CLIENTS];
     const dvar_s *cg_defensive_anim_delay;
@@ -141,9 +166,32 @@ namespace
             command.startTime, client.lastTime);
     }
 
+    // Task 79: coarse animation family of a pose command's node name. The stall guard only
+    // compares families, so an older attack variant left by a rebuild is not reported as a
+    // move/attack stalemate, while a newer walk/sprint that never replaced the attack is.
+    int AnimPoseCategory(const char *name)
+    {
+        if (!name || !name[0])
+            return 0;
+        if (strstr(name, "attack"))
+            return 1;
+        if (strstr(name, "sprint") || strstr(name, "walk") || strstr(name, "run")
+            || strstr(name, "traverse") || !strcmp(name, "combatrun"))
+            return 2;
+        if (strstr(name, "idle"))
+            return 3;
+        if (strstr(name, "death"))
+            return 4;
+        return 5;
+    }
+
     // Task 47: sum of weight * time over the tree's weighted leaves; a playing animation changes it
     // every frame, a frozen pose repeats it bit-exactly. finished = every weighted leaf is at the
     // end of its clip (a one-shot holding its last frame, e.g. a door pound, is not a stall).
+    // Task 79: the weight is the leaf's share of the final pose (G_SP_MeasureEffectiveWeight), not
+    // its own XAnimGetWeight. The generic_human tree keeps inactive branches (exposed_modern) at
+    // goal weight 0 whose idle leaves still read their own weight 1 and time 0; those leaves are
+    // not on screen, never advance, and used to defeat `finished` for a finished attack hold.
     float AnimStallSignature(const XAnimTree_s *tree, bool *weighted, bool *finished)
     {
         const XAnim_s *anims = XAnimGetAnims(tree);
@@ -155,8 +203,10 @@ namespace
         {
             if (XAnimGetNumChildren(anims, anim))
                 continue;
-            const float weight = (float)XAnimGetWeight(tree, anim);
-            if (weight <= 0.0f)
+            if (!XAnimGetInfoIndex(tree, anim))
+                continue;
+            const float weight = G_SP_MeasureEffectiveWeight(tree, anim);
+            if (weight <= 0.001f)
                 continue;
             *weighted = true;
             const float time = (float)XAnimGetTime(tree, anim);
@@ -165,6 +215,31 @@ namespace
             sum += time * weight;
         }
         return sum;
+    }
+
+    // Task 79: the leaves actually on screen, with their effective weight, so a stall line and its
+    // stalltree can be read without being misled by zero-weight inactive branches.
+    void FormatEffectiveLeaves(const XAnimTree_s *tree, char *out, int size)
+    {
+        int used = 0;
+        out[0] = 0;
+        const XAnim_s *anims = XAnimGetAnims(tree);
+        const unsigned int count = anims ? XAnimGetAnimTreeSize(anims) : 0;
+        for (unsigned int anim = 1; anim < count && used < size - 1; ++anim)
+        {
+            if (XAnimGetNumChildren(anims, anim) || !XAnimGetInfoIndex(tree, anim))
+                continue;
+            const float weight = G_SP_MeasureEffectiveWeight(tree, anim);
+            if (weight <= 0.001f)
+                continue;
+            const int n = _snprintf_s(out + used, size - used, _TRUNCATE, "%s%s:%.2f:%.3f", used ? "," : "",
+                XAnimGetAnimNodeName(anims, anim), weight, (float)XAnimGetTime(tree, anim));
+            if (n < 0)
+                break;
+            used += n;
+        }
+        if (!used)
+            strcpy_s(out, size, "-");
     }
 
     // Task 47b (bug 2026-11-29): the info chain of a stalled weighted leaf, leaf to tree root. A node
@@ -194,6 +269,7 @@ namespace
 
     // Task 47b (bug 2026-11-29): every weighted leaf of a stalled tree with its own state, so a node
     // frozen at time 0/1 can be told from a sync group that stopped advancing.
+    // Task 79: "weighted" is the effective (on-screen) share; the leaf's own weight is printed too.
     void LogStallTree(const XAnimTree_s *tree, int ent, int time, const char *label)
     {
         const XAnim_s *anims = XAnimGetAnims(tree);
@@ -203,12 +279,15 @@ namespace
         {
             if (XAnimGetNumChildren(anims, anim))
                 continue;
-            const float weight = (float)XAnimGetWeight(tree, anim);
-            if (weight <= 0.0f)
+            if (!XAnimGetInfoIndex(tree, anim))
+                continue;
+            const float eff = G_SP_MeasureEffectiveWeight(tree, anim);
+            if (eff <= 0.001f)
                 continue;
             const char *name = XAnimGetAnimNodeName(anims, anim);
-            Com_Printf(15, "bo1_animcmd_stallleaf: t=%d ent=%d %s anim=%u name=%s weight=%.3f time=%.3f\n",
-                time, ent, label, anim, name ? name : "?", weight, (float)XAnimGetTime(tree, anim));
+            Com_Printf(15, "bo1_animcmd_stallleaf: t=%d ent=%d %s anim=%u name=%s weight=%.3f eff=%.3f"
+                " time=%.3f\n", time, ent, label, anim, name ? name : "?", (float)XAnimGetWeight(tree, anim),
+                eff, (float)XAnimGetTime(tree, anim));
             LogAnimNodeChain(tree, ent, time, label, anim);
         }
     }
@@ -260,9 +339,47 @@ namespace
             const bool same = sample.signature == signature;
             const bool moved = sample.freezeOrigin[0] != origin[0] || sample.freezeOrigin[1] != origin[1]
                 || sample.freezeOrigin[2] != origin[2];
-            // A one-shot animation that finished and whose entity stands still holds its last
-            // frame on purpose (the door pound waits at the barrier): not a stall.
-            if (same && finished && !moved)
+            // Task 79: a finished one-shot is only an intended held end pose (the door pound waits
+            // at the barrier) when the newest positive-weight pose command is that same visible
+            // leaf. A newer walk/sprint command that did not take over the tree leaves the old
+            // finished attack on screen; do not let `finished` hide it. Compare against the newest
+            // *parsed* pose command too: if the client applied an older attack after it (the
+            // entity-reset replay regression), lastPose alone would look like a legitimate hold.
+            bool newestParsed = false;
+            unsigned int newestParsedAnim = 0;
+            int newestParsedTime = -1;
+            for (int back = 1; back < client.next && back <= 4096; ++back)
+            {
+                const AnimCommand &command = client.ring[(client.next - back) & 4095];
+                if (command.entnum != ent || command.type < 3 || command.type > 5 || command.weight <= 0.001f)
+                    continue;
+                if (cg_defensive_anim_delay->current.enabled && command.startTime > cg->time)
+                    continue;
+                const unsigned int hash = client.ringHashes[(client.next - back) & 4095];
+                const unsigned int anim = hash ? ResolveAnimHash(tree->anims, hash) : command.anim;
+                if (anim == kAnimHashNotFound || anim >= tree->anims->size)
+                    continue;
+                if (command.startTime > newestParsedTime)
+                {
+                    newestParsedTime = command.startTime;
+                    newestParsedAnim = anim;
+                    newestParsed = true;
+                }
+            }
+            const char *newestName = newestParsed && newestParsedAnim < tree->anims->size
+                ? XAnimGetAnimNodeName(tree->anims, newestParsedAnim) : nullptr;
+            const char *poseName = client.lastPoseValid[ent] && client.lastPoseAnim[ent] < tree->anims->size
+                ? XAnimGetAnimNodeName(tree->anims, client.lastPoseAnim[ent]) : nullptr;
+            const int newestCategory = AnimPoseCategory(newestName);
+            const int poseCategory = AnimPoseCategory(poseName);
+            const bool newerPose = client.lastPoseValid[ent] && newestParsed && newestParsedTime > client.lastPoseTime[ent];
+            const bool newestUnapplied = newerPose && newestParsedTime + 500 <= cg->time
+                && newestCategory && poseCategory && newestCategory != poseCategory;
+            bool poseHeld = false;
+            if (client.lastPoseValid[ent] && G_SP_MeasureEffectiveWeight(tree, client.lastPoseAnim[ent]) > 0.001f
+                && (float)XAnimGetTime(tree, client.lastPoseAnim[ent]) >= 0.999f)
+                poseHeld = true;
+            if (same && finished && poseHeld && !newestUnapplied)
             {
                 sample.frozenSince = 0;
                 continue;
@@ -285,6 +402,13 @@ namespace
             sample.lastLog = cg->time;
             char anims[512];
             G_SP_FormatWeightedAnims(tree, anims, sizeof(anims));
+            char effAnims[512];
+            FormatEffectiveLeaves(tree, effAnims, sizeof(effAnims));
+            char pose[128] = "-";
+            if (client.lastPoseValid[ent] && client.lastPoseAnim[ent] < tree->anims->size)
+                _snprintf_s(pose, sizeof(pose), _TRUNCATE, "%s:t%.3f:time%d",
+                    XAnimGetAnimNodeName(tree->anims, client.lastPoseAnim[ent]),
+                    (float)XAnimGetTime(tree, client.lastPoseAnim[ent]), client.lastPoseTime[ent]);
             // Task 47b (bug 2026-11-29): the ring entries for this entity with the command fields the
             // pose depended on (a type-5 root or a 0 rate is invisible in the old startTime:type list).
             char ring[1024];
@@ -296,7 +420,7 @@ namespace
                     continue;
                 const unsigned int hash = client.ringHashes[(client.next - back) & 4095];
                 const unsigned int resolved = hash ? ResolveAnimHash(tree->anims, hash) : command.anim;
-                const char *name = resolved && resolved < tree->anims->size
+                const char *name = resolved != kAnimHashNotFound && resolved < tree->anims->size
                     ? XAnimGetAnimNodeName(tree->anims, resolved) : "?";
                 const char *rootName = command.root && command.root < tree->anims->size
                     ? XAnimGetAnimNodeName(tree->anims, command.root) : "-";
@@ -309,8 +433,9 @@ namespace
                 used += written;
             }
             Com_Printf(15, "bo1_animcmd_stall: t=%d ent=%d eType=%d frozen=%dms moved=%d origin %.1f %.1f %.1f"
-                " anims %s lastcmds %s\n", cg->time, ent, (int)es->eType, cg->time - sample.frozenSince,
-                moved ? 1 : 0, origin[0], origin[1], origin[2], anims, used ? ring : "-");
+                " anims %s effanims %s pose %s unapplied=%d lastcmds %s\n", cg->time, ent, (int)es->eType,
+                cg->time - sample.frozenSince, moved ? 1 : 0, origin[0], origin[1], origin[2], anims, effAnims,
+                pose, newestUnapplied ? 1 : 0, used ? ring : "-");
             LogStallTree(tree, ent, cg->time, "client");
             // Task 47b (bug 2026-11-29): on a listen host, the same actor's server tree, to tell a
             // client-only replay defect from a pose the server itself is holding still.
@@ -373,19 +498,21 @@ namespace
         if (slot.anims == anims && slot.hash == hash)
             return slot.anim;
         unsigned int found = 0;
+        bool resolved = false;
         const unsigned int count = XAnimGetAnimTreeSize(anims);
         for (unsigned int anim = 0; anim < count; ++anim)
         {
             if (AnimCommandNameHash(XAnimGetAnimNodeName(anims, anim)) == hash)
             {
                 found = anim;
+                resolved = true;
                 break;
             }
         }
         slot.anims = anims;
         slot.hash = hash;
-        slot.anim = found;
-        if (!found)
+        slot.anim = resolved ? found : kAnimHashNotFound;
+        if (!resolved)
         {
             static unsigned int missing[8];
             static int missingCount;
@@ -399,7 +526,7 @@ namespace
                     hash, count);
             }
         }
-        return found;
+        return slot.anim;
     }
 
     SnapshotCommands *FindCommands(int localClientNum, const snapshot_s *snapshot)
@@ -435,17 +562,19 @@ namespace
 
     // zombies: command dispatch (SP 0x00525AB0). Types 7/8 have wire encodings but
     // this exe's dispatch handles ONLY 1..6; keep that distinction.
-    void CG_ApplyAnimCommand(int localClientNum, DObj *obj, XAnimTree_s *tree, const AnimCommand &command)
+    // Task 79: false when the command was intentionally not applied (server-driven anims or a
+    // running ragdoll), so the stall detector does not record a pose request the tree never saw.
+    bool CG_ApplyAnimCommand(int localClientNum, DObj *obj, XAnimTree_s *tree, const AnimCommand &command)
     {
         if (ai_useServerAnims->current.enabled || ai_useServerAnimsEntity->current.integer == command.entnum)
-            return;
+            return false;
         cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
         int elapsed = (std::max)(0, cg->time - command.startTime);
         centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
         // KB stores a RagdollBody pointer in the handle; SP 0x004A98D0 resolves an index.
         if (cent->pose.isRagdoll && cent->pose.ragdollHandle > 0
             && ((RagdollBody *)cent->pose.ragdollHandle)->state >= BS_RUNNING)
-            return;
+            return false;
         XAnimClientNotifyList notifies;
         DObjSetClientNotifies(&notifies);
         // Task 47: a goal-weight command whose wire rate decoded to 0 freezes the node at its current
@@ -511,12 +640,136 @@ namespace
         CG_ProcessFakeEntClientNoteTracks(localClientNum, command.entnum);
         DObjClearClientNotifies();
         ++clients[localClientNum].replayCount;
+        return true;
+    }
+
+    enum AnimCmdApplyResult
+    {
+        ANIMCMD_APPLY_APPLIED, // applied to the client tree
+        ANIMCMD_APPLY_RETRY,   // no DObj/tree (yet) or a transient index: try again on a later pass
+        ANIMCMD_APPLY_DROPPED  // terminal drop (unresolved name, wrong node kind, root==anim)
+    };
+
+    // Task 79: one parsed command's resolve-and-apply, shared by the ordered snapshot replay and
+    // the actor entity-reset replay (CG_ResetActorEntity).
+    AnimCmdApplyResult ApplyReplayCommand(int localClientNum, const AnimCommand &command, unsigned int hash)
+    {
+        ClientCommands &client = clients[localClientNum];
+        cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
+        DObj *obj = Com_GetClientDObj(command.entnum, localClientNum);
+        if (!obj)
+        {
+            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_DOBJ, command, command.anim, nullptr);
+            return ANIMCMD_APPLY_RETRY;
+        }
+        XAnimTree_s *tree = DObjGetTree(obj);
+        if (!tree || !tree->anims)
+        {
+            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_TREE, command, command.anim, nullptr);
+            return ANIMCMD_APPLY_RETRY;
+        }
+        unsigned int anim = command.anim;
+        if (hash)
+        {
+            anim = ResolveAnimHash(tree->anims, hash);
+            if (anim == kAnimHashNotFound)
+            {
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_UNRESOLVED, command, command.anim, nullptr);
+                return ANIMCMD_APPLY_DROPPED;
+            }
+        }
+        else if (!anim || XAnimGetNumChildren(tree->anims, anim) == 0)
+        {
+            // An index-encoded command names a non-leaf node (e.g. the animscripted %body clear).
+            // If this tree has a leaf at that index, the internal layouts differ: do not clear a
+            // leaf's subtree from a server index.
+            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_NONLEAF, command, anim,
+                anim < tree->anims->size ? XAnimGetAnimNodeName(tree->anims, anim) : nullptr);
+            return ANIMCMD_APPLY_DROPPED;
+        }
+        if (anim >= tree->anims->size)
+        {
+            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_RANGE, command, anim, nullptr);
+            return ANIMCMD_APPLY_RETRY;
+        }
+        // Task 23: a KnobAll command that names its own root cannot be applied (XAnimSetGoalCompleteGoalWeight-
+        // KnobAll asserts animIndex != rootIndex and the result is meaningless). The server's tree has the same
+        // node layout as this client's now, so a hash-named leaf that resolves to the raw root index is an
+        // invalid command, not a layout difference; log it and drop it instead of asserting.
+        if (command.type == 5 && anim == command.root)
+        {
+            const char *rootName = XAnimGetAnimNodeName(tree->anims, anim);
+            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_ROOT, command, anim, rootName);
+            const dvar_s *measure = Dvar_FindVar("bo1_measure");
+            if (measure && measure->current.enabled)
+                Com_Printf(14, "bo1_animcmd_root: t=%d ent=%d type=%d anim=%u root=%u name=%s\n",
+                    cg->time, command.entnum, command.type, anim, command.root, rootName);
+            return ANIMCMD_APPLY_DROPPED;
+        }
+        if (!hash)
+        {
+            // L15 (TEST, bo1_measure): an index-encoded (non-leaf) command, e.g. the animscripted
+            // %body clear that makes the board-tear animation replace the walk pose.
+            const dvar_s *measure = Dvar_FindVar("bo1_measure");
+            if (measure && measure->current.enabled)
+                Com_Printf(14, "bo1_animcmd_index: t=%d ent=%d type=%d anim=%u\n",
+                    cg->time, command.entnum, command.type, anim);
+        }
+        else
+        {
+            // L15 (TEST, bo1_measure): the window reach-through / board-tear leaves, with the
+            // entity's drawn pose, so a host and a client trace can be compared directly.
+            const dvar_s *measure = Dvar_FindVar("bo1_measure");
+            if (measure && measure->current.enabled)
+            {
+                const char *animName = XAnimGetAnimNodeName(tree->anims, anim);
+                if (animName && (strstr(animName, "window_attack") || strstr(animName, "boardtear")
+                    || !strcmp(animName, "combatrun") || !strcmp(animName, "walk_and_run_loops")
+                    // Task 23: the AI-only anims a pure client used to skip.
+                    || strstr(animName, "ai_zombie_idle") || strstr(animName, "traverse")
+                    || strstr(animName, "spets_") || strstr(animName, "bog_melee")
+                    || strstr(animName, "quad_idle") || strstr(animName, "exposed_")))
+                {
+                    const centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
+                    Com_Printf(14, "bo1_animcmd_hit: t=%d ent=%d type=%d anim=%u name=%s flags=%d"
+                        " org %.1f %.1f %.1f yaw %.1f\n", cg->time, command.entnum, command.type, anim,
+                        animName, command.flags, cent->pose.origin[0], cent->pose.origin[1],
+                        cent->pose.origin[2], cent->pose.angles[1]);
+                }
+            }
+        }
+        AnimCommand resolved = command;
+        resolved.anim = anim;
+        // Task 79 window/vault: prove whether the client actually applies a
+        // traverse leaf. The server can hold ai_zombie_traverse_v* at its last
+        // frame while the client dropped the command as out_of_order, so log the
+        // apply with the command time next to the drop line.
+        if (AnimCmdDebugOn())
+        {
+            const char *traverseName = XAnimGetAnimNodeName(tree->anims, anim);
+            if (traverseName && strstr(traverseName, "traverse"))
+                Com_Printf(15, "bo1_traverseapply: t=%d ent=%d type=%d name=%s cmdtime=%d\n",
+                    cg->time, command.entnum, command.type, traverseName, command.startTime);
+        }
+        const bool applied = CG_ApplyAnimCommand(localClientNum, obj, tree, resolved);
+        if (applied && command.type >= 3 && command.type <= 5 && command.weight > 0.001f
+            && command.entnum >= 0 && command.entnum < MAX_CL_ENTNUM)
+        {
+            client.lastPoseAnim[command.entnum] = anim;
+            client.lastPoseTime[command.entnum] = command.startTime;
+            client.lastPoseValid[command.entnum] = true;
+        }
+        for (ClientCommands::Loss &loss : client.losses)
+            if (loss.ent == command.entnum)
+                loss = {};
+        return ANIMCMD_APPLY_APPLIED;
     }
 
     // zombies: ordered replay (SP 0x00897660); entity reset replay is SP 0x00648830.
-    int Replay(int localClientNum, const snapshot_s *snapshot, int entnum)
+    // Task 79: allowFuture applies commands at read time even when cg->time has not reached their
+    // startTime yet; the batch slot can be overwritten before the frame-end replay retries them.
+    int ReplayBatch(int localClientNum, SnapshotCommands *batch, int entnum, bool allowFuture = false)
     {
-        SnapshotCommands *batch = FindCommands(localClientNum, snapshot);
         if (!batch)
             return 0;
         ClientCommands &client = clients[localClientNum];
@@ -527,7 +780,7 @@ namespace
             const AnimCommand &command = batch->commands[i];
             if (entnum >= 0 ? command.entnum != entnum : batch->done[i])
                 continue;
-            if (cg_defensive_anim_delay->current.enabled && command.startTime > cg->time)
+            if (!allowFuture && cg_defensive_anim_delay->current.enabled && command.startTime > cg->time)
                 continue;
             // Task 47: the replay watermark is per entity (see entityTime). A single global
             // watermark dropped a command this client had never applied for that entity merely
@@ -546,7 +799,7 @@ namespace
                     const unsigned int dropAnim = batch->hashes[i] && dropTree && dropTree->anims
                         ? ResolveAnimHash(dropTree->anims, batch->hashes[i]) : command.anim;
                     ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_OUT_OF_ORDER, command, dropAnim,
-                        dropTree && dropTree->anims && dropAnim
+                        dropTree && dropTree->anims && dropAnim != kAnimHashNotFound
                             ? XAnimGetAnimNodeName(dropTree->anims, dropAnim) : nullptr);
                 }
                 else
@@ -556,109 +809,12 @@ namespace
                 batch->done[i] = true;
                 continue;
             }
-            DObj *obj = Com_GetClientDObj(command.entnum, localClientNum);
-            if (!obj)
-            {
-                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_DOBJ, command, command.anim, nullptr);
+            const AnimCmdApplyResult result = ApplyReplayCommand(localClientNum, command, batch->hashes[i]);
+            if (result == ANIMCMD_APPLY_RETRY)
                 continue;
-            }
-            XAnimTree_s *tree = DObjGetTree(obj);
-            if (!tree || !tree->anims)
-            {
-                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_TREE, command, command.anim, nullptr);
-                continue;
-            }
-            unsigned int anim = command.anim;
-            if (batch->hashes[i])
-            {
-                anim = ResolveAnimHash(tree->anims, batch->hashes[i]);
-                if (!anim)
-                {
-                    ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_UNRESOLVED, command, command.anim, nullptr);
-                    batch->done[i] = true;
-                    continue;
-                }
-            }
-            else if (!anim || XAnimGetNumChildren(tree->anims, anim) == 0)
-            {
-                // An index-encoded command names a non-leaf node (e.g. the animscripted %body clear).
-                // If this tree has a leaf at that index, the internal layouts differ: do not clear a
-                // leaf's subtree from a server index.
-                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_NONLEAF, command, anim,
-                    anim < tree->anims->size ? XAnimGetAnimNodeName(tree->anims, anim) : nullptr);
-                batch->done[i] = true;
-                continue;
-            }
-            if (anim >= tree->anims->size)
-            {
-                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_RANGE, command, anim, nullptr);
-                continue;
-            }
-            // Task 23: a KnobAll command that names its own root cannot be applied (XAnimSetGoalCompleteGoalWeight-
-            // KnobAll asserts animIndex != rootIndex and the result is meaningless). The server's tree has the same
-            // node layout as this client's now, so a hash-named leaf that resolves to the raw root index is an
-            // invalid command, not a layout difference; log it and drop it instead of asserting.
-            if (command.type == 5 && anim == command.root)
-            {
-                const char *rootName = XAnimGetAnimNodeName(tree->anims, anim);
-                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_ROOT, command, anim, rootName);
-                const dvar_s *measure = Dvar_FindVar("bo1_measure");
-                if (measure && measure->current.enabled)
-                    Com_Printf(14, "bo1_animcmd_root: t=%d ent=%d type=%d anim=%u root=%u name=%s\n",
-                        cg->time, command.entnum, command.type, anim, command.root, rootName);
-                batch->done[i] = true;
-                continue;
-            }
-            if (!batch->hashes[i])
-            {
-                // L15 (TEST, bo1_measure): an index-encoded (non-leaf) command, e.g. the animscripted
-                // %body clear that makes the board-tear animation replace the walk pose.
-                const dvar_s *measure = Dvar_FindVar("bo1_measure");
-                if (measure && measure->current.enabled)
-                    Com_Printf(14, "bo1_animcmd_index: t=%d ent=%d type=%d anim=%u\n",
-                        cg->time, command.entnum, command.type, anim);
-            }
-            else
-            {
-                // L15 (TEST, bo1_measure): the window reach-through / board-tear leaves, with the
-                // entity's drawn pose, so a host and a client trace can be compared directly.
-                const dvar_s *measure = Dvar_FindVar("bo1_measure");
-                if (measure && measure->current.enabled)
-                {
-                    const char *animName = XAnimGetAnimNodeName(tree->anims, anim);
-                    if (animName && (strstr(animName, "window_attack") || strstr(animName, "boardtear")
-                        || !strcmp(animName, "combatrun") || !strcmp(animName, "walk_and_run_loops")
-                        // Task 23: the AI-only anims a pure client used to skip.
-                        || strstr(animName, "ai_zombie_idle") || strstr(animName, "traverse")
-                        || strstr(animName, "spets_") || strstr(animName, "bog_melee")
-                        || strstr(animName, "quad_idle") || strstr(animName, "exposed_")))
-                    {
-                        const centity_s *cent = CG_GetEntity(localClientNum, command.entnum);
-                        Com_Printf(14, "bo1_animcmd_hit: t=%d ent=%d type=%d anim=%u name=%s flags=%d"
-                            " org %.1f %.1f %.1f yaw %.1f\n", cg->time, command.entnum, command.type, anim,
-                            animName, command.flags, cent->pose.origin[0], cent->pose.origin[1],
-                            cent->pose.origin[2], cent->pose.angles[1]);
-                    }
-                }
-            }
-            AnimCommand resolved = command;
-            resolved.anim = anim;
-            // Task 79 window/vault: prove whether the client actually applies a
-            // traverse leaf. The server can hold ai_zombie_traverse_v* at its last
-            // frame while the client dropped the command as out_of_order, so log the
-            // apply with the command time next to the drop line.
-            if (AnimCmdDebugOn())
-            {
-                const char *traverseName = XAnimGetAnimNodeName(tree->anims, anim);
-                if (traverseName && strstr(traverseName, "traverse"))
-                    Com_Printf(15, "bo1_traverseapply: t=%d ent=%d type=%d name=%s cmdtime=%d\n",
-                        cg->time, command.entnum, command.type, traverseName, command.startTime);
-            }
-            CG_ApplyAnimCommand(localClientNum, obj, tree, resolved);
-            for (ClientCommands::Loss &loss : client.losses)
-                if (loss.ent == command.entnum)
-                    loss = {};
             batch->done[i] = true;
+            if (result != ANIMCMD_APPLY_APPLIED)
+                continue;
             if (entnum < 0)
             {
                 if (command.startTime > client.lastTime)
@@ -672,14 +828,52 @@ namespace
             }
             ++applied;
         }
-        if (entnum < 0)
-        {
-            // bo1: the one-tick advance (Task 47: hold a replayed entity one tick ahead so the
-            // send window a later snapshot repeats is not applied twice) now happens once per
-            // frame in CG_SP_ReplayAnimCommands, after both snapshot passes, so commands a
-            // script issues at the same server time for one entity are all applied.
-        }
         return applied;
+    }
+
+    // Task 79: the actor entity-reset replay (CG_ResetActorEntity runs on every actor snapshot
+    // after XAnimClearTreeGoalWeights(root)). Replaying cg->snap and then cg->nextSnap is not the
+    // server's order: a command the server deferred can be delivered in the newer snapshot with an
+    // older startTime than a command the older snapshot already carried, and the reset path
+    // deliberately bypasses the per-entity watermark. That applied the older attack after the
+    // newer body/combatrun/sprint clear and left the finished attack leaf at weight 1 while the
+    // server tree played sprint/walk (Moon/Temple). Merge both buffered lists, keep the stable
+    // per-list order for equal times, and apply in startTime order.
+    void ReplayEntityMerged(int localClientNum, int entnum)
+    {
+        struct Entry
+        {
+            AnimCommand command;
+            unsigned int hash;
+        };
+        static Entry list[2048];
+        cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
+        SnapshotCommands *batches[2] = { FindCommands(localClientNum, cg->snap),
+            FindCommands(localClientNum, cg->nextSnap) };
+        int count = 0;
+        for (SnapshotCommands *batch : batches)
+        {
+            if (!batch)
+                continue;
+            for (int i = 0; i < batch->count && count < (int)ARRAY_COUNT(list); ++i)
+            {
+                if (batch->commands[i].entnum != entnum)
+                    continue;
+                list[count].command = batch->commands[i];
+                list[count].hash = batch->hashes[i];
+                ++count;
+            }
+        }
+        std::stable_sort(list, list + count, [](const Entry &a, const Entry &b)
+        {
+            return a.command.startTime < b.command.startTime;
+        });
+        for (int i = 0; i < count; ++i)
+        {
+            if (cg_defensive_anim_delay->current.enabled && list[i].command.startTime > cg->time)
+                continue;
+            ApplyReplayCommand(localClientNum, list[i].command, list[i].hash);
+        }
     }
 }
 
@@ -740,6 +934,8 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
                 break;
             }
     iassert(batch);
+    // Task 79: the snapshot batch keeps only this snapshot's own commands; it serves the actor
+    // entity-reset rebuild.
     batch->snapshot = snapshot;
     batch->count = parsed.count;
     for (int i = 0; i < parsed.count; ++i)
@@ -748,6 +944,28 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
         batch->hashes[i] = client.ringHashes[(parsed.first + i) & 4095];
         batch->done[i] = false;
     }
+    // Task 79: append every command parsed since the previous read to the frame replay list,
+    // including commands from intermediate snapshots (the client runs at 12 fps and the server
+    // sends more than one snapshot per frame; a batch slot can be overwritten before the
+    // frame-end replay). Fall back to this snapshot's own range when the cursor is ahead
+    // (out-of-order read) or the ring wrapped.
+    unsigned int first = client.ringRead;
+    const unsigned int end = parsed.first + (unsigned int)parsed.count;
+    if (end < first || client.next - first > 4096)
+        first = parsed.first;
+    if (end < first)
+        first = end;
+    unsigned int count = end - first;
+    if (count > ARRAY_COUNT(client.pending.commands) - client.pending.count)
+        count = ARRAY_COUNT(client.pending.commands) - client.pending.count;
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        client.pending.commands[client.pending.count + i] = client.ring[(first + i) & 4095];
+        client.pending.hashes[client.pending.count + i] = client.ringHashes[(first + i) & 4095];
+        client.pending.done[client.pending.count + i] = false;
+    }
+    client.pending.count += count;
+    client.ringRead = first + count;
     return true;
 }
 
@@ -763,8 +981,28 @@ void CG_SP_ReplayAnimCommands(int localClientNum)
     ClientCommands &client = clients[localClientNum];
     // Task 47: each Replay holds its own entities ahead (client.entityTime), so the old global
     // ++lastTime (which dropped commands another entity had not replayed yet) is gone.
-    Replay(localClientNum, cg->snap, -1);
-    Replay(localClientNum, cg->nextSnap, -1);
+    // Task 79: the frame replay drains every command parsed since the last frame. The two
+    // snapshot batches are kept only for the actor entity-reset rebuild (CG_ResetActorEntity);
+    // replaying them here as well would apply the same commands twice after an intermediate read.
+    ReplayBatch(localClientNum, &client.pending, -1);
+    // Keep commands that could not be applied yet (no DObj/tree, or a transient bad index) so
+    // a newly visible actor's first pose is not lost; applied and terminally dropped entries go.
+    int keep = 0;
+    for (int i = 0; i < client.pending.count; ++i)
+    {
+        if (client.pending.done[i])
+            continue;
+        if (keep != i)
+        {
+            client.pending.commands[keep] = client.pending.commands[i];
+            client.pending.hashes[keep] = client.pending.hashes[i];
+        }
+        client.pending.done[keep] = false;
+        ++keep;
+    }
+    if (keep >= (int)ARRAY_COUNT(client.pending.commands) - 64)
+        keep = 0; // pathological: retries filled the list, do not stall the ring cursor forever
+    client.pending.count = keep;
     // bo1: one-tick watermark advance per entity per frame (Task 47's dedupe of the re-sent send
     // window), applied after both passes so same-time sibling commands are not dropped.
     for (int ent = 0; ent < MAX_CL_ENTNUM; ++ent)
@@ -891,7 +1129,6 @@ void CG_SP_ReplayEntityAnimCommands(int localClientNum, int entnum)
     // SP scripted-anim pipeline too (Com_IsSPLevel = zombie map or the SP front end).
     if (!Com_IsSPLevel())
         return;
-    cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
-    Replay(localClientNum, cg->snap, entnum);
-    Replay(localClientNum, cg->nextSnap, entnum);
+    // Task 79: merged startTime order instead of snap-then-nextSnap; see ReplayEntityMerged.
+    ReplayEntityMerged(localClientNum, entnum);
 }

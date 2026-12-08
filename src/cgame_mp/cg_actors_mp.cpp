@@ -381,14 +381,33 @@ void __cdecl CG_ResetActorEntity(int localClientNum, cg_s *cgameGlob, centity_s 
     ai = BG_SP_GetActorInfo(&cgameGlob->bgs, cent->nextState.lerp.u.actor.actorNum);
     CG_GetLocalClientStaticGlobals(localClientNum);
     pAnimTree = ai->pXAnimTree;
-    ai->dobjDirty = 1;
     if ( !pAnimTree
         && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_actors_mp.cpp", 209, 0, "%s", "pAnimTree") )
     {
         __debugbreak();
     }
-    XAnimClearTreeGoalWeights(pAnimTree, 0, 0.0, -1);
+    // Task 79: this runs for every actor on every packet-entity pass (CG_AddPacketEntities,
+    // after CG_SP_ReplayAnimCommands). Forcing dobjDirty and clearing/replaying the actor tree
+    // every frame rebuilt the pose from only the two buffered snapshots; once the newest
+    // attack/sprint command aged out of that window, an older attack still in it was applied
+    // last and the client held the old attack pose while the server moved (Moon/Temple). Keep
+    // the persistent tree: CG_UpdateActorDObj already rebuilds on a model/tree change, and
+    // CG_SP_ReplayAnimCommands applies new commands with the per-entity watermark. Rebuild the
+    // tree only when the DObj/tree is actually new or replaced.
+    DObj *objBefore = Com_GetClientDObj(cent->nextState.number, localClientNum);
+    XAnimTree_s *treeBefore = objBefore ? DObjGetTree(objBefore) : nullptr;
     CG_UpdateActorDObj(localClientNum, cent, ai);
+    DObj *objAfter = Com_GetClientDObj(cent->nextState.number, localClientNum);
+    XAnimTree_s *treeAfter = objAfter ? DObjGetTree(objAfter) : nullptr;
+    if ( !objAfter || !treeAfter || (objBefore && treeBefore == treeAfter) )
+    {
+        // The DObj update returned early; keep the per-frame server-anim sync a listen host
+        // with ai_useServerAnims relied on when this function forced the rebuild.
+        if (zombiemode && zombiemode->current.enabled)
+            CG_SP_ActorUseServerAnims(localClientNum, cent);
+        return;
+    }
+    XAnimClearTreeGoalWeights(treeAfter, 0, 0.0, -1);
     CG_SP_ReplayEntityAnimCommands(localClientNum, cent->nextState.number);
 }
 
