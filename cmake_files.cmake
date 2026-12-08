@@ -952,6 +952,8 @@ set(SRC_GAME_SP
 	"${SRC_DIR}/game_sp/g_sp_playtrace.h"
 	"${SRC_DIR}/game_sp/g_sp_animstall.cpp"
 	"${SRC_DIR}/game_sp/g_sp_animstall.h"
+	"${SRC_DIR}/game_sp/g_sp_movewedge.cpp"
+	"${SRC_DIR}/game_sp/g_sp_movewedge.h"
 	"${SRC_DIR}/game_sp/scr_sp_debug.cpp"
 	"${SRC_DIR}/game_sp/scr_sp_debug.h"
 	"${SRC_DIR}/game_sp/g_sp_player_state.cpp"
