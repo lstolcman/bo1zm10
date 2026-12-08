@@ -55,11 +55,13 @@ void Actor_UpdateGoalPos_SP(actor_s *self); // SP 0x0040aaa0
 void Actor_FindPathToGoalDirect_SP(actor_s *self); // SP 0x005fc8b0
 
 // Task 79: window/barricade breach lock (favoriteenemy only). While a humanoid
-// zombie is in the script-owned window tear/traverse (and has not crossed) the
-// retail find_flesh pass must not replace its target. The same predicate is used
-// by the script field setter (actor_fields.cpp) and the path-spread fallback.
-// bo1_breachlock 0 = exact old behaviour (A/B control). A valid favourite is held
-// for the whole breach; only a 60 s progress-stalled actor is safety-released.
+// zombie is in the actual scripted tear/traverse (specific/custom anim script,
+// unsafe script, or scripted/custom/negotiation state) the retail find_flesh pass
+// must not replace its target. A plain script goal (approach) is not locked. The
+// same predicate is used by the script field setter (actor_fields.cpp) and the
+// path-spread fallback. bo1_breachlock 0 = exact old behaviour (A/B control). A
+// valid favourite is held for the whole breach; only a 60 s progress-stalled actor
+// is safety-released.
 bool Actor_InBreach_SP(actor_s *self);
 bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav);
 void Actor_BreachLock_Tick(actor_s *self);

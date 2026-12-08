@@ -3793,16 +3793,18 @@ static bool Actor_FindPathToGoalDirectInternal_SP(actor_s *self)
 // goal-write lock is a later, evidence-driven extension.
 //
 // The actor_s layout is not touched (the offsets above depend on it); the small
-// side table is keyed by entity number. The predicate is the same window/scripted
-// anim test the spread fallback already uses. A breach is any of:
-//   * a script-owned goal (AI_GOAL_SRC_SCRIPT_GOAL/ENTITY_GOAL/FRIENDLY_CHAIN),
+// side table is keyed by entity number. The FAVOURITE lock predicate is the actual
+// scripted breach only:
 //   * the specific/custom anim script,
 //   * safeToChangeScript == 0,
 //   * the AIS_SCRIPTEDANIM/AIS_CUSTOMANIM/AIS_NEGOTIATION scripted state.
-// A normal enemy-goal zombie merely walking to a barricade has none of these and is
-// never locked. A valid favourite is held for as long as the script owns the actor;
-// the only timed release is a progress-stalled actor (no movement/state/anim/script
-// change for 60 s), and the lock is not re-acquired until the script hands it back.
+// A plain script goal is the approach to the window and is deliberately NOT locked;
+// such a zombie may re-route if its target is unreachable/invalid. The path-spread
+// fallback keeps its broader skip (script goal / specific anim / unsafe) so it still
+// never overrides the window script's goal. A valid favourite is held for the whole
+// breach; the only timed release is a progress-stalled actor (no movement/state/
+// anim/script change for 60 s), and the lock is not re-acquired until the script
+// hands it back.
 // ---------------------------------------------------------------------------
 
 namespace
@@ -3847,19 +3849,18 @@ static const char *Actor_BreachPhase_SP(const actor_s *self)
 }
 } // namespace
 
-// True while the actor is owned by the window/barricade script and has not been
-// handed back. This mirrors the existing spread-fallback skip: a script goal, the
-// specific anim script, safeToChangeScript == 0, or a scripted/custom/negotiation
-// anim state is a breach. A normal enemy-goal zombie walking to a barricade has
-// none of these and is never locked.
+// True while the actor is actually in the scripted breach (tear/traverse) or an
+// equivalent scripted body state. A plain script goal is only the approach to the
+// window: the zombie may still re-route if its target is unreachable or invalid.
+// This is the FAVOURITE lock predicate only; the path-spread fallback keeps its own
+// broader skip (script goal / specific anim / unsafe) so it never overrides the
+// window script's goal.
 bool Actor_InBreach_SP(actor_s *self)
 {
     if ( !self || !self->ent )
         return false;
     if ( self->species != AI_SPECIES_ZOMBIE )
         return false;
-    if ( self->codeGoalSrc != AI_GOAL_SRC_ENEMY )
-        return true;
     if ( self->pAnimScriptFunc == &self->AnimScriptSpecific )
         return true;
     if ( !self->safeToChangeScript )
@@ -4002,6 +4003,8 @@ bool Actor_BreachLock_FavoriteAllowed(actor_s *self, sentient_s *newFav)
         Actor_BreachLock_TrackProgress(self, st);
         int favNum = -1;
         st->favEntNum = Actor_BreachFavValid(self, &favNum) ? favNum : -1;
+        Com_Printf(16, "bo1_breachlock: e=%d acquire phase=%s fav=%d t=%d\n",
+            entNum, Actor_BreachPhase_SP(self), st->favEntNum, level.time);
     }
 
     // A valid favourite is never released by a clock. The only timed release is a
