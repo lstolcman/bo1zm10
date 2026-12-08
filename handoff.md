@@ -2,6 +2,34 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-08, **Task 79 stock-Windows scope GREEN; dedicated matrix and
+  10p god dog cells HELD** - branch is now `main` (the old
+  `69-70-dedicated-server` was renamed on 2026-12-08 22:14), HEAD `f9205cb`,
+  engine source `f79fc52`, local only (not pushed). Stock build
+  `BA4B957B...0467` (banner 2026-12-08 20:32:26), dedicated `F4AED8AC...6CA7`.
+  Final four-cell sample on the final build, stock Windows, 10 headed `/god`,
+  sequential: Kino 3 min PASS, Pentagon 3 min PASS, Coast 3 min PASS (0 client
+  `bo1_animcmd_stall`, 0 unresolved, 0 server `animstalls`, 0 deaths/Com_ERROR/
+  asserts/crashes); SNN 2 min PASS with `windowpass=PASS`,
+  `windowfav03flips=0`, strict 0, 879/879. Phase 2 stock 6/6 PASS (Kino,
+  Pentagon, Cosmodrome, Coast, Temple, Moon). Four-map 8-min window gate PASS
+  on `DBDC0FCC` (Nacht/Verruckt/SNN/Der Riese); the final build carries an SNN
+  window smoke, not a re-run of that gate.
+  Fixes this cycle: narrow breach lock, dog livelock, Cosmodrome spawn settle
+  (`ed481f1`), Moon move unstick (`d1a1814`), client pose/root hash (`f79fc52`),
+  forced monkeys (`b10e67b`), and monkey-probe compile split (`f9205cb`:
+  `_shots.gsc` no longer references Ascension's `_zombiemode_ai_monkey`; the probe
+  is in `_monkeys.gsc`, cosmodrome-only). Coast has one intentional breach-lock
+  timeout on e=653 George Romero (scripted boss emerge), not a normal-zombie
+  window breach.
+  Evidence `%TEMP%\opencode\t79\finalbuild4-20261208-205250\`; write-up
+  `docs/task79-final-stock-validation.md`.
+  HELD: Windows/Linux dedicated 11-map matrix; 10p god dog cells (owner manual
+  spread). SKIPPED: Zombietron. OPEN: per-map distribution (Verruckt/SNN/Der
+  Riese; Pentagon p5/p8/p9/p10; Cosmodrome p4/p8/p10; Coast p7/p10; Temple
+  p6/p8/p9/p10). The unkillable-zombie report remains unconfirmed; no damage
+  change.
+
 - Updated: 2026-12-07, **Task 78 DONE on branch `69-70-dedicated-server` (not
   pushed)** - Linux dedicated CPU overload fixed. 3-minute in-world A/B/C with
   ten headed Coast clients: Windows stock 0.113/0.112 cores, Windows dedicated
