@@ -106,6 +106,14 @@ param(
     [string]$ServerExe = '',
     [string]$ServerExtra = '',
     [switch]$StockServer,
+    # Task 79 non-god bite cell: do not type /god, do not require god-on lines, and accept
+    # player deaths/round end. The verdict is still FAIL on server Com_ERROR/crash/assert;
+    # the bite evidence is read from the server log, not from the harness PASS.
+    [switch]$NoGod,
+    # Task 79 window smoke: force the spawn-first path for a 10-player non-dog cell (gate
+    # Players, no +1, post-spawn /god). Used only by the 2-minute SNN window regression run;
+    # the 10-player dog cells stay held for the owner's manual spread.
+    [switch]$SpawnFirst,
     [string]$Maps = 'zombie_coast',
     [ValidateRange(1, 600)][int]$Minutes = 20,
     [ValidateRange(1, 16)][int]$Players = 10,
@@ -1192,10 +1200,18 @@ function Invoke-HeadedRun([string]$map) {
         # Keep the round closed until every client is loaded and god is on. A dvar change is
         # read by getnumexpectedplayers each time _load_common polls, so lowering it later starts
         # round 1 with ten protected players and no spawn window.
-        Send-Server "set bo1_roundminplayers $(($Players + 1))"
+        #
+        # Task 79 4/8-player cells: Players+1 keeps the clients as spectators and blocks the
+        # round/getplayers() count (measured on SNN 4p: task8_strict_wait n=0/5, all four
+        # ss=spectator). A 4- or 8-player cell starts the gate at Players instead; the clients
+        # spawn first and /god (god cells) is typed after the spawn proof.
+        $spawnFirst = ($Players -le 8) -or $SpawnFirst
+        $skipLobbyGod = ($NoGod -or $spawnFirst)
+        $gateMin = if ($spawnFirst) { $Players } else { $Players + 1 }
+        Send-Server "set bo1_roundminplayers $gateMin"
         Start-Sleep -Seconds 1
         [void](Pump-ServerText)
-        Write-RunLog ("roundminplayers set to $($Players + 1) (strict gate closed) over the server console")
+        Write-RunLog ("roundminplayers set to $gateMin (" + $(if ($spawnFirst) { "$Players-player spawn-first, no +1 gate" } else { 'strict gate closed' }) + ") over the server console")
         if ($AnimStallMs -gt 0) {
             Send-Server "set bo1_animstall_ms $AnimStallMs"
             Send-Server "set bo1_animstall_hold_ms 2000"
@@ -1203,15 +1219,24 @@ function Invoke-HeadedRun([string]$map) {
             [void](Pump-ServerText)
             Write-RunLog ("animstall sampler: bo1_animstall_ms=$AnimStallMs hold_ms=2000 (server log bo1_animstall lines)")
         }
+        $deferredDogSet = $null
         if ($ServerSets) {
             foreach ($pair in ($ServerSets -split ',')) {
                 $setting = $pair.Trim()
                 if (-not $setting) { continue }
+                if ($spawnFirst -and $setting -match '^task8_force_dogs\s') {
+                    # Spawn-first 4p: hold the forced dog wave until all four are in-world
+                    # (and god is on for the god cell), otherwise the dogs can spawn while the
+                    # clients are still spectators/loading.
+                    $deferredDogSet = $setting
+                    continue
+                }
                 Send-Server ("set " + $setting)
             }
             Start-Sleep -Milliseconds 300
             [void](Pump-ServerText)
-            Write-RunLog ("server dvars applied (task 79): $ServerSets")
+            Write-RunLog ("server dvars applied (task 79): $ServerSets" +
+                $(if ($deferredDogSet) { " (deferred: $deferredDogSet)" } else { '' }))
         }
         Send-Server 'dvardump task8_strict_wait'
         Start-Sleep -Milliseconds 200
@@ -1265,7 +1290,7 @@ function Invoke-HeadedRun([string]$map) {
                     }
                 }
             }
-            $loadedAll = $true; $godAll = $true
+            $loadedAll = $true; $godAll = $skipLobbyGod
             foreach ($k in @($script:clients.Keys | Sort-Object)) {
                 $c = $script:clients[$k]
                 if (-not $c.loaded) {
@@ -1275,7 +1300,7 @@ function Invoke-HeadedRun([string]$map) {
                     }
                     $loadedAll = $false
                 }
-                if (-not $c.godDone) {
+                if (-not $skipLobbyGod -and -not $c.godDone) {
                     $row = Get-PlayerRow $lastStatus $k
                     if (-not $row) { $godAll = $false; continue }
                     if ($row.num -ge 0) { $c.slot = $row.num }
@@ -1316,11 +1341,14 @@ function Invoke-HeadedRun([string]$map) {
         }
         if ($fatal) { throw $fatal }
 
-        # every loaded player must have its own god-on line
-        foreach ($k in $script:clients.Keys) {
-            $c = $script:clients[$k]
-            if ($c.slot -lt 0 -or -not $script:metrics.godOn.ContainsKey($c.slot)) {
-                throw ("god mode missing for Player{0} (slot {1})" -f $k, $c.slot)
+        # every loaded player must have its own god-on line (not in the non-god bite cell
+        # and not in the 4p spawn-first path, where /god is typed after the spawn proof)
+        if (-not $NoGod -and -not $spawnFirst) {
+            foreach ($k in $script:clients.Keys) {
+                $c = $script:clients[$k]
+                if ($c.slot -lt 0 -or -not $script:metrics.godOn.ContainsKey($c.slot)) {
+                    throw ("god mode missing for Player{0} (slot {1})" -f $k, $c.slot)
+                }
             }
         }
         Write-RunLog ("lobby complete in {0} s: {1} players, {2} god-on lines, rss {3} MB" -f
@@ -1335,7 +1363,11 @@ function Invoke-HeadedRun([string]$map) {
         Send-Server 'dvardump task8_strict_wait'
         Start-Sleep -Milliseconds 200
         [void](Pump-ServerText)
-        Write-RunLog ("strictgate open: roundminplayers lowered to $Players after ten god-on lines")
+        if ($spawnFirst) {
+            Write-RunLog ("$Players-player spawn-first: roundminplayers already $Players; waiting for the $Players spawns")
+        } else {
+            Write-RunLog ("strictgate open: roundminplayers lowered to $Players after ten god-on lines")
+        }
 
         # The gate is open; the task8shots spawn function spawns all ten together.
         Start-Sleep -Seconds 1
@@ -1368,6 +1400,55 @@ function Invoke-HeadedRun([string]$map) {
                 $(if ($spawnStatus) { @($spawnStatus.rows | Where-Object { $_.name -match '^Player\d+$' -and $_.score -ge 500 }).Count } else { 0 }), $Players)
         }
         $maxPlayers = [math]::Max($maxPlayers, $spawnStatus.players)
+
+        if ($spawnFirst -and -not $NoGod) {
+            # Spawn-first 4p: the round is running and the four clients are in-world; type /god
+            # into each real client now. This avoids the pre-spawn spectator state where the
+            # Players+1 gate kept them out of the round.
+            $postGodAttempts = @{}
+            $postGodDeadline = (Get-Date).AddSeconds(120)
+            $allGod = $false
+            while ((Get-Date) -lt $postGodDeadline) {
+                [void](Pump-ServerText)
+                $st = Request-Status 10
+                if ($st) {
+                    foreach ($r in $st.rows) {
+                        if ($r.name -match '^Player(\d+)$') {
+                            $nn = [int]$Matches[1]
+                            if ($script:clients.ContainsKey($nn)) { $script:clients[$nn].slot = $r.num }
+                        }
+                    }
+                }
+                $allGod = $true
+                foreach ($k in @($script:clients.Keys | Sort-Object)) {
+                    $c = $script:clients[$k]
+                    if ($c.slot -ge 0 -and $script:metrics.godOn.ContainsKey($c.slot)) { $c.godDone = $true }
+                    if (-not $c.godDone) {
+                        $allGod = $false
+                        $last = if ($postGodAttempts.ContainsKey($k)) { $postGodAttempts[$k] } else { [DateTime]::MinValue }
+                        if (((Get-Date) - $last).TotalSeconds -ge 3 -and $c.window) {
+                            $postGodAttempts[$k] = Get-Date
+                            [void](Invoke-God $c)
+                            [void](Pump-ServerText)
+                            if ($c.slot -ge 0 -and $script:metrics.godOn.ContainsKey($c.slot)) { $c.godDone = $true }
+                        }
+                    }
+                }
+                if ($allGod) { break }
+                Start-Sleep -Seconds 1
+            }
+            if (-not $allGod) {
+                throw ("post-spawn god missing: godOn={0} clients={1}" -f $script:metrics.godOn.Count,
+                    (($script:clients.Values | ForEach-Object { "P$($_.n):slot=$($_.slot):done=$($_.godDone)" }) -join ','))
+            }
+            Write-RunLog ("post-spawn god: {0}/{1} on after the $Players-player spawn" -f $script:metrics.godOn.Count, $Players)
+        }
+        if ($deferredDogSet) {
+            Send-Server ("set " + $deferredDogSet)
+            Start-Sleep -Milliseconds 500
+            [void](Pump-ServerText)
+            Write-RunLog ("deferred dog set applied after the spawn proof: $deferredDogSet")
+        }
         Write-RunLog ("all $Players players spawned; starting the in-world clock")
 
         # ---- in-world soak
@@ -1593,10 +1674,10 @@ function Invoke-HeadedRun([string]$map) {
             $txt = Read-SharedText $c.consoleLog
             if ($txt -match 'bo1_pureclient') { } else { }
         }
-        if (-not $fatal -and $script:metrics.godOff -gt 0) {
+        if (-not $fatal -and -not $NoGod -and $script:metrics.godOff -gt 0) {
             $fatal = ("a god command toggled god mode off ({0} off lines)" -f $script:metrics.godOff)
         }
-        if (-not $fatal -and $script:metrics.deaths -gt 0) { $fatal = ("{0} player death(s) in the server log" -f $script:metrics.deaths) }
+        if (-not $fatal -and -not $NoGod -and $script:metrics.deaths -gt 0) { $fatal = ("{0} player death(s) in the server log" -f $script:metrics.deaths) }
         if (-not $fatal -and $script:metrics.comErrors -gt 0) { $fatal = ("{0} Com_ERROR line(s)" -f $script:metrics.comErrors) }
         if (-not $fatal -and $script:metrics.crashes -gt 0) { $fatal = ("{0} crash line(s)" -f $script:metrics.crashes) }
         if (-not $fatal -and $script:metrics.assertTotal -gt 0) { $fatal = ("{0} assert(s) on the server" -f $script:metrics.assertTotal) }
@@ -1662,6 +1743,7 @@ function Invoke-HeadedRun([string]$map) {
         $result['drop_at_sec'] = $DropClientAtSec
         $result['drop_client'] = $DropClientN
     }
+    if ($NoGod) { $result['nogod'] = 1 }
     if ($droppedClient -gt 0) {
         $result['dropped_client'] = $droppedClient
         $result['allow_client_drop'] = [int][bool]$AllowClientDrop
