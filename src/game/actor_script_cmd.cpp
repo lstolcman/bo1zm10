@@ -9,6 +9,7 @@
 #include <game_mp/g_spawn_mp.h>
 #include "actor_exposed.h"
 #include "actor_zombie_exposed.h"
+#include "actor_zombie_dog_exposed.h"
 #include "actor_lookat.h"
 #include "actor_senses.h"
 #include <cgame/cg_drawtools.h>
@@ -604,6 +605,19 @@ void __cdecl ActorCmd_Melee(scr_entref_t entref)
     else
     {
         hitEnt = Actor_Melee(self, 0);
+    }
+    // Task 79 dog diagnostic (bo1_animcmd_debug): the Hellhound stop/combat scripts call
+    // `self melee(...)` from the bite note track. Log the actual hit entity (or -1) so a bite
+    // that lands on the blocker instead of the target is visible in the server log.
+    if ( self->species == AI_SPECIES_ZOMBIE_DOG )
+        Dog_NoteMeleeResult(self, hitEnt);
+    if ( self->species == AI_SPECIES_ZOMBIE_DOG && self->sentient
+        && Dvar_GetInt("bo1_animcmd_debug") > 0 )
+    {
+        const int target = self->sentient->targetEnt.isDefined()
+            ? self->sentient->targetEnt.ent()->s.number : -1;
+        Com_Printf(15, "bo1_dogbite: e=%d target=%d hit=%d t=%d\n", self->ent->s.number,
+            target, hitEnt ? hitEnt->s.number : -1, level.time);
     }
     G_SP_PlayTraceMelee(self, hitEnt); // j1: bo1_playtrace recorder (tool, off by default)
     if ( hitEnt )

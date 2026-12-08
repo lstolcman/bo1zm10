@@ -105,6 +105,20 @@ XAnim_s *__cdecl CG_SP_GetActorAnimsForClient()
 
 static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
 {
+    // Task 79: zombie_dog is the one actor species whose animtree is not generic_human.
+    // The server's es.animtreeIndex cannot be used on a pure client: the client's actor
+    // tree list has the dog at 7 (server 8), so index 8 builds the 2-node MP dog tree and
+    // every zombie-dog anim command is dropped. Use the tree captured when it was built.
+    // Do this before the index lookup: that lookup is invalid on a pure client (see below)
+    // and used to assert once per dog per frame.
+    if ( (cent->nextState.eType == ET_ACTOR || cent->nextState.eType == ET_ACTOR_CORPSE)
+        && cent->nextState.lerp.u.actor.species == AI_SPECIES_ZOMBIE_DOG )
+    {
+        XAnim_s *dogAnims = Scr_GetClientZombieDogAnims();
+        if ( dogAnims )
+            return dogAnims;
+    }
+
     XAnim_s *anims;
 
     if ( !cent->nextState.animtreeIndex )
@@ -112,7 +126,13 @@ static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
     else if ( com_sv_running->current.enabled )
         anims = Scr_GetAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
     else
-        anims = Scr_GetClientAnims(cent->nextState.animtreeIndex, SCRIPTINSTANCE_SERVER);
+        // Task 79: a network client has no game-server script realm (CG_Init frees the SERVER
+        // instance right after CG_LoadAnimTrees). Scr_GetClientAnims(index, SCRIPTINSTANCE_SERVER)
+        // then asserts cscr_animtree.cpp(1979) "index not in [1, 0]" on every actor update
+        // (measured ~19k-21k lines per client per 3-minute run, even with bo1_animtree_check 0),
+        // and its list order is not portable. The client actor tree comes from the client
+        // fallbacks below, exactly as when the invalid lookup returned null.
+        anims = 0;
 
     // zombies: a network client's actor anims come from the client script instance's
     // generic_human (Scr_FindAnimTree(CLIENT, ...), SP 0x004BD6F0, fetched in
@@ -124,19 +144,6 @@ static XAnim_s *CG_SP_GetActorClientAnims(const centity_s *cent)
         anims = s_clientActorAnims;
     if ( !anims )
         anims = CG_GetLocalClientGlobals(0)->bgs.animData->generic_human.tree.anims;
-
-    // Task 79: zombie_dog is the one actor species whose animtree is not generic_human.
-    // The server's es.animtreeIndex cannot be used on a pure client: the client's actor
-    // tree list has the dog at 7 (server 8), so index 8 builds the 2-node MP dog tree and
-    // every zombie-dog anim command is dropped. Use the tree captured when it was built.
-    // This override is additive: every other species keeps the pre-dog tree selection.
-    if ( (cent->nextState.eType == ET_ACTOR || cent->nextState.eType == ET_ACTOR_CORPSE)
-        && cent->nextState.lerp.u.actor.species == AI_SPECIES_ZOMBIE_DOG )
-    {
-        XAnim_s *dogAnims = Scr_GetClientZombieDogAnims();
-        if ( dogAnims )
-            anims = dogAnims;
-    }
     return anims;
 }
 

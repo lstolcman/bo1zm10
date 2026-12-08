@@ -1002,6 +1002,21 @@ void __cdecl G_Damage(
     if (zombiemode && zombiemode->current.enabled)
         timeOffset = 0;
 
+    // Task 79 non-god bite cell: player damage is dispatched to G_DamageClient below, so the
+    // dog attacker/weapon/direction must be logged here, before the dispatch. Gated by
+    // g_debugDamage (sv_cheats 1 on the stock server). Dog-only; no behavior change.
+    if ( g_debugDamage && g_debugDamage->current.enabled && attacker && attacker->actor
+        && attacker->actor->species == AI_SPECIES_ZOMBIE_DOG )
+    {
+        // Actor_Melee sets ent->s.weapon; Weapon_Melee's weapon argument can be -1, so fall
+        // back to the attacker's wire weapon (dog_bite_zm) for the log.
+        const int wep = (int)weapon >= 0 ? (int)weapon : (int)attacker->s.weapon;
+        Com_Printf(15, "bo1_dogdamage: target:%i client:%d health:%i damage:%i attacker:%i weapon:%s dir:%.2f,%.2f,%.2f\n",
+            targ->s.number, targ->client ? 1 : 0, targ->health, damage, attacker->s.number,
+            wep > 0 && wep < BG_GetNumWeapons() ? BG_WeaponName(wep) : "none",
+            dir ? dir[0] : 0.0f, dir ? dir[1] : 0.0f, dir ? dir[2] : 0.0f);
+    }
+
     if ( targ->client )
     {
         G_DamageClient(targ, inflictor, attacker, (float*)dir, (float *)point, damage, dFlags, mod, weapon, hitLoc, timeOffset, modelIndex);

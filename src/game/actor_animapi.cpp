@@ -57,14 +57,23 @@ void __fastcall Actor_SetAnimScript(
     iassert(self);
     iassert(pAnimScriptFunc);
 
-    // Task 79: a zombie_dog script whose thread ended (e.g. zombie_dog_stop, killed by the
-    // DoNoteTracksForTime timeout inside meleeBiteAttackPlayer) left pAnimScriptFunc pointing
-    // at the dead function. The early return then prevented every restart, so the dog kept
-    // the last run_attack leaf (bo1_animstall species=3, held up to 44 s). Restart a dead dog
-    // script; every other species keeps the pre-dog behavior exactly (the human-zombie path
-    // must not change).
+    // Task 79: a zombie_dog stop script whose thread ended (e.g. zombie_dog_stop, killed by
+    // the DoNoteTracksForTime timeout inside meleeBiteAttackPlayer) left pAnimScriptFunc
+    // pointing at the dead function. The early return then prevented every restart, so the
+    // dog kept the last run_attack leaf (bo1_animstall species=3, held up to 44 s).
+    //
+    // Only the STOP script may be restarted while dead. Restarting every dead dog script
+    // looped one-shot scripts whose thread ends after it starts its anim: the Der Riese
+    // `specific` jump-up script (zombie_dog_traverse_up_40) was restarted every ~0.65 s and
+    // accumulated the anim root motion (dog z 33 -> 175 -> 298 -> 360, then a fall/death).
+    // Move/combat/turn/specific jump keep the pre-dog early return; the exposed think still
+    // restarts a dead combat script explicitly via Actor_KillAnimScript + Actor_SetAnimScript.
+    const scr_animscript_t *dogStopScript = g_animScriptTable[self->species]
+        ? &g_animScriptTable[self->species]->stop : nullptr;
+    const bool restartDeadDogStop = self->species == AI_SPECIES_ZOMBIE_DOG
+        && dogStopScript && pAnimScriptFunc == dogStopScript;
     if ( self->pAnimScriptFunc == pAnimScriptFunc
-        && (self->species != AI_SPECIES_ZOMBIE_DOG || Actor_IsAnimScriptAlive(self)) )
+        && (!restartDeadDogStop || Actor_IsAnimScriptAlive(self)) )
     {
         if ( self->eScriptSetAnimMode )
             self->eAnimMode = self->eScriptSetAnimMode;
