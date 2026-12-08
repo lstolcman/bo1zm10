@@ -3,6 +3,7 @@
 #include "snd_dvar.h"
 #include <universal/assertive.h>
 #include "snd.h"
+#include "snd_driver_xaudio2.h"
 
 #include <cstring>
 #include <client/cl_debugdata.h>
@@ -15,15 +16,24 @@
 #include "snd_utils.h"
 
 cmd_function_s SND_PlayLocal_f_VAR;
+cmd_function_s SND_BO1RemapSelfTest_f_VAR;
+
+// Issue 1: print the resolver's synthetic add/remove/reorder cases without hardware.
+static void __cdecl SND_BO1RemapSelfTest_f()
+{
+    SD_BO1RemapSelfTest();
+}
 
 void __cdecl SND_DebugInit()
 {
     Cmd_AddCommandInternal("snd_playLocal", SND_PlayLocal_f, &SND_PlayLocal_f_VAR);
+    Cmd_AddCommandInternal("bo1_snd_remap_selftest", SND_BO1RemapSelfTest_f, &SND_BO1RemapSelfTest_f_VAR);
 }
 
 void __cdecl SND_DebugFini()
 {
     Cmd_RemoveCommand("snd_playLocal");
+    Cmd_RemoveCommand("bo1_snd_remap_selftest");
 }
 
 void __cdecl SND_DebugDrawWorldSounds(int debugDrawStyle)

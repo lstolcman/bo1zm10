@@ -166,6 +166,12 @@ char __cdecl SD_XAudio2CheckDevice(
                 const XAUDIO2_DEVICE_DETAILS *deviceDetails,
                 unsigned int deviceIndex);
 void SD_SwitchDevice();
+// Issue 1: quiet rescan of the live XAudio2 device list for the Options -> Sound menu. It reuses
+// g_sd.xa2, never restarts audio, and keeps a pending UI selection by GUID.
+void SD_BO1RefreshAudioDevices();
+// Issue 1: resolver add/remove/reorder coverage on synthetic tables, printed as
+// bo1_snd_selftest lines. Registered as the bo1_snd_remap_selftest command.
+void SD_BO1RemapSelfTest();
 // Task 15: copy the Options -> Audio selection (ui_sd_xa2_device_name) into the engine dvar
 // sd_xa2_device_name when it changed. Returns true when the engine value was updated.
 bool SD_BO1SyncDeviceFromUI();

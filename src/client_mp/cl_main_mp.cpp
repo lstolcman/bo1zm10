@@ -1693,9 +1693,23 @@ static bool CL_BO1OptionsSoundOpen()
 // Task 15: called from CL_Frame. While the stock Options -> Audio menu is open, a UI device that
 // differs from the engine dvar is a real user selection (its onOpen copies the engine value in), so
 // mark it pending. A manual sd_xa2_device_name change with the menu never opened stays authoritative.
+// Issue 1: the same hook refreshes the device list on the menu-open edge and every 2 s while the menu
+// stays open. It runs before the pending and differs checks, so a pending choice is remapped rather
+// than skipped, and a scan never resets it.
 void CL_BO1ObserveSoundUI()
 {
-    if ( s_bo1SndUIPending || !CL_BO1OptionsSoundOpen() || !SD_BO1UIDeviceDiffers() )
+    static bool s_bo1SndMenuWasOpen;
+    static unsigned int s_bo1SndMenuLastScanMs;
+    bool open = CL_BO1OptionsSoundOpen();
+
+    if ( open && (!s_bo1SndMenuWasOpen || Sys_Milliseconds() - s_bo1SndMenuLastScanMs >= 2000) )
+    {
+        SD_BO1RefreshAudioDevices();
+        s_bo1SndMenuLastScanMs = Sys_Milliseconds();
+    }
+    s_bo1SndMenuWasOpen = open;
+
+    if ( s_bo1SndUIPending || !open || !SD_BO1UIDeviceDiffers() )
         return;
     s_bo1SndUIPending = true;
     Com_Printf(0, "bo1_snd: Options -> Audio device changed to %d '%s'; applies on snd_restart or the next level load\n",
