@@ -161,7 +161,7 @@ assert, `bo1_autoquit: 60004 ms after init; sv_running 1, mapname
 
 ## Limitations
 
-- The typed stub layer is large (97 KB) because the decompiled shared game code
+- The typed stub layer is large (97 KB) because the shared game code
   calls the client/renderer/UI API directly. A later split of those call sites
   behind `#ifdef BO1_DEDICATED` would shrink it, but that is out of this task's
   scope.

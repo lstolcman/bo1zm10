@@ -339,7 +339,7 @@ fails the ten-player requirement; it is not counted as a PASS.
   round metrics"). The `bo1_strict_wait` branch is still unavailable; the
   matrix uses the engine's `bo1_roundminplayers` gate.
 - The Windows server runs with `bo1_assert_nonfatal 1` because the port's
-  decompiled asserts are fatal by default and the client-drop/GJK sites are
+  upstream asserts are fatal by default and the client-drop/GJK sites are
   pre-existing; with the `ConvertQuatToMat` fix the 5-minute Windows run logs
   zero asserts, so this is only a safety net.
 - The matrix is a wall-clock soak, not a protocol fuzz; 20 in-world minutes

@@ -41,7 +41,7 @@ transition. The screenshot (`docs/shots/task36-mparray-budgets.jpg`) reads
 
 ## 3. Root cause
 
-`R_AddImageToList` received the `ImageList` as its `void *` and the decompiled body
+`R_AddImageToList` received the `ImageList` as its `void *` and the upstream body
 treated the first 4 bytes (`ImageList::count`) as an `XModelPieces *`:
 
 ```cpp
@@ -143,7 +143,7 @@ untouched code. `%TEMP%\opencode\t37-build-3.log`.
 
 ### 7.1 `r_image` (spec 7.1)
 
-- Before (same harness, same flags, binary still carrying the decompiled expression):
+- Before (same harness, same flags, binary still carrying the upstream expression):
   the first rebuild after the A/B did not recompile `r_image.cpp` because the
   restored file kept an older timestamp, so the exe still had the bug. `t37v`
   (`cg_drawFPS 2`, 3563 image entries) printed

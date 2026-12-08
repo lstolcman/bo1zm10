@@ -62,7 +62,7 @@ exclusion and undefined-symbol lists against today's tree.
    configure must be unchanged. `BO1_PLATFORM` or a plain `if(UNIX)` is fine, but
    the Windows cache must not gain a platform option that breaks it.
 3. `src/linux/include/*` - the Win32 shims (windows, winsock2, intrin, and any
-   SDK headers the decompiled sources include), force-included `bo1_compat.h`.
+   SDK headers the upstream sources include), force-included `bo1_compat.h`.
 4. `src/linux/linux_platform.cpp` - POSIX implementations of the Win32 APIs the
    server uses (Sleep, GetTickCount, QPC, VirtualAlloc/Free, threads, mutexes,
    events, SRW locks, critical sections, file APIs, `_find*`, `_localtime64`,

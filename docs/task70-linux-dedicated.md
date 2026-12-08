@@ -60,7 +60,7 @@ a missing in-game transition.
    vtable (`gjk_query`, `self=2`). `Pmove` now placement-news it when the
    vtable is null.
 3. **Actor think calling convention** (`src/game_mp/actor_mp.cpp`). The
-   decompiler's `(int (__thiscall *)(actor_s *))pfnThink` cast is
+   upstream `(int (__thiscall *)(actor_s *))pfnThink` cast is
    MSVC-compatible (this in ECX) but GCC's `__thiscall` is cdecl and
    `__fastcall` uses EAX, so `Actor_Zombie_Exposed_Think` got `self=2` and
    wrote through it. The call now uses the declared `pfnThink(self)` type.

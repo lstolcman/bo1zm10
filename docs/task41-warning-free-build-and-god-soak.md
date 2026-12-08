@@ -25,10 +25,10 @@ additional codes that the 2026-11-28 log did not contain:
 
 | code | site | reason (upstream verbatim) |
 |---|---|---|
-| C4717 | `src/universal/q_shared.cpp:110-113` | `LittleLong64` self-calls. The decompiler turned the commented 2010 swap-table assignment (`LittleLong64 = Long64NoSwap`, a no-op on x86) into a function. The file is byte-identical to `bo1-zombies-decompiled` (SHA-256 `62F1BAF3...F1C2`). It is reachable only from `MSG_ReadInt64`/`MSG_WriteInt64`, used by the Steam-auth path; no Steam client runs in these tests. |
-| C4715 | `src/clientscript/cscr_animtree.cpp:1999` | `ParseBottomRankExpr` reaches the end after the fatal `AnimTreeCompileError`; the decompiler left `//return 0;` commented out. The file is byte-identical to upstream (SHA-256 `6A1A6C62...1B2E`). |
+| C4717 | `src/universal/q_shared.cpp:110-113` | `LittleLong64` self-calls. The commented 2010 swap-table assignment (`LittleLong64 = Long64NoSwap`, a no-op on x86) became a function in the upstream source. The file is byte-identical to `bo1-zombies-decompiled` (SHA-256 `62F1BAF3...F1C2`). It is reachable only from `MSG_ReadInt64`/`MSG_WriteInt64`, used by the Steam-auth path; no Steam client runs in these tests. |
+| C4715 | `src/clientscript/cscr_animtree.cpp:1999` | `ParseBottomRankExpr` reaches the end after the fatal `AnimTreeCompileError`; the upstream source left `//return 0;` commented out. The file is byte-identical to upstream (SHA-256 `6A1A6C62...1B2E`). |
 
-Both are decompiler artifacts in upstream files, not new port code and not fixable without a
+Both are artifacts in upstream files, not new port code and not fixable without a
 source edit, which this task forbids. They are suppressed **as diagnostics only** with
 `/wd4717 /wd4715` and the reason in the `CMakeLists.txt` comment; no literal, declaration or
 control flow was changed. The latent C4717 recursion stays a known limitation (Steam-auth path
@@ -37,7 +37,7 @@ only, not exercised here).
 ### 2.2 Change - diagnostics only
 
 - `MSVC_WARNING_DISABLES` now holds 28 `/wd` codes (the old 26 plus C4717/C4715), one per code,
-  with the upstream/decompiler reason in the comment.
+  with the upstream reason in the comment.
 - The same string is appended to `CMAKE_C_FLAGS_RELEASE/_DEBUG` for the jpeg/zlib/libtomcrypt C
   sources.
 - `target_link_options(BO1Zombies PRIVATE "/ignore:4099")` for the prebuilt `libvpx.lib`, which
@@ -198,7 +198,7 @@ is the acceptance target. B exists only to exercise the spec's `start_of_round n
   `task8_hurt`.
 - The JPGs show the console prompt line at the top; the game HUD and world are fully visible.
 - The host is a `+devmap` listen server, not the owner's menu-created private match.
-- C4717 (`LittleLong64` self-recursion) is a real but latent decompiler artifact on the unused
+- C4717 (`LittleLong64` self-recursion) is a real but latent upstream artifact on the unused
   Steam-auth path. It was suppressed as a diagnostic only because fixing it would be a source
   edit; it is not exercised without Steam.
 - The old spec base `806c6ac` does not exist in the branch's history; the old Task 41 commit was

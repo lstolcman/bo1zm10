@@ -1,12 +1,7 @@
 # bo1zm10 — BO1 Zombies co-op, 10 players
 
-Native Windows build of the decompiled *Call of Duty: Black Ops* Zombies engine, extended
-from the stock 4-player co-op to **10 players**, played over LAN against a listen or
-dedicated server.
-
-The engine code is a copy of [`bo1-zombies-decompiled`](https://github.com/micycle1/bo1-zombies-decompiled)
-(see `PLAN.md` for how it relates to the web build). All work for this project happens
-in this repo; the reference repos are not modified.
+Custom *Call of Duty: Black Ops* Zombies engine for Windows with **10-player**
+zombie co-op support, played over LAN against a listen or dedicated server.
 
 ## Task list
 
@@ -27,7 +22,7 @@ Requirements (all present on the build machine):
   `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat -arch=x86`
 - CMake >= 3.18
 - DirectX SDK (June 2010) at `C:\dev\software\Microsoft DirectX SDK (June 2010)`
-- Game data: `C:\dev\projects\github\pluto_t5_full_game` (`main\`, `zone\`, DLLs)
+- Game data: (`main\`, `zone\`, DLLs)
 
 `libs/curl` is a git submodule (curl 8.13.0, used by the non-blocking HTTPS client).
 A fresh clone must initialize it once; its licence is `libs/curl/COPYING`:
@@ -66,7 +61,7 @@ engine DLLs, DirectX / VC++ runtimes, `localization.txt` — into `dist\game` (g
 `dist\_CLEAN.bat` removes `build-dist\` and `dist\game\` again (it asks first; `-n` only lists them).
 See [`dist/COMPILING.md`](dist/COMPILING.md) for the steps and for using a Debug build.
 
-Run: `setup.ps1` points the exe at the game data (`-GameDir C:\dev\projects\github\pluto_t5_full_game`),
+Run: `setup.ps1` points the exe at the game data (e.g. `-GameDir C:\games\bo1\pluto_t5_full_game`),
 then `Play.bat`. The launchers in `dist\` (`Server Host DEDICATED INTERNET.hta`,
 `Server Host DEDICATED LAN.hta`, `Server Join via IP.hta`, `Join server DEBUG.hta`)
 do the same job with panels; set their **Game folder** to the build you want to run — `dist\game` for a
@@ -92,7 +87,7 @@ and is also always present.
 
 Also required:
 
-- Game data — `main\`, `zone\` and the engine DLLs from `pluto_t5_full_game`, wired up by
+- Game data — `main\`, `zone\` and the engine DLLs, wired up by
   `setup.ps1 -GameDir`
 - `localization.txt`
 
@@ -140,9 +135,10 @@ cg_drawBudgets 0; cg_drawFPS 0
 - **Activision Publishing / Treyarch** — *Call of Duty: Black Ops* (2010), the original game.
 - **SwagSoftware / KisakBlack** (https://github.com/SwagSoftware/KisakBlack) — open-source
   reimplementation of the BLOPS engine; the code base this project descends from. GPLv3.
+- **ET:Legacy / etlegacy** (https://github.com/etlegacy/etlegacy) — open-source
+  *Wolfenstein: Enemy Territory* engine; GPLv3.
 - **micycle1 / bo1-zombies-decompiled** (https://github.com/micycle1/bo1-zombies-decompiled) —
-  the decompiled BO1 Zombies engine this repo copies; engine source reference
-  https://github.com/MisaDev4/bo1-zombies-decompiled.
+  the decompiled BO1 Zombies engine this repo copies.
 - **bo1z-mp** (local repo) — the web co-op patch set for the Kisak Black browser build;
   reference for what co-op exercises, and the source of the `kbcoop` late-join GSC mod.
 - **PJayB/jk3src**, **voron00/CoD2rev_Server**, **shiversoftdev/BO3Enhanced** — upstream
@@ -152,7 +148,6 @@ cg_drawBudgets 0; cg_drawFPS 0
 ## License
 
 GNU General Public License v3 (see `LICENSE`) — the license of the upstream code base.
-Game assets in `pluto_t5_full_game` remain Activision's; they are referenced, not included.
 
 `libs/curl` is an unmodified git submodule of curl 8.13.0. Its licence is in
 `libs/curl/COPYING` (the curl licence, MIT-like).

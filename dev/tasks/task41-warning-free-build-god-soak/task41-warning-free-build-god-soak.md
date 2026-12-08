@@ -35,7 +35,7 @@ are byte-identical, as are the C4477 `%08x`/`PVOID` line
 upstream reason: C4244/C4305/C4056 (float-double rounding — NEVER rewrite
 literals), C4359/C4369/C4099 (alignment/enum/struct-class ABI — NEVER
 change struct declarations), C4002/C4101/C4273/C4005/C4018/C4302/C4477
-(decompiler/third-party/header noise). Linker: `/ignore:4099` for prebuilt
+(upstream/third-party/header noise). Linker: `/ignore:4099` for prebuilt
 `libvpx.lib` without PDB; for LNK4075 remove the already-ignored
 `/INCREMENTAL` on Release/Profile instead of a blanket ignore. **Zero source
 edits** (`git diff -- src/` must be empty) — suppression changes only
@@ -83,7 +83,7 @@ Part A (warnings):
   rebased onto `db02b7a`. Conflicts in `handoff.md`, `PROGRESS.md` and `dev/tasks/README.md`
   were resolved by keeping current `main` and rewriting the Task 41 content; one commit kept.
 - `MSVC_WARNING_DISABLES` now has 28 `/wd` codes: the old 26 plus C4717 (`q_shared.cpp`
-  `LittleLong64` self-recursion, decompiler lost `Long64NoSwap`; unused Steam-auth path) and
+  `LittleLong64` self-recursion, upstream source lost `Long64NoSwap`; unused Steam-auth path) and
   C4715 (`cscr_animtree.cpp` `ParseBottomRankExpr` `//return 0;`). Both files are byte-identical
   to `bo1-zombies-decompiled`; the new codes are diagnostics-only and no source was edited.
 - Linker: `/ignore:4099` for prebuilt `libvpx.lib`; `/INCREMENTAL:NO` for Release/Profile so

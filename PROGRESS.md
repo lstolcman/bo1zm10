@@ -203,7 +203,7 @@ Exe 11,397,632 B (same size as the current `build-dist\Release` Task 65 build), 
 `5336A374...61B9`, banner `BO1 faf8ab8-dirty 2026-11-30T13:43:56Z Release Win32`.
 
 - The refreshed source added two codes to `MSVC_WARNING_DISABLES`: C4717 (`q_shared.cpp`
-  `LittleLong64` self-recursion; decompiler lost `Long64NoSwap`; unused Steam-auth path) and
+  `LittleLong64` self-recursion; upstream source lost `Long64NoSwap`; unused Steam-auth path) and
   C4715 (`cscr_animtree.cpp` `ParseBottomRankExpr` `//return 0;`). Both files byte-identical to
   `bo1-zombies-decompiled`; diagnostics-only, `git diff main -- src/` empty.
 - Soak A (spec sequence, 800x600, `bo1_expectedplayers 1`, `zombie_pentagon`): `/god` typed
@@ -982,7 +982,7 @@ overlay are recorded as a follow-up task:
   Kino. The pool array is already 768, so 576 -> 768 is free; report and decide.
 - `fx`: 387 / 500 Kino (77.4%), 368 / 500 Five (73.6%), 415 / 500 `mp_array`
   (83.0%). White, no change expected.
-- `r_image.cpp(225)`: decompilation bug at `src/gfx_d3d/r_image.cpp:101`, where
+- `r_image.cpp(225)`: upstream counter bug at `src/gfx_d3d/r_image.cpp:101`, where
   `data[(int)data->xmodelPieces++ + 1]` advances the count by 12 instead of 1 and
   trips after ~598 images; reachable only through `cg_drawFPS 2`, A/B on base
   `1ed1e7f`. Task 37 fixes it and checks `ImageList::image[7168]` against
@@ -1013,7 +1013,7 @@ exhausted on the SP front end + MP code zones + mods before the `mp_array` map r
 - **Found while testing (pre-existing, not caused by the change):** the
   `cscr_stringlist.cpp(142)` teardown assert (reports `193152` ... `203647`, same assert
   on `6d978c5` before Task 35/36), and the `r_image.cpp(225)` image-list assert (new
-  signature `195647`): an independent decompilation counter bug where
+  signature `195647`): an independent counter bug where
   `data->xmodelPieces++` advances by 12, so the 7168 cap trips after ~598 images. It is
   reachable only through `cg_drawFPS 2` (A/B reproduced on the base `1ed1e7f` binary,
   `200127`); use `cg_drawFPS 1` + `cg_drawBudgets 2` for the pool overlay.

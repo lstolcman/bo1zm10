@@ -231,7 +231,7 @@ Validation:
   193152/193531/193814/194057/194430/195236/202431/203157/203647; same assert on
   6d978c5 before Task 35/36) and the independent `r_image.cpp(225)` image-list assert
   (new signature 195647, A/B reproduced on the base 1ed1e7f binary 200127; a
-  decompilation counter bug: `data->xmodelPieces++` advances by 12, so the 7168 cap
+  counter bug: `data->xmodelPieces++` advances by 12, so the 7168 cap
   trips after ~598 images; only `cg_drawFPS 2` runs it, `cg_drawFPS 1` is safe).
 
 Files/evidence:

@@ -21,7 +21,7 @@ Close the four residual observations left after Task 36:
    screenshot reads `4268 / 4608` yellow, section 3);
 2. the `stringtable` row at `536 / 576` yellow;
 3. the `fx` row at `387 / 500` (Kino) and `415 / 500` (`mp_array`);
-4. the `r_image.cpp(225)` image-list assert, a real decompilation bug that blocks
+4. the `r_image.cpp(225)` image-list assert, a real counter bug that blocks
    `cg_drawFPS 2`.
 
 Items 1-3 are budget/headroom decisions, not confirmed overflows: no
@@ -40,7 +40,7 @@ observations from the `cg_drawBudgets 2` overlay.
 | `image 4268 / 4096` "red" | not fixed | Reported as a counter artifact; the real capacity is 4608, see section 3 |
 | `stringtable 536 / 576` yellow | not fixed | Measured, close to the limit, outside Task 36's scope |
 | `fx 387 / 500` Kino, `368 / 500` Five, `415 / 500` `mp_array` | not fixed | Heaviest real pool after rawfiles, but 77-83% and comfortable |
-| `r_image.cpp(225)` assert | not fixed | Separate pre-existing decompilation bug at `r_image.cpp:101` (pointer used as an index), only through `cg_drawFPS 2`, proven on the base build |
+| `r_image.cpp(225)` assert | not fixed | Separate pre-existing counter bug at `r_image.cpp:101` (pointer used as an index), only through `cg_drawFPS 2`, proven on the base build |
 
 ## 3. Corrected evidence: image capacity is 4608, not 4096
 
@@ -183,7 +183,7 @@ void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data)
 }
 ```
 
-`data` is really an `ImageList *`. The decompiled expression treats the first
+`data` is really an `ImageList *`. The upstream expression treats the first
 4 bytes (the `count` field) as a pointer/index and post-increments
 `data->xmodelPieces`, so the count advances by `sizeof(XModelPieces)` = 12
 instead of 1 (the compiled code is `ADD dword ptr [ESI], 0xc`). The assert

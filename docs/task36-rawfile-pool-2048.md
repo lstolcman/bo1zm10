@@ -254,7 +254,7 @@ new report was extracted and classified. Full ledger in `%TEMP%\opencode\t36-cra
 | 20261127-194057 | t36b headed menu solo | cscr_stringlist(142) | pre-existing teardown |
 | 20261127-194430 | t36c headed menu solo overlay | cscr_stringlist(142) | pre-existing teardown |
 | 20261127-195236 | t36g isolated headed transition | cscr_stringlist(142) | pre-existing teardown |
-| 20261127-195647 | t36i normal-host console attempt | r_image.cpp(225) | pre-existing decompilation bug (8.2) |
+| 20261127-195647 | t36i normal-host console attempt | r_image.cpp(225) | pre-existing counter bug (8.2) |
 | 20261127-200010 | current build, cg_drawFPS 2 repro | r_image.cpp(225) | same, A/B current |
 | 20261127-200127 | base build 1ed1e7f, cg_drawFPS 2 | r_image.cpp(225) | same, A/B base (proof) |
 | 20261127-200750 | current build, late cg_drawFPS 2 | r_image.cpp(225) | same |
@@ -291,7 +291,7 @@ reports are the original rawfile evidence this task fixes).
 - The image row at `mp_array` reads 4268 / 4608 (yellow, 92.6%) because the overlay counts hash and
   override entries; no `Exceeded limit` was logged, but the color is recorded honestly.
   `stringtable` is yellow at 536 / 576.
-- `r_image.cpp(225)` (section 8.2) is an independent, pre-existing decompilation bug. It
+- `r_image.cpp(225)` (section 8.2) is an independent, pre-existing counter bug. It
   blocks `cg_drawFPS 2`, not `cg_drawBudgets 2`; it was not fixed here (one-file task).
 - The `cscr_stringlist.cpp(142)` teardown assert is pre-existing (section 8.1) and can
   leave a crash dialog on a headed exit; it is not a Task 36 regression.

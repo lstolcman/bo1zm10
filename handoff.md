@@ -202,7 +202,7 @@
   warning-free Release build plus `/god` late-join soak. Fresh `build-t41-final` (x86 VS 2022,
   `UseEnv=true`, DXSDK, real git): **0** warning lines, 1254 TUs, exit 0; exe 11,397,632 B,
   SHA-256 `5336A374...61B9`, banner `BO1 faf8ab8-dirty 2026-11-30T13:43:56Z Release Win32`,
-  `dist\game\version.txt` `faf8ab8...-dirty`. Two new decompiler codes C4717/C4715 were added to
+  `dist\game\version.txt` `faf8ab8...-dirty`. Two new MSVC warning codes C4717/C4715 were added to
   `MSVC_WARNING_DISABLES`; no `src/` edit (`git diff main -- src/` empty). Soak A (spec
   sequence, 800x600, `bo1_expectedplayers 1`): `/god` echo, headless joiner `CL_InitCGame
   13.93 s` / `CA_ACTIVE`, host `task8_probe n=2` then 180 s at host e=0 **24/24 h=100 al=1**,
@@ -833,7 +833,7 @@ verification; Task 31; Task 30; 2026-11-26.
   `r_image.cpp(225)` assert; it does not touch `POOLSIZE_RAWFILE`.
 - **Pre-existing, not from this change:** the `cscr_stringlist.cpp(142)` teardown assert
   (reports `193152`-`203647`, same on `6d978c5`); a new `r_image.cpp(225)` image-list
-  assert seen through `cg_drawFPS 2` (report `195647`) is an independent decompilation
+  assert seen through `cg_drawFPS 2` (report `195647`) is an independent counter
   bug: `data->xmodelPieces++` advances by 12, so the 7168 cap trips after ~598 images.
   A/B reproduced on the base `1ed1e7f` binary (`200127`). Use `cg_drawFPS 1` +
   `cg_drawBudgets 2` for the overlay; the command is in `README.md` (left uncommitted,
@@ -3156,7 +3156,7 @@ The user was off; all input was automated with SendInput. No
     CS_FREE -> CS_CONNECTED -> CS_CLIENTLOADING repeatedly (log lines 20107-20689).
     Cause: SP-derived `SV_MapRestart` (sv_ccmds_mp.cpp:78-79) clears every client's
     connectState and `SV_ReconnectClients` (:41-59) runs a full `ClientConnect` per
-    client on EVERY round transition - inherent to the SP decompile (retail MP keeps
+    client on EVERY round transition - inherent to the SP-derived code (retail MP keeps
     players connected through round restarts). 10 players = 2.5x the 4-player storm.
     Delta-chain audit (all guards verified sound): client delta request requires
     `cl->snap.valid && serverMessageSequence == snap.messageNum` (cl_input_mp.cpp:321),
