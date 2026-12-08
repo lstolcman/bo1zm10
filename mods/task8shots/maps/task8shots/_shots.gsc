@@ -1181,11 +1181,43 @@ task8_pairplayers_watch()
 		return;
 	base = p1.origin;
 	dir = p2.origin - base;
-	dir[2] = 0;
+	dir = ( dir[0], dir[1], 0 );
 	dir = VectorNormalize( dir );
 	dest = base + vector_scale( dir, 40 );
 	p2 SetOrigin( dest );
 	SetDvar( "task8_pairplayers_state", "p1=" + base + " p2=" + dest + " t=" + GetTime() );
+}
+
+// Task 79: a BulletTrace can return undefined (start in solid) or a struct without
+// the usual keys at a map edge. Never index it before this check: a bare
+// c["startsolid"] on undefined throws a script runtime error and the probe then
+// accepts points without its clearance checks.
+task8_trace_ok( t )
+{
+	if ( !IsDefined( t ) )
+		return false;
+	if ( !IsDefined( t["fraction"] ) )
+		return false;
+	return true;
+}
+
+// Task 79: floor reference z for a window node. A window origin is normally its
+// world position near the trigger (Nacht/SNN dz~0, Verruckt ~1.4). Factory carries
+// origin.z=-9909 while its trigger is at z=87 and the players at z~93, so there the
+// node z is a map sentinel, not a world height. Trust the node z only when it is
+// near its own trigger; otherwise use the trigger z (boards / player level).
+task8_window_zbase( node )
+{
+	if ( !IsDefined( node ) || !IsDefined( node.origin ) )
+		return 0;
+	z = node.origin[2];
+	if ( IsDefined( node.trigger_location ) && IsDefined( node.trigger_location.origin ) )
+	{
+		trigz = node.trigger_location.origin[2];
+		if ( abs( z - trigz ) > 64.0 )
+			return trigz;
+	}
+	return z;
 }
 
 // Task 79: pick a player point INSIDE the hut behind a barricaded window, not the
@@ -1193,21 +1225,27 @@ task8_pairplayers_watch()
 // barricade). The attacking spot is outside; step away from it in 16-unit increments
 // from the trigger, ground the point, and require a clear player-height column and
 // 40 units of clearance from every barrier chunk. Returns a struct { pos, floor, dist }
-// or undefined when no clear point is found (the caller then does not teleport).
+// or undefined when no clear point is found (the caller then tries the next window).
 task8_window_inside_point( node, minDist, roomCenter )
 {
-	if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( node.trigger_location ) )
+	level.task8_wintrace_last = "";
+	if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( node.trigger_location ) || !IsDefined( node.trigger_location.origin ) )
 		return undefined;
-	center = node.origin;
 	trig = node.trigger_location.origin;
+	// Corrected floor reference: trigger z when the node origin z is a sentinel.
+	zbase = task8_window_zbase( node );
 	// roomCenter is the average of the ten task-54 spawn origins (the starting-room
 	// centre). Stepping only away from the attacking spot stayed on the window
 	// sill/ledge at y=317 (the engine pushed the player 19 units up); the room
 	// centre moves the point toward the middle of the hut.
 	if ( !IsDefined( roomCenter ) )
-		roomCenter = trig;
+		roomCenter = ( trig[0], trig[1], zbase );
 	dir = roomCenter - trig;
-	dir[2] = 0;
+	// Build a new horizontal vector instead of writing dir[2]: a vector returned
+	// by subtraction is const in this VM and dir[2]=0 throws "vector components
+	// cannot be individually changed" (seen on factory). That exception skipped
+	// the checks below and accepted an unverified point.
+	dir = ( dir[0], dir[1], 0 );
 	if ( task8_hdist( roomCenter, trig ) < 1.0 )
 	{
 		dir = ( 0, 1, 0 );
@@ -1215,30 +1253,60 @@ task8_window_inside_point( node, minDist, roomCenter )
 		{
 			atk = node.attacking_spot;
 			d2 = trig - atk;
-			d2[2] = 0;
+			d2 = ( d2[0], d2[1], 0 );
 			if ( task8_hdist( trig, atk ) > 1.0 )
 				dir = VectorNormalize( d2 );
 		}
 	}
 	else
 		dir = VectorNormalize( dir );
+	// Task 79: per-node rejection counters for the skip log. A map whose nearest
+	// window has no usable inside point must say why (no floor hit, solid, low
+	// ceiling, barrier chunks) instead of only "no clear point".
+	missfloor = 0;
+	misssolid = 0;
+	missceil = 0;
+	misschunk = 0;
 	for ( dist = minDist; dist <= 208; dist = dist + 16 )
 	{
 		cand = trig + vector_scale( dir, dist );
 		// Ground the point. Start below the roof, above the trigger, and trace down.
-		t = BulletTrace( ( cand[0], cand[1], trig[2] + 48 ), ( cand[0], cand[1], trig[2] - 160 ), false, undefined );
-		if ( t["fraction"] >= 1.0 )
+		// zbase is the corrected z: the factory node z (-9909) would trace into the
+		// void and lose every candidate.
+		t = BulletTrace( ( cand[0], cand[1], zbase + 48 ), ( cand[0], cand[1], zbase - 160 ), false, undefined );
+		if ( !task8_trace_ok( t ) )
+		{
+			missfloor = missfloor + 1;
 			continue;
+		}
+		if ( t["fraction"] >= 1.0 || !IsDefined( t["position"] ) )
+		{
+			missfloor = missfloor + 1;
+			continue;
+		}
 		floorz = t["position"][2];
-		cand[2] = floorz + 1.0;
+		cand = ( cand[0], cand[1], floorz + 1.0 );
 		// Not inside a brush: a short vertical trace must not start solid.
 		c = BulletTrace( ( cand[0], cand[1], cand[2] + 8 ), ( cand[0], cand[1], cand[2] - 8 ), false, undefined );
-		if ( c["startsolid"] || c["allsolid"] || c["fraction"] < 0.2 )
+		if ( !task8_trace_ok( c ) )
+		{
+			misssolid = misssolid + 1;
 			continue;
+		}
+		if ( ( IsDefined( c["startsolid"] ) && c["startsolid"] )
+			|| ( IsDefined( c["allsolid"] ) && c["allsolid"] )
+			|| c["fraction"] < 0.2 )
+		{
+			misssolid = misssolid + 1;
+			continue;
+		}
 		// A full player-height column, not a low ceiling/brush.
 		ceil = BulletTrace( ( cand[0], cand[1], cand[2] + 8 ), ( cand[0], cand[1], cand[2] + 72 ), false, undefined );
-		if ( ceil["fraction"] < 1.0 )
+		if ( !task8_trace_ok( ceil ) || ceil["fraction"] < 1.0 )
+		{
+			missceil = missceil + 1;
 			continue;
+		}
 		// Keep clear of the actual barrier planks/brush entities.
 		bad = false;
 		if ( IsDefined( node.barrier_chunks ) )
@@ -1254,13 +1322,18 @@ task8_window_inside_point( node, minDist, roomCenter )
 			}
 		}
 		if ( bad )
+		{
+			misschunk = misschunk + 1;
 			continue;
+		}
 		result = SpawnStruct();
 		result.pos = cand;
 		result.floor = floorz;
 		result.dist = dist;
 		return result;
 	}
+	level.task8_wintrace_last = "f_miss=" + missfloor + " solid=" + misssolid
+		+ " ceil=" + missceil + " chunk=" + misschunk;
 	return undefined;
 }
 
@@ -1275,6 +1348,8 @@ task8_windowplayer_watch()
 {
 	level endon( "end_game" );
 	SetDvar( "task8_windowplayer_state", "start 0" );
+	// Register the diagnostic dvar up front so the later SetDvar is logged.
+	SetDvar( "task8_windowplayer_scan", "start 0" );
 	while ( GetDvarInt( "task8_windowplayer" ) <= 0 )
 		wait 0.5;
 	while ( !IsDefined( level.flag ) || !IsDefined( level.flag["all_players_connected"] ) )
@@ -1299,8 +1374,10 @@ task8_windowplayer_watch()
 		return;
 	}
 	nodes = level.exterior_goals;
-	best = undefined;
-	bestd = 100000000.0;
+	// Task 79: diagnostic scan of every usable window node. Factory's nearest node
+	// carries an origin.z sentinel; one run now shows all node origins/triggers.
+	scan = "t=" + GetTime() + " n=" + nodes.size;
+	ns = 0;
 	for ( i = 0; i < nodes.size; i++ )
 	{
 		node = nodes[i];
@@ -1308,77 +1385,156 @@ task8_windowplayer_watch()
 			continue;
 		if ( !IsDefined( node.barrier_chunks ) )
 			continue;
-		if ( !IsDefined( p ) || !IsDefined( p.origin ) )
-			return;
-		d = DistanceSquared( p.origin, node.trigger_location.origin );
-		if ( d < bestd )
-		{
-			bestd = d;
-			best = node;
-		}
+		if ( ns < 8 )
+			scan = scan + " | o=" + node.origin + " t=" + node.trigger_location.origin
+				+ " b=" + node.barrier_chunks.size + " z=" + task8_window_zbase( node );
+		ns = ns + 1;
 	}
-	if ( !IsDefined( best ) )
+	SetDvar( "task8_windowplayer_scan", scan );
+	if ( ns <= 0 )
 	{
 		SetDvar( "task8_windowplayer_state", "no window node t=" + GetTime() );
 		return;
 	}
-	attackstr = "none";
-	if ( IsDefined( best.attacking_spot ) )
-		attackstr = "" + best.attacking_spot;
-	// Task 79 acceptance: the window node yaw goes in the state line so the audit can
-	// compare the engine's bo1_yaw desired yaw with the node the player was placed at.
-	yawstr = "none";
-	if ( IsDefined( best.angles ) )
-		yawstr = "" + best.angles[1];
-	// Starting-room centre: average of the ten task-54 spawn origins. The helper
-	// steps from the window trigger toward this point (not just away from the
-	// attacking spot), which avoids the window sill/ledge at y=317.
-	roomCenter = best.trigger_location.origin;
-	cx = 0;
-	cy = 0;
-	cn = 0;
-	for ( i = 0; i < players.size; i++ )
-	{
-		if ( IsDefined( players[i] ) && IsDefined( players[i].origin ) )
-		{
-			cx = cx + players[i].origin[0];
-			cy = cy + players[i].origin[1];
-			cn = cn + 1;
-		}
-	}
-	if ( cn > 0 )
-		roomCenter = ( cx / cn, cy / cn, best.origin[2] );
 	orig = p.origin;
-	startdist = 48;
+	attackstr = "none";
+	yawstr = "none";
+	chosen = undefined;
+	picked = 0;
+	tried = [];
+	skipped = "";
+	ok = false;
+	// GSC needs every variable initialised before the outer loop: the compiler
+	// does not assume the loop body runs, and these are read in the failure path.
 	inside = undefined;
 	dest = orig;
 	actual = orig;
 	dz = 0;
-	ok = false;
-	for ( try = 0; try < 6; try++ )
+	zbase = 0;
+	bestd = 0;
+	roomCenter = orig;
+	failreason = "";
+	tracewhy = "";
+	// Nearest usable window first, then the next-nearest (up to 4). A map can carry
+	// a sentinel/bogus window entry or a window whose inside point is a wall; one
+	// rejected node must not abort the probe. Every skipped node is logged with the
+	// reason: no inside point plus the trace counters, or the settle z.
+	for ( pick = 0; pick < 4; pick++ )
 	{
-		inside = task8_window_inside_point( best, startdist, roomCenter );
-		if ( !IsDefined( inside ) || !IsDefined( inside.pos ) )
-			break;
-		dest = inside.pos;
-		p SetOrigin( dest );
-		wait 0.1;
-		// Task 79: a dropped player must not produce "undefined is not a field
-		// object" while the placement loop is running.
-		if ( !IsDefined( p ) || !IsDefined( p.origin ) )
-			break;
-		actual = p.origin;
-		dz = actual[2] - inside.floor;
-		// A 16-unit step/ledge behind the boards is still inside the hut and
-		// clear of the barricade; only a push back onto the sill/boards or a
-		// larger lift is rejected. The log keeps the wanted floor and the
-		// engine-settled z so the step height is visible.
-		if ( dz >= -4.0 && dz <= 4.0 )
+		best = undefined;
+		bestd = 100000000.0;
+		for ( i = 0; i < nodes.size; i++ )
 		{
-			ok = true;
-			break;
+			node = nodes[i];
+			if ( !IsDefined( node ) || !IsDefined( node.origin ) || !IsDefined( node.trigger_location ) || !IsDefined( node.trigger_location.origin ) )
+				continue;
+			if ( !IsDefined( node.barrier_chunks ) )
+				continue;
+			if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+				return;
+			already = false;
+			for ( j = 0; j < tried.size; j++ )
+			{
+				if ( tried[j] == node )
+				{
+					already = true;
+					break;
+				}
+			}
+			if ( already )
+				continue;
+			d = DistanceSquared( p.origin, node.trigger_location.origin );
+			if ( d < bestd )
+			{
+				bestd = d;
+				best = node;
+			}
 		}
-		startdist = inside.dist + 32;
+		if ( !IsDefined( best ) )
+			break;
+		tried[tried.size] = best;
+		chosen = best;
+		picked = pick + 1;
+		attackstr = "none";
+		if ( IsDefined( best.attacking_spot ) )
+			attackstr = "" + best.attacking_spot;
+		// Task 79 acceptance: the window node yaw goes in the state line so the audit can
+		// compare the engine's bo1_yaw desired yaw with the node the player was placed at.
+		yawstr = "none";
+		if ( IsDefined( best.angles ) )
+			yawstr = "" + best.angles[1];
+		// Starting-room centre: average of the ten task-54 spawn origins. The helper
+		// steps from the window trigger toward this point (not just away from the
+		// attacking spot), which avoids the window sill/ledge at y=317. The z is the
+		// window's corrected floor reference, not a sentinel node z (factory -9909).
+		zbase = task8_window_zbase( best );
+		roomCenter = best.trigger_location.origin;
+		cx = 0;
+		cy = 0;
+		cn = 0;
+		for ( i = 0; i < players.size; i++ )
+		{
+			if ( IsDefined( players[i] ) && IsDefined( players[i].origin ) )
+			{
+				cx = cx + players[i].origin[0];
+				cy = cy + players[i].origin[1];
+				cn = cn + 1;
+			}
+		}
+		if ( cn > 0 )
+			roomCenter = ( cx / cn, cy / cn, zbase );
+		startdist = 48;
+		inside = undefined;
+		dest = orig;
+		actual = orig;
+		dz = 0;
+		ok = false;
+		failreason = "";
+		for ( try = 0; try < 6; try++ )
+		{
+			inside = task8_window_inside_point( best, startdist, roomCenter );
+			if ( !IsDefined( inside ) || !IsDefined( inside.pos ) )
+			{
+				tracewhy = "";
+				if ( IsDefined( level.task8_wintrace_last ) )
+					tracewhy = level.task8_wintrace_last;
+				failreason = "nopoint[" + tracewhy + "]";
+				break;
+			}
+			dest = inside.pos;
+			p SetOrigin( dest );
+			wait 0.1;
+			// Task 79: a dropped player must not produce "undefined is not a field
+			// object" while the placement loop is running.
+			if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+			{
+				failreason = "left";
+				break;
+			}
+			actual = p.origin;
+			dz = actual[2] - inside.floor;
+			// A 16-unit step/ledge behind the boards is still inside the hut and
+			// clear of the barricade; only a push back onto the sill/boards or a
+			// larger lift is rejected. The log keeps the wanted floor and the
+			// engine-settled z so the step height is visible.
+			if ( dz >= -4.0 && dz <= 4.0 )
+			{
+				ok = true;
+				break;
+			}
+			failreason = "stepz=" + dz;
+			startdist = inside.dist + 32;
+		}
+		if ( ok )
+			break;
+		// This node had no usable inside point. Restore the original spot and try
+		// the next-nearest window instead of reverting the whole probe.
+		skipped = skipped + " | o=" + best.origin + " t=" + best.trigger_location.origin
+			+ " " + failreason;
+		if ( !IsDefined( p ) || !IsDefined( p.origin ) )
+			return;
+		p SetOrigin( orig );
+		wait 0.1;
 	}
 	if ( !ok )
 	{
@@ -1388,10 +1544,11 @@ task8_windowplayer_watch()
 		if ( IsDefined( p ) && IsDefined( p.origin ) )
 			p SetOrigin( orig );
 		SetDvar( "task8_windowplayer_state", "no_clear_inside t=" + GetTime()
-			+ " node=" + best.origin + " trigger=" + best.trigger_location.origin
+			+ " node=" + chosen.origin + " trigger=" + chosen.trigger_location.origin
 			+ " attack=" + attackstr + " room=" + roomCenter + " yaw=" + yawstr
 			+ " last=" + dest + " floor=" + lastfloor + " actual=" + actual
-			+ " dz=" + dz + " reverted" );
+			+ " dz=" + dz + " reverted tried=" + tried.size + " picked=" + picked
+			+ " skipped=" + skipped );
 		return;
 	}
 	if ( !IsDefined( p ) || !IsDefined( p.origin ) )
@@ -1399,14 +1556,14 @@ task8_windowplayer_watch()
 		SetDvar( "task8_windowplayer_state", "player_left t=" + GetTime() + " yaw=" + yawstr );
 		return;
 	}
-	if ( IsDefined( best.angles ) )
-		p SetPlayerAngles( best.angles );
-	SetDvar( "task8_windowplayer_state", "t=" + GetTime() + " node=" + best.origin
-		+ " trigger=" + best.trigger_location.origin + " attack=" + attackstr
+	if ( IsDefined( chosen.angles ) )
+		p SetPlayerAngles( chosen.angles );
+	SetDvar( "task8_windowplayer_state", "t=" + GetTime() + " node=" + chosen.origin
+		+ " trigger=" + chosen.trigger_location.origin + " attack=" + attackstr
 		+ " room=" + roomCenter + " yaw=" + yawstr + " point=" + dest + " floor=" + inside.floor
 		+ " step=" + inside.dist + " actual=" + actual + " dz=" + dz
-		+ " dist=" + sqrt( bestd ) );
-	level thread task8_windowwatch( p, best );
+		+ " dist=" + sqrt( bestd ) + " picked=" + picked + " skipped=[" + skipped + "]" );
+	level thread task8_windowwatch( p, chosen );
 }
 
 // Task 79: retail find_flesh re-acquires the closest player every 1-3 s. A window
@@ -1479,6 +1636,9 @@ task8_windowwatch( p, node )
 		return;
 	}
 	SetDvar( "task8_windowwatch", "start node=" + node.origin + " t=" + GetTime() );
+	// Corrected reference z: a sentinel node z (factory -9909) would put every
+	// actor outside the 400-unit watch radius and hide the favourite changes.
+	nref = ( node.origin[0], node.origin[1], task8_window_zbase( node ) );
 	while ( 1 )
 	{
 		ais = GetAIArray();
@@ -1491,7 +1651,7 @@ task8_windowwatch( p, node )
 					continue;
 				if ( !IsDefined( node ) || !IsDefined( node.origin ) )
 					return;
-				if ( DistanceSquared( ai.origin, node.origin ) > 400 * 400 )
+				if ( DistanceSquared( ai.origin, nref ) > 400 * 400 )
 					continue;
 				fav = ai.favoriteenemy;
 				if ( !IsDefined( fav ) || !IsDefined( fav.origin ) )
