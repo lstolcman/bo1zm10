@@ -15,7 +15,8 @@ const DEFAULT_MAX_PER_IP = 16;
 const DEFAULT_STALE_TAKEOVER_SECONDS = 660;
 const MIN_HEARTBEAT_SECONDS = 2;
 const MAX_HEARTBEAT_BYTES = 4096;
-const SERVER_FIELD_COUNT = 9;
+const PUBLIC_FIELD_COUNT = 9;
+const HEARTBEAT_FIELD_COUNT = PUBLIC_FIELD_COUNT + 1;
 const KEY_LENGTH = 32;
 const KEY_RE = /^[0-9a-fA-F]{32}$/;
 
@@ -182,21 +183,12 @@ export class Master extends DurableObject<Env> {
     }
     const fields = parsed.fields;
 
-    if (fields.length === 2 && fields[0] === "down") {
-      return this.down(request, fields[1]);
-    }
     if (fields.length === 3 && fields[0] === "down") {
       return this.down(request, fields[1], fields[2]);
     }
-
-    let keyField: string | null = null;
-    if (fields.length === SERVER_FIELD_COUNT) {
-      keyField = null; // legacy heartbeat, no key
-    } else if (fields.length === SERVER_FIELD_COUNT + 1) {
-      keyField = fields[SERVER_FIELD_COUNT];
-    } else {
+    if (fields.length !== HEARTBEAT_FIELD_COUNT) {
       return plain(
-        `bad heartbeat: expected ${SERVER_FIELD_COUNT} or ${SERVER_FIELD_COUNT + 1} fields or a down record, got ${fields.length}\n`,
+        `bad heartbeat: expected ${HEARTBEAT_FIELD_COUNT} fields (including the key) or a keyed down record, got ${fields.length}\n`,
         400,
       );
     }
@@ -211,14 +203,11 @@ export class Master extends DurableObject<Env> {
     // otherwise store an IPv6 row the client cannot parse.
     if (!isIpv4(ip)) return plain("bad heartbeat: invalid client IP\n", 400);
 
-    let key: string | null = null;
-    if (keyField !== null) {
-      key = normalizeKey(keyField);
-      if (key === null) {
-        return plain("bad heartbeat: key must be 32 hex characters\n", 400);
-      }
+    const key = normalizeKey(fields[PUBLIC_FIELD_COUNT]);
+    if (key === null) {
+      return plain("bad heartbeat: key must be 32 hex characters\n", 400);
     }
-    const keyHash = key === null ? "" : await sha256Hex(key);
+    const keyHash = await sha256Hex(key);
 
     const clients = parseCount(fields[5], 0, 255);
     const maxclients = parseCount(fields[6], 1, 255);
@@ -254,17 +243,14 @@ export class Master extends DurableObject<Env> {
     if (existing.length > 0) {
       const row = existing[0];
       const rowKey = row.key_hash ?? "";
-      if (rowKey !== "") {
-        if (keyHash !== rowKey) {
-          const stale =
-            now - Number(row.updated_at) >= staleTakeoverSeconds;
-          // Only a fresh key may take over. A legacy heartbeat must not be
-          // able to clear the key of a live server after the stale window.
-          if (key === null || !stale) {
-            return plain("server key does not match\n", 409);
-          }
+      if (rowKey !== "" && keyHash !== rowKey) {
+        const stale = now - Number(row.updated_at) >= staleTakeoverSeconds;
+        if (!stale) {
+          return plain("server key does not match\n", 409);
         }
       }
+      // An empty rowKey can only be a pre-key row. This request has a key, so
+      // the upsert below adopts it; a keyless request never reaches this point.
       // The server already coalesces join/leave heartbeats at 2 s. This no-op
       // keeps a misconfigured 1 s interval from costing Durable Object writes.
       if (rowKey === keyHash && now - Number(row.updated_at) < MIN_HEARTBEAT_SECONDS) {
@@ -321,7 +307,7 @@ export class Master extends DurableObject<Env> {
   private async down(
     request: Request,
     portField: string,
-    keyField?: string,
+    keyField: string,
   ): Promise<Response> {
     const port = parsePort(portField);
     if (port === null) return plain("bad heartbeat: invalid port\n", 400);
@@ -332,14 +318,11 @@ export class Master extends DurableObject<Env> {
       return plain("bad heartbeat: invalid client IP\n", 400);
     }
 
-    let key: string | null = null;
-    if (keyField !== undefined) {
-      key = normalizeKey(keyField);
-      if (key === null) {
-        return plain("bad heartbeat: key must be 32 hex characters\n", 400);
-      }
+    const key = normalizeKey(keyField);
+    if (key === null) {
+      return plain("bad heartbeat: key must be 32 hex characters\n", 400);
     }
-    const keyHash = key === null ? "" : await sha256Hex(key);
+    const keyHash = await sha256Hex(key);
 
     const existing = this.sql
       .exec<Pick<KeyedServerRow, "key_hash">>(
@@ -351,13 +334,8 @@ export class Master extends DurableObject<Env> {
 
     if (existing.length > 0) {
       const rowKey = existing[0].key_hash ?? "";
-      if (rowKey !== "") {
-        if (key === null) {
-          return plain("server key required\n", 403);
-        }
-        if (keyHash !== rowKey) {
-          return plain("server key does not match\n", 409);
-        }
+      if (rowKey !== "" && keyHash !== rowKey) {
+        return plain("server key does not match\n", 409);
       }
     }
 

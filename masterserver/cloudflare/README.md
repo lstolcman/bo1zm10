@@ -18,7 +18,7 @@ alarm and no background loop; work happens only while a request is being served.
 
 ## Wire format
 
-A record is nine or ten fields separated by **US** and terminated by **RS**:
+A server record is ten fields separated by **US** and terminated by **RS**:
 
 | name | byte | caret notation | meaning |
 |---|---|---|---|
@@ -35,8 +35,7 @@ A server record has this field order:
 ip^_port^_name^_map^_gametype^_clients^_maxclients^_password^_version^_key^^
 ```
 
-The trailing `key` is optional on the wire but a current game server always
-sends it.
+The trailing `key` is required. A record without it is rejected.
 
 | # | field | type | rules |
 |---|---|---|---|
@@ -49,11 +48,10 @@ sends it.
 | 7 | `maxclients` | decimal | `1`-`255`, and `clients <= maxclients` |
 | 8 | `password` | decimal | `0` or `1` |
 | 9 | `version` | UTF-8 | server-side safety cap of 31 UTF-8 bytes, cut on a code point boundary |
-| 10 | `key` | hex | optional; exactly 32 hex characters (case-insensitive). The Worker stores only its SHA-256 hash |
+| 10 | `key` | hex | required; exactly 32 hex characters (case-insensitive). The Worker stores only its SHA-256 hash |
 
-A 9-field record is a legacy heartbeat. It is accepted for an unkeyed row, so a
-deployed list upgrades without a flag day. Once a row has a key, a legacy
-heartbeat cannot update it.
+A record with fewer or more than ten fields is rejected with `400`; there is no
+keyless heartbeat.
 
 The `key` is generated once by the game server and kept in `config.cfg` as the
 archived `bo1_master_key` dvar. The Worker never stores or returns the raw key;
@@ -70,12 +68,9 @@ field can never contain US, RS or GS. Invalid UTF-8 (for example an overlong
 sequence or a lone continuation byte) is rejected. A heartbeat body is limited
 to 4096 bytes.
 
-A heartbeat with two or three fields deletes the caller's entry. The keyed form
-is required when the row already has a key; the two-field form still works for a
-legacy unkeyed row:
+A `down` record has exactly three fields and always requires the key:
 
 ```
-down^_3074^^
 down^_3074^_0123456789abcdef0123456789abcdef^^
 ```
 
@@ -85,7 +80,7 @@ down^_3074^_0123456789abcdef0123456789abcdef^^
 
 | method | path | success | notes |
 |---|---|---|---|
-| `POST` | `/heartbeat` | `204 No Content` | one server record, or the two-field `down` record |
+| `POST` | `/heartbeat` | `204 No Content` | one ten-field server record, or the three-field `down` record |
 | `GET` | `/servers` | `200` | all live records, each terminated by RS |
 | `GET` | `/health` | `200` | `ok <count>\n` |
 | any | other path | `404` | plain text |
@@ -108,8 +103,7 @@ is rejected with `400`, because the game's `netadr_t` cannot represent it.
 Status codes:
 
 - `204` stored, deleted, or a same-key heartbeat inside the 2 s minimum.
-- `400` malformed record, bad port/counts, bad IP, bad key, or invalid field bytes.
-- `403` a two-field `down` for a row that has a key.
+- `400` malformed record, wrong field count (including a missing key), bad port/counts, bad IP, bad key, or invalid field bytes.
 - `409` a key that does not match the keyed row and the row is not stale.
 - `413` body over 4096 bytes.
 - `429` the per-IP cap is reached for a new `(ip, port)`.
@@ -151,8 +145,7 @@ Cache-Control: no-store
   heartbeat inside 2 s as a `204` no-op.
 - Key takeover: a row whose key has not been updated for **660 s** may be
   replaced by a heartbeat carrying a different valid key. This is the recovery
-  path for a server that lost `bo1_master_key` in a crash. A nine-field legacy
-  heartbeat never takes over a keyed row.
+  path for a server that lost `bo1_master_key` in a crash.
 - Expiry: a row older than **900 s** is pruned on every `/servers` read,
   `/health` read and accepted heartbeat.
 - Global cap: **5000** rows. A heartbeat for an existing `(ip, port)` still
@@ -225,12 +218,22 @@ curl.exe -i -X POST --data-binary @down.bin \
   http://127.0.0.1:8787/heartbeat
 ```
 
-A key mismatch returns `409` and a legacy two-field `down` for that row returns
-`403`:
+A key mismatch returns `409`. A nine-field heartbeat with no key, and a
+two-field `down`, are rejected with `400`:
 
 ```bash
 printf '203.0.113.7\0373074\037Wrong key\037zombie_pentagon\037zom\0370\0374\0370\0371.0\037ffffffffffffffffffffffffffffffff\036' > hb2.bin
 curl.exe -i -X POST --data-binary @hb2.bin \
+  -H 'CF-Connecting-IP: 203.0.113.7' \
+  http://127.0.0.1:8787/heartbeat
+
+printf '203.0.113.7\0373074\037No key\037zombie_pentagon\037zom\0370\0374\0370\0371.0\036' > hb-nokey.bin
+curl.exe -i -X POST --data-binary @hb-nokey.bin \
+  -H 'CF-Connecting-IP: 203.0.113.7' \
+  http://127.0.0.1:8787/heartbeat
+
+printf 'down\0373074\036' > down-legacy.bin
+curl.exe -i -X POST --data-binary @down-legacy.bin \
   -H 'CF-Connecting-IP: 203.0.113.7' \
   http://127.0.0.1:8787/heartbeat
 ```

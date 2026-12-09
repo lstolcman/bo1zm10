@@ -693,10 +693,9 @@ void __cdecl SV_MasterHeartbeat(int controllerIndex)
 // The production Worker ignores the ip field and uses CF-Connecting-IP. The
 // trailing key is 32 hex characters generated once and kept in config.cfg
 // (bo1_master_key, archive flag); the Worker stores only its SHA-256 hash.
-// The production Worker still accepts a nine-field legacy heartbeat for an
-// unkeyed row. Every request goes through the non-blocking HTTP client
-// (bo1_http.cpp): this code only formats a small record and queues a POST, so
-// no server frame ever waits on TLS.
+// Every request goes through the non-blocking HTTP client (bo1_http.cpp): this
+// code only formats a small record and queues a POST, so no server frame ever
+// waits on TLS.
 // ---------------------------------------------------------------------------
 
 #define BO1_MASTER_URL_COUNT 4
