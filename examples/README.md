@@ -4,6 +4,12 @@
 loaded automatically: copy it into the server home as `main/dedicated.cfg` and
 start the server with `+exec dedicated.cfg`.
 
+Every command in these examples has an inline `//` comment. Boolean values
+enumerate their options as `0: ..., 1: ...`, numeric values show their range,
+and free-form strings, paths and URLs describe their format. The parser treats
+`//` outside quotes as a comment to the end of the line, so a quoted URL such
+as `https://master.bo1zm.one.pl` stays data.
+
 The value list and launch arguments come from `dist/Server Host DEDICATED
 INTERNET.hta` and `dist/Server Host DEDICATED LAN.hta`. The HTA passes
 everything as `+set` pairs and keeps `+devmap` last; the template moves the
