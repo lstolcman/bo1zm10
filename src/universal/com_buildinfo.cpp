@@ -98,14 +98,6 @@ const char *__cdecl Com_GetBO1BuildLabel()
 // net_port is read here (not cached) because NET_OpenIP may bump it to the first
 // free port after NET_GetDvars registers it; a server bound to 29000 while the
 // world dials 79.186.34.130 therefore truthfully shows 0.0.0.0:29000.
-// Ad-hoc: the CLIENT caption also names the server it is attached to, e.g.
-//   "BO1Zombies - 172.26.182.37:29000 (abc1234)"
-// so a machine running several test servers (WSL, LXC, Windows LAN) answers "which one is
-// this window on?" from the title bar. Empty when idle/disconnected: the retail build
-// identity below is still the fallback. The dedicated branch is unaffected: its own
-// bind address is already the caption (Com_BO1RefreshWindowTitle).
-static char s_clientServerAddress[64];
-
 const char *__cdecl Com_GetBO1WindowTitle()
 {
     if ( IsDedicatedServer() )
@@ -115,11 +107,6 @@ const char *__cdecl Com_GetBO1WindowTitle()
         _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1 Zombies Dedicated Server - %s:%d",
             boundIP, Dvar_GetInt("net_port"));
     }
-    else if ( s_clientServerAddress[0] )
-    {
-        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies - %s (%s%s)",
-            s_clientServerAddress, BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "");
-    }
     else
     {
         _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s)",
@@ -127,23 +114,6 @@ const char *__cdecl Com_GetBO1WindowTitle()
     }
     bo1WindowTitle[sizeof(bo1WindowTitle) - 1] = 0;
     return bo1WindowTitle;
-}
-
-// Called on every connection-state edge (connect, disconnect, failed join) with the
-// server's ip:port, or "" when there is no server. Only a real change touches the Win32
-// caption; the title is not refreshed every frame. A dedicated process has no game window
-// and ignores this.
-void __cdecl Com_BO1SetClientServerAddress(const char *address)
-{
-    if ( IsDedicatedServer() )
-        return;
-    if ( !address )
-        address = "";
-    if ( !strcmp(s_clientServerAddress, address) )
-        return;
-    strncpy(s_clientServerAddress, address, sizeof(s_clientServerAddress) - 1);
-    s_clientServerAddress[sizeof(s_clientServerAddress) - 1] = 0;
-    Sys_SetGameWindowTitle(Com_GetBO1WindowTitle());
 }
 
 // The console window can be created before NET_OpenIP has registered/bound

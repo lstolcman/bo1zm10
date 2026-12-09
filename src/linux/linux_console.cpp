@@ -29,9 +29,6 @@ void Sys_ShowConsole() {}
 // Com_BO1RefreshWindowTitle() still logs the dedicated title to console_mp.log; this
 // hook just satisfies that call on this platform.
 void Sys_SetConsoleTitle(const char *title) { (void)title; }
-// The Linux build has no game window either (dedicated only); the client title helper is
-// shared code, so it still needs this hook at link time.
-void Sys_SetGameWindowTitle(const char *title) { (void)title; }
 
 char *Sys_ConsoleInput()
 {

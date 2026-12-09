@@ -1,6 +1,5 @@
 #include "win_wndproc.h"
 #include <client/client.h>
-#include <universal/com_buildinfo.h>
 #include <gfx_d3d/r_init.h>
 #include "win_main.h"
 #include "win_input.h"
@@ -602,14 +601,5 @@ unsigned int __cdecl AdustKeyForNumericKeypad(unsigned int key, unsigned int wPa
 bool __cdecl IsNumLockAffectedVK(unsigned int wParam)
 {
     return wParam >= 0x60 && wParam <= 0x69 || wParam == 110;
-}
-
-// Ad-hoc: relabel the game window (the client's title bar and taskbar entry) when the
-// connection state changes. g_wv.hWnd is the CreateWindowExA window from r_init.cpp;
-// before it exists, or in a dedicated process, there is nothing to relabel.
-void __cdecl Sys_SetGameWindowTitle(const char *title)
-{
-    if ( g_wv.hWnd && title )
-        SetWindowTextA(g_wv.hWnd, title);
 }
 

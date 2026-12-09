@@ -26,10 +26,6 @@ const char *__cdecl Com_GetBO1WindowTitle();
 // Re-reads net_ip/net_port once they exist, logs the dedicated title and pushes it to the
 // platform console window. Safe before dvar registration (no-op) and on Linux (no window).
 void __cdecl Com_BO1RefreshWindowTitle();
-// Ad-hoc: remembers the server ip:port the client is attached to ("" when disconnected)
-// and relabels the game window as "BO1Zombies - <ip>:<port> (<build>)". No-op dedicated.
-void __cdecl Com_BO1SetClientServerAddress(const char *address);
-// Platform hooks: Windows sets the console/game window captions, Linux does nothing.
+// Platform hook: Windows sets the console window caption, Linux does nothing.
 void __cdecl Sys_SetConsoleTitle(const char *title);
-void __cdecl Sys_SetGameWindowTitle(const char *title);
 void __cdecl Com_BO1BuildInfo_f();          // the bo1_buildinfo console command
