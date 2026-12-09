@@ -1,0 +1,35 @@
+[Unit]
+Description=BO1 Zombies dedicated server - All 10 Maps Rotation
+Documentation=file:<server-root>/docs/server/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=<run-dir>
+ExecStart=<server-root>/bo1zombies_dedicated \
+  bo1_assert_nonfatal \
+  +set bo1_zombies 1 \
+  +set fs_b <run-dir> \
+  +set fs_h <home> \
+  +set fs_cdpath <game> \
+  +set fs_mods kbcoop,task8shots \
+  +set net_ip 0.0.0.0 \
+  +set net_port <forwarded-udp-port> \
+  +set sv_maxclients 10 \
+  +set com_maxclients 10 \
+  +set bo1_roundminplayers 1 \
+  +set bo1_late_join_mode 1 \
+  +set bo1_join_freeze_ms 120000 \
+  +exec all10-maps-rotation.cfg
+StandardInput=file:<home>/server.in
+StandardOutput=append:<home>/server.log
+StandardError=append:<home>/server.log
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

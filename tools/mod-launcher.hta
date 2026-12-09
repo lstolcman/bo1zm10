@@ -87,7 +87,7 @@ function refresh() {
   var canSpecials = horde && m[2];
   el("napalm").disabled = !canSpecials;
   el("sonic").disabled = !canSpecials;
-  el("specnote").innerHTML = m[3] ? "Mapkit map: horde works (fs_mods mapkit horde zinfo); napalm/sonic specials are Five and Kino only." :
+  el("specnote").innerHTML = m[3] ? "Mapkit map: horde works (fs_mods mapkit,horde,zinfo); napalm/sonic specials are Five and Kino only." :
     m[0] == "zombie_temple" ? "Shangri-La has them natively." :
     (m[2] ? "" : "Not set up for this map yet (Five and Kino only).");
   // nightmare mod (tools/nightmare_flags.js): Five and Kino (L61), stacks with horde
@@ -108,12 +108,12 @@ function args() {
     // fs_mods (mapkit first: its hooks build the map the others work on)
     if (el("horde").checked) {
       // the horde flags with mapkit in front of their fs_mods
-      a += " " + hordeFlags({ n: el("maxz").value, round: el("round").value, zinfo: el("zinfo").checked, spawnAll: el("spawnall").checked, unjam: el("unjam").checked, noperks: el("noperks").checked, carryover: !el("clearround").checked }).replace("+set fs_mods ", "+set fs_mods mapkit ");
+      a += " " + hordeFlags({ n: el("maxz").value, round: el("round").value, zinfo: el("zinfo").checked, spawnAll: el("spawnall").checked, unjam: el("unjam").checked, noperks: el("noperks").checked, carryover: !el("clearround").checked }).replace("+set fs_mods ", "+set fs_mods mapkit,");
       a += " +set bo1_mod_mapkit " + m[3];
     } else {
       a += " +set fs_game mods/mapkit +set bo1_mod_mapkit " + m[3];
       if (el("zinfo").checked || el("noperks").checked)
-        a += " +set fs_mods mapkit" + (el("zinfo").checked ? " zinfo" : "") + (el("noperks").checked ? " noperks +set noperks 1" : "");
+        a += " +set fs_mods mapkit" + (el("zinfo").checked ? ",zinfo" : "") + (el("noperks").checked ? ",noperks +set noperks 1" : "");
     }
   } else if (el("horde").checked) {
     // tools/horde_flags.js: the one list of horde flags (tools/mergecheck.sh check_play runs the same function)
@@ -121,7 +121,7 @@ function args() {
     a += " " + hordeFlags({ n: el("maxz").value, round: el("round").value, napalm: nap, sonic: son, zinfo: el("zinfo").checked, spawnAll: el("spawnall").checked, unjam: el("unjam").checked, noperks: el("noperks").checked, carryover: !el("clearround").checked });
   } else if (el("zinfo").checked || el("noperks").checked) {
     // vanilla rules: the Tab zombie counter (mods/zinfo) and/or no perk machines (mods/noperks + the engine clip removal)
-    a += " +set fs_mods" + (el("zinfo").checked ? " zinfo" : "") + (el("noperks").checked ? " noperks +set noperks 1" : "");
+    a += " +set fs_mods " + (el("zinfo").checked ? "zinfo" : "") + (el("noperks").checked ? (el("zinfo").checked ? "," : "") + "noperks +set noperks 1" : "");
   }
   if (!el("difficulty").disabled) a = nightmareFlags(el("difficulty").value, a, m[0]); // Normal = 0: unchanged
   if (el("hitmarker").checked) a = addMod(a, "hitmarker", m[3] ? "mapkit" : ""); // mods/hitmarker: stacks after the others
@@ -136,14 +136,14 @@ function args() {
   return a + " +devmap " + m[0];
 }
 
-// Adds a mod name to the end of the "+set fs_mods a b c" list in the argument string (the list runs to the next " +").
-// With no list yet, starts one ("first" goes in front when the base needs it, e.g. mapkit's own hooks).
+// Adds a mod name to the end of the comma-separated "+set fs_mods a,b,c" list in the argument string
+// (the list runs to the next " +"). With no list yet, starts one ("first" goes in front when the base needs it).
 function addMod(a, mod, first) {
   var i = a.indexOf("+set fs_mods ");
-  if (i < 0) return a + " +set fs_mods " + (first ? first + " " : "") + mod;
+  if (i < 0) return a + " +set fs_mods " + (first ? first + "," : "") + mod;
   var j = a.indexOf(" +", i + 13);
   if (j < 0) j = a.length;
-  return a.slice(0, j) + " " + mod + a.slice(j);
+  return a.slice(0, j) + "," + mod + a.slice(j);
 }
 
 function play() {

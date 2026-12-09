@@ -11,9 +11,10 @@ are not shipped to players).
 
 ## How loading works
 
-- **`fs_mods`** — `+set fs_mods "kbcoop task8shots task10lobby"`. Separators may
-  be spaces, commas or semicolons; up to 16 names; `mods/` prefixes are
-  optional. It is read at filesystem startup, so it must be on the process
+- **`fs_mods`** — `+set fs_mods kbcoop,task8shots,task10lobby`. Separators may
+  be commas, spaces or semicolons (comma is suggested; the quoted space form
+  is an optional fallback, and the whole `+set` clause must never be quoted);
+  up to 16 names; `mods/` prefixes are optional. It is read at filesystem startup, so it must be on the process
   command line (it cannot come from a game `.cfg`). It is only honoured when
   `fs_basepath` is set and the game folder is `main`
   (`src/universal/com_files.cpp:2527-2535`). `mods\` is **never** read from
@@ -65,7 +66,7 @@ Default launch line:
 
 ```
 +set bo1_zombies 1 +set sv_maxclients 10 +set com_maxclients 10
-+set fs_mods "kbcoop task8shots task10lobby"
++set fs_mods kbcoop,task8shots,task10lobby
 ```
 
 ## At a glance
@@ -289,7 +290,7 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
 - Test aids in the script (off by default): `horde_tough`, `horde_open_doors`,
   `horde_power_on`, `horde_spawn_all`, `horde_perk_drop`, …; see the comments in
   `_horde.gsc`.
-- Pairs with `zinfo` (`fs_mods "horde zinfo"`); with `nightmare` it shares the
+- Pairs with `zinfo` (`fs_mods horde,zinfo`); with `nightmare` it shares the
   `_stack` enemy modules.
 
 ### `spawnrate`

@@ -9,7 +9,7 @@ Run these commands from the repository root (the folder that contains `setup.ps1
 | `dist\_COMPILE_RELEASE.bat` | `Release` | `build-dist\Release\BO1Zombies.exe` + `BO1Zombies.pdb` |
 | `dist\_COMPILE_DEBUG.bat` | `Debug` | `build-dist\Debug\BO1Zombies.exe` + `BO1Zombies.pdb` |
 
-Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB, the DLLs / runtimes / `localization.txt` that `setup.ps1` puts next to it, and `mods\` plus `main\playlists_sp.info` (what CMake's `copy_mods` / `copy_base_data` targets put next to the exe in `build-dist\%CFG%`). Without `mods\` the launcher's `fs_mods "kbcoop task8shots"` finds nothing and the zombies round logic is missing. Whichever script you ran last is what `dist\game` holds.
+Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB, the DLLs / runtimes / `localization.txt` that `setup.ps1` puts next to it, and `mods\` plus `main\playlists_sp.info` (what CMake's `copy_mods` / `copy_base_data` targets put next to the exe in `build-dist\%CFG%`). Without `mods\` the launcher's `fs_mods kbcoop,task8shots` finds nothing and the zombies round logic is missing. Whichever script you ran last is what `dist\game` holds.
 
 Start either script from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` and not by double-clicking: a session that never ran `VsDevCmd` has no compiler toolchain set up. The scripts do set `UseEnv=true` themselves (line 15) and change to the repository root, so the prompt only has to be the developer one — no extra arguments are needed.
 

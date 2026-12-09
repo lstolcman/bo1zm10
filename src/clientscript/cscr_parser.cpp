@@ -2107,11 +2107,24 @@ void __cdecl RuntimeError(
 // second hitches that push every client to ping 999. Printing is the expensive
 // part (Scr_PrintSourcePos walks the source buffer and writes the whole block
 // character by character), so bound identical repeats to one full block per
-// second per site. Distinct message/site pairs still print immediately, and the
-// suppressed count is printed with the next block, so a real error class is not
-// swallowed silently.
+// site. Distinct message/site pairs still print immediately, and the suppressed
+// count is printed with the next block, so a real error class is not swallowed
+// silently.
+//
+// Task 8: zombie_cod5_factory's retail _zombiemode_powerups.gsc solo HUD throws
+// nine distinct (site, message) pairs in a tight loop (line 303/310/319:
+// "undefined is not an array, string, or vector", "cannot cast undefined to
+// bool" and the three "pair 'undefined' and N" messages). The original eight
+// slots thrashed on nine interleaved pairs: the rotation log held 167,580
+// line-331 stack frames with only one suppression notice, while the primary
+// logged 425 notices over the same error classes. Keep a slot for every live
+// class and use a ten-second per-site window; the real error text and its
+// suppressed count are still logged with each printed block.
 namespace
 {
+constexpr unsigned int kScrErrorRepeatMs = 10000;
+constexpr int kScrErrorThrottleSlots = 64;
+
 struct ScrRuntimeErrorThrottle
 {
     scriptInstance_t inst;
@@ -2120,7 +2133,7 @@ struct ScrRuntimeErrorThrottle
     unsigned int lastPrintMs;
     unsigned int suppressed;
 };
-ScrRuntimeErrorThrottle s_scrErrorThrottle[8];
+ScrRuntimeErrorThrottle s_scrErrorThrottle[kScrErrorThrottleSlots];
 
 bool Scr_ShouldPrintRuntimeError(scriptInstance_t inst, const char *codePos, const char *msg,
     unsigned int *suppressedOut)
@@ -2151,7 +2164,7 @@ bool Scr_ShouldPrintRuntimeError(scriptInstance_t inst, const char *codePos, con
         && !strncmp(slot->msg, msg ? msg : "", sizeof(slot->msg) - 1);
     if (same)
     {
-        if (now - slot->lastPrintMs < 1000)
+        if (now - slot->lastPrintMs < kScrErrorRepeatMs)
         {
             ++slot->suppressed;
             return false;

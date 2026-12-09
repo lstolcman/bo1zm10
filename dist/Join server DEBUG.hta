@@ -81,7 +81,7 @@
     // "assets"
   ];
 
-  var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
+  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
   var COLS = 4;                   // 4 per row: ten clients are 4 + 4 + 2, the last row has two
   var DECOR_W = 16, DECOR_H = 39; // real window borders / title bar at 640x480 (measured)
   var MARGIN_PX = 5;              // visible gap cap in screen pixels
@@ -491,10 +491,9 @@
       p.push("fs_b \"" + GAME + "\"");
       p.push("fs_h \"" + HOME + "\"");
       p.push("fs_cdpath \"" + ASSETS + "\"");
-      p.push("fs_mods \"" + MODS + "\"");
+      p.push("fs_mods " + MODS);
       p.push("sv_maxclients 10");
       p.push("com_maxclients 10");
-      p.push("net_port " + (port + i)); // unique per client: 10 clients + the local server must not share one port
 
       var parts = [sets(p)];
       parts.push(sets(videoPairs(pos[0], pos[1])));

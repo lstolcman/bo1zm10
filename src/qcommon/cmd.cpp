@@ -298,6 +298,7 @@ void __cdecl Cbuf_ExecuteBufferInternal(
                 bool restrict)
 {
     char v6; // [esp+10h] [ebp-1018h]
+    bool comment; // task: // runs to end of line, including any ';' or '(...)' text
     signed int v7; // [esp+14h] [ebp-1014h]
     char dst[4100]; // [esp+18h] [ebp-1010h] BYREF
     unsigned int count; // [esp+1020h] [ebp-8h]
@@ -310,10 +311,30 @@ void __cdecl Cbuf_ExecuteBufferInternal(
     while ( v7 )
     {
         v6 = 0;
+        comment = false;
         for ( count = 0; (int)count < v7; ++count )
         {
+            if ( comment )
+            {
+                // Ignore the rest of the line. The tokenizer already stops at
+                // '//', but splitting on ';' first left a fragment starting
+                // with '(' that Cmd_EvaluateExpression tried to compile.
+                if ( src[count] == 10 || src[count] == 13 )
+                    break;
+                continue;
+            }
             if ( src[count] == 34 )
+            {
                 ++v6;
+                continue;
+            }
+            // '//' outside quotes is a comment; URLs inside quotes are data.
+            if ( (v6 & 1) == 0 && src[count] == 47 && count + 1 < v7 && src[count + 1] == 47 )
+            {
+                comment = true;
+                ++count;
+                continue;
+            }
             if ( (v6 & 1) == 0 && src[count] == 59 || src[count] == 10 || src[count] == 13 )
                 break;
         }

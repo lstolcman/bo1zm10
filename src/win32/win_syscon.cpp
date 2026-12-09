@@ -66,9 +66,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     // the old 0x80CA0000 plus WS_THICKFRAME (0x40000) and WS_MAXIMIZEBOX (0x10000).
     dwStyle = 0x80CF0000u;
     lpClassName = "CoD Black Ops WinConsole";
-    // Task 68 follow-up: the console title carries the same build identity as the game window
-    // ("BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])") instead of the retail literal, so a
-    // dedicated server and a client window are told apart by build, not guessed from the executable.
+    // Task 24 / ad-hoc task 17: the console title carries the same identity as the game window.
+    // A client shows "BO1Zombies Build ..."; a dedicated process shows
+    // "BO1 Zombies Dedicated Server - <ip>:<port>", so it cannot be mistaken for a client.
+    // Com_BO1RefreshWindowTitle() updates it again once NET_OpenIP has bound the port.
     lpWindowName = Com_GetBO1WindowTitle();
     WndClass.style = 0;
     WndClass.lpfnWndProc = ConWndProc;
@@ -323,6 +324,15 @@ static void Sys_ForceConsoleForeground()
         AttachThreadInput(myThread, fgThread, FALSE);
 }
 
+// Ad-hoc task 17: the shared title refresh needs a way to update the Win32 caption after
+// the socket has been bound (the window can be created before net_ip/net_port exist).
+// No-op when there is no console window (headless) and on the Linux dedicated build.
+void __cdecl Sys_SetConsoleTitle(const char *title)
+{
+    if ( s_wcd.hWnd && title )
+        SetWindowTextA(s_wcd.hWnd, title);
+}
+
 void __cdecl Sys_ShowConsole()
 {
     HMODULE ModuleHandleA; // eax
@@ -339,6 +349,10 @@ void __cdecl Sys_ShowConsole()
             __debugbreak();
         }
     }
+    // Ad-hoc task 17: re-read the bound address now that the window exists. If the
+    // dvar/port were already known at creation this is a no-op; otherwise the caption
+    // changes from the early placeholder to the real "<ip>:<port>" here.
+    Com_BO1RefreshWindowTitle();
     // Task 68: a dedicated console opens as a normal, focusable window: restore it if the launcher or the user
     // minimized it, raise it and put the caret in the input line. Headless returned above, so this never steals
     // focus there.

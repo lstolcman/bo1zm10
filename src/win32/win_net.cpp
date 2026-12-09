@@ -8,6 +8,7 @@
 #include <DemonWare/bdCore/bdSocket/bdAddr.h>
 #include <clientscript/cscr_debugger.h>
 #include <universal/com_memory.h>
+#include <universal/com_buildinfo.h>
 #include "win_main.h"
 
 const dvar_t *ip;
@@ -752,14 +753,20 @@ void __cdecl NET_OpenIP()
     ip = _Dvar_RegisterString("net_ip", "localhost", 0x20u, "Network IP Address");
     port = _Dvar_RegisterInt("net_port", 3074, 0, 0xFFFF, 0x20u, "Network port");
 
-    // ADD - network augmentation to replace demonware net (cod4)
-    for (int i = 0; i < 10; ++i)
+    // ADD - automatic free-port scan: a client tries net_port and up to 15
+    // following ports until one binds, so several clients on one PC can start
+    // with no explicit net_port and get distinct local UDP source ports.
+    for (int i = 0; i < 16; ++i)
     {
         ip_socket = NET_IPSocket(ip->current.string, i + port->current.integer);
         if (ip_socket)
         {
             Dvar_SetInt((dvar_s *)port, i + port->current.integer);
             NET_GetLocalAddress();
+            // Ad-hoc task 17: net_ip/net_port now hold the address actually bound.
+            // Refresh the dedicated title (and log it) here; the console window may
+            // have been created earlier, before these dvars were registered.
+            Com_BO1RefreshWindowTitle();
             return;
         }
     }

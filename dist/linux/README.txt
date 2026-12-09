@@ -78,7 +78,7 @@ copy-paste command it uses is:
       +set fs_b "$PWD" \
       +set fs_h "$HOME/.bo1zm10" \
       +set fs_cdpath /mnt/c/dev/projects/github/pluto_t5_full_game \
-      +set fs_mods "kbcoop task8shots" \
+      +set fs_mods kbcoop,task8shots \
       +set net_ip 0.0.0.0 \
       +set net_port 29000 \
       +set sv_maxclients 4 \
@@ -125,7 +125,7 @@ from this branch, then launch it with:
     +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release"
     +set fs_h "%TEMP%\bo1z-client-home"
     +set fs_cdpath "C:\dev\projects\github\pluto_t5_full_game"
-    +set fs_mods "kbcoop task8shots"
+    +set fs_mods kbcoop,task8shots
     +set net_ip 0.0.0.0
     +wait 300 +connect <server-ip>:29000
 

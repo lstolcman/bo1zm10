@@ -16,6 +16,7 @@
 #include <client/client.h>
 #include <client/cl_keys.h>
 #include <client/splitscreen.h>
+#include <client_mp/cl_main_mp.h> // Task 15: playlist/category dvar globals registered below
 #include <database/db_registry.h>
 #include <flame/flame_system.h>
 #include <gfx_d3d/r_dvars.h>
@@ -63,6 +64,30 @@ void __cdecl CL_InitOnceForAllClients()
     // manager otherwise), flame state (SV_Flame_*) and ragdoll dvars. The renderer,
     // input, UI, demo and client script init are absent by design.
     name = _Dvar_RegisterString("name", "Unknown Soldier", 3u, "Player name");
+
+    // Task 15: Playlist_ParsePlaylists calls Playlist_SetPrevPlaylist() before it
+    // reads the first token. That helper reads category->current.integer,
+    // wagerCategory->current.integer, wagerCategoryPlaylist->current.integer,
+    // categoryPlaylist->current.integer and playlist->current.integer. The client
+    // registers all five here (cl_main_mp.cpp CL_InitOnceForAllClients); the
+    // dedicated target does not compile that TU, so dedicated_stubs.cpp left them
+    // NULL. Loading a zombie map runs BG_UpdateZombieDvarDefaults ->
+    // BG_SetZombieExternalDvars -> Playlist_ParsePlaylists("playlists_sp.info"),
+    // and the first read died at 0x0070EAD7 (mov eax,[eax+0x18], eax=0) with exit
+    // 3, before any fs_mods hook line. Register the same five dvars with the
+    // client's retail defaults/ranges/flags; this runs before Com_Init executes
+    // the command-line +devmap (common.cpp Cbuf_ExecuteBuffer, Com_Init+0xCE).
+    playlist = _Dvar_RegisterInt("playlist", 1, 0, 64, 4u, "The playlist number");
+    category = _Dvar_RegisterInt("category", 0, 0, 0x7FFFFFFF, 0, "The category number");
+    categoryPlaylist = _Dvar_RegisterInt("categoryPlaylist", 0, 0, 0x7FFFFFFF, 0,
+        "The playlist index in the category");
+    wagerCategory = _Dvar_RegisterInt("wagerCategory", 0, 0, 0x7FFFFFFF, 0,
+        "The wager category number");
+    wagerCategoryPlaylist = _Dvar_RegisterInt("wagerCategoryPlaylist", 0, 0, 0x7FFFFFFF, 0,
+        "The wager playlist index in the category");
+    Com_Printf(16, "bo1_dedicated_playlist_dvars: registered playlist, category, "
+        "categoryPlaylist, wagerCategory, wagerCategoryPlaylist\n");
+
     Flame_Init();
     Phys_Init();
     Ragdoll_Register();
@@ -144,6 +169,18 @@ static void Dedicated_RegisterGameplayDvars()
     // cgame registers its `cg_paused` global as the shared "cl_paused" dvar; alias the same
     // dvar so bg_wind/ragdoll shared code sees a valid pointer on the dedicated server.
     cg_paused = cl_paused;
+    // A melee/damage trace that reaches a destructible piece with a damageSound runs
+    // physics/destructible.cpp:967-977. The check at 967 only logs an assert; with
+    // bo1_assert_nonfatal 1 it returns and line 977 dereferences the dvar anyway. The
+    // dedicated target does not compile cgame_mp/cg_main_mp.cpp, so the stub in
+    // dedicated_stubs.cpp left this pointer NULL and the server died with SIGSEGV
+    // (assert "destructible.cpp(1151): cg_vehicle_piece_damagesfx_threshold", then
+    // status=11/SEGV) as soon as a knife hit a boarded window. A listen server registers
+    // this dvar, which is why the same knife worked there. Register the retail value
+    // (cg_main_mp.cpp:1923) so the shared physics path is identical on a dedicated server.
+    cg_vehicle_piece_damagesfx_threshold = _Dvar_RegisterFloat(
+        "vehicle_piece_damagesfx_threshold", 10.0f, 0.0f, 3.4028235e38f, 0x80u,
+        "Minimum amount of damage for which a destructible piece damageSound SFX will be played.");
     // Task 78: the zombie map scripts SetSavedDvar() these renderer/client dvars during
     // map init (zombie_coast.gsc -> zombie_coast_fx::main -> createart/zombie_coast_art.gsc
     // and _load_common.gsc). The dedicated target does not compile r_dvars.cpp or
@@ -172,6 +209,7 @@ static void Dedicated_RegisterGameplayDvars()
     Com_Printf(16, "bo1_dedicated_dvars: registered ui_gv_reloadSpeedModifier=0.0 [0,4], "
         "ui_items_no_cost, custom_class_mode, ui_useCustomClassInfo, ui_readingSaveDevice, "
         "r_zombieNameAllowDevList, xblive_* mode flags, cg_paused=cl_paused, "
+        "vehicle_piece_damagesfx_threshold, "
         "renderer script dvars (sm_sunShadowSmallScriptPS3OnlyEnable, r_lightGrid*, "
         "con_typewriterColorBase)\n");
 }

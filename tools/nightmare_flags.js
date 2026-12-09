@@ -10,10 +10,20 @@ function nightmareFlags(level, a, map) {
   var l = parseInt(level, 10);
   if (isNaN(l) || l <= 0) return a;
   a = a || "";
-  // fs_mods: nightmare after horde (horde's hooks first), before zinfo/noperks; fs_game keeps horde's when horde is on
-  if (/\+set fs_mods horde /.test(a)) a = a.replace("+set fs_mods horde ", "+set fs_mods horde nightmare ");
-  else if (/\+set fs_mods /.test(a)) a = a.replace("+set fs_mods ", "+set fs_mods nightmare ");
-  else a += " +set fs_mods nightmare";
+  // fs_mods: nightmare after horde (horde's hooks first), before zinfo/noperks. The list is comma-separated;
+  // fs_game keeps horde's when horde is on. Rebuild the value so mapkit/noperks/hitmarker keep their order.
+  var i = a.indexOf("+set fs_mods ");
+  if (i < 0) a += " +set fs_mods nightmare";
+  else {
+    var j = a.indexOf(" +", i + 13); // the mod list runs to the next cvar (it contains no spaces)
+    if (j < 0) j = a.length;
+    var mods = a.slice(i + 13, j).split(",");
+    var h = -1;
+    for (var k = 0; k < mods.length; k++) if (mods[k] == "horde") { h = k; break; }
+    if (h >= 0) mods.splice(h + 1, 0, "nightmare");
+    else mods.unshift("nightmare");
+    a = a.slice(0, i + 13) + mods.join(",") + a.slice(j);
+  }
   if (!/\+set fs_game /.test(a)) a += " +set fs_game mods/nightmare";
   // one bo1_mod_zones (horde's napalm/shrieker set it to zombie_temple)
   a = a.replace(/ ?\+set bo1_mod_zones [a-z_ ]*?(?= \+|$)/, "");

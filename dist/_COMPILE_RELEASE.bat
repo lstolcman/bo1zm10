@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -GameDir "%GAMEDIR
 if errorlevel 1 goto failed
 
 rem --- mods\ and data\main\ must sit next to the exe like CMake's copy_mods/copy_base_data targets put them next to
-rem the build exe; without mods\ the launcher's fs_mods "kbcoop task8shots" finds nothing and the round logic is gone ---
+rem the build exe; without mods\ the launcher's fs_mods kbcoop,task8shots finds nothing and the round logic is gone ---
 xcopy /e /i /y /q "mods" "%OUTDIR%\mods" >nul
 if errorlevel 1 goto failed
 xcopy /e /i /y /q "data\main" "%OUTDIR%\main" >nul

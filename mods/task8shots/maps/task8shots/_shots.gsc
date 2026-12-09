@@ -881,8 +881,13 @@ task8_settle_players( force )
 				if ( so[2] > -90000 )
 				{
 					cur = players[i].origin;
-					drift = task8_hdist( cur, so ) > 64.0 || cur[2] > so[2] + 16.0
-						|| cur[2] < so[2] - 64.0;
+					// A player who walks away from the spawn point is not a bad
+					// placement. Only Cosmodrome's pf21_auto265 seats need the
+					// horizontal correction; everywhere else keep the vertical
+					// (in-ground / floating) repair and leave normal movement alone.
+					drift = cur[2] > so[2] + 16.0 || cur[2] < so[2] - 64.0;
+					if ( level.script == "zombie_cosmodrome" && task8_hdist( cur, so ) > 64.0 )
+						drift = true;
 					if ( force || drift )
 					{
 						dest = task8_ground_origin( so );
@@ -954,7 +959,12 @@ task8_round_watch()
 		// teleports the placed players after the settle watcher ended, restore
 		// each one on its own recorded struct point exactly at the round start.
 		// Round 2+ keeps the retail respawn path unchanged.
-		if ( level.round_number <= 1 && !IsDefined( level.task8_round_settle_done ) )
+		// Only Cosmodrome's intro seats survive past the settle watcher and need
+		// this forced snap. On every other map the forced call teleports a player
+		// who simply walked forward during the join window back to the start
+		// point (the reported Nacht bug), and it is not needed there.
+		if ( level.script == "zombie_cosmodrome" && level.round_number <= 1
+			&& !IsDefined( level.task8_round_settle_done ) )
 		{
 			level.task8_round_settle_done = true;
 			task8_settle_players( 1 );

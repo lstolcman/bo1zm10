@@ -11,7 +11,7 @@ callback):
 Only the shooter sees it, so co-op works. `hitmarker 0` in the console hides it, `hitmarker 1` shows it again.
 
 Start with `+set fs_game mods/hitmarker` or `+set fs_mods hitmarker` (stacks with other mods, e.g.
-`fs_mods horde zinfo hitmarker`). `PlayMod.bat hitmarker` does the first, `PlayMod.bat horde zinfo hitmarker` the second.
+`fs_mods horde,zinfo,hitmarker`). `PlayMod.bat hitmarker` does the first, `PlayMod.bat horde zinfo hitmarker` the second.
 
 How it works: retail zombies ships the material (`damage_feedback`, in common_zombie) and `maps\_damagefeedback.gsc`,
 but nothing calls them. `maps/hitmarker/_hitmarker.gsc` wraps `level.overrideActorDamage` (the retail

@@ -32,8 +32,8 @@
   logs, screenshots) and players\ (the build's players\*.cfg are copied in fresh each run). fs_b stays build\Release
   (iwds, main\*.cfg), fs_h and the cwd are the run folder. Without -RunDir everything is as before (build\Release).
   -BuildDir <dir> selects another build folder (relative to the worktree root or absolute), e.g. build-dist\Release,
-  for both fs_b and the exe/DLL source; it changes nothing else. -FsMods <list> adds '+set fs_mods "<list>"' (e.g.
-  "kbcoop task8shots") without passing a quoted list through -Commands. -NetIp <addr> sets the local bind address
+  for both fs_b and the exe/DLL source; it changes nothing else. -FsMods <list> adds '+set fs_mods <list>' in comma form (e.g.
+  "kbcoop,task8shots") without passing a quoted list through -Commands. -NetIp <addr> sets the local bind address
   (default 127.0.0.1); use 0.0.0.0 when +connect goes to another host (a WSL server). -PureClient adds
   '+set bo1_pureclient 1' for a client-only run that joins a remote server (no local listen server); the exe then
   keeps the caller's net_ip instead of forcing 127.0.0.1.
@@ -95,7 +95,7 @@ param(
     [string]$RunDir = '',
     # build folder that supplies the exe/DLLs and fs_b (default build\Release; the dist build is build-dist\Release)
     [string]$BuildDir = '',
-    # +set fs_mods value, e.g. "kbcoop task8shots" (empty = the exe's default). Set here so the
+    # +set fs_mods value in comma form, e.g. "kbcoop,task8shots" (empty = the exe's default). Set here so the
     # quoted list never has to travel through -Commands and a second command-line parser.
     [string]$FsMods = '',
     # local socket bind address (default loopback). Use 0.0.0.0 to connect to a WSL/dedicated
@@ -366,7 +366,7 @@ public static class BO1Headless
 }
 
 $argLine = "+set fs_b `"$R`" +set fs_h `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip $NetIp +set logfile 2"
-if ($FsMods) { $argLine += " +set fs_mods `"$FsMods`"" }
+if ($FsMods) { $argLine += ' +set fs_mods ' + (($FsMods -split '[\s,;]+' | Where-Object { $_ }) -join ',') }
 if ($Zombies) { $argLine += ' +set bo1_zombies 1' } else { $argLine += ' +set bo1_zombies 0' }   # the exe defaults to 1 (zombie); -Commands may still override this
 if ($AutoQuitMs -gt 0) { $argLine += " +set bo1_autoquit $AutoQuitMs" }
 if ($Client) {

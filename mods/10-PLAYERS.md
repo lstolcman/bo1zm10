@@ -8,7 +8,7 @@ each mod's hooks into the retail scripts.
 Typical combined launch:
 
 ```
-+set fs_mods "kbcoop task8shots task10lobby"
++set fs_mods kbcoop,task8shots,task10lobby
 ```
 
 `task10lobby` handles the front-end lobby, `task8shots` makes the in-game

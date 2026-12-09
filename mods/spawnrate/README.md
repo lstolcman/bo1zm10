@@ -19,7 +19,7 @@ their barrier, and the waits at the start and end of a round are shorter.
 
 Start with `+set fs_game mods/spawnrate` or `+set fs_mods spawnrate` (stacks with other mods). `PlayMod.bat spawnrate`
 does the first; `PlayMod.bat spawnrate +set spawnrate_mult 6` sets the speed. In the launchers it is "Faster zombie spawns".
-With `mods/horde`, list spawnrate after it (`fs_mods "horde zinfo spawnrate"`): spawnrate wraps horde's spawner.
+With `mods/horde`, list spawnrate after it (`fs_mods horde,zinfo,spawnrate`): spawnrate wraps horde's spawner.
 Spawn speed is separate from horde's `horde_fill_rate` (horde's own refill; spawnrate adds to it).
 
 ## How it works

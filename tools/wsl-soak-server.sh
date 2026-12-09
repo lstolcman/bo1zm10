@@ -72,7 +72,7 @@ exec "$BIN" bo1_assert_nonfatal \
     +set fs_b "$RUN" \
     +set fs_h "$HOME_DIR" \
     +set fs_cdpath "$GAME" \
-    +set fs_mods "kbcoop task8shots" \
+    +set fs_mods kbcoop,task8shots \
     +set bo1_mod_scriptvars 2 \
     +set task8_probe_ms 250 \
     +set net_ip 0.0.0.0 \

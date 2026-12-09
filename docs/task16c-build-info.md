@@ -51,7 +51,7 @@ port build date.
 | `BO1_BUILD_DATE_UTC` | `string(TIMESTAMP ... "%Y-%m-%dT%H:%M:%SZ" UTC)` |
 | `BO1_BUILD_DATE_LOCAL` | `string(TIMESTAMP ... "%Y-%m-%dT%H:%M:%S%z")`, e.g. `+0100` |
 | `BO1_BUILD_CONFIG` | `Release` / `Debug` / `Profile` from `target_compile_definitions(BO1Zombies PRIVATE BO1_BUILD_CONFIG="$<CONFIG>")` (the header has an `"unknown"` fallback, because `configure_file()` cannot expand `$<CONFIG>`) |
-| `BO1_BUILD_ARCH` | `Win32` (`CMAKE_SIZEOF_VOID_P == 4`) |
+| `BO1_BUILD_ARCH` | platform-aware (Task 16): `Win32` / `x64` on Windows; `Linux i386` / `Linux x86_64` on Linux (pointer size plus `CMAKE_SYSTEM_NAME`) |
 | `BO1_BUILD_COMPILER` | e.g. `MSVC 19.44.35230.0 (CMake 4.5.1)` |
 | `BO1_BUILD_GIT_AVAILABLE` | `1`/`0` (extra, for reports) |
 | `BO1_BUILD_GIT_STATUS` | `ok` or the exact failure, e.g. `git unavailable: BO1_GIT_EXECUTABLE is empty` |

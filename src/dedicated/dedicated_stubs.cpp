@@ -20,6 +20,8 @@
 #include <universal/q_shared.h>
 #include <qcommon/common.h>
 #include <qcommon/cmd.h>
+#include <universal/q_parse.h> // Task 4: Com_Parse for the dedicated map-rotation token reader
+#include <server_mp/sv_init_mp.h> // Task 4: sv_mapRotationCurrent
 #include <clientscript/cscr_memorytree.h> // Task 72: MT_Alloc for CG_AllocAnimTree
 
 #include <EffectsCore/fx_draw.h>
@@ -749,8 +751,23 @@ ddlState_t *__cdecl LiveStats_GetRootDDLState() { return 0; }
 // RB_GetCmd: materialCommands_t * subsystem absent in the dedicated build
 materialCommands_t *__cdecl RB_GetCmd() { return 0; }
 
-// UI_GetMapRotationToken: parseInfo_t * subsystem absent in the dedicated build
-parseInfo_t *__cdecl UI_GetMapRotationToken() { return 0; }
+// Task 4: this is server rotation state, not a UI resource. The UI build reads one token
+// from sv_mapRotationCurrent in ui_main_pc.cpp; SV_MapRotate_f calls the same function on
+// a dedicated server. Returning null here made every map_rotate fall through to
+// "No map specified in sv_mapRotation - forcing map_restart", so a rotation server could
+// never advance. Keep the two implementations identical, including the empty-string reset.
+parseInfo_t *__cdecl UI_GetMapRotationToken()
+{
+    const char *value = sv_mapRotationCurrent->current.string;
+    parseInfo_t *token = Com_Parse(&value);
+    if (value)
+    {
+        Dvar_SetString((dvar_s *)sv_mapRotationCurrent, value);
+        return token;
+    }
+    Dvar_SetString((dvar_s *)sv_mapRotationCurrent, "");
+    return 0;
+}
 
 // LiveStorage_GetStatsBuffer: persistentStats * subsystem absent in the dedicated build
 persistentStats *__cdecl LiveStorage_GetStatsBuffer( int controllerIndex, statsLocation playerStatsLocation, bool verifyLocation) { return 0; }

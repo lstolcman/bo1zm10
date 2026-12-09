@@ -1992,10 +1992,12 @@ char __cdecl R_CreateWindow(GfxWindowParms *wndParms)
     v5 = rc.right - rc.left;
     y = wndParms->y;
     x = wndParms->x;
-    // Task 24: the window (and taskbar) title is the port build identity, not the
-    // retail "Call of Duty" name. Com_GetBO1WindowTitle() is a static buffer, so
-    // every CreateWindowExA below (initial launch and each window re-creation on a
-    // vid_restart / mode switch) gets the identical string.
+    // Task 24 / ad-hoc task 17: the window (and taskbar) title is the port build
+    // identity for a client, or "BO1 Zombies Dedicated Server - <ip>:<port>" for a
+    // dedicated process; never the retail "Call of Duty" name.
+    // Com_GetBO1WindowTitle() is a static buffer, so every CreateWindowExA below
+    // (initial launch and each window re-creation on a vid_restart / mode switch)
+    // gets the string appropriate for that process at that moment.
     WindowTitle = Com_GetBO1WindowTitle();
     Com_Printf(0, "bo1_windowtitle: \"%s\"\n", WindowTitle);
     wndParms->hwnd = CreateWindowExA(exStyle, "CoDBlackOps", WindowTitle, style, x, y, v5, v6, 0, 0, hinst, 0);
