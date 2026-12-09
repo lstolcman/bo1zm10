@@ -752,8 +752,10 @@ void __cdecl NET_OpenIP()
     ip = _Dvar_RegisterString("net_ip", "localhost", 0x20u, "Network IP Address");
     port = _Dvar_RegisterInt("net_port", 3074, 0, 0xFFFF, 0x20u, "Network port");
 
-    // ADD - network augmentation to replace demonware net (cod4)
-    for (int i = 0; i < 10; ++i)
+    // ADD - automatic free-port scan: a client tries net_port and up to 15
+    // following ports until one binds, so several clients on one PC can start
+    // with no explicit net_port and get distinct local UDP source ports.
+    for (int i = 0; i < 16; ++i)
     {
         ip_socket = NET_IPSocket(ip->current.string, i + port->current.integer);
         if (ip_socket)

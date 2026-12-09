@@ -494,7 +494,6 @@
       p.push("fs_mods \"" + MODS + "\"");
       p.push("sv_maxclients 10");
       p.push("com_maxclients 10");
-      p.push("net_port " + (port + i)); // unique per client: 10 clients + the local server must not share one port
 
       var parts = [sets(p)];
       parts.push(sets(videoPairs(pos[0], pos[1])));
