@@ -99,6 +99,7 @@
 #include <win32/win_steam.h>
 #include <universal/base64.h>
 #include <game_sp/g_sp_playtrace.h>
+#include <universal/com_buildinfo.h>
 
 const dvar_t *cl_noprint;
 const dvar_t *playlist;
@@ -1445,6 +1446,10 @@ void __cdecl CL_Disconnect(unsigned int localClientNum, bool deactivateClient)
         if ( connstate >= CA_CONNECTED )
             memset((unsigned __int8 *)clc, 0, sizeof(clientConnection_t));
         clientUIActives[localClientNum].connectionState = CA_DISCONNECTED;
+        // Ad-hoc: this path writes the state directly (not via CL_SetLocalClientConnectionState),
+        // and clc->serverAddress is already zeroed above, so drop the server name from the
+        // client window title explicitly. A dedicated process ignores the call.
+        Com_BO1SetClientServerAddress("");
         // Task 35: a client with no local server has left the network session (failed join, kick, or the
         // user quit to the menu). A listen server keeps its session type: the host is still playing.
         // cl_serverLoadingMap covers SV_SpawnServer's own reset of the local client, which runs before

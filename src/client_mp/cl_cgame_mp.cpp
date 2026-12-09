@@ -40,6 +40,7 @@
 #include <cgame_mp/cg_servercmds_mp.h>
 #include <EffectsCore/fx_system.h>
 #include <cgame/cg_drawtools.h>
+#include <universal/com_buildinfo.h>
 
 const float g_color_table[17][4] =
 {
@@ -1210,6 +1211,14 @@ void __cdecl CL_SetLocalClientConnectionState(int client, connstate_t state)
         __debugbreak();
     }
     clientUIActives[client].connectionState = state;
+    // Ad-hoc: the game window title names the server this client sits on (ip:port), so
+    // several running test servers are distinguishable from the taskbar. CA_CONNECTING is
+    // the first state with a target address; anything below it (logo/cinematic) or a
+    // disconnect drops back to the plain build title. Same-server map loads keep it.
+    if ( state >= CA_CONNECTING )
+        Com_BO1SetClientServerAddress(NET_AdrToString(CL_GetLocalClientConnection(client)->serverAddress));
+    else if ( state == CA_DISCONNECTED )
+        Com_BO1SetClientServerAddress("");
     v3 = connectionString_39[state];
     v2 = Sys_Milliseconds();
     Com_DPrintf(14, "[%08d] %d: %s\n", v2, client, v3);
