@@ -1368,16 +1368,9 @@ bool __cdecl Sys_HasConfigureChecksumChanged(int checksum)
 
 bool __cdecl Sys_ShouldUpdateForConfigChange()
 {
-    HWND ActiveWindow; // eax
-    char *v2; // [esp-Ch] [ebp-Ch]
-    char *v3; // [esp-8h] [ebp-8h]
-
-    if ( Sys_IsHeadless() ) // zombies: headless never prompts
-        return 0;
-    v3 = Win_LocalizeRef("WIN_CONFIGURE_UPDATED_TITLE");
-    v2 = Win_LocalizeRef("WIN_CONFIGURE_UPDATED_BODY");
-    ActiveWindow = GetActiveWindow();
-    return MessageBoxA(ActiveWindow, v2, v3, 0x44u) == 6;
+    // zombies: never block startup with the retail "Recommended Settings Updated" modal.
+    // Com_CheckSetRecommended still applies configure_mp.csv silently on a fresh home.
+    return false;
 }
 
 void Sys_RegisterInfoDvars()
@@ -1413,17 +1406,11 @@ bool __cdecl Sys_HasInfoChanged()
 
 bool __cdecl Sys_ShouldUpdateForInfoChange()
 {
-    HWND ActiveWindow; // eax
-    char *v2; // [esp-Ch] [ebp-Ch]
-    char *v3; // [esp-8h] [ebp-8h]
-
+    // zombies: never block startup with the retail "Set Optimal Settings?" modal. The
+    // first-run autoconfig in Com_CheckSetRecommended already writes sane defaults and
+    // archives the hardware into sys_* dvars, so no answer is required from the player.
     Sys_ArchiveInfo(0);
-    if ( G_OnlyConnectingPaths() || Sys_IsHeadless() ) // zombies: headless never prompts
-        return 0;
-    v3 = Win_LocalizeRef("WIN_COMPUTER_CHANGE_TITLE");
-    v2 = Win_LocalizeRef("WIN_COMPUTER_CHANGE_BODY");
-    ActiveWindow = GetActiveWindow();
-    return MessageBoxA(ActiveWindow, v2, v3, 0x44u) == 6;
+    return false;
 }
 
 void __cdecl Sys_ArchiveInfo(int checksum)
