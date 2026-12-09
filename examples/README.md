@@ -52,7 +52,7 @@ For example, to run Der Riese on Windows:
 ```powershell
 BO1Zombies.exe +set bo1_zombies 1 +set dedicated 1 ^
   +set fs_b "<game folder>" +set fs_h "<server home>" +set fs_cdpath "<assets folder>" ^
-  +set fs_mods "kbcoop task8shots" +set net_ip 0.0.0.0 +set net_port 3074 ^
+  +set fs_mods kbcoop,task8shots +set net_ip 0.0.0.0 +set net_port 3074 ^
   +set sv_maxclients 10 +set com_maxclients 10 ^
   +set bo1_roundminplayers 1 +set bo1_late_join_mode 1 ^
   +set bo1_join_freeze_ms 120000 +set g_inactivity 0 ^
@@ -81,7 +81,7 @@ BO1Zombies.exe ^
   +set bo1_zombies 1 +set dedicated 1 ^
   +set sv_hostname "BO1 Zombies Server" +set logfile 2 ^
   +set fs_b "<game folder>" +set fs_h "<server home>" +set fs_cdpath "<assets folder>" ^
-  +set fs_mods "kbcoop task8shots" ^
+  +set fs_mods kbcoop,task8shots ^
   +set net_ip 0.0.0.0 +set net_port 3074 ^
   +set sv_maxclients 10 +set com_maxclients 10 ^
   +set bo1_roundminplayers 1 +set bo1_late_join_mode 1 ^
@@ -108,7 +108,7 @@ cd ~/bo1-run
   +set fs_b "$PWD" \
   +set fs_h "$HOME/.bo1zm10" \
   +set fs_cdpath /mnt/c/dev/projects/github/pluto_t5_full_game \
-  +set fs_mods "kbcoop task8shots" \
+  +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 +set net_port 29000 \
   +set sv_maxclients 10 +set com_maxclients 10 \
   +set bo1_roundminplayers 1 +set bo1_late_join_mode 1 \

@@ -52,9 +52,11 @@ returns to `HTTP 204` immediately, while a new key needs a ~660 s stale window.
   (`bo1zombies_dedicated-rotation`), and ends with
   `+exec old-maps-rotation.cfg`.
 
-Both pass `bo1_assert_nonfatal`, `fs_mods "kbcoop task8shots"` (quotes around
-the value only), `net_ip 0.0.0.0`, 10 client slots and the three mod-side `+set`
-dvars (`bo1_roundminplayers`, `bo1_late_join_mode`, `bo1_join_freeze_ms`). Both
+Both pass `bo1_assert_nonfatal`, the unquoted comma list `fs_mods
+kbcoop,task8shots` (the quoted space form is only an optional fallback; never
+quote the whole `+set` clause), `net_ip 0.0.0.0`, 10 client slots and the three
+mod-side `+set` dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
+`bo1_join_freeze_ms`). Both
 append stdout/stderr to their own `server.log` and use `Restart=on-failure`,
 `KillSignal=SIGINT`, `TimeoutStopSec=30`. On the LXC the all-ten service was
 enabled and the old-maps service was active but not enabled (started manually).

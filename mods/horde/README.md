@@ -9,9 +9,9 @@ A mod folder, kept apart from the base game, like `mods/sandbox`. On Five (zombi
   (console: `/horde_max_zombies 40`); it applies within half a second.
 - `horde_hud 1` shows a small counter at the top left: `horde alive <n> / limit <n>` (off by default). `bo1_fpscounter 1` shows FPS at the top left.
 
-The base game never reads this folder. Without `+set fs_mods horde zinfo`, Five is the unchanged original. Horde
+The base game never reads this folder. Without `+set fs_mods horde,zinfo`, Five is the unchanged original. Horde
 stacks with other mods (`fs_mods`, mods/_stack/maps/_modstack.gsc): the Tab counter is mods/zinfo, `noperks` is
-mods/noperks, a mapkit map goes first (`fs_mods mapkit horde zinfo`). fs_game mods/horde only picks the log folder.
+mods/noperks, a mapkit map goes first (`fs_mods mapkit,horde,zinfo`). fs_game mods/horde only picks the log folder.
 
 ## Start it
 
@@ -21,7 +21,7 @@ The build copies `mods\` next to the exe (`build\Release\mods\horde\`). In Power
 cd build\Release
 $R = (Get-Location).Path
 $G = (Get-Content ..\..\gamedir.txt -TotalCount 1).Trim()   # your Black Ops install, recorded by setup.ps1
-.\BO1Zombies.exe +set fs_b $R +set fs_h $R +set fs_cdpath $G +set r_fullscreen 0 +set bo1_zombies 1 +set fs_game mods/horde +set fs_mods horde zinfo +set bo1_mod_maxactors 64 +set horde_max_zombies 48 +devmap zombie_pentagon
+.\BO1Zombies.exe +set fs_b $R +set fs_h $R +set fs_cdpath $G +set r_fullscreen 0 +set bo1_zombies 1 +set fs_game mods/horde +set fs_mods horde,zinfo +set bo1_mod_maxactors 64 +set horde_max_zombies 48 +devmap zombie_pentagon
 ```
 
 ## More than 32 zombies

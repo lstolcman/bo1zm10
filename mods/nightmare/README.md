@@ -24,10 +24,10 @@ The base game never reads this folder. Without `+set fs_mods nightmare`, Five is
 ## Start it
 
 Launcher (tools/mod-launcher.hta): Map Five or Kino, Difficulty Normal / Nightmare / Hell. It stacks with the Horde checkbox
-(`fs_mods horde nightmare zinfo`). The flags are in tools/nightmare_flags.js:
+(`fs_mods horde,nightmare,zinfo`). The flags are in tools/nightmare_flags.js:
 
 ```
-+set fs_game mods/nightmare +set fs_mods nightmare zinfo +set nightmare_level 2
++set fs_game mods/nightmare +set fs_mods nightmare,zinfo +set nightmare_level 2
 +set bo1_mod_zones zombie_temple zombie_coast zombie_moon +devmap zombie_pentagon
 ```
 

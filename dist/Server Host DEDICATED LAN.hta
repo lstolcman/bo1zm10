@@ -90,7 +90,7 @@
   ];
 
   var MAPDIR = HERE + "\\maps";
-  var MODS = "kbcoop task8shots"; // same list as the batch launchers (task10lobby is for the LAN lobby, not +connect)
+  var MODS = "kbcoop,task8shots"; // same list as the batch launchers (task10lobby is for the LAN lobby, not +connect)
   var BASE_W = 1540, BASE_H = 1240; // tall enough for the side panel and the map grid without a scrollbar
   var SCALE = 1;
   var MAPS = [];
@@ -604,7 +604,7 @@
     p.push("fs_b \"" + GAME + "\"");
     p.push("fs_h \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods \"" + MODS + "\"");
+    p.push("fs_mods " + MODS);
     p.push("net_ip " + ip);
     p.push("net_port " + port);
     p.push("sv_maxclients " + maxPlayers);

@@ -14,7 +14,7 @@ ExecStart=<server-root>/bo1zombies_dedicated \
   +set fs_b <run-dir> \
   +set fs_h <home> \
   +set fs_cdpath <game> \
-  +set fs_mods "kbcoop task8shots" \
+  +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \
   +set net_port <forwarded-udp-port> \
   +set sv_maxclients 10 \

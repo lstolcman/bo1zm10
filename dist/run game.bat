@@ -30,6 +30,6 @@ if not exist "%HOME%" md "%HOME%" 2>nul
 if not exist "%HOME%" set "HOME=%GAME%"
 
 pushd "%GAME%"
-start "" "%EXE%" +set bo1_zombies 1 +set name "%USERNAME%" +set logfile 2 +set bo1_assert_nonfatal 1 +set fs_b "%GAME%" +set fs_h "%HOME%" +set fs_cdpath "..\pluto_t5_full_game" +set fs_mods "kbcoop task8shots" +set sv_maxclients 10 +set com_maxclients 10 +set r_fullscreen 0 +set r_borderless 1 +set vid_xpos 0 +set vid_ypos 0
+start "" "%EXE%" +set bo1_zombies 1 +set name "%USERNAME%" +set logfile 2 +set bo1_assert_nonfatal 1 +set fs_b "%GAME%" +set fs_h "%HOME%" +set fs_cdpath "..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set sv_maxclients 10 +set com_maxclients 10 +set r_fullscreen 0 +set r_borderless 1 +set vid_xpos 0 +set vid_ypos 0
 popd
 endlocal

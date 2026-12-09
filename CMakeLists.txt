@@ -334,7 +334,7 @@ set_target_properties(BO1Zombies PROPERTIES
 )
 
 # Mods live apart from the base game: mods/<name>/ is copied next to the exe on every build and is only
-# loaded with +set fs_game mods/<name> (see mods/sandbox/README.md), or several at once with +set fs_mods "a b c"
+# loaded with +set fs_game mods/<name> (see mods/sandbox/README.md), or several at once with +set fs_mods a,b,c
 # (mods/_stack/maps/_modstack.gsc). Without fs_game / fs_mods nothing in it is read.
 add_custom_target(copy_mods ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/mods" "$<TARGET_FILE_DIR:BO1Zombies>/mods"

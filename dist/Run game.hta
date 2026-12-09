@@ -79,7 +79,7 @@
     "res"
   ];
 
-  var MODS = "kbcoop task8shots"; // same mod list the old batch launchers used
+  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
   var BASE_W = 1120, BASE_H = 1120; // tall enough for all six panels without a scrollbar
   var SCALE = 1;
 
@@ -458,7 +458,7 @@
     p.push("fs_b \"" + GAME + "\"");
     p.push("fs_h \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods \"" + MODS + "\"");
+    p.push("fs_mods " + MODS);
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
     p.push("bo1_master_url1 \"" + cleanMaster(el("master").value) + "\"");

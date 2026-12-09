@@ -5,8 +5,8 @@ function hordeFlags(o) {
   var n = parseInt(o.n, 10); if (isNaN(n)) n = 128;
   n = Math.max(24, Math.min(1024, n));
   // fs_mods: the mods stacked (src/universal/com_files.cpp); fs_game keeps the logs/config in mods/horde. The launcher puts
-  // mapkit in front on a kit map ("+set fs_mods mapkit horde ...": the layout's hooks run first).
-  var a = "+set fs_game mods/horde +set fs_mods horde zinfo" + (o.noperks ? " noperks" : "") + " +set horde_hud 0 +set horde_max_zombies " + n +
+  // mapkit in front on a kit map ("+set fs_mods mapkit,horde,zinfo": the layout's hooks run first).
+  var a = "+set fs_game mods/horde +set fs_mods horde,zinfo" + (o.noperks ? ",noperks" : "") + " +set horde_hud 0 +set horde_max_zombies " + n +
           " +set bo1_mod_maxactors " + Math.min(1024, Math.max(32, n + 40)); // +40 reserve, within MAX_ACTORS_CAP (L43q)
   // renderer skinned-vertex cache: retail 8 MB runs out past ~150 visible zombies (bodies and the gun vanish)
   if (n > 100) a += " +set r_mod_skinCacheMB " + Math.max(32, 16 * Math.ceil((n * 70 * 1.5 / 600 + 0.15625) / 16)); // L53: measured peak rounded up to 70 MiB at 600, 50% headroom + 160 KiB reserve
