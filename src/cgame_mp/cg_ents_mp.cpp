@@ -3585,8 +3585,10 @@ XAnim_s *__cdecl CG_GetAnimations(int localClientNum, int entIndex, int entType)
     }
     else if ( entType == 17 || entType == 19 )
     {
-        // zombies: actors are SP zombies; same tree as CG_LoadAnimTreeInstances (MEASURED choice, see there)
-        if ( zombiemode && zombiemode->current.enabled )
+        // zombies: actors are SP actors; same tree as CG_LoadAnimTreeInstances (MEASURED choice, see there)
+        // bo1: every SP level, the front end included (zombiemode 0 there): the front-end
+        // interrogator is an actor and its attached head needs the SP actor anims.
+        if ( Com_IsSPLevel() )
             return CG_SP_GetActorAnimsForClient();
         return Dog_GetAnims();
     }

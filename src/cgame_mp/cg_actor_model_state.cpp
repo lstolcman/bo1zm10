@@ -1,4 +1,5 @@
 #include <qcommon/actor_model_state.h>
+#include <qcommon/common.h>
 #include <qcommon/msg.h>
 #include <game_sp/actor_sp_ext.h>
 #include <game_mp/actor_mp.h>
@@ -47,7 +48,10 @@ void CL_SP_ResetActorModels(int localClientNum)
 
 void CL_SP_ParseActorModels(int localClientNum, msg_t *msg, int messageNum)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: every SP level, the front end included (zombiemode 0 there). The actor-state
+    // list carries the attached head model of the interrogation-room actors, so the
+    // main menu must parse it before the ZOMBIES menu raises zombiemode.
+    if (!Com_IsSPLevel())
         return;
     ModelSnapshot &parsed = actorModelClients[localClientNum].parsed[messageNum & 31];
     parsed.messageNum = messageNum;
@@ -82,7 +86,8 @@ void CL_SP_ParseActorModels(int localClientNum, msg_t *msg, int messageNum)
 // zombies: SP CL_GetSnapshot copies actorState records with the snapshot (0x005D7A30).
 bool CL_SP_GetActorModels(int localClientNum, int messageNum, snapshot_s *snapshot)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: every SP level, the front end included (zombiemode 0 there).
+    if (!Com_IsSPLevel())
         return true;
     ClientModels &client = actorModelClients[localClientNum];
     const ModelSnapshot &parsed = client.parsed[messageNum & 31];
@@ -105,7 +110,10 @@ bool CL_SP_GetActorModels(int localClientNum, int messageNum, snapshot_s *snapsh
 // Resolve configstrings after server commands and before any actor DObj update.
 void CG_SP_SetActorModels(int localClientNum, const snapshot_s *snapshot)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: every SP level, the front end included (zombiemode 0 there). The actor-state
+    // list carries the attached head model of the interrogation-room actors, so the
+    // main menu must parse it before the ZOMBIES menu raises zombiemode.
+    if (!Com_IsSPLevel())
         return;
     ClientModels &client = actorModelClients[localClientNum];
     for (int s = 0; s < 2; ++s)
@@ -157,7 +165,10 @@ void CG_SP_SetActorModels(int localClientNum, const snapshot_s *snapshot)
 // swap if its old entity is a corpse now).
 void CG_SP_TransitionActors(int localClientNum, const snapshot_s *snapshot)
 {
-    if (!zombiemode || !zombiemode->current.enabled)
+    // bo1: every SP level, the front end included (zombiemode 0 there). The actor-state
+    // list carries the attached head model of the interrogation-room actors, so the
+    // main menu must parse it before the ZOMBIES menu raises zombiemode.
+    if (!Com_IsSPLevel())
         return;
     ClientModels &client = actorModelClients[localClientNum];
     for (int s = 0; s < 2; ++s)
@@ -208,6 +219,6 @@ const SPActorModelInfo *CG_SP_GetActorModels(int localClientNum, const actorInfo
 
 void CG_SP_CopyActorModels(int localClientNum, actorInfo_t *corpseInfo, const actorInfo_t *ai)
 {
-    if (zombiemode && zombiemode->current.enabled)
+    if (Com_IsSPLevel())
         *FindInfo(localClientNum, corpseInfo) = *FindInfo(localClientNum, ai);
 }
