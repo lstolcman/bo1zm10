@@ -16,6 +16,7 @@
 #include <client/client.h>
 #include <client/cl_keys.h>
 #include <client/splitscreen.h>
+#include <client_mp/cl_main_mp.h> // Task 15: playlist/category dvar globals registered below
 #include <database/db_registry.h>
 #include <flame/flame_system.h>
 #include <gfx_d3d/r_dvars.h>
@@ -63,6 +64,30 @@ void __cdecl CL_InitOnceForAllClients()
     // manager otherwise), flame state (SV_Flame_*) and ragdoll dvars. The renderer,
     // input, UI, demo and client script init are absent by design.
     name = _Dvar_RegisterString("name", "Unknown Soldier", 3u, "Player name");
+
+    // Task 15: Playlist_ParsePlaylists calls Playlist_SetPrevPlaylist() before it
+    // reads the first token. That helper reads category->current.integer,
+    // wagerCategory->current.integer, wagerCategoryPlaylist->current.integer,
+    // categoryPlaylist->current.integer and playlist->current.integer. The client
+    // registers all five here (cl_main_mp.cpp CL_InitOnceForAllClients); the
+    // dedicated target does not compile that TU, so dedicated_stubs.cpp left them
+    // NULL. Loading a zombie map runs BG_UpdateZombieDvarDefaults ->
+    // BG_SetZombieExternalDvars -> Playlist_ParsePlaylists("playlists_sp.info"),
+    // and the first read died at 0x0070EAD7 (mov eax,[eax+0x18], eax=0) with exit
+    // 3, before any fs_mods hook line. Register the same five dvars with the
+    // client's retail defaults/ranges/flags; this runs before Com_Init executes
+    // the command-line +devmap (common.cpp Cbuf_ExecuteBuffer, Com_Init+0xCE).
+    playlist = _Dvar_RegisterInt("playlist", 1, 0, 64, 4u, "The playlist number");
+    category = _Dvar_RegisterInt("category", 0, 0, 0x7FFFFFFF, 0, "The category number");
+    categoryPlaylist = _Dvar_RegisterInt("categoryPlaylist", 0, 0, 0x7FFFFFFF, 0,
+        "The playlist index in the category");
+    wagerCategory = _Dvar_RegisterInt("wagerCategory", 0, 0, 0x7FFFFFFF, 0,
+        "The wager category number");
+    wagerCategoryPlaylist = _Dvar_RegisterInt("wagerCategoryPlaylist", 0, 0, 0x7FFFFFFF, 0,
+        "The wager playlist index in the category");
+    Com_Printf(16, "bo1_dedicated_playlist_dvars: registered playlist, category, "
+        "categoryPlaylist, wagerCategory, wagerCategoryPlaylist\n");
+
     Flame_Init();
     Phys_Init();
     Ragdoll_Register();
