@@ -6,6 +6,11 @@ workers_dev = true
 [durable_objects]
 bindings = [{ name = "MASTER", class_name = "Master" }]
 
+# Production per-IP row cap. Leave this here so the deployed value is explicit;
+# the Worker falls back to 16 when it is missing.
+[vars]
+MASTER_MAX_PER_IP = "16"
+
 # SQLite-backed Durable Object. The tag must be unique per deployed migration.
 [[migrations]]
 tag = "v1"

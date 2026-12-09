@@ -2400,6 +2400,11 @@ char __cdecl CL_ConnectionlessPacket(int localClientNum, netadr_t from, msg_t *m
     //else
     {
         s = MSG_ReadStringLine(msg, strBuf, 0x400u);
+        // Issue #33: the getinfo verifier owns the infoResponse packets whose
+        // challenge and address match an active master-list query. Handle them
+        // before the normal tokenized dispatch, which has no infoResponse case.
+        if ( BO1_MasterList_HandleInfoResponse(from, s) )
+            return 1;
         if ( !strcmp(s, "R") )
         {
             success = 0;

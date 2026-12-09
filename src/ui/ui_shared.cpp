@@ -3068,6 +3068,7 @@ bool __cdecl BO1_LanTest_IsActive()
 
 static int s_bo1FindMatchLastRefresh;
 static int s_bo1FindMatchLastCount = -1;
+static int s_bo1FindMatchLastRevision = -1;
 
 // Issue #21: FIND MATCH is the shared master list unless bo1_lan_test keeps the artificial
 // fixtures. The master rows are installed into the stock source-0 browser, so apply that source
@@ -3111,11 +3112,16 @@ static void BO1_FindMatch_MasterFrame()
     if ( Dvar_GetBool("bo1_lan_test") || !Menu_IsMenuOpenAndVisible(0, "findgame_category") )
         return;
     BO1_FindMatch_ApplyBrowserState("frame");
-    if ( cls.numunrankedservers != s_bo1FindMatchLastCount )
+    // Issue #33: send at most four getinfo requests per frame and retire the ones that timed out.
+    BO1_MasterList_VerifyFrame();
+    const int revision = BO1_MasterList_Revision();
+    if ( cls.numunrankedservers != s_bo1FindMatchLastCount || revision != s_bo1FindMatchLastRevision )
     {
         s_bo1FindMatchLastCount = cls.numunrankedservers;
+        s_bo1FindMatchLastRevision = revision;
         UI_BuildServerDisplayList(0, UI_GetInfo(0), 1);
-        Com_Printf(16, "bo1_findmatch: rebuilt the display list for %d master row(s)\n", cls.numunrankedservers);
+        Com_Printf(16, "bo1_findmatch: rebuilt the display list for %d master row(s), revision %d\n",
+                   cls.numunrankedservers, revision);
     }
     UiContext *dc = &UI_GetInfo(0)->uiDC;
     if ( Menus_FindByName(dc, "popup_gettingdata") )
@@ -3157,12 +3163,12 @@ void __cdecl BO1_LanTest_Frame()
             UiContext *dc = &UI_GetInfo(0)->uiDC;
             menuDef_t *menu = Menus_FindByName(dc, "menu_xboxlive");
             const char *topName = UI_GetTopActiveMenuName(0);
-            const bool atOnlineMenu = topName && !I_stricmp(topName, "menu_xboxlive");
-            if ( menu && (s_bo1LanFindMatchHandled || !atOnlineMenu) )
+            // Issue #33: start from the top-level menu too. The old code skipped unless menu_xboxlive
+            // was already on top, so the master-list demo could not be started unattended.
+            if ( menu && s_bo1LanFindMatchHandled )
             {
                 s_bo1LanAutoDone = true;
-                Com_Printf(16, "bo1_lantest: AUTO skipped; Find Match %s (top '%s')\n",
-                           s_bo1LanFindMatchHandled ? "already handled" : "menu not on top",
+                Com_Printf(16, "bo1_lantest: AUTO skipped; Find Match already handled (top '%s')\n",
                            topName ? topName : "");
             }
             else if ( menu )
@@ -3208,7 +3214,10 @@ void __cdecl BO1_LanTest_Frame()
 
 static bool UI_BO1LanTestFindMatchClick(int localClientNum, UiContext *dc, itemDef_s *item, const char *eventName)
 {
-    if ( !Dvar_GetBool("bo1_lan_test") || !eventName || I_stricmp(eventName, "action") )
+    // Issue #33: bo1_lan_auto is the unattended demo switch. It used to click Find Match only for the
+    // bo1_lan_test fixtures; the same click now opens the master-list table when the fixtures are off.
+    if ( (!Dvar_GetBool("bo1_lan_test") && !Dvar_GetBool("bo1_lan_auto")) || !eventName
+        || I_stricmp(eventName, "action") )
         return false;
     if ( !Menu_IsMenuOpenAndVisible(dc->contextIndex, "menu_xboxlive") )
         return false;
