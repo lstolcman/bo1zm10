@@ -39,6 +39,7 @@ Copy **all** `examples/*.cfg` into `<fs_h>/main/`; the map configs `exec`
 | `shi-no-numa.cfg` | Shi No Numa | `zombie_cod5_sumpf` |
 | `der-riese.cfg` | Der Riese | `zombie_cod5_factory` |
 | `old-maps-rotation.cfg` | all four, in the order above | `sv_mapRotation` |
+| `all10-maps-rotation.cfg` | all ten playable maps, in the order below | `sv_mapRotation` |
 
 For example, to run Der Riese on Windows:
 
@@ -57,6 +58,15 @@ starts the first map itself. Advance with `map_rotate` on stdin/console. This
 is the engine's real rotation parser (`SV_MapRotate_f`); `nextmap` is not a
 server rotation in this port. At zombie game over the server suppresses
 `map_rotate` until the restart (`docs/task48-gameover-r-restart.md`).
+
+`all10-maps-rotation.cfg` uses the same parser with the ten playable zombie
+maps: Nacht (`zombie_cod5_prototype`), Verrückt (`zombie_cod5_asylum`), Shi No
+Numa (`zombie_cod5_sumpf`), Der Riese (`zombie_cod5_factory`), Kino der
+Totten (`zombie_theater`), Pentagon (`zombie_pentagon`), Ascension
+(`zombie_cosmodrome`), Coast (`zombie_coast`), Temple (`zombie_temple`) and
+Moon (`zombie_moon`). `zombietron` is Dead Ops Arcade and is not included.
+After game over, send `bo1_quickrestart` before `map_rotate`, or the latch
+will suppress the rotation.
 
 ## Windows, `BO1Zombies.exe` (exact HTA arguments)
 

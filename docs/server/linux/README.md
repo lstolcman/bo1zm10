@@ -155,3 +155,20 @@ For multiple instances, give each one its own run directory, home directory and
 forwarded UDP port from the allocated range. `examples/old-maps-rotation.cfg`
 documents the engine's `sv_mapRotation` / `map_rotate` rotation; zombie game over
 suppresses `map_rotate` until the restart (`docs/task48-gameover-r-restart.md`).
+
+### All-ten-maps rotation
+
+`examples/all10-maps-rotation.cfg` rotates the ten playable zombie maps in this
+order: `zombie_cod5_prototype`, `zombie_cod5_asylum`, `zombie_cod5_sumpf`,
+`zombie_cod5_factory`, `zombie_theater`, `zombie_pentagon`,
+`zombie_cosmodrome`, `zombie_coast`, `zombie_temple`, `zombie_moon`.
+`zombietron` is Dead Ops Arcade and is not a zombie map, so it is not in the
+rotation. Start with `+exec all10-maps-rotation.cfg` (no `+devmap`). For a
+game-over restart, write `bo1_quickrestart` then `map_rotate` to the FIFO;
+`map_rotate` alone is ignored while the Task 48 latch is set.
+
+With `StandardInput=file:<home>/server.in` pointing at a FIFO, the first writer
+also unblocks the server's stdin open at startup. On a freshly restarted unit,
+write one command (for example `printf 'status\n' > <home>/server.in`) once the
+service is active. Later short-lived writers keep working: the Linux console
+reader no longer latches a FIFO's no-writer read as permanent EOF (Task 7).
