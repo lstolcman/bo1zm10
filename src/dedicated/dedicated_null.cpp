@@ -169,6 +169,18 @@ static void Dedicated_RegisterGameplayDvars()
     // cgame registers its `cg_paused` global as the shared "cl_paused" dvar; alias the same
     // dvar so bg_wind/ragdoll shared code sees a valid pointer on the dedicated server.
     cg_paused = cl_paused;
+    // A melee/damage trace that reaches a destructible piece with a damageSound runs
+    // physics/destructible.cpp:967-977. The check at 967 only logs an assert; with
+    // bo1_assert_nonfatal 1 it returns and line 977 dereferences the dvar anyway. The
+    // dedicated target does not compile cgame_mp/cg_main_mp.cpp, so the stub in
+    // dedicated_stubs.cpp left this pointer NULL and the server died with SIGSEGV
+    // (assert "destructible.cpp(1151): cg_vehicle_piece_damagesfx_threshold", then
+    // status=11/SEGV) as soon as a knife hit a boarded window. A listen server registers
+    // this dvar, which is why the same knife worked there. Register the retail value
+    // (cg_main_mp.cpp:1923) so the shared physics path is identical on a dedicated server.
+    cg_vehicle_piece_damagesfx_threshold = _Dvar_RegisterFloat(
+        "vehicle_piece_damagesfx_threshold", 10.0f, 0.0f, 3.4028235e38f, 0x80u,
+        "Minimum amount of damage for which a destructible piece damageSound SFX will be played.");
     // Task 78: the zombie map scripts SetSavedDvar() these renderer/client dvars during
     // map init (zombie_coast.gsc -> zombie_coast_fx::main -> createart/zombie_coast_art.gsc
     // and _load_common.gsc). The dedicated target does not compile r_dvars.cpp or
@@ -197,6 +209,7 @@ static void Dedicated_RegisterGameplayDvars()
     Com_Printf(16, "bo1_dedicated_dvars: registered ui_gv_reloadSpeedModifier=0.0 [0,4], "
         "ui_items_no_cost, custom_class_mode, ui_useCustomClassInfo, ui_readingSaveDevice, "
         "r_zombieNameAllowDevList, xblive_* mode flags, cg_paused=cl_paused, "
+        "vehicle_piece_damagesfx_threshold, "
         "renderer script dvars (sm_sunShadowSmallScriptPS3OnlyEnable, r_lightGrid*, "
         "con_typewriterColorBase)\n");
 }
