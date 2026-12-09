@@ -8,8 +8,16 @@ const GS = 0x1d; // reserved, must never appear
 
 const DEFAULT_TTL_SECONDS = 900;
 const DEFAULT_MAX_ENTRIES = 5000;
+const DEFAULT_MAX_PER_IP = 16;
+// A keyed row that has not been updated for this long can be taken over by a
+// different key. That is how a server recovers after a crash lost its key
+// before config.cfg was written. Keep it below the TTL so the row still exists.
+const DEFAULT_STALE_TAKEOVER_SECONDS = 660;
+const MIN_HEARTBEAT_SECONDS = 2;
 const MAX_HEARTBEAT_BYTES = 4096;
 const SERVER_FIELD_COUNT = 9;
+const KEY_LENGTH = 32;
+const KEY_RE = /^[0-9a-fA-F]{32}$/;
 
 // C buffers in the game are hostName[32], mapName[32] and gameType[16].
 // Keep room for the NUL terminator and never split a UTF-8 code point.
@@ -25,9 +33,12 @@ const IPV4_RE =
 
 export interface Env {
   MASTER: DurableObjectNamespace;
-  // Dev/test overrides only. Production uses 900 s and 5000 entries.
+  // Dev/test overrides only. Production uses 900 s, 5000 entries, 16 rows per
+  // IP and a 660 s stale takeover.
   MASTER_TTL_SECONDS?: string;
   MASTER_MAX_ENTRIES?: string;
+  MASTER_MAX_PER_IP?: string;
+  MASTER_STALE_TAKEOVER_SECONDS?: string;
 }
 
 interface ServerRow {
@@ -43,10 +54,31 @@ interface ServerRow {
   updated_at: number;
 }
 
+interface KeyedServerRow extends ServerRow {
+  key_hash: string;
+}
+
 type ParsedRecord = { fields: string[] } | { error: string };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // The list changes only when a server heartbeats, so a short edge cache
+    // saves both Worker and Durable Object requests. Heartbeat and health stay
+    // uncached. Keep this in step with the Cache-Control header on /servers.
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/servers") {
+      const cache = caches.default;
+      const hit = await cache.match(request);
+      if (hit) return hit;
+
+      const id = env.MASTER.idFromName("global");
+      const response = await env.MASTER.get(id).fetch(request);
+      if (response.status === 200) {
+        ctx.waitUntil(cache.put(request, response.clone()));
+      }
+      return response;
+    }
+
     const id = env.MASTER.idFromName("global");
     return env.MASTER.get(id).fetch(request);
   },
@@ -66,10 +98,21 @@ export class Master extends DurableObject<Env> {
         maxclients INTEGER NOT NULL,
         password INTEGER NOT NULL,
         version TEXT NOT NULL,
+        key_hash TEXT NOT NULL DEFAULT '',
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (ip, port)
       ) WITHOUT ROWID
     `);
+    // The first deployed table had no key_hash. Add it in place so the
+    // existing list (and its rows) survives the upgrade.
+    const columns = ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(servers)")
+      .toArray();
+    if (!columns.some((column) => column.name === "key_hash")) {
+      ctx.storage.sql.exec(
+        "ALTER TABLE servers ADD COLUMN key_hash TEXT NOT NULL DEFAULT ''",
+      );
+    }
     ctx.storage.sql.exec(
       "CREATE INDEX IF NOT EXISTS servers_updated_at ON servers (updated_at)",
     );
@@ -101,10 +144,24 @@ export class Master extends DurableObject<Env> {
     return this.ctx.storage.sql;
   }
 
-  private settings(): { ttlSeconds: number; maxEntries: number } {
+  private settings(): {
+    ttlSeconds: number;
+    maxEntries: number;
+    maxPerIp: number;
+    staleTakeoverSeconds: number;
+  } {
+    const ttlSeconds = positiveInt(this.env.MASTER_TTL_SECONDS, DEFAULT_TTL_SECONDS);
+    // A short dev TTL must also shorten the takeover window, otherwise a test
+    // row is pruned before it can ever be taken over.
+    const configuredTakeover = positiveInt(
+      this.env.MASTER_STALE_TAKEOVER_SECONDS,
+      DEFAULT_STALE_TAKEOVER_SECONDS,
+    );
     return {
-      ttlSeconds: positiveInt(this.env.MASTER_TTL_SECONDS, DEFAULT_TTL_SECONDS),
+      ttlSeconds,
       maxEntries: positiveInt(this.env.MASTER_MAX_ENTRIES, DEFAULT_MAX_ENTRIES),
+      maxPerIp: positiveInt(this.env.MASTER_MAX_PER_IP, DEFAULT_MAX_PER_IP),
+      staleTakeoverSeconds: Math.max(1, Math.min(configuredTakeover, ttlSeconds - 1)),
     };
   }
 
@@ -128,9 +185,18 @@ export class Master extends DurableObject<Env> {
     if (fields.length === 2 && fields[0] === "down") {
       return this.down(request, fields[1]);
     }
-    if (fields.length !== SERVER_FIELD_COUNT) {
+    if (fields.length === 3 && fields[0] === "down") {
+      return this.down(request, fields[1], fields[2]);
+    }
+
+    let keyField: string | null = null;
+    if (fields.length === SERVER_FIELD_COUNT) {
+      keyField = null; // legacy heartbeat, no key
+    } else if (fields.length === SERVER_FIELD_COUNT + 1) {
+      keyField = fields[SERVER_FIELD_COUNT];
+    } else {
       return plain(
-        `bad heartbeat: expected ${SERVER_FIELD_COUNT} fields or a down record, got ${fields.length}\n`,
+        `bad heartbeat: expected ${SERVER_FIELD_COUNT} or ${SERVER_FIELD_COUNT + 1} fields or a down record, got ${fields.length}\n`,
         400,
       );
     }
@@ -141,7 +207,18 @@ export class Master extends DurableObject<Env> {
     const headerIp = publicIp(request);
     const ip = headerIp ?? fields[0];
     if (ip.length === 0) return plain("bad heartbeat: missing client IP\n", 400);
-    if (!isIpAddress(ip)) return plain("bad heartbeat: invalid client IP\n", 400);
+    // The game and the Worker are IPv4 only. A dual-stack connection would
+    // otherwise store an IPv6 row the client cannot parse.
+    if (!isIpv4(ip)) return plain("bad heartbeat: invalid client IP\n", 400);
+
+    let key: string | null = null;
+    if (keyField !== null) {
+      key = normalizeKey(keyField);
+      if (key === null) {
+        return plain("bad heartbeat: key must be 32 hex characters\n", 400);
+      }
+    }
+    const keyHash = key === null ? "" : await sha256Hex(key);
 
     const clients = parseCount(fields[5], 0, 255);
     const maxclients = parseCount(fields[6], 1, 255);
@@ -162,13 +239,47 @@ export class Master extends DurableObject<Env> {
     const gametype = truncateUtf8(fields[4], GAME_TYPE_MAX_BYTES);
     const version = truncateUtf8(fields[8], VERSION_MAX_BYTES);
 
-    const { ttlSeconds, maxEntries } = this.settings();
+    const { ttlSeconds, maxEntries, maxPerIp, staleTakeoverSeconds } = this.settings();
     this.prune(ttlSeconds);
 
+    const now = Math.floor(Date.now() / 1000);
     const existing = this.sql
-      .exec("SELECT 1 FROM servers WHERE ip = ? AND port = ?", ip, port)
+      .exec<Pick<KeyedServerRow, "key_hash" | "updated_at">>(
+        "SELECT key_hash, updated_at FROM servers WHERE ip = ? AND port = ?",
+        ip,
+        port,
+      )
       .toArray();
-    if (existing.length === 0) {
+
+    if (existing.length > 0) {
+      const row = existing[0];
+      const rowKey = row.key_hash ?? "";
+      if (rowKey !== "") {
+        if (keyHash !== rowKey) {
+          const stale =
+            now - Number(row.updated_at) >= staleTakeoverSeconds;
+          // Only a fresh key may take over. A legacy heartbeat must not be
+          // able to clear the key of a live server after the stale window.
+          if (key === null || !stale) {
+            return plain("server key does not match\n", 409);
+          }
+        }
+      }
+      // The server already coalesces join/leave heartbeats at 2 s. This no-op
+      // keeps a misconfigured 1 s interval from costing Durable Object writes.
+      if (rowKey === keyHash && now - Number(row.updated_at) < MIN_HEARTBEAT_SECONDS) {
+        return noContent();
+      }
+    } else {
+      const { count: ipCount } = this.sql
+        .exec<{ count: number }>(
+          "SELECT COUNT(*) AS count FROM servers WHERE ip = ?",
+          ip,
+        )
+        .one();
+      if (Number(ipCount) >= maxPerIp) {
+        return plain("too many servers from this IP\n", 429);
+      }
       const { count } = this.sql
         .exec<{ count: number }>("SELECT COUNT(*) AS count FROM servers")
         .one();
@@ -177,11 +288,10 @@ export class Master extends DurableObject<Env> {
       }
     }
 
-    const now = Math.floor(Date.now() / 1000);
     this.sql.exec(
       `INSERT INTO servers
-        (ip, port, name, map, gametype, clients, maxclients, password, version, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (ip, port, name, map, gametype, clients, maxclients, password, version, key_hash, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (ip, port) DO UPDATE SET
          name = excluded.name,
          map = excluded.map,
@@ -190,6 +300,7 @@ export class Master extends DurableObject<Env> {
          maxclients = excluded.maxclients,
          password = excluded.password,
          version = excluded.version,
+         key_hash = excluded.key_hash,
          updated_at = excluded.updated_at`,
       ip,
       port,
@@ -200,30 +311,58 @@ export class Master extends DurableObject<Env> {
       maxclients,
       password,
       version,
+      keyHash,
       now,
     );
 
-    return new Response(null, {
-      status: 204,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return noContent();
   }
 
-  private down(request: Request, portField: string): Response {
+  private async down(
+    request: Request,
+    portField: string,
+    keyField?: string,
+  ): Promise<Response> {
     const port = parsePort(portField);
     if (port === null) return plain("bad heartbeat: invalid port\n", 400);
 
     const ip = publicIp(request);
     if (ip === null) return plain("bad heartbeat: missing CF-Connecting-IP\n", 400);
-    if (!isIpAddress(ip)) {
+    if (!isIpv4(ip)) {
       return plain("bad heartbeat: invalid client IP\n", 400);
     }
 
+    let key: string | null = null;
+    if (keyField !== undefined) {
+      key = normalizeKey(keyField);
+      if (key === null) {
+        return plain("bad heartbeat: key must be 32 hex characters\n", 400);
+      }
+    }
+    const keyHash = key === null ? "" : await sha256Hex(key);
+
+    const existing = this.sql
+      .exec<Pick<KeyedServerRow, "key_hash">>(
+        "SELECT key_hash FROM servers WHERE ip = ? AND port = ?",
+        ip,
+        port,
+      )
+      .toArray();
+
+    if (existing.length > 0) {
+      const rowKey = existing[0].key_hash ?? "";
+      if (rowKey !== "") {
+        if (key === null) {
+          return plain("server key required\n", 403);
+        }
+        if (keyHash !== rowKey) {
+          return plain("server key does not match\n", 409);
+        }
+      }
+    }
+
     this.sql.exec("DELETE FROM servers WHERE ip = ? AND port = ?", ip, port);
-    return new Response(null, {
-      status: 204,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return noContent();
   }
 
   private listServers(): Response {
@@ -302,6 +441,27 @@ function plain(body: string, status: number, cacheControl?: string): Response {
   const headers = new Headers({ "Content-Type": "text/plain; charset=utf-8" });
   if (cacheControl !== undefined) headers.set("Cache-Control", cacheControl);
   return new Response(body, { status, headers });
+}
+
+function noContent(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", UTF8_ENCODER.encode(value));
+  let hex = "";
+  for (const byte of new Uint8Array(digest)) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+function normalizeKey(value: string): string | null {
+  if (value.length !== KEY_LENGTH || !KEY_RE.test(value)) return null;
+  return value.toLowerCase();
 }
 
 function html(body: string, status: number, cacheControl?: string): Response {
@@ -391,16 +551,8 @@ function parseCount(value: string, min: number, max: number): number | null {
   return count >= min && count <= max ? count : null;
 }
 
-function isIpAddress(value: string): boolean {
-  if (value.length === 0 || value.length > 64) return false;
-  if (IPV4_RE.test(value)) return true;
-  if (!value.includes(":")) return false;
-  try {
-    new URL(`http://[${value}]/`);
-    return true;
-  } catch {
-    return false;
-  }
+function isIpv4(value: string): boolean {
+  return value.length > 0 && value.length <= 15 && IPV4_RE.test(value);
 }
 
 function truncateUtf8(value: string, maxBytes: number): string {

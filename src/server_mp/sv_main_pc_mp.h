@@ -30,6 +30,8 @@ void __cdecl SV_MasterHeartbeat(int controllerIndex);
 // formats and queues the record; the shutdown call queues the down record.
 void BO1_MasterHeartbeat_Frame(void);
 void BO1_MasterShutdown(void);
+// Issue #33: the standard UDP getinfo responder used by the client verifier.
+void BO1_ServerGetInfo(netadr_t from);
 void SV_ReadWhiteListfile();
 int SV_QuitIfNeeded();
 void __cdecl SV_FlushRedirect(char *outputbuf);

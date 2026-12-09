@@ -2423,10 +2423,25 @@ void Com_InitDvars()
     _Dvar_RegisterString("bo1_master_url2", (char *)"", 1u, "Master server base URL 2 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url3", (char *)"", 1u, "Master server base URL 3 (empty = unused)");
     _Dvar_RegisterString("bo1_master_url4", (char *)"", 1u, "Master server base URL 4 (empty = unused)");
+    // Issue #33: per-server identity. The server makes 32 lowercase hex characters on its first
+    // heartbeat and keeps them in config.cfg (archive flag); the Worker stores only a SHA-256 hash.
+    // The key never appears in GET /servers, and no .dat file is used. A server that loses the key
+    // in a crash waits for the Worker's stale takeover instead of being able to overwrite its row.
+    _Dvar_RegisterString("bo1_master_key", (char *)"", 1u, "Per-server master key (32 hex characters; generated on first heartbeat)");
     // Seconds between regular heartbeats, and between the regular one and an event one. The Worker
     // prunes a row after 900 s, so keep the default well below that. A player joining or leaving
     // queues an extra heartbeat within 2 s of the previous one instead of waiting for this interval.
-    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 1, 86400, 1u, "Seconds between regular master server heartbeats (a player join or leave sends one sooner)");
+    // The Worker ignores a same-key heartbeat inside 2 s, so 2 is the smallest useful value.
+    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 2, 86400, 1u, "Seconds between regular master server heartbeats (a player join or leave sends one sooner)");
+    // Issue #33: the standard UDP getinfo responder. A client verifies a listed row with one short
+    // query; the response is limited to hostname, mapname, gametype, clients, sv_maxclients, pswrd
+    // and protocol. The rate limits bound reflection abuse; bo1_query 0 turns the responder off.
+    _Dvar_RegisterBool("bo1_query", 1, 0, "Answer standard UDP getinfo queries (server browser verification)");
+    _Dvar_RegisterInt("bo1_query_rate_per_ip", 5, 1, 1000, 0, "Maximum getinfo answers per second per client IP");
+    _Dvar_RegisterInt("bo1_query_rate_global", 100, 1, 1000, 0, "Maximum getinfo answers per second in total");
+    // Client side: a row whose getinfo check failed is hidden by default. 1 shows it again with its
+    // master-provided text so a failed query can be told apart from an empty list.
+    _Dvar_RegisterBool("bo1_master_show_offline", 0, 0, "Show master rows whose getinfo verification failed");
     // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
     // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the
     // driver, so 0 keeps the still loading art and skips the video entirely (the headless path always does this).

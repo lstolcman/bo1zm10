@@ -107,6 +107,17 @@ void __cdecl UI_BuildServerDisplayList(int localClientNum, uiInfo_s *uiInfo, int
                 {
                     dirty = 1;
                     ping = LAN_GetServerPing(ui_netSource->current.integer, i);
+                    // Issue #33: the client verifier marks a master row whose getinfo check failed with
+                    // ping -2. Hide it by default; bo1_master_show_offline keeps it visible for debugging.
+                    if ( ping == -2 && ui_netSource->current.integer == 0
+                        && !Dvar_GetBool("bo1_master_show_offline") )
+                    {
+                        Com_DPrintf(16, "bo1_master: browser hides failed row %d (ping %d)\n", i, ping);
+                        goto LABEL_64;
+                    }
+                    if ( ping == -2 && ui_netSource->current.integer == 0
+                        && Dvar_GetBool("bo1_master_show_offline") )
+                        Com_DPrintf(16, "bo1_master: browser shows offline row %d (bo1_master_show_offline)\n", i);
                     // Issue #21: the master list (source 0) is installed without a ping, and this port's
                     // CL_RawPingServer / CL_ServerInfoPacket are stubs, so waiting for ping > 0 would
                     // never list a master row. Source 0 rows are listed with "..." in the ping column.

@@ -815,6 +815,20 @@ void __cdecl SV_ConnectionlessPacket(netadr_t from, msg_t *msg)
     //{
     //    // removed in blops
     //}
+    else if (!I_stricmp(c, "getinfo"))
+    {
+        // Issue #33: the standard server-browser query the client verifier uses.
+        BO1_ServerGetInfo(from);
+    }
+#ifndef BO1_DEDICATED
+    else if (!I_stricmp(c, "infoResponse"))
+    {
+        // Issue #33: a listen server owns the shared UDP socket while it runs, so a
+        // master-list verification answer arrives here instead of CL_PacketEvent.
+        // Defer it to the local client, which owns the verifier state.
+        NET_DeferPacketToClient(&from, msg);
+    }
+#endif
     else if (!I_stricmp(c, "getchallenge"))
     {
         SV_GetChallenge(from);

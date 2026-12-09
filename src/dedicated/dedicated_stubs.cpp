@@ -19,6 +19,7 @@
 
 #include <universal/q_shared.h>
 #include <qcommon/common.h>
+#include <qcommon/cmd.h>
 #include <clientscript/cscr_memorytree.h> // Task 72: MT_Alloc for CG_AllocAnimTree
 
 #include <EffectsCore/fx_draw.h>
@@ -1041,8 +1042,15 @@ void __cdecl CScr_GetObjectField(unsigned int classnum, unsigned int entnum, int
 
 // Con_Restricted_AddBuf is implemented in dedicated_null.cpp: it forwards the console line to Cbuf_AddText.
 
-// Con_Restricted_ExecuteBuf: void subsystem absent in the dedicated build
-void __cdecl Con_Restricted_ExecuteBuf(int localClientNum, int controllerIndex, char *buffer) {}
+// Con_Restricted_ExecuteBuf: the dedicated build has no console, but exec files
+// are still part of the server (config.cfg, dedicated.cfg, an operator's
+// +exec). Run them through the shared, unrestricted command buffer. The old
+// empty stub read the file and dropped it, so every dedicated restart lost
+// archive dvars such as bo1_master_key.
+void __cdecl Con_Restricted_ExecuteBuf(int localClientNum, int controllerIndex, char *buffer)
+{
+    Cbuf_ExecuteBuffer(localClientNum, controllerIndex, buffer);
+}
 
 // Con_Restricted_InitLists: void subsystem absent in the dedicated build
 void __cdecl Con_Restricted_InitLists() {}

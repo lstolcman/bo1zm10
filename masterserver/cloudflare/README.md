@@ -18,7 +18,7 @@ alarm and no background loop; work happens only while a request is being served.
 
 ## Wire format
 
-A record is nine fields separated by **US** and terminated by **RS**:
+A record is nine or ten fields separated by **US** and terminated by **RS**:
 
 | name | byte | caret notation | meaning |
 |---|---|---|---|
@@ -32,8 +32,11 @@ byte, not the characters `^`, `_`, `^` and so on.
 A server record has this field order:
 
 ```
-ip^_port^_name^_map^_gametype^_clients^_maxclients^_password^_version^^
+ip^_port^_name^_map^_gametype^_clients^_maxclients^_password^_version^_key^^
 ```
+
+The trailing `key` is optional on the wire but a current game server always
+sends it.
 
 | # | field | type | rules |
 |---|---|---|---|
@@ -46,6 +49,15 @@ ip^_port^_name^_map^_gametype^_clients^_maxclients^_password^_version^^
 | 7 | `maxclients` | decimal | `1`-`255`, and `clients <= maxclients` |
 | 8 | `password` | decimal | `0` or `1` |
 | 9 | `version` | UTF-8 | server-side safety cap of 31 UTF-8 bytes, cut on a code point boundary |
+| 10 | `key` | hex | optional; exactly 32 hex characters (case-insensitive). The Worker stores only its SHA-256 hash |
+
+A 9-field record is a legacy heartbeat. It is accepted for an unkeyed row, so a
+deployed list upgrades without a flag day. Once a row has a key, a legacy
+heartbeat cannot update it.
+
+The `key` is generated once by the game server and kept in `config.cfg` as the
+archived `bo1_master_key` dvar. The Worker never stores or returns the raw key;
+`GET /servers` still has only the nine public fields.
 
 The 31/31/15 byte caps leave room for the NUL terminator in the game's
 `char[32]`/`char[32]`/`char[16]` buffers. Truncation never splits a UTF-8
@@ -58,10 +70,13 @@ field can never contain US, RS or GS. Invalid UTF-8 (for example an overlong
 sequence or a lone continuation byte) is rejected. A heartbeat body is limited
 to 4096 bytes.
 
-A heartbeat with two fields deletes the caller's entry:
+A heartbeat with two or three fields deletes the caller's entry. The keyed form
+is required when the row already has a key; the two-field form still works for a
+legacy unkeyed row:
 
 ```
 down^_3074^^
+down^_3074^_0123456789abcdef0123456789abcdef^^
 ```
 
 `updated_at` is stored by the server and is not on the wire.
@@ -81,27 +96,41 @@ The public IP is the `CF-Connecting-IP` header. Cloudflare sets and protects thi
 header in production. When it is absent (local dev only), field 1 of the body is
 used instead. The body IP is ignored whenever the header exists.
 
-The record is upserted under `(ip, port)`, so one server has one row. A `down`
-record deletes `(ip, port)` for the caller's IP. `down` has no IP field, so local
-tests must send `CF-Connecting-IP` explicitly.
+The record is upserted under `(ip, port)`, so one server has one row. A keyed
+row rejects a heartbeat or `down` whose key hash does not match. A `down` record
+deletes `(ip, port)` for the caller's IP; a keyed row needs the matching key in
+field 3. `down` has no IP field, so local tests must send `CF-Connecting-IP`
+explicitly.
+
+Only IPv4 is supported. A heartbeat with an IPv6 `CF-Connecting-IP` or body IP
+is rejected with `400`, because the game's `netadr_t` cannot represent it.
 
 Status codes:
 
-- `204` stored or deleted.
-- `400` malformed record, bad port/counts, bad IP, or invalid field bytes.
+- `204` stored, deleted, or a same-key heartbeat inside the 2 s minimum.
+- `400` malformed record, bad port/counts, bad IP, bad key, or invalid field bytes.
+- `403` a two-field `down` for a row that has a key.
+- `409` a key that does not match the keyed row and the row is not stale.
 - `413` body over 4096 bytes.
+- `429` the per-IP cap is reached for a new `(ip, port)`.
+- `503` the global row cap is reached for a new `(ip, port)`.
 - `405` wrong method.
 
 ### `GET /servers`
 
 Prunes stale rows, then returns the list sorted by stored IP string and numeric
 port. Every record ends with RS; there is no extra newline and no JSON wrapper.
-An empty list is a `200` with an empty body. The response is:
+An empty list is a `200` with an empty body. The record is still the nine
+public fields; `key_hash` and `updated_at` never leave the Durable Object. The
+response is:
 
 ```
 Content-Type: text/plain; charset=utf-8
 Cache-Control: public, max-age=10
 ```
+
+The Worker also stores this response in the Cache API for 10 s, so repeated
+client reads do not each cost a Worker and Durable Object request.
 
 ### `GET /health`
 
@@ -118,18 +147,26 @@ Cache-Control: no-store
   **2 s** of a player joining or leaving, so the player count in `/servers` stays
   current between regular heartbeats. A burst of joins is coalesced into one or two
   records by that 2 s minimum spacing; with all four master URLs set that is at most
-  20 requests / 10 s from one server IP.
+  20 requests / 10 s from one server IP. The Worker also treats a same-key
+  heartbeat inside 2 s as a `204` no-op.
+- Key takeover: a row whose key has not been updated for **660 s** may be
+  replaced by a heartbeat carrying a different valid key. This is the recovery
+  path for a server that lost `bo1_master_key` in a crash. A nine-field legacy
+  heartbeat never takes over a keyed row.
 - Expiry: a row older than **900 s** is pruned on every `/servers` read,
   `/health` read and accepted heartbeat.
-- Cap: **5000** rows. A heartbeat for an existing `(ip, port)` still succeeds at
-  the cap; a heartbeat for a new key returns `503` (`server list is full`).
+- Global cap: **5000** rows. A heartbeat for an existing `(ip, port)` still
+  succeeds at the cap; a heartbeat for a new key returns `503`
+  (`server list is full`).
+- Per-IP cap: **16** rows. A new `(ip, port)` past the cap returns `429`; an
+  existing row can still update.
 - One heartbeat costs one Worker request, one Durable Object request and one row
   write (pruning may add deletes). At a 300 s heartbeat, one server sends 288
   heartbeats/day.
 - The free plan includes 100,000 Worker requests/day, so the list reaches that
   budget at roughly **300-350 servers** before client `GET /servers` traffic.
-  Client reads also cost one Worker and one Durable Object request each; the
-  10 s cache header reduces repeated reads.
+  Client reads also cost one Worker and one Durable Object request each when the
+  10 s Cache API entry misses.
 - The Durable Object also has daily row-read and row-write limits. A
   `GET /servers` reads one row per live server, so frequent full-list reads
   matter more than the number of stored rows.
@@ -148,19 +185,23 @@ The local Durable Object persists SQLite state under `.wrangler/` by default
 not survive between runs.
 
 To change the dev/test limits, copy `.dev.vars.example` to `.dev.vars` and edit
-it. Both variables are dev/test helpers; leave them unset in production so the
-defaults (900 s, 5000 rows) apply:
+it. All variables are dev/test helpers; leave them unset in production so the
+defaults (900 s, 5000 rows, 16 rows per IP, 660 s stale takeover) apply:
 
 ```
 MASTER_TTL_SECONDS=900
 MASTER_MAX_ENTRIES=5000
+MASTER_MAX_PER_IP=16
+MASTER_STALE_TAKEOVER_SECONDS=660
 ```
 
-`wrangler dev` also accepts one-off values, useful for a short expiry/cap test:
+`wrangler dev` also accepts one-off values, useful for a short expiry/cap/key
+test:
 
 ```bash
 npx --yes wrangler@4.170.0 dev --local --port 8787 \
-  --var MASTER_TTL_SECONDS:2 --var MASTER_MAX_ENTRIES:2
+  --var MASTER_TTL_SECONDS:8 --var MASTER_MAX_PER_IP:2 \
+  --var MASTER_STALE_TAKEOVER_SECONDS:3
 ```
 
 ### Manual checks
@@ -170,7 +211,7 @@ is RS). Do not use an editor or PowerShell `Set-Content`; both may add a BOM or 
 newline.
 
 ```bash
-printf '203.0.113.7\0373074\037Test server\037zombie_pentagon\037zom\0370\0374\0370\0371.0\036' > hb.bin
+printf '203.0.113.7\0373074\037Test server\037zombie_pentagon\037zom\0370\0374\0370\0371.0\0370123456789abcdef0123456789abcdef\036' > hb.bin
 curl.exe -i -X POST --data-binary @hb.bin \
   -H 'CF-Connecting-IP: 203.0.113.7' \
   http://127.0.0.1:8787/heartbeat
@@ -178,8 +219,18 @@ curl.exe -i -X POST --data-binary @hb.bin \
 curl.exe -s http://127.0.0.1:8787/servers | xxd
 curl.exe -s http://127.0.0.1:8787/health
 
-printf 'down\0373074\036' > down.bin
+printf 'down\0373074\0370123456789abcdef0123456789abcdef\036' > down.bin
 curl.exe -i -X POST --data-binary @down.bin \
+  -H 'CF-Connecting-IP: 203.0.113.7' \
+  http://127.0.0.1:8787/heartbeat
+```
+
+A key mismatch returns `409` and a legacy two-field `down` for that row returns
+`403`:
+
+```bash
+printf '203.0.113.7\0373074\037Wrong key\037zombie_pentagon\037zom\0370\0374\0370\0371.0\037ffffffffffffffffffffffffffffffff\036' > hb2.bin
+curl.exe -i -X POST --data-binary @hb2.bin \
   -H 'CF-Connecting-IP: 203.0.113.7' \
   http://127.0.0.1:8787/heartbeat
 ```

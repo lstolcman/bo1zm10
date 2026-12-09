@@ -17,6 +17,11 @@
 #include <client/cl_console.h>
 #include <live/live_storage_win.h>
 #include <client_mp/cl_main_mp.h>
+#ifdef BO1_LINUX
+#include <stdio.h>
+#else
+#include <wincrypt.h>
+#endif
 
 int s_region = 1;
 int s_licensetype = -1;
@@ -679,16 +684,19 @@ void __cdecl SV_MasterHeartbeat(int controllerIndex)
 //
 // A running server announces itself to up to four master URLs (the Cloudflare
 // Worker in masterserver/cloudflare) once every bo1_master_heartbeat seconds,
-// and removes its entry again on shutdown. The record is nine UTF-8 fields
+// and removes its entry again on shutdown. The record is ten UTF-8 fields
 // separated by US (0x1F) and terminated by RS (0x1E):
 //
 //   ip US port US hostname US map US gametype US clients US maxclients US
-//   password US version RS
+//   password US version US key RS
 //
-// The production Worker ignores the ip field and uses CF-Connecting-IP. Every
-// request goes through the non-blocking HTTP client (bo1_http.cpp): this code
-// only formats a small record and queues a POST, so no server frame ever waits
-// on TLS.
+// The production Worker ignores the ip field and uses CF-Connecting-IP. The
+// trailing key is 32 hex characters generated once and kept in config.cfg
+// (bo1_master_key, archive flag); the Worker stores only its SHA-256 hash.
+// The production Worker still accepts a nine-field legacy heartbeat for an
+// unkeyed row. Every request goes through the non-blocking HTTP client
+// (bo1_http.cpp): this code only formats a small record and queues a POST, so
+// no server frame ever waits on TLS.
 // ---------------------------------------------------------------------------
 
 #define BO1_MASTER_URL_COUNT 4
@@ -833,6 +841,92 @@ static const char *BO1_MasterIp(void)
     return ip;
 }
 
+// 16 random bytes -> 32 lowercase hex characters. CryptoAPI on Windows,
+// /dev/urandom on Linux; the mixed LCG is only a last-resort fallback.
+static bool BO1_MasterRandomBytes(unsigned char *out, int len)
+{
+#ifdef BO1_LINUX
+    FILE *f = fopen("/dev/urandom", "rb");
+    size_t got;
+
+    if (!f)
+        return false;
+    got = fread(out, 1, (size_t)len, f);
+    fclose(f);
+    return got == (size_t)len;
+#else
+    HCRYPTPROV prov = 0;
+    BOOL ok;
+
+    if (!CryptAcquireContext(&prov, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT | CRYPT_SILENT))
+        return false;
+    ok = CryptGenRandom(prov, (DWORD)len, out);
+    CryptReleaseContext(prov, 0);
+    return ok != FALSE;
+#endif
+}
+
+static bool BO1_MasterKeyValid(const char *key)
+{
+    int i;
+
+    if (!key || strlen(key) != 32)
+        return false;
+    for (i = 0; i < 32; ++i)
+    {
+        const char c = key[i];
+
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+            return false;
+    }
+    return true;
+}
+
+// The dvar value normalized to lowercase. A missing or malformed key is
+// replaced by a fresh one and saved through the archived dvar, so the normal
+// exit-time config.cfg write (or Com_WriteConfiguration, when the build allows
+// it) keeps it for the next run.
+static const char *BO1_MasterKey(void)
+{
+    static const char hex[] = "0123456789abcdef";
+    static char key[33];
+    unsigned char bytes[16];
+    const char *current = Dvar_GetString("bo1_master_key");
+    int i;
+
+    if (BO1_MasterKeyValid(current))
+    {
+        for (i = 0; i < 32; ++i)
+            key[i] = (current[i] >= 'A' && current[i] <= 'F')
+                         ? (char)(current[i] - 'A' + 'a')
+                         : current[i];
+        key[32] = 0;
+        return key;
+    }
+
+    if (!BO1_MasterRandomBytes(bytes, 16))
+    {
+        unsigned int seed = Sys_Milliseconds() ^ (unsigned int)(size_t)key ^ (unsigned int)com_frameTime;
+
+        for (i = 0; i < 16; ++i)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            bytes[i] = (unsigned char)(seed >> 24);
+        }
+        Com_PrintWarning(13, "bo1_master: no system random source; using a weaker server key\n");
+    }
+    for (i = 0; i < 16; ++i)
+    {
+        key[2 * i] = hex[bytes[i] >> 4];
+        key[2 * i + 1] = hex[bytes[i] & 15];
+    }
+    key[32] = 0;
+    Dvar_SetStringByName("bo1_master_key", key);
+    Com_WriteConfiguration(0);
+    Com_Printf(13, "bo1_master: generated a new server key (bo1_master_key, archive dvar)\n");
+    return key;
+}
+
 static void BO1_MasterDone(long statusCode, const char *body, int bodyLen,
                            const char *error, void *userData)
 {
@@ -901,6 +995,31 @@ static int BO1_MasterClientCount(void)
     return clients;
 }
 
+// The gametype a record announces. This port leaves g_gametype at the MP
+// default ("tdm") on zombie maps; the master list calls the zombies mode "zom".
+// Any other explicit value is kept.
+static const char *BO1_MasterGameType(void)
+{
+    const char *gameType = Dvar_GetString("g_gametype");
+
+    if ((!gameType[0] || !I_stricmp(gameType, "tdm")) && zombiemode && zombiemode->current.enabled)
+        return "zom";
+    if (!gameType[0])
+        return "zom";
+    return gameType;
+}
+
+static int BO1_MasterMaxClients(void)
+{
+    int maxclients = sv_maxclients ? sv_maxclients->current.integer : com_maxclients->current.integer;
+
+    if (maxclients < 1)
+        maxclients = 1;
+    if (maxclients > 255)
+        maxclients = 255;
+    return maxclients;
+}
+
 // Called from SV_Frame on the main thread while the server runs. Formats the
 // record and queues one POST per master; returns at once.
 void BO1_MasterHeartbeat_Frame(void)
@@ -917,6 +1036,7 @@ void BO1_MasterHeartbeat_Frame(void)
     char version[32];
     const char *svHost;
     const char *gameType;
+    const char *key;
     const char *reason;
     int now;
     int interval;
@@ -998,26 +1118,17 @@ void BO1_MasterHeartbeat_Frame(void)
     svHost = sv_hostname ? sv_hostname->current.string : "";
     BO1_MasterCopyField(hostname, 31, svHost[0] ? svHost : "BO1 Server");
     BO1_MasterCopyField(map, 31, Dvar_GetString("mapname"));
-    gameType = Dvar_GetString("g_gametype");
-    // This port leaves g_gametype at the MP default ("tdm") on zombie maps; the
-    // master list calls the zombies mode "zom". Any other explicit value is kept.
-    if ((!gameType[0] || !I_stricmp(gameType, "tdm")) && zombiemode && zombiemode->current.enabled)
-        gameType = "zom";
-    if (!gameType[0])
-        gameType = "zom";
+    gameType = BO1_MasterGameType();
     BO1_MasterCopyField(gametype, 15, gameType);
     BO1_MasterCopyField(version, 31, Dvar_GetString("bo1_version"));
 
-    maxclients = sv_maxclients ? sv_maxclients->current.integer : com_maxclients->current.integer;
-    if (maxclients < 1)
-        maxclients = 1;
-    if (maxclients > 255)
-        maxclients = 255;
+    maxclients = BO1_MasterMaxClients();
     if (clients > maxclients)
         recordClients = maxclients; // never announce clients > maxclients: the Worker rejects that record
     else
         recordClients = clients;
     password = Dvar_GetString("sv_password")[0] ? 1 : 0;
+    key = BO1_MasterKey();
 
     recordLen = BO1_MasterAppend(record, 0, ipField);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
@@ -1036,6 +1147,8 @@ void BO1_MasterHeartbeat_Frame(void)
     recordLen = BO1_MasterAppendInt(record, recordLen, password);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
     recordLen = BO1_MasterAppend(record, recordLen, version);
+    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
+    recordLen = BO1_MasterAppend(record, recordLen, key);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_RS);
     record[recordLen] = 0;
 
@@ -1060,12 +1173,13 @@ void BO1_MasterHeartbeat_Frame(void)
 }
 
 // Called from SV_Shutdown before the server state is cleared. Queues the
-// two-field down record for the last announced port; never waits, except for a
-// bounded drain when the whole process is quitting and the record would
+// three-field down record for the last announced port; never waits, except for
+// a bounded drain when the whole process is quitting and the record would
 // otherwise be lost with the process.
 void BO1_MasterShutdown(void)
 {
     char record[BO1_MASTER_RECORD_CAP + 1];
+    const char *key;
     int recordLen;
     int queued;
     int port;
@@ -1081,9 +1195,12 @@ void BO1_MasterShutdown(void)
     s_bo1MasterLastClients = -1;
     s_bo1MasterLastSend = 0;
 
+    key = BO1_MasterKey();
     recordLen = BO1_MasterAppend(record, 0, "down");
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
     recordLen = BO1_MasterAppendInt(record, recordLen, port);
+    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
+    recordLen = BO1_MasterAppend(record, recordLen, key);
     recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_RS);
     record[recordLen] = 0;
 
@@ -1104,6 +1221,154 @@ void BO1_MasterShutdown(void)
         Sleep(5);
     }
     Com_Printf(13, "bo1_master: shutdown drain %d ms, %d request(s) still in flight\n", waited, s_bo1MasterInFlight);
+}
+
+// ---------------------------------------------------------------------------
+// Issue #33: standard UDP getinfo responder.
+//
+// The client verifier (bo1_masterlist.cpp) sends one short query to each master
+// row. The reply echoes the challenge and a seven-key info string. Only the
+// first 128 rows are queried, so the traffic stays bounded; the per-IP and
+// global windows here bound a spoofed reflection source as well.
+// ---------------------------------------------------------------------------
+#define BO1_QUERY_STAMPS 1000
+#define BO1_QUERY_WINDOW_MS 1000
+#define BO1_QUERY_PROTOCOL 1044
+#define BO1_QUERY_CHALLENGE_MAX 32
+
+typedef struct bo1QueryStamp_s
+{
+    bool used;
+    unsigned int ip;
+    unsigned int time;
+} bo1QueryStamp;
+
+static bo1QueryStamp s_bo1QueryStamps[BO1_QUERY_STAMPS];
+static int s_bo1QueryStampNext;
+
+static unsigned int BO1_QueryIp(netadr_t from)
+{
+    return ((unsigned int)from.ip[0] << 24) | ((unsigned int)from.ip[1] << 16)
+         | ((unsigned int)from.ip[2] << 8) | (unsigned int)from.ip[3];
+}
+
+static int BO1_QueryDvar(const char *name, int fallback)
+{
+    const dvar_t *dvar = Dvar_FindVar(name);
+
+    return dvar ? dvar->current.integer : fallback;
+}
+
+// Sliding one-second log. Accepts when both the per-IP and the global count are
+// below their limits, then records the request. The table is as large as the
+// largest global setting, so an accepted entry never overwrites a live one.
+static bool BO1_QueryAllow(netadr_t from)
+{
+    const unsigned int now = Sys_Milliseconds();
+    const unsigned int ip = BO1_QueryIp(from);
+    int perIp = BO1_QueryDvar("bo1_query_rate_per_ip", 5);
+    int global = BO1_QueryDvar("bo1_query_rate_global", 100);
+    int live = 0;
+    int same = 0;
+    int i;
+
+    if (perIp < 1)
+        perIp = 1;
+    if (global < 1)
+        global = 1;
+    if (global > BO1_QUERY_STAMPS)
+        global = BO1_QUERY_STAMPS;
+
+    for (i = 0; i < BO1_QUERY_STAMPS; ++i)
+    {
+        const bo1QueryStamp *stamp = &s_bo1QueryStamps[i];
+
+        if (!stamp->used || (int)(now - stamp->time) >= BO1_QUERY_WINDOW_MS)
+            continue;
+        ++live;
+        if (stamp->ip == ip)
+            ++same;
+    }
+
+    if (same >= perIp || live >= global)
+        return false;
+
+    s_bo1QueryStamps[s_bo1QueryStampNext].used = true;
+    s_bo1QueryStamps[s_bo1QueryStampNext].ip = ip;
+    s_bo1QueryStamps[s_bo1QueryStampNext].time = now;
+    s_bo1QueryStampNext = (s_bo1QueryStampNext + 1) % BO1_QUERY_STAMPS;
+    return true;
+}
+
+// Echo the token as-is when it is short and clean. The verifier uses a decimal
+// challenge, but a stock client may send anything the tokenizer accepts.
+static void BO1_QueryChallenge(char *out, int outSize)
+{
+    const char *arg = SV_Cmd_Argv(1);
+    int used = 0;
+
+    while (arg && *arg && used < outSize - 1 && used < BO1_QUERY_CHALLENGE_MAX)
+    {
+        const unsigned char c = (unsigned char)*arg++;
+
+        if (c >= 0x20 && c <= 0x7E && c != '\\' && c != '"' && c != ';')
+            out[used++] = (char)c;
+    }
+    out[used] = 0;
+    if (!out[0])
+        strcpy(out, "0");
+}
+
+void BO1_ServerGetInfo(netadr_t from)
+{
+    const dvar_t *queryDvar;
+    char hostname[32];
+    char map[32];
+    char gametype[16];
+    char challenge[BO1_QUERY_CHALLENGE_MAX + 1];
+    char info[1024];
+    char response[1200];
+    const char *svHost;
+    int clients;
+    int maxclients;
+    int password;
+
+    if (!com_sv_running || !com_sv_running->current.enabled)
+        return;
+    if (sv.state != SS_GAME)
+        return; // map still loading: the record would not be final yet
+    if (Dvar_GetString("mapname")[0] == 0)
+        return;
+    queryDvar = Dvar_FindVar("bo1_query");
+    if (queryDvar && !queryDvar->current.enabled)
+        return;
+    if (from.type != NA_IP && from.type != NA_LOOPBACK)
+        return;
+    if (!BO1_QueryAllow(from))
+        return;
+
+    svHost = sv_hostname ? sv_hostname->current.string : "";
+    BO1_MasterCopyField(hostname, 31, svHost[0] ? svHost : "BO1 Server");
+    BO1_MasterCopyField(map, 31, Dvar_GetString("mapname"));
+    BO1_MasterCopyField(gametype, 15, BO1_MasterGameType());
+    maxclients = BO1_MasterMaxClients();
+    clients = BO1_MasterClientCount();
+    if (clients > maxclients)
+        clients = maxclients; // the same rule as the master heartbeat
+    password = Dvar_GetString("sv_password")[0] ? 1 : 0;
+
+    info[0] = 0;
+    Info_SetValueForKey(info, "hostname", hostname);
+    Info_SetValueForKey(info, "mapname", map);
+    Info_SetValueForKey(info, "gametype", gametype);
+    Info_SetValueForKey(info, "clients", va("%d", clients));
+    Info_SetValueForKey(info, "sv_maxclients", va("%d", maxclients));
+    Info_SetValueForKey(info, "pswrd", va("%d", password));
+    Info_SetValueForKey(info, "protocol", va("%d", BO1_QUERY_PROTOCOL));
+
+    BO1_QueryChallenge(challenge, (int)sizeof(challenge));
+    Com_sprintf(response, sizeof(response), "infoResponse %s %s", challenge, info);
+    NET_OutOfBandPrint(NS_SERVER, from, response);
 }
 
 void SV_ReadWhiteListfile()
