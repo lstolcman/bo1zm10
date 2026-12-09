@@ -1,0 +1,18 @@
+# Task 8: BO1 dedicated-server logs. systemd StandardOutput=append keeps the
+# stdout fd open, and the engine keeps console_mp.log open, so rotation must
+# copytruncate in place. Archives are gzip-compressed and retained for 30 days.
+<home>/server.log
+<home>/server.log
+<home>/main/console_mp.log
+<home>/main/console_mp.log
+{
+    daily
+    rotate 30
+    compress
+    copytruncate
+    missingok
+    notifempty
+    dateext
+    dateformat -%Y%m%d-%s
+    su root root
+}
