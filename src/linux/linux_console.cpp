@@ -2,18 +2,24 @@
 //
 // Sys_ConsoleInput() is the same boundary the Windows dedicated build uses for a
 // redirected stdin pipe/file: read one complete line, never block, and stop
-// polling after EOF so a closed pipe cannot spin the frame loop.
+// polling after EOF on a regular file so a closed file cannot spin the frame loop.
+// A FIFO is different: read() returns 0 whenever no writer is open, which is a
+// transient state for systemd's StandardInput=file:<fifo>. Latching that EOF
+// silently ignored every later console command until the server was restarted.
 #include <windows.h>
 
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/select.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static char s_consoleLine[2048];
 static char s_errorText[2048];
 static bool s_stdinEof;
+static bool s_stdinChecked;
+static bool s_stdinFifo;
 
 void Sys_CreateConsole(HINSTANCE__ *) {}
 void Sys_DestroyConsole() {}
@@ -21,6 +27,12 @@ void Sys_ShowConsole() {}
 
 char *Sys_ConsoleInput()
 {
+    if (!s_stdinChecked)
+    {
+        struct stat st;
+        s_stdinChecked = true;
+        s_stdinFifo = fstat(STDIN_FILENO, &st) == 0 && S_ISFIFO(st.st_mode);
+    }
     if (s_stdinEof)
         return NULL;
 
@@ -49,7 +61,12 @@ char *Sys_ConsoleInput()
         }
         if (n == 0)
         {
-            s_stdinEof = true;
+            // No writer on a FIFO right now, not a final EOF. Keep polling so a
+            // later `printf ... > server.in` is still executed. Drop any partial
+            // line: it was cut off by the writer closing, not by a newline.
+            length = 0;
+            if (!s_stdinFifo)
+                s_stdinEof = true;
             break;
         }
         if (errno == EINTR)
