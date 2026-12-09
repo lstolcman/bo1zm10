@@ -8,6 +8,7 @@
 #include <DemonWare/bdCore/bdSocket/bdAddr.h>
 #include <clientscript/cscr_debugger.h>
 #include <universal/com_memory.h>
+#include <universal/com_buildinfo.h>
 #include "win_main.h"
 
 const dvar_t *ip;
@@ -762,6 +763,10 @@ void __cdecl NET_OpenIP()
         {
             Dvar_SetInt((dvar_s *)port, i + port->current.integer);
             NET_GetLocalAddress();
+            // Ad-hoc task 17: net_ip/net_port now hold the address actually bound.
+            // Refresh the dedicated title (and log it) here; the console window may
+            // have been created earlier, before these dvars were registered.
+            Com_BO1RefreshWindowTitle();
             return;
         }
     }

@@ -25,6 +25,11 @@ void Sys_CreateConsole(HINSTANCE__ *) {}
 void Sys_DestroyConsole() {}
 void Sys_ShowConsole() {}
 
+// Ad-hoc task 17: the Linux dedicated server has no window to caption. The shared
+// Com_BO1RefreshWindowTitle() still logs the dedicated title to console_mp.log; this
+// hook just satisfies that call on this platform.
+void Sys_SetConsoleTitle(const char *title) { (void)title; }
+
 char *Sys_ConsoleInput()
 {
     if (!s_stdinChecked)
