@@ -78,7 +78,12 @@ build, keep comments free of those characters.
 Save as `/etc/systemd/system/bo1zm-nacht.service`, replacing the placeholders.
 The mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
 `bo1_join_freeze_ms`) must stay as `+set` arguments: the mod reads them while
-the map loads, before a config `set` would take effect.
+the map loads, before a config `set` would take effect. The same is true of
+`fs_mods`: it must be `+set fs_mods "kbcoop task8shots"` — quotes around the
+**value only**. Quoting the whole `+set` clause (for example
+`"+set fs_mods kbcoop task8shots"`) leaves a trailing `"` in the value; the
+engine then logs `fs_mods: 'task8shots"' skipped` and silently runs without
+`task8shots`. The shipped `dist/*.hta` launchers already use the correct form.
 
 ```ini
 [Unit]
@@ -95,7 +100,7 @@ ExecStart=<server-root>/bo1zombies_dedicated \
   +set fs_b <run-dir> \
   +set fs_h <home> \
   +set fs_cdpath <game> \
-  "+set fs_mods kbcoop task8shots" \
+  +set fs_mods "kbcoop task8shots" \
   +set net_ip 0.0.0.0 \
   +set net_port <forwarded-udp-port> \
   +set sv_maxclients 10 \
@@ -133,9 +138,13 @@ tail -40 <home>/server.log
 
 A healthy start shows `Server: zombie_cod5_prototype`, a `Serving map` line,
 `UNCONN ... 0.0.0.0:<forwarded-udp-port>` in `ss`, and
-`bo1_master: https://master.bo1zm.one.pl/heartbeat HTTP 204 ok`. Use the public
-address reported by `curl icanhazip.com` on the host when handing clients the
-connect address; do not hard-code it into committed config files.
+`bo1_master: https://master.bo1zm.one.pl/heartbeat HTTP 204 ok`. It must also
+show both `fs_mods: hooks of mods/kbcoop` and `fs_mods: hooks of mods/task8shots`
+with no `fs_mods: '...' skipped` line. Without `task8shots`, players keep the
+placement invulnerability and the round-start freeze that mod clears, so a late
+joiner can be unkillable and unable to fire. Use the public address reported by
+`curl icanhazip.com` on the host when handing clients the connect address; do
+not hard-code it into committed config files.
 
 Keep the generated `bo1_master_key` in the deployed config (not in the repo) so
 a restart does not register a new key. The master returns `409` for a different
