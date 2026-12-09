@@ -70,6 +70,7 @@
     "pname",
     "hostip",
     "port",
+    "localport",
     // "game",
     // "assets",
     "win",
@@ -254,6 +255,21 @@
     return (isNaN(p) || p < 1 || p > 65535) ? 0 : p;
   }
 
+  // Every client started from this PC needs its own local UDP source port. The server's
+  // duplicate check treats a repeated source port as the same client even when qport
+  // differs (sv_client_mp.cpp:861-863, 962-964), so a second join on the same port is
+  // rejected with EXE_ERR_QPORT. Join server DEBUG.hta passes net_port <port> + <i>;
+  // this single-client launcher advances its saved local port after every start.
+  function readLocalPort() {
+    var p = parseInt(el("localport").value, 10);
+    return (isNaN(p) || p < 1 || p > 65535) ? 0 : p;
+  }
+
+  function defaultLocalPort() {
+    var p = readPort();
+    return (p > 0 && p < 65535) ? p + 1 : 3075;
+  }
+
   function readUtf8(path) {
     var s = new ActiveXObject("ADODB.Stream");
     s.Type = 2;
@@ -340,6 +356,7 @@
       pname: el("pname").value,
       hostip: el("hostip").value,
       port: readPort() || 3074,
+      localport: readLocalPort() || defaultLocalPort(),
       game: el("game").value,
       assets: el("assets").value,
       win: radioVal("win"),
@@ -416,6 +433,9 @@
     var p = parseInt(st.port, 10);
     if (p >= 1 && p <= 65535) el("port").value = p;
     else if (st.port !== undefined) all = false;
+    var lp = parseInt(st.localport, 10);
+    if (lp >= 1 && lp <= 65535) el("localport").value = lp;
+    else if (st.localport !== undefined) all = false;
     if (typeof st.game === "string" && st.game !== "") el("game").value = st.game;
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
@@ -441,6 +461,7 @@
     var parts = [];
     parts.push(el("pname").value === "" ? "Player" : el("pname").value);
     parts.push(el("hostip").value === "" ? "?" : el("hostip").value + ":" + el("port").value);
+    parts.push("local source port " + (readLocalPort() || defaultLocalPort()));
     parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
     parts.push(res === "native" ? "native " + nativeRes() : res);
     parts.push("quality " + radioVal("quality"));
@@ -451,9 +472,11 @@
     var pname = cleanName(el("pname").value);
     var ip = String(el("hostip").value).replace(/[\s"'+;]/g, "");
     var port = readPort();
+    var localPort = readLocalPort();
 
     if (!ip) { say("Enter the host IP (or host name).", true); el("hostip").focus(); return; }
     if (!port) { say("Port must be a number from 1 to 65535.", true); el("port").focus(); return; }
+    if (!localPort) { say("Client local UDP port must be a number from 1 to 65535.", true); el("localport").focus(); return; }
     var bad = pathProblem();
     if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
 
@@ -475,6 +498,7 @@
     p.push("fs_mods \"" + MODS + "\"");
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
+    p.push("net_port " + localPort); // distinct local source port per launch; see readLocalPort()
 
     var parts = [sets(p), sets(videoPairs())];
     var gfx = sets(qualityPairs(radioVal("quality")));
@@ -484,8 +508,6 @@
     parts.push("+wait 300 +connect " + ip + ":" + port); // the connect command must stay last
     var cmd = "\"" + EXE + "\" " + parts.join(" ");
 
-    saveSettings(); // remember exactly what was used
-
     try {
       var sh = new ActiveXObject("WScript.Shell");
       sh.CurrentDirectory = GAME;
@@ -494,6 +516,15 @@
       say("Could not start the game:\r\n" + e.message + "\r\n\r\n" + cmd, true);
       return;
     }
+
+    // Only advance after the process actually started. The next click (and every reload of
+    // this launcher) then uses a different source port, so an old server slot cannot be
+    // mistaken for this client on a port-only match.
+    var nextPort = localPort + 1;
+    if (nextPort > 65535) nextPort = 3075;
+    el("localport").value = nextPort;
+    update();
+    saveSettings(); // remember what was used and the port reserved for the next start
 
     var res = radioVal("res");
     say("Joining " + ip + ":" + port + " as " + pname + " (" +
@@ -517,6 +548,8 @@
       if (settingsOutdated(st)) normalise = true;
     }
     if (!haveName) el("pname").value = systemUserName();
+    var lp = st ? parseInt(st.localport, 10) : 0;
+    el("localport").value = (lp >= 1 && lp <= 65535) ? lp : defaultLocalPort();
     el("game").value = loadFolder(st ? st.game : "", DEF_GAME, "Game folder");
     el("assets").value = loadFolder(st ? st.assets : "", DEF_ASSETS, "Assets folder");
     update();
@@ -546,7 +579,9 @@
     <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()">
     <label class="field" for="port">Port</label>
     <input type="number" id="port" value="3074" min="1" max="65535" onkeyup="update()">
-    <div class="note">127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
+    <label class="field" for="localport">Client local UDP port</label>
+    <input type="number" id="localport" value="3075" min="1" max="65535" onkeyup="update()">
+    <div class="note">Each client on this PC needs its own local UDP source port. The launcher advances this value after every start, so two joins cannot share a port and be mistaken for one client by the server. 127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
   </fieldset>
 
   <fieldset>
