@@ -144,7 +144,7 @@ if [ "${1:-}" = "--inside" ]; then
             +set fs_b "$RUN" \
             +set fs_h "$RUN/home" \
             +set fs_cdpath /game \
-            +set fs_mods "kbcoop task8shots" \
+            +set fs_mods kbcoop,task8shots \
             +set net_ip 0.0.0.0 \
             +set net_port 29100 \
             +set sv_maxclients 4 \

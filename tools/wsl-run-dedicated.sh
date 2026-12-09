@@ -53,7 +53,7 @@ COMMON=(
     +set fs_b "$RUN"
     +set fs_h "$HOME_DIR"
     +set fs_cdpath "$GAME"
-    +set fs_mods "kbcoop task8shots"
+    +set fs_mods kbcoop,task8shots
     +set net_ip 0.0.0.0
     +set net_port "$PORT"
     +set sv_maxclients 4
