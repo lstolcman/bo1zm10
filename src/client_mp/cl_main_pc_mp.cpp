@@ -408,31 +408,26 @@ void __cdecl CL_Connect_f()
                 // Task 35: the address and the CD-key check passed: this process is joining a network
                 // session (boot +connect and the console connect both run here).
                 Com_GameMode_SetOnlineSession(true, "connect command");
-                if ( Sys_IsLANAddress(clc->serverAddress) 
-#ifdef BO1_DW
-                    || dwGetLogOnStatus(0) == 4 
-#endif
-                    )
-                {
-                    if ( NET_IsLocalAddress(clc->serverAddress) )
-                        CL_SetLocalClientConnectionState(0, CA_CHALLENGING);
-                    else
-                        CL_SetLocalClientConnectionState(0, CA_CONNECTING);
-                    clUI->keyCatchers = 0;
-                    CL_LocalClient_ClearCUIFlag(0, 64);
-                    clc->connectTime = -99999;
-                    clc->connectPacketCount = 0;
-                    clc->qport = g_qport;
-                    Cbuf_ExecuteBuffer(0, 0, (char*)"selectStringTableEntryInDvar mp/didyouknow.csv 0 didyouknow");
-                    UI_CloseAll(0);
-                    UI_ClearErrors();
-                    SCR_UpdateLoadScreen();
-                }
+                // This port builds without DemonWare: BO1_DW is not defined and
+                // src/DW/dwLogOn_pc.cpp is not in the build, so nothing ever clears
+                // dw_connectafterlogin. The old non-LAN branch therefore parked the
+                // client at CA_DISCONNECTED forever when +connect used a public IP.
+                // A ticketless client is accepted by the server (CL_CDKeyValidate
+                // returns true without Steam), so public addresses take the same
+                // immediate connect path as LAN addresses.
+                if ( NET_IsLocalAddress(clc->serverAddress) )
+                    CL_SetLocalClientConnectionState(0, CA_CHALLENGING);
                 else
-                {
-                    _Dvar_RegisterBool("dw_connectafterlogin", 1, 0x40u, "");
-                    CL_SetLocalClientConnectionState(0, CA_DISCONNECTED);
-                }
+                    CL_SetLocalClientConnectionState(0, CA_CONNECTING);
+                clUI->keyCatchers = 0;
+                CL_LocalClient_ClearCUIFlag(0, 64);
+                clc->connectTime = -99999;
+                clc->connectPacketCount = 0;
+                clc->qport = g_qport;
+                Cbuf_ExecuteBuffer(0, 0, (char*)"selectStringTableEntryInDvar mp/didyouknow.csv 0 didyouknow");
+                UI_CloseAll(0);
+                UI_ClearErrors();
+                SCR_UpdateLoadScreen();
             }
             else
             {
