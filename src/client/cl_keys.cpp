@@ -1860,7 +1860,11 @@ void CL_ModQuickRestartForward_f()
 // mod Task 48: a +reload key after game over forwards bo1_quickrestart to the SERVER (the same
 // client/server command pair as fast_restart). Running SP_QuickRestart client-side would reach
 // SP_LoadGameContinue_f with its Dvar_ResetDvars / cl_paused side effects and would do nothing on
-// a pure client. The server handler restarts the same map for everyone. true = consume the key.
+// a pure client. The server handler restarts the same map for everyone. The command is harmless
+// during play ("bo1_quickrestart: the game is not over"), but the key must NOT be consumed:
+// consuming it here swallowed every +reload press in zombies, so a player fired the eight-round
+// pistol clip once and could never reload, which looks like "weapons/zombies do not work".
+// Let the binding reach the weapon as well; the server still decides whether to restart.
 static bool CL_ModQuickRestartKey(int localClientNum, int key)
 {
     const char *binding = playerKeys[localClientNum].keys[key].binding;
@@ -1872,7 +1876,7 @@ static bool CL_ModQuickRestartKey(int localClientNum, int key)
         return false;
     Com_Printf(15, "bo1_quickrestart: forwarding R to server (local client %d)\n", localClientNum);
     CL_AddReliableCommand(localClientNum, "bo1_quickrestart");
-    return true;
+    return false;
 }
 
 // zombies mouse-1: SP CL_KeyEvent's routing for a focused 3D menu (UI_IsFocusedMenu3D, SP 0x0069AA20: the front end's TV
