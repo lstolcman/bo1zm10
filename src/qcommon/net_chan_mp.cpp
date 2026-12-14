@@ -1041,7 +1041,7 @@ int __cdecl NET_StringToAdr(const char *s, netadr_t *a)
                 }
                 else
                 {
-                    v5 = BigShort(3074);
+                    v5 = BigShort(29000);
                 }
                 a->port = v5;
                 return 1;

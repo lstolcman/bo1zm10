@@ -692,7 +692,7 @@ int __cdecl NET_GetHostBindAddressString(char *out, int outSize, const char **so
     if ( sourceName )
         *sourceName = source;
     Com_sprintf(out, outSize, "%i.%i.%i.%i:%i", addr[0], addr[1], addr[2], addr[3],
-        port ? port->current.integer : 3074);
+        port ? port->current.integer : 29000);
     return usable;
 }
 
@@ -751,7 +751,7 @@ int NET_GetLocalAddress()
 void __cdecl NET_OpenIP()
 {
     ip = _Dvar_RegisterString("net_ip", "localhost", 0x20u, "Network IP Address");
-    port = _Dvar_RegisterInt("net_port", 3074, 0, 0xFFFF, 0x20u, "Network port");
+    port = _Dvar_RegisterInt("net_port", 29000, 0, 0xFFFF, 0x20u, "Network port");
 
     // ADD - automatic free-port scan: a client tries net_port and up to 15
     // following ports until one binds, so several clients on one PC can start

@@ -44,7 +44,7 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Map picture click (host) | `+devmap <map>`, where `<map>` is the picture file name without `.jpg` (`zombie_theater` for Kino der Toten) |
 | Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, visible console (the removed `Host Dedicated.bat` behaviour) |
 | Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
-| Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
+| Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `29000` |
 | Max players (1-10, default 10) | `+set sv_maxclients <n>` and `+set com_maxclients <n>`; 10 is the 10-player co-op limit and the default |
 | Minimum players to start a round (1-10, default 1) | `+set bo1_roundminplayers <n>`; the dvar is clamped to at least 1 |
 | Late joiners (host) | `+set bo1_late_join_mode 1` (**the default here**) = a player who connects after the round started is spawned into that round; `0` = they spectate until the next round end (the mod's own default). See `docs/task56-late-join-mode.md` |
@@ -52,7 +52,7 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Window: Windowed / Not windowed | `r_fullscreen 0` + `r_customMode "WxH"` / `r_fullscreen 1` + `r_mode "WxH"` + `r_displayRefresh "60 Hz"`. Not windowed (fullscreen) is the default in `Server Join via IP.hta` |
 | Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`, i.e. `Documents\BO1Zombies\players\config.cfg`, or `Documents\BO1ZombiesServer\...` for the host). Medium is the default in `Server Join via IP.hta` until you pick a quality |
 | Resolution: 640x480 / 800x600 / 1024x768 / 1366x768 / 1920x1080 / Native | the `r_customMode` or `r_mode` value; Native (the default) is the screen size the HTA reports (3840x2160 on the 4K test box) |
-| Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:3074` (this PC); another machine on the LAN uses the host's LAN address, and a server on the Internet uses its public IP or name and the forwarded port |
+| Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:29000` (this PC); another machine on the LAN uses the host's LAN address, and a server on the Internet uses its public IP or name and the forwarded port |
 | Frame-rate default (join/run) | `+set com_maxfps 60` in the generated base group; the engine default is `85`, and the other network cvars use the engine defaults |
 | Additional command line arguments (join) | the typed text is added after the generated values and before the final `+wait 300 +connect`, so the connect command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
 
@@ -75,7 +75,7 @@ The launchers remember what you used: `launcher_client.json` and `launcher_game.
 {
   "srvname": "BO1 Zombies Server",
   "bindip": "0.0.0.0",
-  "port": 3074,
+  "port": 29000,
   "master": "https://master.bo1zm.one.pl",
   "minplayers": 1,
   "maxplayers": 10,
@@ -90,7 +90,7 @@ The old `Server Host.hta`, if present from an older copy, still reads `Documents
 {
   "pname": "Player",
   "hostip": "127.0.0.1",
-  "port": 3074,
+  "port": 29000,
   "win": "fullscreen",
   "quality": "medium",
   "res": "native"
@@ -155,13 +155,13 @@ Dedicated-only twins of the host launcher: the same map grid and folder boxes, w
 |---|---|
 | Every start (both) | `+set dedicated 1`, `+set bo1_join_freeze_ms 120000`, no `name` and no window / quality / resolution cvars; the window is a visible console (`sh.Run(..., 1, ...)`) |
 | Server name | `+set sv_hostname "<name>"`, the text the server list shows |
-| Bind IP / Port | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `3074` |
+| Bind IP / Port | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `29000` |
 | Master (INTERNET) | `+set bo1_master_url1 "<public master>"`; the drop-down keeps the localhost master for a local `wrangler dev` on port 8787 |
 | Master (LAN) | there is no master panel; the launcher always passes `+set bo1_master_url1 ""`. The empty value is the engine's "unused" case (`src/server_mp/sv_main_pc_mp.cpp:860`), so the server sends no heartbeat and does not appear in any server list |
 | Minimum players, Max players, Late joiners | the same `bo1_roundminplayers`, `sv_maxclients`/`com_maxclients` and `bo1_late_join_mode` values as `Server Host.hta` |
 | Additional command line arguments | the typed text is added after the generated `+set` values and before the final `+devmap`, so the map command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
 
-A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:3074`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json`; the LAN one does not store `master`, so that key comes back when the INTERNET or the old host launcher is opened again.
+A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:29000`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json`; the LAN one does not store `master`, so that key comes back when the INTERNET or the old host launcher is opened again.
 
 ### `Join server DEBUG.hta` — 1 to 10 clients on one PC
 
@@ -175,7 +175,7 @@ Replaces the removed `dev\Run All Clients.bat` and `dev\grid_runs\` scripts with
 | Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `Documents\BO1Zombies\players\config.cfg` decides |
 | Frame-rate default | `+set com_maxfps 60` in the base group; ultra low still passes its own `com_maxfps 30` for ten clients on one PC |
 | Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
-| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the removed dev scripts used `192.168.1.21`. No client passes `net_port`: the engine scans up to 16 consecutive ports from its default 3074 until it finds a free one, so clients on one PC bind 3074, 3075, … without an explicit port (`src/win32/win_net.cpp:755-768`) |
+| Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:29000`; the removed dev scripts used `192.168.1.21`. No client passes `net_port`: the engine scans up to 16 consecutive ports from its default 29000 until it finds a free one, so clients on one PC bind 29000, 29001, … without an explicit port (`src/win32/win_net.cpp:755-768`) |
 | Game / assets folders | the same two boxes as the other launchers, feeding `+set fs_b` / `fs_h` / `fs_cdpath` |
 | Additional command line arguments | added to every client after the generated values and before `+wait 300 +connect`, so the connect command stays last. A line break becomes a space; quote an argument that contains spaces |
 | Start button | `Start N client(s)`; the status box lists every window position plus the first full command line |
@@ -229,13 +229,13 @@ In the windowed launchers, video is chosen in the **Window** / **Quality** / **R
 - Host on Kino with 4 players expected: open `Server Host.hta`, set **Minimum players** to `4`, left-click the Kino picture.
 - Dedicated console server on Five: open `Server Host.hta`, tick **Dedicated server**, set **Minimum players**, click the Five picture.
 - Internet dedicated server on Five: open `Server Host DEDICATED INTERNET.hta`, set **Minimum players**, click the Five picture; the server lists itself on the public master.
-- LAN dedicated server on Five: open `Server Host DEDICATED LAN.hta`, set **Minimum players**, click the Five picture; friends on the LAN join with `Server Join via IP.hta` and this PC's `192.168.x.x:3074`.
-- Join the Ryzen host as `Player 3`: open `Server Join via IP.hta`, host IP `192.168.1.21`, port `3074`, name `Player 3`, press **Join server**.
+- LAN dedicated server on Five: open `Server Host DEDICATED LAN.hta`, set **Minimum players**, click the Five picture; friends on the LAN join with `Server Join via IP.hta` and this PC's `192.168.x.x:29000`.
+- Join the Ryzen host as `Player 3`: open `Server Join via IP.hta`, host IP `192.168.1.21`, port `29000`, name `Player 3`, press **Join server**.
 - Ten clients on one desktop: open `Join server DEBUG.hta`, pick `10` clients, press **Start**.
 
 ### Dedicated server
 
-`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta` always start the game as a visible console server, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). There is no **Dedicated** tick to forget. The server binds UDP 3074 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. The INTERNET launcher announces the server to `bo1_master_url1` (the public master by default), so it appears in the server list; forward UDP 3074 on the router for players outside the network. The LAN launcher passes `bo1_master_url1 ""`, so it announces nowhere and never appears in a list; LAN clients join directly with `Server Join via IP.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
+`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta` always start the game as a visible console server, the way the removed `Host Dedicated.bat` did: the console takes the admin commands (`status`, `say`, `bo1_lobbystart`, `kick`). There is no **Dedicated** tick to forget. The server binds UDP 29000 on all interfaces unless the Bind IP box says otherwise, so allow that port in Windows Firewall on the server and clients. The INTERNET launcher announces the server to `bo1_master_url1` (the public master by default), so it appears in the server list; forward UDP 29000 on the router for players outside the network. The LAN launcher passes `bo1_master_url1 ""`, so it announces nowhere and never appears in a list; LAN clients join directly with `Server Join via IP.hta` or `Join server DEBUG.hta`. `bo1_headless` is deliberately not used: the headless suffix forces `net_ip 127.0.0.1` last, which would make a LAN server unreachable (`docs/task11-dedicated.md:72-74`).
 
 ## Why these cvars
 
@@ -279,7 +279,7 @@ These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t
 Host, straight into a map:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 60 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set logfile 2 +set net_ip 0.0.0.0 +set net_port 29000 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 60 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
 Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype`.
@@ -287,7 +287,7 @@ Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype
 Client:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set com_maxfps 60 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set com_maxfps 60 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:29000
 ```
 
-`3074` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap` or `+connect` last.
+`29000` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap` or `+connect` last.

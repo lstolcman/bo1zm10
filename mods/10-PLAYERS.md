@@ -92,7 +92,7 @@ reconnect into the zombie map instead of being dropped. `POOLSIZE_FONT` was
 raised from 16 to 32 for 10 front-end clients.
 
 The lobby is a connected-client list, not the retail Steam/Xbox Live party
-UI; clients join with `+connect <host>:3074`.
+UI; clients join with `+connect <host>:29000`.
 
 ## Reference
 

@@ -279,7 +279,7 @@ void __cdecl CL_Connect(serverInfo_t *server)
     I_strncpyz(cls.servername, server->hostName, 256);
     clc->serverAddress = server->adr;
     if ( !clc->serverAddress.port )
-        clc->serverAddress.port = BigShort(3074);
+        clc->serverAddress.port = BigShort(29000);
     v2 = BigShort(clc->serverAddress.port);
     Com_Printf(
         0,
@@ -392,7 +392,7 @@ void __cdecl CL_Connect_f()
         if ( NET_StringToAdr(cls.servername, &clc->serverAddress) )
         {
             if ( !clc->serverAddress.port )
-                clc->serverAddress.port = BigShort(3074);
+                clc->serverAddress.port = BigShort(29000);
             v1 = BigShort(clc->serverAddress.port);
             Com_Printf(
                 0,
@@ -841,7 +841,7 @@ void CL_RconHost()
                 __debugbreak();
             }
             if ( !rconGlob.host.port )
-                rconGlob.host.port = BigShort(3074);
+                rconGlob.host.port = BigShort(29000);
         }
         else
         {
@@ -1382,7 +1382,7 @@ void __cdecl CL_LanConnect_f()
     CL_InitServerInfo(&server, nadr);
     if ( dwGetLanSession(serverInfoIdx, &hostAddr, &server.xnkid, &server.xnkey) )
     {
-        server.adr.port = 3074;
+        server.adr.port = 29000;
         if ( !I_strncmp(server.hostName, "localhost", 32) )
             SV_KillLocalServer();
         FS_DisablePureCheck(0);

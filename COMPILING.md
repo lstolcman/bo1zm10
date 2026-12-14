@@ -193,7 +193,7 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
   runs; `tools\headless.ps1` pins it when `-Zombies` is not passed.
 - Straight to a map: append `+devmap zombie_pentagon` (see `Play.bat` for the base
   `+set` line: `fs_b`/`fs_h`, `fs_cdpath`, ...)
-- Client connect: `+connect <host-ip>` (default port 3074)
+- Client connect: `+connect <host-ip>` (default port 29000)
 - Headless/listen servers: `tools/headless.ps1` (private desktops, per-slot ports
   29060+100*slot; `-Client` = listen server + hidden local client, without it =
   dedicated server)
