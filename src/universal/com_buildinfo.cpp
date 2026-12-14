@@ -104,8 +104,10 @@ const char *__cdecl Com_GetBO1WindowTitle()
     {
         const char *netIP = Dvar_GetString("net_ip");
         const char *boundIP = (netIP && *netIP && _stricmp(netIP, "localhost")) ? netIP : "0.0.0.0";
-        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1 Zombies Dedicated Server - %s:%d",
-            boundIP, Dvar_GetInt("net_port"));
+        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s) Dedicated Server - %s:%d",
+            BO1_BUILD_DATE_TITLE, BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "",
+            boundIP, Dvar_GetInt("net_port")
+        );
     }
     else
     {
