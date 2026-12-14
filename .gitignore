@@ -439,6 +439,7 @@ __BO1Zombies
 /dist/*.7z
 /dist/*.zip
 /dist/linux
+/dist/frp
 # task 70: the Linux dedicated binary installed by tools/wsl-build-dedicated.sh
 # (dist/linux/README.txt and dedicated.cfg stay tracked)
 /dist/linux/bo1zombies_dedicated
