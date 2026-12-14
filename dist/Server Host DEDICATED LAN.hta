@@ -276,7 +276,7 @@
     return t;
   }
 
-  // --- settings: Documents\BO1Zombies\launcher_server.json -------------------------------------
+  // --- settings: Documents\BO1ZombiesServer\launcher_server.json -------------------------------
   // Polled twice a second: writing on every keystroke would hammer the disk, and a one-shot delay
   // loses the last edit when the window is closed early. Only a real change is written. A missing or
   // hand-broken file is ignored, so the defaults above always apply and nothing can stop the launcher.
@@ -298,7 +298,8 @@
     return out;
   }
 
-  // Where the launcher settings live: Documents\BO1Zombies, the same folder the other launchers use.
+  // Where the launcher settings live: Documents\BO1ZombiesServer, the same folder the host
+  // game writes its config, logs and saves to, so all host state stays out of the client folder.
   function documentsDir() {
     var base = "";
     try { base = new ActiveXObject("WScript.Shell").SpecialFolders("MyDocuments"); } catch (e) { }
@@ -306,11 +307,6 @@
       try { base = new ActiveXObject("WScript.Shell").ExpandEnvironmentStrings("%USERPROFILE%") + "\\Documents"; } catch (e2) { }
     }
     return base;
-  }
-
-  function homeDir() {
-    var base = documentsDir();
-    return base ? base + "\\BO1Zombies" : "";
   }
 
   // fs_h for the host: its own folder, so a host and a client on one PC never share
@@ -321,7 +317,7 @@
   }
 
   function settingsPath() {
-    var home = homeDir();
+    var home = gameHomeDir();
     return home ? home + "\\" + SETTINGS_FILE : "";
   }
 
@@ -705,7 +701,7 @@
           </div>
           <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
           <input type="text" id="extraargs" onkeyup="update()">
-          <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1ZombiesServer; the launcher settings stay in Documents\BO1Zombies. Anything in Additional command line arguments is added after the generated +set values and before +devmap, so the map command stays last.</div>
+          <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs, saves and launcher settings in Documents\BO1ZombiesServer. Anything in Additional command line arguments is added after the generated +set values and before +devmap, so the map command stays last.</div>
         </fieldset>
       </td>
 
