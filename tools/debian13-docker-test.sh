@@ -182,7 +182,7 @@ if [ "${1:-}" = "--inside" ]; then
 
         beat=0
         for _ in $(seq 1 60); do
-            if grep -Eq 'bo1_master: https://master\.bo1zm\.one\.pl/heartbeat HTTP 2[0-9][0-9] ok' /logs/server.log; then
+            if grep -Eq 'bo1_master: heartbeat to [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:20900 \(startup\)' /logs/server.log; then
                 beat=1
                 break
             fi
@@ -190,9 +190,9 @@ if [ "${1:-}" = "--inside" ]; then
             sleep 1
         done
         if [ "$beat" = 1 ]; then
-            pass "master heartbeat 2xx"
+            pass "master UDP heartbeat sent"
         else
-            fail "master heartbeat 2xx"
+            fail "master UDP heartbeat sent"
         fi
     fi
 
@@ -216,15 +216,9 @@ if [ "${1:-}" = "--inside" ]; then
     fi
     kill "$holder" 2>/dev/null || true
 
-    grep -Eq 'bo1_master: https://master\.bo1zm\.one\.pl/heartbeat HTTP 2[0-9][0-9] ok' /logs/server.log \
-        && pass "heartbeat line: $(grep -E 'bo1_master: https://master\.bo1zm\.one\.pl/heartbeat HTTP 2[0-9][0-9] ok' /logs/server.log | tail -1)" \
-        || fail "no heartbeat success line"
-
-    if grep -q 'unable to get local issuer certificate' /logs/server.log; then
-        fail "TLS error: unable to get local issuer certificate"
-    else
-        pass "no local issuer certificate error"
-    fi
+    grep -Eq 'bo1_master: heartbeat to [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:20900 \(startup\)' /logs/server.log \
+        && pass "heartbeat line: $(grep -E 'bo1_master: heartbeat to [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:20900 \(startup\)' /logs/server.log | tail -1)" \
+        || fail "no heartbeat line"
     if grep -q 'Com_ERROR' /logs/server.log; then
         fail "Com_ERROR in the server log"
         grep -n 'Com_ERROR' /logs/server.log | head -5

@@ -828,6 +828,12 @@ void __cdecl SV_ConnectionlessPacket(netadr_t from, msg_t *msg)
         // Defer it to the local client, which owns the verifier state.
         NET_DeferPacketToClient(&from, msg);
     }
+    else if (!I_stricmp(c, "getserversResponse"))
+    {
+        // Issue #21: the same shared UDP socket also receives UDP master-list
+        // responses on a listen host. Defer the raw packet to the local client.
+        NET_DeferPacketToClient(&from, msg);
+    }
 #endif
     else if (!I_stricmp(c, "getchallenge"))
     {
@@ -1728,8 +1734,8 @@ int __cdecl SV_Frame(int controllerIndex, int msec)
             return msec;
         SV_EmptyResetCheck();
         SV_BO1UpdateWaitNames();
-        // Issue #21: announce the running server to the configured masters. The call
-        // only formats the record and queues the POSTs through the HTTP worker thread.
+        // Issue #21: send UDP master heartbeats on startup, map change, empty/full
+        // transitions and the regular interval.
         BO1_MasterHeartbeat_Frame();
         if ( !sv_pure->current.enabled && fs_numServerIwds )
             FS_ShutdownServerIwdNames();

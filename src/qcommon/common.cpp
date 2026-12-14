@@ -2114,7 +2114,7 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     Cmd_AddCommandInternal("bo1_buildinfo", Com_BO1BuildInfo_f, &Com_BO1BuildInfo_f_VAR);
     // Task 16b: bo1_crash_* dvars, bo1_crashreport_open/zip, bo1_crash_test.
     Sys_CrashDump_Register();
-    // Issue #21/Task 23: BO1_Http_Init already ran from WinMain, before
+    // Task 23: BO1_Http_Init already ran from WinMain, before
     // Win_InitLocalization, so a startup crash can upload. Only the pending
     // upload retry starts here, after the crash dvars exist.
     Sys_CrashDump_StartPendingUploads();
@@ -2413,26 +2413,24 @@ void Com_InitDvars()
     // cfg would be ignored.
     bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
-    // Issue #21: master server list. url1..url4 are the base URLs of the Cloudflare Worker
-    // (masterserver/cloudflare); the heartbeat appends /heartbeat. Flag 0x1 is archive, so a
-    // 'set bo1_master_url1' survives the exit-time config.cfg rewrite. Registered here, before
-    // config.cfg runs (Com_StartupConfigs at common.cpp:2038), so a cfg line is applied.
-    // url1 defaults to the public master so a raw launch (without a dist .hta +set) still uses it;
-    // url2..url4 stay empty for optional extra masters.
-    _Dvar_RegisterString("bo1_master_url1", (char *)"https://master.bo1zm.one.pl", 1u, "Master server base URL 1 (empty = unused)");
-    _Dvar_RegisterString("bo1_master_url2", (char *)"", 1u, "Master server base URL 2 (empty = unused)");
-    _Dvar_RegisterString("bo1_master_url3", (char *)"", 1u, "Master server base URL 3 (empty = unused)");
-    _Dvar_RegisterString("bo1_master_url4", (char *)"", 1u, "Master server base URL 4 (empty = unused)");
+    // Issue #21: UDP master server list. master1..master4 are hostnames or IPv4 addresses with
+    // an optional :port (default 20900); the server sends UDP heartbeats and the client sends a
+    // UDP getservers query. Flag 0x1 is archive, so a 'set bo1_master1' survives the exit-time
+    // config.cfg rewrite. Registered here, before config.cfg runs (Com_StartupConfigs at
+    // common.cpp:2038), so a cfg line is applied. master1 defaults to the public master so a raw
+    // launch (without a dist launcher +set) still uses it; master2..master4 stay empty for
+    // optional extra masters.
+    _Dvar_RegisterString("bo1_master1", (char *)"master.bo1zm.one.pl", 1u, "Master server host[:port] 1 (empty = unused; default port 20900)");
+    _Dvar_RegisterString("bo1_master2", (char *)"", 1u, "Master server host[:port] 2 (empty = unused; default port 20900)");
+    _Dvar_RegisterString("bo1_master3", (char *)"", 1u, "Master server host[:port] 3 (empty = unused; default port 20900)");
+    _Dvar_RegisterString("bo1_master4", (char *)"", 1u, "Master server host[:port] 4 (empty = unused; default port 20900)");
     // Issue #33: per-server identity. The server makes 32 lowercase hex characters on its first
-    // heartbeat and keeps them in config.cfg (archive flag); the Worker stores only a SHA-256 hash.
-    // The key never appears in GET /servers, and no .dat file is used. A server that loses the key
-    // in a crash waits for the Worker's stale takeover instead of being able to overwrite its row.
+    // heartbeat and keeps them in config.cfg (archive flag). The key is sent in the UDP
+    // heartbeat and flatline packets; no separate .dat file is used.
     _Dvar_RegisterString("bo1_master_key", (char *)"", 1u, "Per-server master key (32 hex characters; generated on first heartbeat)");
-    // Seconds between regular heartbeats, and between the regular one and an event one. The Worker
-    // prunes a row after 900 s, so keep the default well below that. A player joining or leaving
-    // queues an extra heartbeat within 2 s of the previous one instead of waiting for this interval.
-    // The Worker ignores a same-key heartbeat inside 2 s, so 2 is the smallest useful value.
-    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 2, 86400, 1u, "Seconds between regular master server heartbeats (a player join or leave sends one sooner)");
+    // Seconds between regular UDP master heartbeats. The server also sends one on a map change
+    // and on empty<->non-empty and full<->non-full transitions.
+    _Dvar_RegisterInt("bo1_master_heartbeat", 300, 2, 86400, 1u, "Seconds between regular UDP master server heartbeats (also sent on map change and empty/full transitions)");
     // Issue #33: the standard UDP getinfo responder. A client verifies a listed row with one short
     // query; the response is limited to hostname, mapname, gametype, clients, sv_maxclients, pswrd
     // and protocol. The rate limits bound reflection abuse; bo1_query 0 turns the responder off.
@@ -2440,7 +2438,7 @@ void Com_InitDvars()
     _Dvar_RegisterInt("bo1_query_rate_per_ip", 5, 1, 1000, 0, "Maximum getinfo answers per second per client IP");
     _Dvar_RegisterInt("bo1_query_rate_global", 100, 1, 1000, 0, "Maximum getinfo answers per second in total");
     // Client side: a row whose getinfo check failed is hidden by default. 1 shows it again with its
-    // master-provided text so a failed query can be told apart from an empty list.
+    // last listed text so a failed query can be told apart from an empty list.
     _Dvar_RegisterBool("bo1_master_show_offline", 0, 0, "Show master rows whose getinfo verification failed");
     // Issue #6: the map loading video (a Bink cinematic) uploads its planes on the render thread while the loading
     // main thread creates device resources. On a headed client those D3D9 calls occasionally wait forever inside the

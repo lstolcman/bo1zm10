@@ -159,9 +159,8 @@ static void Bo1_Http_Perform(CURL *easy, struct curl_slist *postHeaders, bo1Http
 
     BO1_CURL_SET(CURLOPT_URL, req->url);
     BO1_CURL_SET(CURLOPT_NOSIGNAL, 1L);
-    // Issue #33: the master list is IPv4 only. Without this, a host that also
-    // publishes AAAA records can answer over IPv6 and the stored client IP is
-    // unusable to the game.
+    // Keep HTTP requests on IPv4 so a host that also publishes AAAA records
+    // does not answer over IPv6.
     BO1_CURL_SET(CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
     BO1_CURL_SET(CURLOPT_CONNECTTIMEOUT, 5L);
     BO1_CURL_SET(CURLOPT_TIMEOUT, 10L);

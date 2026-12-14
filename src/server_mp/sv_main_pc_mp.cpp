@@ -1,6 +1,5 @@
 #include "sv_main_pc_mp.h"
 #include <qcommon/common.h>
-#include <qcommon/bo1_http.h>
 #include "sv_main_mp.h"
 #include <client_mp/sv_client_mp.h>
 #include "sv_init_mp.h"
@@ -680,52 +679,57 @@ void __cdecl SV_MasterHeartbeat(int controllerIndex)
 }
 
 // ---------------------------------------------------------------------------
-// Issue #21: master server list heartbeat.
+// Issue #21: UDP master server heartbeat.
 //
-// A running server announces itself to up to four master URLs (the Cloudflare
-// Worker in masterserver/cloudflare) once every bo1_master_heartbeat seconds,
-// and removes its entry again on shutdown. The record is ten UTF-8 fields
-// separated by US (0x1F) and terminated by RS (0x1E):
+// A running server announces itself to up to four masters (bo1_master1..4:
+// hostname or IPv4 with an optional :port, default 20900) once every
+// bo1_master_heartbeat seconds, on a map change, and on empty<->non-empty and
+// full<->non-full transitions. It does not send one on every player join or
+// leave. The OOB UDP payload is:
 //
-//   ip US port US hostname US map US gametype US clients US maxclients US
-//   password US version US key RS
+//   heartbeat BO1 1044 <key>
 //
-// The production Worker ignores the ip field and uses CF-Connecting-IP. The
-// trailing key is 32 hex characters generated once and kept in config.cfg
-// (bo1_master_key, archive flag); the Worker stores only its SHA-256 hash.
-// Every request goes through the non-blocking HTTP client (bo1_http.cpp): this
-// code only formats a small record and queues a POST, so no server frame ever
-// waits on TLS.
+// and on shutdown:
+//
+//   heartbeat BO1-flatline 1044 <key>
+//
+// There is no IP or port field: the master uses the packet's source IPv4
+// address and source port (the server socket, net_port). The key is 32 hex
+// characters generated once and kept in config.cfg (bo1_master_key, archive
+// flag). The master then verifies the server with getinfo / infoResponse 1044.
+// Hostnames are resolved periodically (and failed lookups retried) so a DNS
+// change is picked up while the server is running.
 // ---------------------------------------------------------------------------
 
-#define BO1_MASTER_URL_COUNT 4
-#define BO1_MASTER_US 0x1F
-#define BO1_MASTER_RS 0x1E
-#define BO1_MASTER_RECORD_CAP 511
-#define BO1_MASTER_DRAIN_MS 1000
-// A join or leave queues a heartbeat of its own, but no more often than this. It
-// coalesces a ten-client connect burst into one or two records and keeps four
-// configured masters under the documented 20 requests / 10 s / heartbeat-IP rule.
-#define BO1_MASTER_EVENT_MIN_MS 2000
+#define BO1_MASTER_COUNT 4
+#define BO1_MASTER_DEFAULT_PORT 20900
+#define BO1_MASTER_CONFIG_LEN 256
+#define BO1_MASTER_RESOLVE_TTL_MS 60000
+#define BO1_MASTER_RESOLVE_RETRY_MS 5000
 
-typedef struct bo1MasterSlot_s
+typedef struct bo1MasterEndpoint_s
 {
-    int index;
-} bo1MasterSlot;
+    char config[BO1_MASTER_CONFIG_LEN];
+    bool configured;
+    bool resolved;
+    bool resolveTried;
+    bool failLogged;
+    int lastResolveTime;
+    netadr_t adr;
+} bo1MasterEndpoint;
 
-static const char *const s_bo1MasterUrlDvars[BO1_MASTER_URL_COUNT] = {
-    "bo1_master_url1", "bo1_master_url2", "bo1_master_url3", "bo1_master_url4"
+static const char *const s_bo1MasterDvars[BO1_MASTER_COUNT] = {
+    "bo1_master1", "bo1_master2", "bo1_master3", "bo1_master4"
 };
 
-static int s_bo1MasterNextTime;   // Sys_Milliseconds() of the next regular heartbeat
-static bool s_bo1MasterScheduled; // an interval is running (the first record was sent)
-static int s_bo1MasterPort;       // port last announced (0 = never announced)
-static int s_bo1MasterInFlight;   // queued POSTs whose callback has not run yet
-static int s_bo1MasterLastClients = -1; // clients in the last queued record (-1 = none yet)
-static int s_bo1MasterLastSend;         // Sys_Milliseconds() of the last queued record
-static bool s_bo1MasterPending;         // a join/leave still has to be announced
-static char s_bo1MasterReqUrl[BO1_MASTER_URL_COUNT][BO1_HTTP_MAX_URL]; // last URL per slot, for the callback
-static bo1MasterSlot s_bo1MasterSlots[BO1_MASTER_URL_COUNT];
+static bo1MasterEndpoint s_bo1MasterEndpoints[BO1_MASTER_COUNT];
+static bool s_bo1MasterGameActive; // currently loaded into SS_GAME
+static bool s_bo1MasterStarted;    // at least one heartbeat sent since start
+static char s_bo1MasterLastMap[64];
+static bool s_bo1MasterLastEmpty;
+static bool s_bo1MasterLastFull;
+static bool s_bo1MasterEndpointChanged; // a master resolved or changed address
+static int s_bo1MasterNextTime;    // Sys_Milliseconds() of the next regular heartbeat
 
 // Copy src into dst (at most cap bytes; dst has cap + 1) for the wire: drop C0
 // controls and 0x7F, drop invalid UTF-8, and never split a multi-byte sequence.
@@ -779,65 +783,6 @@ static void BO1_MasterCopyField(char *dst, int cap, const char *src)
         s += len;
     }
     dst[used] = 0;
-}
-
-static int BO1_MasterAppend(char *dst, int pos, const char *text)
-{
-    int len = (int)strlen(text);
-
-    if (len > BO1_MASTER_RECORD_CAP - pos)
-        len = BO1_MASTER_RECORD_CAP - pos;
-    memcpy(dst + pos, text, (size_t)len);
-    return pos + len;
-}
-
-static int BO1_MasterAppendInt(char *dst, int pos, int value)
-{
-    char tmp[16];
-
-    Com_sprintf(tmp, sizeof(tmp), "%d", value);
-    return BO1_MasterAppend(dst, pos, tmp);
-}
-
-static int BO1_MasterAppendByte(char *dst, int pos, char byte)
-{
-    if (pos < BO1_MASTER_RECORD_CAP)
-        dst[pos++] = byte;
-    return pos;
-}
-
-// base URL -> POST target. "http://host:8787" and "http://host:8787/" both
-// become "http://host:8787/heartbeat"; a URL that already ends in /heartbeat
-// is kept as it is.
-static void BO1_MasterMakeUrl(const char *base, char *out, int outSize)
-{
-    int len = (int)strlen(base);
-
-    while (len > 0 && base[len - 1] == '/')
-        --len;
-    if (len >= 10 && !I_strnicmp(base + len - 10, "/heartbeat", 10))
-    {
-        if (len > outSize - 1)
-            len = outSize - 1;
-        memcpy(out, base, (size_t)len);
-        out[len] = 0;
-        return;
-    }
-    if (len > outSize - 11)
-        len = outSize - 11;
-    memcpy(out, base, (size_t)len);
-    memcpy(out + len, "/heartbeat", 11); // 10 chars + NUL
-}
-
-static const char *BO1_MasterIp(void)
-{
-    const char *ip = Dvar_GetString("net_ip");
-
-    // "localhost" is net_ip's default and means the wildcard bind, not an address
-    // the Worker can parse; the production Worker uses CF-Connecting-IP anyway.
-    if (!ip || !ip[0] || !I_stricmp(ip, "localhost"))
-        return "0.0.0.0";
-    return ip;
 }
 
 // 16 random bytes -> 32 lowercase hex characters. CryptoAPI on Windows,
@@ -926,56 +871,196 @@ static const char *BO1_MasterKey(void)
     return key;
 }
 
-static void BO1_MasterDone(long statusCode, const char *body, int bodyLen,
-                           const char *error, void *userData)
+// Parse bo1_masterN: "host", "host:port", or IPv4 with optional :port. The
+// default port is 20900. IPv4 only (the engine's netadr_t path is IPv4).
+static bool BO1_MasterParseAddress(const char *value, netadr_t *out)
 {
-    const bo1MasterSlot *slot = (const bo1MasterSlot *)userData;
-    const char *url = "?";
+    char raw[BO1_MASTER_CONFIG_LEN];
+    char host[BO1_MASTER_CONFIG_LEN];
+    char target[BO1_MASTER_CONFIG_LEN + 32];
+    const char *start;
+    const char *end;
+    const char *colon;
+    const char *p;
+    int len;
+    int hostLen;
+    int port = BO1_MASTER_DEFAULT_PORT;
+    netadr_t adr;
 
-    (void)body;
-    (void)bodyLen;
-    if (slot && slot->index >= 0 && slot->index < BO1_MASTER_URL_COUNT)
-        url = s_bo1MasterReqUrl[slot->index];
+    if (!value)
+        return false;
 
-    if (error)
-        Com_PrintWarning(13, "bo1_master: %s failed: %s\n", url, error);
+    start = value;
+    while (*start == ' ' || *start == '\t')
+        ++start;
+    end = start + strlen(start);
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t'))
+        --end;
+    len = (int)(end - start);
+    if (len <= 0 || len >= (int)sizeof(raw))
+        return false;
+    memcpy(raw, start, (size_t)len);
+    raw[len] = 0;
+
+    if (strstr(raw, "://") || strchr(raw, '/'))
+        return false;
+
+    colon = strchr(raw, ':');
+    if (colon)
+    {
+        int portValue = 0;
+        int digits = 0;
+
+        if (strchr(colon + 1, ':'))
+            return false; // IPv6 is not supported
+        for (p = colon + 1; *p; ++p)
+        {
+            if (*p < '0' || *p > '9')
+                return false;
+            portValue = portValue * 10 + (*p - '0');
+            if (++digits > 5 || portValue > 65535)
+                return false;
+        }
+        if (digits == 0 || portValue < 1)
+            return false;
+        port = portValue;
+        hostLen = (int)(colon - raw);
+    }
     else
-        Com_Printf(13, "bo1_master: %s HTTP %ld ok\n", url, statusCode);
+    {
+        hostLen = len;
+    }
 
-    if (s_bo1MasterInFlight > 0)
-        --s_bo1MasterInFlight;
+    if (hostLen <= 0 || hostLen >= (int)sizeof(host))
+        return false;
+    memcpy(host, raw, (size_t)hostLen);
+    host[hostLen] = 0;
+    if (!I_stricmp(host, "localhost"))
+        strcpy(host, "127.0.0.1");
+
+    Com_sprintf(target, sizeof(target), "%s:%d", host, port);
+    memset(&adr, 0, sizeof(adr));
+    if (!NET_StringToAdr(target, &adr))
+        return false;
+    if (adr.type != NA_IP)
+        return false;
+    if (adr.ip[0] == 0 && adr.ip[1] == 0 && adr.ip[2] == 0 && adr.ip[3] == 0)
+        return false;
+    *out = adr;
+    return true;
 }
 
-// Queue the same record to every configured master, in url1..url4 order.
-static int BO1_MasterQueue(const char *record, int recordLen)
+static bool BO1_MasterAnyConfigured(void)
 {
     int i;
-    int queued = 0;
 
-    for (i = 0; i < BO1_MASTER_URL_COUNT; ++i)
+    for (i = 0; i < BO1_MASTER_COUNT; ++i)
     {
-        const char *base = Dvar_GetString(s_bo1MasterUrlDvars[i]);
-        char url[BO1_HTTP_MAX_URL];
+        const char *value = Dvar_GetString(s_bo1MasterDvars[i]);
 
-        if (!base || !base[0])
-            continue;
-        BO1_MasterMakeUrl(base, url, (int)sizeof(url));
-        s_bo1MasterSlots[i].index = i;
-        if (BO1_Http_Post(url, record, recordLen, BO1_MasterDone, &s_bo1MasterSlots[i]))
+        if (value && value[0])
+            return true;
+    }
+    return false;
+}
+
+// Resolve bo1_master1..4. A resolved address is refreshed after
+// BO1_MASTER_RESOLVE_TTL_MS so a DNS change is picked up while running; a
+// failed lookup is retried periodically (or at once when forceFailed is set).
+static void BO1_MasterResolveAll(bool forceFailed)
+{
+    int now = Sys_Milliseconds();
+    int i;
+
+    for (i = 0; i < BO1_MASTER_COUNT; ++i)
+    {
+        bo1MasterEndpoint *endpoint = &s_bo1MasterEndpoints[i];
+        const char *value = Dvar_GetString(s_bo1MasterDvars[i]);
+        bool due = false;
+        netadr_t adr;
+
+        if (!value)
+            value = "";
+        if (strcmp(endpoint->config, value) != 0)
         {
-            I_strncpyz(s_bo1MasterReqUrl[i], url, (int)sizeof(s_bo1MasterReqUrl[i]));
-            ++queued;
+            I_strncpyz(endpoint->config, value, (int)sizeof(endpoint->config));
+            endpoint->configured = value[0] != 0;
+            endpoint->resolved = false;
+            endpoint->resolveTried = false;
+            endpoint->failLogged = false;
+            endpoint->lastResolveTime = 0;
+        }
+        if (!endpoint->configured)
+            continue;
+
+        if (!endpoint->resolveTried)
+            due = true;
+        else if (!endpoint->resolved)
+            due = forceFailed || (int)(now - endpoint->lastResolveTime) >= BO1_MASTER_RESOLVE_RETRY_MS;
+        else
+            due = (int)(now - endpoint->lastResolveTime) >= BO1_MASTER_RESOLVE_TTL_MS;
+        if (!due)
+            continue;
+
+        endpoint->resolveTried = true;
+        endpoint->lastResolveTime = now;
+        if (BO1_MasterParseAddress(endpoint->config, &adr))
+        {
+            if (!endpoint->resolved || !NET_CompareAdr(endpoint->adr, adr))
+            {
+                if (endpoint->resolved)
+                    Com_Printf(13, "bo1_master: %s resolved to %s\n", endpoint->config, NET_AdrToString(adr));
+                else
+                    Com_DPrintf(16, "bo1_master: %s resolved to %s\n", endpoint->config, NET_AdrToString(adr));
+                s_bo1MasterEndpointChanged = true;
+            }
+            endpoint->adr = adr;
+            endpoint->resolved = true;
+            endpoint->failLogged = false;
         }
         else
         {
-            Com_PrintWarning(13, "bo1_master: %s failed: could not queue the POST\n", url);
+            if (endpoint->resolved)
+                Com_PrintWarning(13, "bo1_master: %s no longer resolves, dropping it\n", endpoint->config);
+            else if (!endpoint->failLogged)
+                Com_PrintWarning(13, "bo1_master: could not resolve master '%s'\n", endpoint->config);
+            endpoint->failLogged = true;
+            endpoint->resolved = false;
         }
     }
-    s_bo1MasterInFlight += queued;
-    return queued;
 }
 
-// The count a record announces: every connected slot, except bots and demo clients.
+static int BO1_MasterSendAll(const char *payload, const char *kind, const char *reason)
+{
+    int sent = 0;
+    int i;
+
+    for (i = 0; i < BO1_MASTER_COUNT; ++i)
+    {
+        const bo1MasterEndpoint *endpoint = &s_bo1MasterEndpoints[i];
+
+        if (!endpoint->configured || !endpoint->resolved)
+            continue;
+        if (NET_OutOfBandPrint(NS_SERVER, endpoint->adr, payload))
+        {
+            ++sent;
+            if (reason && reason[0])
+                Com_Printf(13, "bo1_master: %s to %s (%s)\n", kind,
+                           NET_AdrToString(endpoint->adr), reason);
+            else
+                Com_Printf(13, "bo1_master: %s to %s\n", kind,
+                           NET_AdrToString(endpoint->adr));
+        }
+        else
+        {
+            Com_PrintWarning(13, "bo1_master: %s to %s failed\n", kind,
+                             NET_AdrToString(endpoint->adr));
+        }
+    }
+    return sent;
+}
+
+// The count the server reports: every connected slot, except bots and demo clients.
 // CS_ZOMBIE is below CS_CONNECTED, so a drop lowers the count on the drop itself.
 static int BO1_MasterClientCount(void)
 {
@@ -994,7 +1079,7 @@ static int BO1_MasterClientCount(void)
     return clients;
 }
 
-// The gametype a record announces. This port leaves g_gametype at the MP
+// The gametype the getinfo answer reports. This port leaves g_gametype at the MP
 // default ("tdm") on zombie maps; the master list calls the zombies mode "zom".
 // Any other explicit value is kept.
 static const char *BO1_MasterGameType(void)
@@ -1019,216 +1104,126 @@ static int BO1_MasterMaxClients(void)
     return maxclients;
 }
 
-// Called from SV_Frame on the main thread while the server runs. Formats the
-// record and queues one POST per master; returns at once.
+// Called from SV_Frame on the main thread while the server runs. Sends the ET
+// style UDP heartbeat when the map loads, on a map change, on empty/full state
+// transitions, and on the regular interval. Returns at once.
 void BO1_MasterHeartbeat_Frame(void)
 {
     const dvar_t *heartbeatDvar;
-    LARGE_INTEGER frequency;
-    LARGE_INTEGER start;
-    LARGE_INTEGER end;
-    char record[BO1_MASTER_RECORD_CAP + 1];
-    char ipField[64];
-    char hostname[32];
-    char map[32];
-    char gametype[16];
-    char version[32];
-    const char *svHost;
-    const char *gameType;
+    char payload[128];
+    const char *map;
     const char *key;
-    const char *reason;
+    const char *reason = NULL;
     int now;
     int interval;
-    int port;
     int clients;
-    int recordClients;
     int maxclients;
-    int password;
-    int recordLen;
-    int queued;
-    int micros;
-    int i;
-    bool anyUrl;
+    bool empty;
+    bool full;
+    int sent;
 
     if (!com_sv_running || !com_sv_running->current.enabled)
         return;
     if (sv.state != SS_GAME)
-        return; // map still loading: the record would not be final yet
-
-    anyUrl = false;
-    for (i = 0; i < BO1_MASTER_URL_COUNT; ++i)
     {
-        const char *configured = Dvar_GetString(s_bo1MasterUrlDvars[i]);
-
-        if (configured && configured[0])
-        {
-            anyUrl = true;
-            break;
-        }
+        s_bo1MasterGameActive = false;
+        return; // map still loading: the state would not be final yet
     }
-    if (!anyUrl)
-        return;
 
     // The SP front end is the local UI. It runs a local server with the UI client connected, so
     // the client-slot test cannot tell it apart from a listen host. This port leaves sv_mapname
     // empty in the front end, so test the loaded map with the engine's own front-end level rule
     // (map "frontend" or menu_*): that level is a menu, never a joinable game, and is never
     // announced.
-    if (Com_IsSPFrontEndLevel(Dvar_GetString("mapname")))
+    map = Dvar_GetString("mapname");
+    if (Com_IsSPFrontEndLevel(map))
+    {
+        s_bo1MasterGameActive = false;
         return;
+    }
+
+    if (!BO1_MasterAnyConfigured())
+        return;
+
+    BO1_MasterResolveAll(false);
 
     now = Sys_Milliseconds();
     heartbeatDvar = Dvar_FindVar("bo1_master_heartbeat");
     interval = heartbeatDvar && heartbeatDvar->current.integer > 0 ? heartbeatDvar->current.integer : 300;
 
-    // Compare the live count with the one the master already has. This catches every path
-    // that changes it - connect, drop, kick, timeout - without a hook in each.
     clients = BO1_MasterClientCount();
-    if (s_bo1MasterScheduled && clients != s_bo1MasterLastClients)
-        s_bo1MasterPending = true;
-
-    // Send when the interval is due or when the client count changed. The first record after
-    // startup is always sent at once, whatever the count is.
-    if (s_bo1MasterScheduled && !s_bo1MasterPending && (int)(now - s_bo1MasterNextTime) < 0)
-        return;
-    // A POST from the previous record is still running: keep the change pending and retry on
-    // a later frame instead of pushing it out by a whole interval.
-    if (s_bo1MasterInFlight > 0)
-        return;
-    // Coalesce a burst of joins/leaves and stay under the master's heartbeat rate limit.
-    if (s_bo1MasterPending && s_bo1MasterLastSend
-        && (int)(now - s_bo1MasterLastSend) < BO1_MASTER_EVENT_MIN_MS)
-        return;
-
-    port = Dvar_GetInt("net_port");
-    if (port <= 0 || port > 65535)
-    {
-        Com_PrintWarning(13, "bo1_master: no usable net_port (%d); no heartbeat\n", port);
-        s_bo1MasterScheduled = true;
-        s_bo1MasterNextTime = now + interval * 1000;
-        s_bo1MasterLastSend = now; // throttle a pending count change to the same 2 s window
-        return;
-    }
-
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&start);
-
-    BO1_MasterCopyField(ipField, 63, BO1_MasterIp());
-    svHost = sv_hostname ? sv_hostname->current.string : "";
-    BO1_MasterCopyField(hostname, 31, svHost[0] ? svHost : "BO1 Server");
-    BO1_MasterCopyField(map, 31, Dvar_GetString("mapname"));
-    gameType = BO1_MasterGameType();
-    BO1_MasterCopyField(gametype, 15, gameType);
-    BO1_MasterCopyField(version, 31, Dvar_GetString("bo1_version"));
-
     maxclients = BO1_MasterMaxClients();
     if (clients > maxclients)
-        recordClients = maxclients; // never announce clients > maxclients: the Worker rejects that record
-    else
-        recordClients = clients;
-    password = Dvar_GetString("sv_password")[0] ? 1 : 0;
-    key = BO1_MasterKey();
+        clients = maxclients;
+    empty = clients == 0;
+    full = clients >= maxclients;
 
-    recordLen = BO1_MasterAppend(record, 0, ipField);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppendInt(record, recordLen, port);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppend(record, recordLen, hostname);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppend(record, recordLen, map);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppend(record, recordLen, gametype);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppendInt(record, recordLen, recordClients);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppendInt(record, recordLen, maxclients);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppendInt(record, recordLen, password);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppend(record, recordLen, version);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppend(record, recordLen, key);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_RS);
-    record[recordLen] = 0;
+    if (!s_bo1MasterGameActive)
+        reason = s_bo1MasterStarted ? "map change" : "startup";
+    else if (strcmp(map, s_bo1MasterLastMap) != 0)
+        reason = "map change";
+    else if (empty != s_bo1MasterLastEmpty)
+        reason = empty ? "server empty" : "server non-empty";
+    else if (full != s_bo1MasterLastFull)
+        reason = full ? "server full" : "server not full";
+    else if (s_bo1MasterEndpointChanged)
+        reason = "master address changed";
+    else if ((int)(now - s_bo1MasterNextTime) >= 0)
+        reason = "interval";
 
-    queued = BO1_MasterQueue(record, recordLen);
-    reason = s_bo1MasterPending ? " (clients changed)" : "";
-
-    QueryPerformanceCounter(&end);
-    micros = (int)((end.QuadPart - start.QuadPart) * 1000000 / frequency.QuadPart);
-
-    s_bo1MasterScheduled = true;
-    s_bo1MasterNextTime = now + interval * 1000;
-    s_bo1MasterLastSend = now;
-    if (queued > 0)
-    {
-        s_bo1MasterPort = port;
-        s_bo1MasterLastClients = clients;
-        s_bo1MasterPending = false;
-    }
-
-    Com_Printf(13, "bo1_master: heartbeat%s '%s:%d' '%s' '%s' '%s' %d/%d pw %d -> %d url(s), %d us (frame %d ms)\n",
-               reason, ipField, port, hostname, map, gametype, recordClients, maxclients, password, queued, micros, com_frameTime);
-}
-
-// Called from SV_Shutdown before the server state is cleared. Queues the
-// three-field down record for the last announced port; never waits, except for
-// a bounded drain when the whole process is quitting and the record would
-// otherwise be lost with the process.
-void BO1_MasterShutdown(void)
-{
-    char record[BO1_MASTER_RECORD_CAP + 1];
-    const char *key;
-    int recordLen;
-    int queued;
-    int port;
-    int waited;
-
-    port = s_bo1MasterPort;
-    if (port <= 0 || port > 65535)
-        return; // this server never announced itself
-
-    s_bo1MasterPort = 0; // one down record per announcement
-    s_bo1MasterScheduled = false;
-    s_bo1MasterPending = false;
-    s_bo1MasterLastClients = -1;
-    s_bo1MasterLastSend = 0;
-
-    key = BO1_MasterKey();
-    recordLen = BO1_MasterAppend(record, 0, "down");
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppendInt(record, recordLen, port);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_US);
-    recordLen = BO1_MasterAppend(record, recordLen, key);
-    recordLen = BO1_MasterAppendByte(record, recordLen, BO1_MASTER_RS);
-    record[recordLen] = 0;
-
-    queued = BO1_MasterQueue(record, recordLen);
-    Com_Printf(13, "bo1_master: down port %d -> %d url(s)\n", port, queued);
-    if (queued == 0)
+    if (!reason)
         return;
 
-    if (!Sys_IsQuitRequested())
-        return; // the server keeps running: the worker delivers the POST asynchronously
+    key = BO1_MasterKey();
+    Com_sprintf(payload, sizeof(payload), "heartbeat BO1 1044 %s", key);
+    sent = BO1_MasterSendAll(payload, "heartbeat", reason);
+    if (sent == 0)
+        return; // keep the trigger pending until a master resolves and the send works
 
-    // The process is about to exit (Com_Quit_f set the request before SV_Shutdown).
-    // Give the worker a bounded moment to deliver the down record; this is a
-    // shutdown, never a frame, and it does not wait for the answer.
-    for (waited = 0; waited < BO1_MASTER_DRAIN_MS && s_bo1MasterInFlight > 0; waited += 5)
-    {
-        BO1_Http_Poll();
-        Sleep(5);
-    }
-    Com_Printf(13, "bo1_master: shutdown drain %d ms, %d request(s) still in flight\n", waited, s_bo1MasterInFlight);
+    s_bo1MasterGameActive = true;
+    s_bo1MasterStarted = true;
+    I_strncpyz(s_bo1MasterLastMap, map, (int)sizeof(s_bo1MasterLastMap));
+    s_bo1MasterLastEmpty = empty;
+    s_bo1MasterLastFull = full;
+    s_bo1MasterEndpointChanged = false;
+    s_bo1MasterNextTime = now + interval * 1000;
+}
+
+// Called from SV_Shutdown before the server state is cleared. Sends the UDP
+// flatline to every configured master immediately; there is no HTTP drain.
+void BO1_MasterShutdown(void)
+{
+    char payload[128];
+    const char *key;
+    int sent;
+
+    s_bo1MasterGameActive = false;
+    s_bo1MasterStarted = false;
+    s_bo1MasterLastMap[0] = 0;
+    s_bo1MasterLastEmpty = false;
+    s_bo1MasterLastFull = false;
+    s_bo1MasterEndpointChanged = false;
+    s_bo1MasterNextTime = 0;
+
+    if (!BO1_MasterAnyConfigured())
+        return;
+
+    BO1_MasterResolveAll(true);
+    key = BO1_MasterKey();
+    Com_sprintf(payload, sizeof(payload), "heartbeat BO1-flatline 1044 %s", key);
+    sent = BO1_MasterSendAll(payload, "flatline", NULL);
+    if (sent == 0)
+        Com_Printf(13, "bo1_master: flatline not sent (no master resolved)\n");
 }
 
 // ---------------------------------------------------------------------------
 // Issue #33: standard UDP getinfo responder.
 //
-// The client verifier (bo1_masterlist.cpp) sends one short query to each master
-// row. The reply echoes the challenge and a seven-key info string. Only the
-// first 128 rows are queried, so the traffic stays bounded; the per-IP and
-// global windows here bound a spoofed reflection source as well.
+// The master verifies a listed server with this query, and the client verifier
+// (bo1_masterlist.cpp) sends one short query to each listed row. The reply
+// echoes the challenge and a seven-key info string. Only the first 128 rows are
+// queried, so the traffic stays bounded; the per-IP and global windows here
+// bound a spoofed reflection source as well.
 // ---------------------------------------------------------------------------
 #define BO1_QUERY_STAMPS 1000
 #define BO1_QUERY_WINDOW_MS 1000
@@ -1353,8 +1348,8 @@ void BO1_ServerGetInfo(netadr_t from)
     maxclients = BO1_MasterMaxClients();
     clients = BO1_MasterClientCount();
     if (clients > maxclients)
-        clients = maxclients; // the same rule as the master heartbeat
-    password = Dvar_GetString("sv_password")[0] ? 1 : 0;
+        clients = maxclients; // the same rule as the heartbeat state check
+    password = Dvar_GetString("g_password")[0] ? 1 : 0;
 
     info[0] = 0;
     Info_SetValueForKey(info, "hostname", hostname);

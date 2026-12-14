@@ -1,0 +1,16 @@
+# bo1zm-master configuration (simple key=value; # starts a comment)
+#
+# Addresses are local listen addresses. The advertised game-server address is
+# always taken from the UDP source IPv4 and source port of the heartbeat.
+listen = :20900
+http_listen = :8000
+
+# Row lifetime and getinfo verification timeout.
+ttl = 900s
+probe_timeout = 2s
+
+# Row caps and per-IP command rate limit (token bucket per IPv4).
+max_servers = 5000
+max_per_ip = 16
+query_rate = 20
+query_burst = 40

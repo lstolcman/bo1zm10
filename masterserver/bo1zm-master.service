@@ -1,0 +1,12 @@
+[Unit]
+Description=bo1zm UDP master server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/bo1zm-master/bo1zm-master -config /etc/bo1zm-master/bo1zm-master.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

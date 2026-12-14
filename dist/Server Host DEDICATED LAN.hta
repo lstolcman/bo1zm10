@@ -606,7 +606,7 @@
     p.push("sv_maxclients " + maxPlayers);
     p.push("com_maxclients " + maxPlayers);
     p.push("bo1_roundminplayers " + n);
-    p.push("bo1_master_url1 \"\""); // LAN only: empty = no master, no heartbeat
+    p.push("bo1_master1 \"\""); // LAN only: empty = no master, no UDP heartbeat
     p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
     p.push("g_inactivity 0");  // important - dont kick for inactivity
     p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
