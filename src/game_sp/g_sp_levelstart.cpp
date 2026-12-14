@@ -49,16 +49,15 @@ void G_SP_RegisterLevelDvars()
     const_cast<dvar_s *>(ai_corpseCount)->domain.integer.max = Com_GetMaxActorCorpses();
     if (ai_corpseCount->current.integer > ai_corpseCount->domain.integer.max)
         Dvar_SetInt(const_cast<dvar_s *>(ai_corpseCount), ai_corpseCount->domain.integer.max);
-    // zombies: sv_maxRate defaults to 7000 in SP (0..25000, flags 5; SP 0x006986D8), 5000 in MP. Loopback and LAN
-    // clients are never rate limited (SV_SendClientMessages), so only a remote co-op client sees it. Swap the default
-    // per level; a value the player set (anything but the other exe's default) is kept.
+    // zombies: sv_maxRate (0..50000, flags 5) defaults to 25000 in this port (retail SP 7000, MP 5000).
+    // Loopback and LAN clients are never rate limited (SV_SendClientMessages), so only a remote co-op client
+    // sees it. Keep a value the player set; migrate the old retail defaults (5000/7000) to the new default.
     if (sv_maxRate)
     {
         dvar_s *maxRate = const_cast<dvar_s *>(sv_maxRate);
-        const int want = spLevel ? 7000 : 5000;
-        maxRate->reset.integer = want;
-        if (maxRate->current.integer == (spLevel ? 5000 : 7000))
-            Dvar_SetInt(maxRate, want);
+        maxRate->reset.integer = 25000;
+        if (maxRate->current.integer == 5000 || maxRate->current.integer == 7000)
+            Dvar_SetInt(maxRate, 25000);
     }
     if (!spLevel)
         return;

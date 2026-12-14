@@ -2536,8 +2536,8 @@ void __cdecl SV_UserinfoChanged(client_t *cl)
         i = atoi(val);
         if ( i >= 1 )
         {
-            if ( i > 30 )
-                i = 30;
+            if ( i > 60 )
+                i = 60;
         }
         else
         {

@@ -15,7 +15,7 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 | `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master_url1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
 | `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, the same game / assets folder boxes and an additional command line arguments box. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
 | `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 4-per-row, 5 px-gap grid (ten clients are 4 + 4 + 2). 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
-| `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution and the game / assets folders. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
+| `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution, the game / assets folders and an additional command line arguments box. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
 | `run game.bat` | The same run from a shell or a double-click, with no panel and no server target. The file holds no machine-specific path: `%~dp0` covers the script folder and the `fs_cdpath` passed to the game is the relative `..\pluto_t5_full_game`, so a copied or moved `dist` still runs. |
 
 ### Builds
@@ -53,6 +53,7 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Quality: Low / Medium / High | the verified minimal set / sharp textures with the expensive extras off / no graphics cvars (your `players\config.cfg`, i.e. `Documents\BO1Zombies\players\config.cfg`, or `Documents\BO1ZombiesServer\...` for the host). Medium is the default in `Server Join via IP.hta` until you pick a quality |
 | Resolution: 640x480 / 800x600 / 1024x768 / 1366x768 / 1920x1080 / Native | the `r_customMode` or `r_mode` value; Native (the default) is the screen size the HTA reports (3840x2160 on the 4K test box) |
 | Join target (join) | `+wait 300 +connect <ip>:<port>`, defaults `127.0.0.1:3074` (this PC); another machine on the LAN uses the host's LAN address, and a server on the Internet uses its public IP or name and the forwarded port |
+| Frame-rate default (join/run) | `+set com_maxfps 60` in the generated base group; the engine default is `85`, and the other network cvars use the engine defaults |
 | Additional command line arguments (join) | the typed text is added after the generated values and before the final `+wait 300 +connect`, so the connect command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
 
 The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<picture>.jpg"`, and the title is shown under the picture; if the picture file is missing the map is listed by its title alone and still starts. If `maps\maps.json` is gone the launcher falls back to a built-in list of the eleven retail maps (title and `+devmap` name), so the map names still appear — with no `maps\` folder at all it is names only, no pictures. Any extra `.jpg` in `maps\` that the built-in list does not name is added too, titled by its file name.
@@ -141,7 +142,7 @@ var SAVE_KEYS = [
 | `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` |
 | `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` (no `master`) |
 | `Server Join via IP.hta` | `pname`, `hostip`, `port`, `win`, `quality`, `res`, `extraargs` |
-| `Run game.hta` | `pname`, `win`, `quality`, `res` |
+| `Run game.hta` | `pname`, `win`, `quality`, `res`, `extraargs` |
 | `Join server DEBUG.hta` | `hostip`, `port`, `players`, `quality`, `res`, `extraargs` |
 
 A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutdated`/`applySettings` treat it as "not stored" rather than as an invalid value: the box or radio keeps its HTML default.
@@ -172,6 +173,7 @@ Replaces the removed `dev\Run All Clients.bat` and `dev\grid_runs\` scripts with
 | Grid | `COLS=4`, `DECOR_W=16`, `DECOR_H=39`, `MARGIN_PX=5`: `STEP_X = width + 16 + MARGIN`, `STEP_Y = height + 39 + MARGIN`, first window at `(0,0)`; `MARGIN` is `MARGIN_PX` converted for the display scale so the visible gap stays at or below 5 px. Ten clients fill 4 + 4 + 2, with two windows in the third row |
 | Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (661x524 or 821x644 at 100%) |
 | Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `Documents\BO1Zombies\players\config.cfg` decides |
+| Frame-rate default | `+set com_maxfps 60` in the base group; ultra low still passes its own `com_maxfps 30` for ten clients on one PC |
 | Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
 | Host IP / Port | `+wait 300 +connect <ip>:<port>`, default `127.0.0.1:3074`; the removed dev scripts used `192.168.1.21`. No client passes `net_port`: the engine scans up to 16 consecutive ports from its default 3074 until it finds a free one, so clients on one PC bind 3074, 3075, … without an explicit port (`src/win32/win_net.cpp:755-768`) |
 | Game / assets folders | the same two boxes as the other launchers, feeding `+set fs_b` / `fs_h` / `fs_cdpath` |
@@ -200,13 +202,15 @@ The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the pag
 | Player name | `+set name "<name>"`; starts as the Windows account name |
 | Window / Quality / Resolution | the same `videoPairs()` / `qualityPairs()` groups as `Server Join via IP.hta` |
 | Game / assets folders | `+set fs_b` / `fs_h` / `fs_cdpath`, with `fs_h` in `Documents\BO1Zombies` |
-| Run game button | the exe with the boot, path and video groups, and no final command |
+| Frame-rate default | `+set com_maxfps 60` in the base group (engine default `85`) |
+| Additional command line arguments | added after the generated values, so it can override a default; quotes are needed for values with spaces |
+| Run game button | the exe with the boot, path, video and quality groups, and no final command |
 
 `run game.bat` is the same run without the panel: `%USERNAME%` as the player name, `%~dp0` for `dist\game`, the relative `..\pluto_t5_full_game` for the assets, and borderless windowed with the graphics left to `players\config.cfg`.
 
 ## How the launchers are built
 
-Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, the client flags a join needs), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network where a server is involved (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` from the **Max players** box, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. The dedicated-only twins skip the name and the window / quality groups entirely. A non-empty **Additional command line arguments** box is inserted after those groups and before the final `+devmap` / `+connect`, so the map or connect command stays last. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()` where they apply; everything else comes from the panels.
+Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, the client flags a join needs), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network where a server is involved (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` from the **Max players** box, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. Client launchers set `com_maxfps 60`; the other network cvars use the engine defaults. The dedicated-only twins skip the name and the window / quality groups entirely. A non-empty **Additional command line arguments** box is inserted after those groups and before the final `+devmap` / `+connect`, so the map or connect command stays last. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()` where they apply; everything else comes from the panels.
 
 | Launcher | Covers |
 |---|---|
@@ -247,7 +251,7 @@ There are no `r_width`, `r_height`, `vid_width` or `vid_height` cvars in this bu
 Verified minimal settings used by all launchers:
 
 ```
-r_aaSamples 1, r_vsync 0, com_maxfps 30
+r_aaSamples 1, r_vsync 0, com_maxfps 60
 r_picmip_manual 1, r_picmip 3
 r_lodBiasRigid 4, r_lodBiasSkinned 4
 r_normalMap Flat
@@ -275,7 +279,7 @@ These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t
 Host, straight into a map:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set logfile 2 +set net_ip 0.0.0.0 +set net_port 3074 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 60 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
 Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype`.
@@ -283,7 +287,7 @@ Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype
 Client:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 30 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set com_maxfps 60 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set r_dof_enable 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:3074
 ```
 
 `3074` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap` or `+connect` last.

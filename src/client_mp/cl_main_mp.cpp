@@ -4301,7 +4301,7 @@ void __cdecl CL_InitOnceForAllClients()
                                              3.4028235e38,
                                              0,
                                              "Multiplier for max angle speed for game pad and keyboard");
-    cl_maxpackets = _Dvar_RegisterInt("cl_maxpackets", 30, 15, 100, 1u, "Maximum number of packets sent per frame");
+    cl_maxpackets = _Dvar_RegisterInt("cl_maxpackets", 125, 15, 125, 1u, "Maximum number of packets sent per frame");
     cl_packetdup = _Dvar_RegisterInt("cl_packetdup", 1, 0, 5, 1u, "Enable packet duplication");
     cl_sensitivity = _Dvar_RegisterFloat("sensitivity", 5.0, 0.0099999998, 100.0, 1u, "Mouse sensitivity");
     cl_mouseAccel = _Dvar_RegisterFloat("cl_mouseAccel", 0.0, 0.0, 100.0, 1u, "Mouse acceleration");
@@ -4405,7 +4405,7 @@ void __cdecl CL_InitOnceForAllClients()
     name = _Dvar_RegisterString("name", "Unknown Soldier", 3u, "Player name");
     clanName = _Dvar_RegisterString("clanName", (char *)"", 3u, "Your clan abbreviation");
     _Dvar_RegisterInt("rate", 25000, 1000, 25000, 3u, "Player's preferred baud rate");
-    _Dvar_RegisterInt("snaps", 20, 1, 30, 3u, "Snapshot rate");
+    _Dvar_RegisterInt("snaps", 20, 1, 60, 3u, "Snapshot rate");
     _Dvar_RegisterBool("cl_punkbuster", 0, 0x42u, "Determines whether PunkBuster is enabled");
     _Dvar_RegisterString("password", (char *)"", 2u, "password");
     nextdemo = _Dvar_RegisterString("nextdemo", (char *)"", 0, "The next demo to play");

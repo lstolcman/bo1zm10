@@ -1093,7 +1093,9 @@ void __cdecl SV_Init()
                                         IsDedicatedServer() ? sv_dedicatedmaxclients->current.integer : 30,
                                         5u,
                                         "The maximum number of clients that can connect to a server");
-    sv_maxRate = _Dvar_RegisterInt("sv_maxRate", 5000, 0, 25000, 5u, "Maximum bit rate");
+    // 25000 by default (was 5000): measured 20 Hz snapshots need ~10.8-13.6 KB/s per client steady
+    // and up to ~24.8 KB/s at corpse peaks; raised maximum is 50000.
+    sv_maxRate = _Dvar_RegisterInt("sv_maxRate", 25000, 0, 50000, 5u, "Maximum bit rate");
     sv_minPing = _Dvar_RegisterInt("sv_minPing", 0, 0, 999, 5u, "Minimum ping allowed on the server");
     sv_maxPing = _Dvar_RegisterInt("sv_maxPing", 0, 0, 999, 5u, "Maximum ping allowed on the server");
     sv_timeout = _Dvar_RegisterInt("sv_timeout", 240, 0, 1800, 0, "seconds without any message");
@@ -1171,7 +1173,7 @@ void __cdecl SV_Init()
     sv_cheats = _Dvar_RegisterBool("sv_cheats", 1, 0x18u, "Enable cheats on the server");
     sv_pure = _Dvar_RegisterBool("sv_pure", 0, 0x104u, "Cannot use modified IWD files");
     rcon_password = _Dvar_RegisterString("rcon_password", (char *)"", 0, "Password for the rcon command");
-    sv_fps = _Dvar_RegisterInt("sv_fps", 20, 10, 1000, 0, "Server frames per second");
+    sv_fps = _Dvar_RegisterInt("sv_fps", 20, 1, 60, 0, "Server frames per second");
     sv_showPingSpam = _Dvar_RegisterInt("sv_showPingSpam", 0, 0, 1, 0, "Turns on ping info spam.");
     sv_zombietime = _Dvar_RegisterInt("sv_zombietime", 2, 0, 1800, 0, "seconds to sync messages after disconnect");
     sv_reconnectlimit = _Dvar_RegisterInt("sv_reconnectlimit", 3, 0, 1800, 1u, "minimum seconds between connect messages");

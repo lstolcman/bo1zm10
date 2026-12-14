@@ -76,11 +76,12 @@
     // "assets",
     "win",
     "quality",
-    "res"
+    "res",
+    "extraargs"
   ];
 
   var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
-  var BASE_W = 1120, BASE_H = 1120; // tall enough for all six panels without a scrollbar
+  var BASE_W = 1120, BASE_H = 1180; // tall enough for all six panels without a scrollbar
   var SCALE = 1;
 
   function el(id) { return document.getElementById(id); }
@@ -210,7 +211,7 @@
 
   function qualityPairs(q) {
     if (q === "low") {
-      return ["r_aaSamples 1", "r_vsync 0", "com_maxfps 30",
+      return ["r_aaSamples 1", "r_vsync 0",
               "r_picmip_manual 1", "r_picmip 3", "r_lodBiasRigid 4", "r_lodBiasSkinned 4", "r_normalMap Flat",
               "r_distortion 0", "r_dof_enable 0", "fx_draw 0", "r_fog 0", "r_fog_disable 1",
               "r_enableDlights 0", "r_heroLighting 0",
@@ -218,11 +219,18 @@
               "r_flashLightShadows 0", "r_spotLightShadows 0", "r_enablePlayerShadow 0", "sm_enable 0"];
     }
     if (q === "medium") {
-      return ["r_aaSamples 1", "r_vsync 0", "com_maxfps 60",
+      return ["r_aaSamples 1", "r_vsync 0",
               "r_picmip_manual 1", "r_picmip 1", "r_lodBiasRigid 0", "r_lodBiasSkinned 0",
               "r_distortion 0", "r_dof_enable 0", "r_motionblur_enable 0", "r_filmTweakEnable 0"];
     }
     return []; // high: players\config.cfg decides
+  }
+
+  // Free-form command line elements for the next start. They are added after the generated values.
+  // A line break would end the single command line, so it becomes a space; an argument that contains
+  // spaces needs its own quotes.
+  function extraArgs() {
+    return String(el("extraargs").value).replace(/[\r\n]+/g, " ").replace(/^\s+|\s+$/g, "");
   }
 
   // A value typed into a text box must not be able to inject another command (+ / ;) or break a quote.
@@ -339,7 +347,8 @@
       assets: el("assets").value,
       win: radioVal("win"),
       quality: radioVal("quality"),
-      res: radioVal("res")
+      res: radioVal("res"),
+      extraargs: el("extraargs").value
     };
   }
 
@@ -409,6 +418,9 @@
     else if (st.game !== undefined) all = false;
     if (typeof st.assets === "string" && st.assets !== "") el("assets").value = st.assets;
     else if (st.assets !== undefined) all = false;
+    // An empty extra-arguments box is valid (nothing added), so only a non-string is dropped.
+    if (typeof st.extraargs === "string") el("extraargs").value = st.extraargs;
+    else if (st.extraargs !== undefined) all = false;
     if (typeof st.master === "string") {
       var m = cleanMaster(st.master);
       var found = false;
@@ -461,12 +473,15 @@
     p.push("fs_mods " + MODS);
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
+    p.push("com_maxfps 60"); // HTA default cap; engine default is 85
     p.push("bo1_master_url1 \"" + cleanMaster(el("master").value) + "\"");
 
     // No final +connect / +devmap: the game boots to its own front end and Solo starts the local server.
     var parts = [sets(p), sets(videoPairs())];
     var gfx = sets(qualityPairs(radioVal("quality")));
     if (gfx) parts.push(gfx);
+    var extra = extraArgs();
+    if (extra) parts.push(extra); // free-form additions override the generated values (no final +connect here)
     var cmd = "\"" + EXE + "\" " + parts.join(" ");
 
     saveSettings(); // remember exactly what was used
@@ -576,7 +591,9 @@
       <td><input type="text" id="assets" onkeyup="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
     </tr></table>
-    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings.</div>
+    <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
+    <input type="text" id="extraargs" onkeyup="update()">
+    <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings. Anything in Additional command line arguments is added after the generated values, so it can override a default.</div>
   </fieldset>
 
   <div id="summary" class="summary"></div>

@@ -1028,7 +1028,7 @@ void __cdecl UI_Update(const char *name)
                 }
                 else
                 {
-                    Dvar_SetIntByName("cl_maxpackets", 30);
+                    Dvar_SetIntByName("cl_maxpackets", 125);
                     Dvar_SetIntByName("cl_packetdup", 1);
                 }
             }

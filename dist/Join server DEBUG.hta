@@ -494,6 +494,7 @@
       p.push("fs_mods " + MODS);
       p.push("sv_maxclients 10");
       p.push("com_maxclients 10");
+      p.push("com_maxfps 60"); // HTA default cap; ultra low still overrides it to 30 below
 
       var parts = [sets(p)];
       parts.push(sets(videoPairs(pos[0], pos[1])));

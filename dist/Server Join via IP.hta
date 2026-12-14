@@ -209,7 +209,7 @@
 
   function qualityPairs(q) {
     if (q === "low") {
-      return ["r_aaSamples 1", "r_vsync 0", "com_maxfps 30",
+      return ["r_aaSamples 1", "r_vsync 0",
               "r_picmip_manual 1", "r_picmip 3", "r_lodBiasRigid 4", "r_lodBiasSkinned 4", "r_normalMap Flat",
               "r_distortion 0", "r_dof_enable 0", "fx_draw 0", "r_fog 0", "r_fog_disable 1",
               "r_enableDlights 0", "r_heroLighting 0",
@@ -217,7 +217,7 @@
               "r_flashLightShadows 0", "r_spotLightShadows 0", "r_enablePlayerShadow 0", "sm_enable 0"];
     }
     if (q === "medium") {
-      return ["r_aaSamples 1", "r_vsync 0", "com_maxfps 60",
+      return ["r_aaSamples 1", "r_vsync 0",
               "r_picmip_manual 1", "r_picmip 1", "r_lodBiasRigid 0", "r_lodBiasSkinned 0",
               "r_distortion 0", "r_dof_enable 0", "r_motionblur_enable 0", "r_filmTweakEnable 0"];
     }
@@ -475,6 +475,7 @@
     p.push("fs_mods " + MODS);
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
+    p.push("com_maxfps 60"); // HTA default cap; engine default is 85
 
     var parts = [sets(p), sets(videoPairs())];
     var gfx = sets(qualityPairs(radioVal("quality")));

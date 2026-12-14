@@ -2389,7 +2389,7 @@ void Com_InitDvars()
     if (dedicated->current.integer)
         _Dvar_RegisterEnum("dedicated", g_dedicatedEnumNames, 0, 64, "Dedicated Server");
 #endif
-    com_maxfps = _Dvar_RegisterInt("com_maxfps", 85, 0, 1000, 1u, "Cap frames per second");
+    com_maxfps = _Dvar_RegisterInt("com_maxfps", 85, 20, 500, 1u, "Cap frames per second");
     arcademode = _Dvar_RegisterBool("arcademode", 0, 0x100u, "Current game is an arcade mode game");
     zombiemode = _Dvar_RegisterBool("zombiemode", 0, 0x40u, "Current game is an zombie game");
     // zombies: command-line switch that adds SP's code zones (code_post_gfx, patch; SP exe 0x00571DB0) after the MP
