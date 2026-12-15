@@ -1469,7 +1469,12 @@ int __cdecl Playlist_GetPlaylistIdForNum(int controllerIndex, int num)
         }
         else
         {
-            Com_Printf(16, "Warning: Invalid playlist ID found, returning first playlist.\n");
+            static bool s_warnedInvalidPlaylistId = false;
+            if ( !s_warnedInvalidPlaylistId )
+            {
+                Com_Printf(16, "Warning: Invalid playlist ID found, returning first playlist.\n");
+                s_warnedInvalidPlaylistId = true;
+            }
             return 1;
         }
     }
@@ -1521,7 +1526,12 @@ int __cdecl Playlist_GetPlaylistIdForNum(int controllerIndex, unsigned int categ
                 ++count;
             }
         }
-        Com_Printf(16, "Warning: Invalid playlist ID found, returning first playlist.\n");
+        static bool s_warnedInvalidPlaylistId = false;
+        if ( !s_warnedInvalidPlaylistId )
+        {
+            Com_Printf(16, "Warning: Invalid playlist ID found, returning first playlist.\n");
+            s_warnedInvalidPlaylistId = true;
+        }
         return 1;
     }
     else
@@ -1548,7 +1558,12 @@ int __cdecl Playlist_GetPlaylistNumFromId(int controllerIndex, int id)
                 ++count;
             }
         }
-        Com_Printf(16, "Warning: Invalid playlist num found, returning first playlist.\n");
+        static bool s_warnedInvalidPlaylistNum = false;
+        if ( !s_warnedInvalidPlaylistNum )
+        {
+            Com_Printf(16, "Warning: Invalid playlist num found, returning first playlist.\n");
+            s_warnedInvalidPlaylistNum = true;
+        }
         return 0;
     }
     else
@@ -1573,20 +1588,30 @@ int __cdecl Playlist_GetCategoryIdForNum(int num)
             ++count;
         }
     }
-    Com_Printf(16, "Warning: Invalid category ID found, returning first category.\n");
+    static bool s_warnedInvalidCategoryId = false;
+    if ( !s_warnedInvalidCategoryId )
+    {
+        Com_Printf(16, "Warning: Invalid category ID found, returning first category.\n");
+        s_warnedInvalidCategoryId = true;
+    }
     return 0;
 }
 
 int __cdecl Playlist_GetCategoryIdForPlaylistId(int num)
 {
     int index; // [esp+0h] [ebp-4h]
+    static bool s_warnedInvalidCategory = false;
 
     for ( index = 0; index < 32; ++index )
     {
         if ( categories[index].playlistCount && !I_strcmp(categories[index].internalName, playlists[num].category[0]) )
             return index;
     }
-    Com_Printf(16, "Warning: Invalid category for playlist %d , returning first category.\n", num);
+    if ( !s_warnedInvalidCategory )
+    {
+        Com_Printf(16, "Warning: Invalid category for playlist %d , returning first category.\n", num);
+        s_warnedInvalidCategory = true;
+    }
     return 0;
 }
 

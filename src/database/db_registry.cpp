@@ -2141,6 +2141,8 @@ void __cdecl DB_CloneXAssetInternal(const XAsset *from, XAsset *to)
 
 void __cdecl PrintWaitedError(XAssetType type, char *name, int waitedMsec)
 {
+    if ( !com_developer || !com_developer->current.integer )
+        return;
     if ( waitedMsec > 100 )
     {
         if ( type == ASSET_TYPE_SOUND )
@@ -3321,7 +3323,7 @@ void DB_PostLoadXZone()
                 {
                     XAssetName = DB_GetXAssetName(&g_copyInfo[i]->asset);
                     XAssetTypeName = DB_GetXAssetTypeName(g_copyInfo[i]->asset.type);
-                    Com_Printf(16, "Redundant asset: '%s','%s'\n", XAssetTypeName, XAssetName);
+                    Com_DPrintf(16, "Redundant asset: '%s','%s'\n", XAssetTypeName, XAssetName);
                     DB_LinkXAssetEntry(g_copyInfo[i], 1);
                 }
                 g_copyInfoCount = 0;

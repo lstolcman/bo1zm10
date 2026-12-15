@@ -220,7 +220,7 @@ void __cdecl GamerProfile_UpdateDvarsFromProfile(int controllerIndex)
         __debugbreak();
     }
     v1 = va("Updating dvars from profile %i.\n", controllerIndex);
-    Com_Printf(16, "^3%s\n", v1);
+    Com_DPrintf(16, "^3%s\n", v1);
     if ( gamerSettings[controllerIndex].isInitialized )
     {
         Dvar_SetInt((dvar_s *)com_first_time, gamerSettings[controllerIndex].firstTime);
@@ -312,11 +312,11 @@ void __cdecl DebugReportProfileDVars(const char *headerMsg)
     const char *VariantString; // eax
     const char **listDvar; // [esp+0h] [ebp-4h]
 
-    Com_Printf(16, "--------------\n%s\n", headerMsg);
+    Com_DPrintf(16, "--------------\n%s\n", headerMsg);
     for ( listDvar = dvarNameList; *listDvar; ++listDvar )
     {
         VariantString = Dvar_GetVariantString(*listDvar);
-        Com_Printf(16, " \"%s\" = \"%s\".\n", *listDvar, VariantString);
+        Com_DPrintf(16, " \"%s\" = \"%s\".\n", *listDvar, VariantString);
     }
 }
 
@@ -383,7 +383,7 @@ void __cdecl GamerProfile_UpdateProfileFromDvars(int controllerIndex, profileWri
     DebugReportProfileDVars(v2);
     memcpy(&oldSettings, &gamerSettings[controllerIndex], sizeof(oldSettings));
     v3 = va("Updating profile %i from dvars.\n", controllerIndex);
-    Com_Printf(16, "^3%s\n", v3);
+    Com_DPrintf(16, "^3%s\n", v3);
     if ( I_stricmp(gpad_buttonsConfig->current.string, oldSettings.gpadButtonsConfig) )
     {
         localClientNum = Com_ControllerIndex_GetLocalClientNum(controllerIndex);

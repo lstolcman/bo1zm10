@@ -3193,6 +3193,12 @@ void __cdecl G_UpdateClientLinkInfo(gentity_s *ent)
     float *v2; // [esp+4h] [ebp-14h]
     int tagIndex; // [esp+10h] [ebp-8h]
     gentity_s *entParent; // [esp+14h] [ebp-4h]
+    static unsigned char s_svfNoClientWarned[MAX_GENTITIES_SV];
+    static int s_svfNoClientWarnedTime = -1;
+
+    if ( s_svfNoClientWarnedTime < 0 || level.time < s_svfNoClientWarnedTime )
+        memset(s_svfNoClientWarned, 0, sizeof(s_svfNoClientWarned));
+    s_svfNoClientWarnedTime = level.time;
 
     if ( !ent && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\game_mp\\g_main_mp.cpp", 3486, 0, "%s", "ent") )
         __debugbreak();
@@ -3224,11 +3230,17 @@ void __cdecl G_UpdateClientLinkInfo(gentity_s *ent)
                                                      + (float)(entParent->s.lerp.apos.trDelta[1] * entParent->s.lerp.apos.trDelta[1]))
                                      + (float)(entParent->s.lerp.apos.trDelta[2] * entParent->s.lerp.apos.trDelta[2])) != 0.0 )
                 {
-                    Com_PrintWarning(
-                        15,
-                        "Ent #%i of type %i is SVF_NOCLIENT, but has children and seems to be moving.    There is a potential optimization here.\n",
-                        ent->s.number,
-                        ent->s.eType);
+                    const int entNum = ent->s.number;
+                    if ( entNum < 0 || entNum >= MAX_GENTITIES_SV || !s_svfNoClientWarned[entNum] )
+                    {
+                        Com_PrintWarning(
+                            15,
+                            "Ent #%i of type %i is SVF_NOCLIENT, but has children and seems to be moving.    There is a potential optimization here.\n",
+                            ent->s.number,
+                            ent->s.eType);
+                        if ( entNum >= 0 && entNum < MAX_GENTITIES_SV )
+                            s_svfNoClientWarned[entNum] = 1;
+                    }
                 }
                 ent->s.clientLinkInfo.parentEnt = 0;
             }
