@@ -373,18 +373,151 @@ void __cdecl Sys_ShowConsole()
     SendMessageA(s_wcd.hwndBuffer, 0xB6u, 0, 0xFFFF);
 }
 
-#ifdef BO1_DEDICATED
 // Task 69: the console window fills s_wcd.consoleText from WM_CHAR (InputLineWndProc),
 // which needs someone at the keyboard. A server started by a script has no one to type,
-// so when stdin is a pipe or a redirected file, poll it here and return one line at a
-// time. PeekNamedPipe keeps the poll non-blocking: a pipe with no data returns 0 and the
-// server keeps running frames. A redirected file is read to EOF; a final line without a
-// newline is returned too. Task68's window behaviour is unchanged when stdin is a console.
+// so when stdin is a pipe or a redirected file, read it here and return one line at a
+// time. Task68's window behaviour is unchanged when stdin is a console.
+//
+// Iteration 2: the full exe run as a dedicated server without a console window
+// ('+set dedicated 1' under Wine with no X11/Xvfb, a service session) compiles and calls
+// this same reader at runtime (Sys_ConsoleInput gates it on Sys_IsDedicatedRuntime() &&
+// !s_wcd.hWnd); the BO1_DEDICATED target keeps calling it unconditionally. A redirected
+// stdin can be:
+//   - a regular file (FILE_TYPE_DISK): ReadFile never waits for a writer, so the frame
+//     thread reads it directly to EOF, as before;
+//   - an anonymous pipe or a POSIX FIFO (both FILE_TYPE_PIPE under Windows and Wine;
+//     Wine's GetFileSizeEx returns 0/success even for a pipe, so the file type is the
+//     discriminator): ReadFile blocks while a writer is connected and idle, and a FIFO
+//     can get new writers after its previous writer closed (Wine's ReadFile returns 0
+//     bytes in between, not a permanent error). A small reader thread does the blocking
+//     ReadFile and pushes complete lines into a bounded queue; Sys_ConsoleInput pops one
+//     line per frame without ever blocking;
+//   - /dev/null (StandardInput=null under Wine reports FILE_TYPE_CHAR) or a console:
+//     ignored, no thread and no polling, a quiet no-op.
+// Lines are bounded to the 511-byte s_wcd.returnedText capacity, split on '\n' with one
+// trailing '\r' stripped (CRLF/LF), and an overlong line without a newline is returned as
+// one line, matching the Task 69 reader. A final partial line at EOF is returned too.
+#define CONSOLE_STREAM_QUEUE_LINES 32
+#define CONSOLE_LINE_MAX 511
+
 static HANDLE s_dedicatedStdin = INVALID_HANDLE_VALUE;
 static bool s_dedicatedStdinChecked;
 static bool s_dedicatedStdinEof;
+static bool s_dedicatedStdinStream;
 static char s_dedicatedLine[512];
 static int s_dedicatedLineLen;
+
+static char s_streamLine[512];
+static int s_streamLineLen;
+static char s_streamQueue[CONSOLE_STREAM_QUEUE_LINES][512];
+static int s_streamQueueHead;
+static int s_streamQueueTail;
+static int s_streamQueueCount;
+static CRITICAL_SECTION s_streamQueueCs;
+static CONDITION_VARIABLE s_streamQueueNotFull;
+
+static void Sys_ConsoleStreamPushLine(const char *text, int len)
+{
+    if ( len < 0 )
+        len = 0;
+    if ( len > CONSOLE_LINE_MAX )
+        len = CONSOLE_LINE_MAX;
+
+    EnterCriticalSection(&s_streamQueueCs);
+    while ( s_streamQueueCount >= CONSOLE_STREAM_QUEUE_LINES )
+        SleepConditionVariableCS(&s_streamQueueNotFull, &s_streamQueueCs, INFINITE);
+    char *slot = s_streamQueue[s_streamQueueTail];
+    memcpy(slot, text, (size_t)len);
+    slot[len] = 0;
+    s_streamQueueTail = (s_streamQueueTail + 1) % CONSOLE_STREAM_QUEUE_LINES;
+    ++s_streamQueueCount;
+    LeaveCriticalSection(&s_streamQueueCs);
+}
+
+static void Sys_ConsoleStreamFeed(const char *data, DWORD len)
+{
+    for ( DWORD i = 0; i < len; ++i )
+    {
+        const char c = data[i];
+        if ( c == '\n' )
+        {
+            int lineLen = s_streamLineLen;
+            if ( lineLen > 0 && s_streamLine[lineLen - 1] == '\r' )
+                --lineLen;
+            s_streamLine[lineLen] = 0;
+            Sys_ConsoleStreamPushLine(s_streamLine, lineLen);
+            s_streamLineLen = 0;
+            continue;
+        }
+        s_streamLine[s_streamLineLen++] = c;
+        if ( s_streamLineLen >= CONSOLE_LINE_MAX )
+        {
+            // A command with no newline in a full buffer: return it as one line.
+            s_streamLine[s_streamLineLen] = 0;
+            Sys_ConsoleStreamPushLine(s_streamLine, s_streamLineLen);
+            s_streamLineLen = 0;
+        }
+    }
+}
+
+static void Sys_ConsoleStreamFlushPartial()
+{
+    if ( s_streamLineLen <= 0 )
+        return;
+    s_streamLine[s_streamLineLen] = 0;
+    Sys_ConsoleStreamPushLine(s_streamLine, s_streamLineLen);
+    s_streamLineLen = 0;
+}
+
+static DWORD WINAPI Sys_ConsoleStreamThread(LPVOID)
+{
+    char buf[256];
+    DWORD idleRetryMs = 50;
+
+    for ( ;; )
+    {
+        DWORD got = 0;
+        if ( ReadFile(s_dedicatedStdin, buf, sizeof(buf), &got, NULL) && got > 0 )
+        {
+            Sys_ConsoleStreamFeed(buf, got);
+            idleRetryMs = 50;
+            continue;
+        }
+        // End of the current writer session (or EOF on an anonymous pipe): Wine returns
+        // success with 0 bytes, Windows returns ERROR_BROKEN_PIPE. Return a final line
+        // without a newline once, then sleep and try ReadFile again. Retrying is what
+        // lets a FIFO accept a later writer (systemd StandardInput=file:<fifo>), and the
+        // sleep keeps an anonymous pipe whose writer is gone from spinning; the frame
+        // thread only pops the queue and never waits on this loop.
+        Sys_ConsoleStreamFlushPartial();
+        Sleep(idleRetryMs);
+        if ( idleRetryMs < 500 )
+            idleRetryMs *= 2;
+    }
+    return 0;
+}
+
+static bool Sys_ConsoleStreamPopLine(char *out, int outSize)
+{
+    bool haveLine = false;
+
+    EnterCriticalSection(&s_streamQueueCs);
+    if ( s_streamQueueCount > 0 )
+    {
+        const char *slot = s_streamQueue[s_streamQueueHead];
+        int len = (int)strlen(slot);
+        if ( len > outSize - 1 )
+            len = outSize - 1;
+        memcpy(out, slot, (size_t)len);
+        out[len] = 0;
+        s_streamQueueHead = (s_streamQueueHead + 1) % CONSOLE_STREAM_QUEUE_LINES;
+        --s_streamQueueCount;
+        WakeConditionVariable(&s_streamQueueNotFull);
+        haveLine = true;
+    }
+    LeaveCriticalSection(&s_streamQueueCs);
+    return haveLine;
+}
 
 static void Sys_ConsolePipeInit()
 {
@@ -392,21 +525,43 @@ static void Sys_ConsolePipeInit()
         return;
     s_dedicatedStdinChecked = true;
     HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
-    if ( h && h != INVALID_HANDLE_VALUE )
+    if ( !h || h == INVALID_HANDLE_VALUE )
+        return;
+
+    const DWORD type = GetFileType(h);
+    if ( type == FILE_TYPE_PIPE )
     {
-        DWORD type = GetFileType(h);
-        if ( type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK )
-            s_dedicatedStdin = h;
+        s_dedicatedStdin = h;
+        InitializeCriticalSection(&s_streamQueueCs);
+        InitializeConditionVariable(&s_streamQueueNotFull);
+        HANDLE thread = CreateThread(NULL, 0, Sys_ConsoleStreamThread, NULL, 0, NULL);
+        if ( thread )
+        {
+            CloseHandle(thread);
+            s_dedicatedStdinStream = true;
+        }
+        else
+        {
+            // No thread means no safe non-blocking reader; leave input disabled
+            // rather than falling back to a blocking ReadFile in the frame loop.
+            s_dedicatedStdin = INVALID_HANDLE_VALUE;
+        }
+        return;
     }
+    if ( type == FILE_TYPE_DISK )
+    {
+        // Regular redirected file: ReadFile in Sys_ConsoleInput is bounded and never waits for a writer.
+        s_dedicatedStdin = h;
+        return;
+    }
+    // FILE_TYPE_CHAR (console, /dev/null) or FILE_TYPE_UNKNOWN: quiet no-op.
 }
 
-static bool Sys_ConsolePipeReadLine(char *out, int outSize)
+static bool Sys_ConsoleFileReadLine(char *out, int outSize)
 {
-    Sys_ConsolePipeInit();
     if ( s_dedicatedStdin == INVALID_HANDLE_VALUE || outSize <= 0 )
         return false;
 
-    const DWORD type = GetFileType(s_dedicatedStdin);
     while ( !s_dedicatedStdinEof )
     {
         int newline = -1;
@@ -425,11 +580,11 @@ static bool Sys_ConsolePipeReadLine(char *out, int outSize)
                 --len;
             if ( len > outSize - 1 )
                 len = outSize - 1;
-            memcpy(out, s_dedicatedLine, len);
+            memcpy(out, s_dedicatedLine, (size_t)len);
             out[len] = 0;
             const int rest = s_dedicatedLineLen - (newline + 1);
             if ( rest > 0 )
-                memmove(s_dedicatedLine, s_dedicatedLine + newline + 1, rest);
+                memmove(s_dedicatedLine, s_dedicatedLine + newline + 1, (size_t)rest);
             s_dedicatedLineLen = rest;
             return true;
         }
@@ -439,27 +594,13 @@ static bool Sys_ConsolePipeReadLine(char *out, int outSize)
             int len = s_dedicatedLineLen;
             if ( len > outSize - 1 )
                 len = outSize - 1;
-            memcpy(out, s_dedicatedLine, len);
+            memcpy(out, s_dedicatedLine, (size_t)len);
             out[len] = 0;
             s_dedicatedLineLen = 0;
             return true;
         }
 
         DWORD avail = (DWORD)(sizeof(s_dedicatedLine) - 1 - s_dedicatedLineLen);
-        if ( type == FILE_TYPE_PIPE )
-        {
-            if ( !PeekNamedPipe(s_dedicatedStdin, NULL, 0, NULL, &avail, NULL) )
-            {
-                s_dedicatedStdinEof = true;
-                break;
-            }
-            if ( avail == 0 )
-                break; // no data now: keep the server frame going
-            const DWORD room = (DWORD)(sizeof(s_dedicatedLine) - 1 - s_dedicatedLineLen);
-            if ( avail > room )
-                avail = room;
-        }
-
         DWORD got = 0;
         if ( !ReadFile(s_dedicatedStdin, s_dedicatedLine + s_dedicatedLineLen, avail, &got, NULL) || got == 0 )
         {
@@ -474,14 +615,23 @@ static bool Sys_ConsolePipeReadLine(char *out, int outSize)
         int len = s_dedicatedLineLen;
         if ( len > outSize - 1 )
             len = outSize - 1;
-        memcpy(out, s_dedicatedLine, len);
+        memcpy(out, s_dedicatedLine, (size_t)len);
         out[len] = 0;
         s_dedicatedLineLen = 0;
         return true;
     }
     return false;
 }
-#endif
+
+static bool Sys_ConsolePipeReadLine(char *out, int outSize)
+{
+    Sys_ConsolePipeInit();
+    if ( outSize <= 0 )
+        return false;
+    if ( s_dedicatedStdinStream )
+        return Sys_ConsoleStreamPopLine(out, outSize);
+    return Sys_ConsoleFileReadLine(out, outSize);
+}
 
 char *__cdecl Sys_ConsoleInput()
 {
@@ -491,6 +641,12 @@ char *__cdecl Sys_ConsoleInput()
 
 #ifdef BO1_DEDICATED
     if ( Sys_ConsolePipeReadLine(s_wcd.returnedText, sizeof(s_wcd.returnedText)) )
+        return s_wcd.returnedText;
+#else
+    // Iteration 2: full exe run as a windowless dedicated server. Runtime-gated so a headed
+    // client never touches stdin (the console edit-control path below stays byte-identical)
+    // and a dedicated server whose Task 68 console window exists keeps using that window.
+    if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd && Sys_ConsolePipeReadLine(s_wcd.returnedText, sizeof(s_wcd.returnedText)) )
         return s_wcd.returnedText;
 #endif
     if ( !s_wcd.consoleText[0] )

@@ -1,0 +1,10 @@
+[Unit]
+Description=BO1 Zombies headless Wine server console FIFO
+Documentation=file:/opt/bo1zm-wine-server/docs/server/wine/README.md
+
+[Socket]
+ListenFIFO=/opt/bo1zm-wine-server/home/server.in
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

@@ -1747,6 +1747,15 @@ void __cdecl Sys_LoadingKeepAlive()
             Con_Restricted_AddBuf((char *)v1.evPtr);
             Com_FreeEvent((char *)v1.evPtr);
         }
+#else
+        // Iteration 2: the full exe run as a windowless dedicated server reads the same
+        // redirected stdin/FIFO; a line consumed by LoadingKeepAlive must be kept too.
+        // A headed client and a dedicated server with its console window keep the old drop.
+        if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd && v1.evType == SE_CONSOLE && v1.evPtr )
+        {
+            Con_Restricted_AddBuf((char *)v1.evPtr);
+            Com_FreeEvent((char *)v1.evPtr);
+        }
 #endif
         ev = v1;
     }
@@ -1795,7 +1804,14 @@ sysEvent_t *__cdecl Win_GetEvent(sysEvent_t *result)
             // b has v2+1 bytes; pass the full size.
             I_strncpyz(b, s, v2 + 1);
 #else
-            I_strncpyz(b, s, v2);
+            // Iteration 2: the full exe's windowless dedicated reader returns the line
+            // without a trailing newline, like Task 69 did; the console edit-control text
+            // still carries its '\n' and must keep the old size so headed behavior is
+            // byte-identical.
+            if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd )
+                I_strncpyz(b, s, v2 + 1);
+            else
+                I_strncpyz(b, s, v2);
 #endif
             Sys_QueEvent(0, SE_CONSOLE, 0, 0, v2 + 1, b);
         }
