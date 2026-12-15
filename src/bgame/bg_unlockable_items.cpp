@@ -1154,7 +1154,7 @@ void BG_UnlockablesBuildActualDefaultItems()
                     defaultEquipment = BG_UnlockablesGetItemIndexFromName("killstreak_null");
                     break;
                 default:
-                    Com_Printf(
+                    Com_DPrintf(
                         13,
                         "No default item defined for loadout slot '%s'. Returning default item: '%s'\n",
                         loadoutName,
@@ -1207,7 +1207,7 @@ void BG_UnlockablesBuildDefaultItems()
                     defaultEquipment = BG_UnlockablesGetItemIndexFromName("killstreak_null");
                     break;
                 default:
-                    Com_Printf(
+                    Com_DPrintf(
                         13,
                         "No default item defined for loadout slot '%s'. Returning default item: '%s'\n",
                         loadoutName,
