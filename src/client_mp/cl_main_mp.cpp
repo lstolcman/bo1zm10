@@ -1546,6 +1546,19 @@ void __cdecl CL_ForwardCommandToServer(int localClientNum, const char *string)
     }
 }
 
+static void CL_PrintNotConnectedThrottled()
+{
+    static unsigned int s_lastPrintMs = 0;
+    static bool s_printed = false;
+    unsigned int now = Sys_Milliseconds();
+
+    if ( s_printed && now - s_lastPrintMs < 1000 )
+        return;
+    s_lastPrintMs = now;
+    s_printed = true;
+    Com_Printf(0, "Not connected to a server.\n");
+}
+
 void __cdecl CL_ForwardToServer_f()
 {
     connstate_t connstate; // [esp+8h] [ebp-414h]
@@ -1556,7 +1569,7 @@ void __cdecl CL_ForwardToServer_f()
     connstate = CL_GetLocalClientConnectionState(0);
     if ( clc->demoplaying || connstate != CA_ACTIVE )
     {
-        Com_Printf(0, "Not connected to a server.\n");
+        CL_PrintNotConnectedThrottled();
     }
     else if ( Cmd_Argc() > 1 )
     {
@@ -1830,7 +1843,7 @@ void __cdecl CL_Configstrings_f()
     }
     else
     {
-        Com_Printf(0, "Not connected to a server.\n");
+        CL_PrintNotConnectedThrottled();
     }
 }
 
