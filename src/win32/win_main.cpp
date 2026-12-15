@@ -83,6 +83,12 @@ SysInfo sys_info;
 // screen (r_screenshot.cpp).
 static bool s_headless;
 static bool s_headlessClient;
+// zombies: the full exe can run as a dedicated server with '+set dedicated 1'. The 'dedicated' dvar does not exist
+// until Com_InitDvars (Sys_FindInfo runs before it), and a launch can be dedicated without bo1_headless, so the raw
+// command line is the only reliable early source. Set at the top of WinMain; Sys_IsDedicatedRuntime() combines it
+// with the dvar so a 'dedicated 1' set later is covered too. Runtime only: the full exe is never compiled as the
+// dedicated target here.
+static bool s_dedicatedLaunch;
 static const dvar_t *bo1_autoquit;
 static int s_autoquitStartMs;
 
@@ -94,6 +100,11 @@ bool __cdecl Sys_IsHeadless()
 bool __cdecl Sys_IsHeadlessClient()
 {
     return s_headlessClient;
+}
+
+bool __cdecl Sys_IsDedicatedRuntime()
+{
+    return s_dedicatedLaunch || IsDedicatedServer();
 }
 
 // value of '<name> <int>' in a raw command line ('+set name 1'); the last whole-word match wins
@@ -262,6 +273,15 @@ void __cdecl Sys_CrashEmergencyLine(const char *line)
 static void Sys_HeadlessDie(unsigned int exitCode, const char *what)
 {
     Sys_HeadlessEmergencyLog("BO1_HEADLESS %s\n", what);
+    TerminateProcess(GetCurrentProcess(), exitCode);
+}
+
+// dedicated: end the process without any UI. A full-exe dedicated server usually has its Task 68 console window, but
+// not under Wine without X11/Xvfb or in a service session; there is no one to dismiss a dialog there either. The
+// emergency log line is the report, as for headless, with its own prefix so the two modes stay distinguishable.
+static void Sys_DedicatedDie(unsigned int exitCode, const char *what)
+{
+    Sys_HeadlessEmergencyLog("BO1_DEDICATED %s\n", what);
     TerminateProcess(GetCurrentProcess(), exitCode);
 }
 
@@ -1438,6 +1458,8 @@ void __cdecl    Sys_DirectXFatalError()
     }
     if ( Sys_IsHeadless() ) // zombies: no message box, no ShellExecute
         Sys_HeadlessDie(3, "Sys_DirectXFatalError");
+    if ( Sys_IsDedicatedRuntime() ) // dedicated: no message box, no ShellExecute (no one to see them)
+        Sys_DedicatedDie(3, "Sys_DirectXFatalError");
     Sys_EnterCriticalSection(CRITSECT_FATAL_ERROR);
     v2 = Win_LocalizeRef("WIN_DIRECTX_INIT_TITLE");
     v1 = Win_LocalizeRef("WIN_DIRECTX_INIT_BODY");
@@ -1463,6 +1485,8 @@ void __cdecl    Sys_OutOfMemErrorInternal(const char *filename, int line)
     }
     if ( Sys_IsHeadless() ) // zombies: no message box
         Sys_HeadlessDie(3, va("Out of memory: filename '%s', line %d", filename, line));
+    if ( Sys_IsDedicatedRuntime() ) // dedicated: no message box
+        Sys_DedicatedDie(3, va("Out of memory: filename '%s', line %d", filename, line));
     Sys_EnterCriticalSection(CRITSECT_FATAL_ERROR);
     Com_Printf(16, "Out of memory: filename '%s', line %d\n", filename, line);
     v5 = Win_LocalizeRef("WIN_OUT_OF_MEM_TITLE");
@@ -1530,7 +1554,11 @@ void    Sys_Error(char *error, ...)
         exit(0);
     }
 
-    FixWindowsDesktop();
+    // A dedicated server must not touch the desktop: FixWindowsDesktop resets the display mode and the desktop gamma
+    // ramp, and under Wine without X11/Xvfb there is no desktop to fix. Sys_SetErrorText below reports on stderr for a
+    // dedicated run; the emergency log line above already carries the text.
+    if ( !Sys_IsDedicatedRuntime() )
+        FixWindowsDesktop();
 
     if (IsDedicatedServer())
     {
@@ -1611,13 +1639,21 @@ int enable_OutputDebugString = 1;
 
 void __cdecl Sys_Print(char *msg)
 {
+    // Task 69: the dedicated target's stdout is its console. The full exe run with '+set dedicated 1' has no Task 68
+    // console window when the desktop cannot provide one (Wine without X11/Xvfb, a service session), so mirror the line
+    // to the real stdout there as well. The condition is runtime and dedicated-scoped: a headed client, and a dedicated
+    // server whose console window exists, keep the old behaviour. The log file still comes from Com_LogPrintMessage.
+    bool mirrorStdout;
 #ifdef BO1_DEDICATED
-    // Task 69: a dedicated server started with stdout redirected is driven and read by
-    // a script; Sys_Print otherwise only feeds the task68 console window. Mirror the line
-    // to the real stdout (the log file still comes from Com_LogPrintMessage).
-    fwrite(msg, 1, strlen(msg), stdout);
-    fflush(stdout);
+    mirrorStdout = true;
+#else
+    mirrorStdout = Sys_IsDedicatedRuntime() && !s_wcd.hWnd;
 #endif
+    if ( mirrorStdout )
+    {
+        fwrite(msg, 1, strlen(msg), stdout);
+        fflush(stdout);
+    }
     if ( enable_OutputDebugString )
         OutputDebugStringA(msg);
     Conbuf_AppendTextInMainThread(msg);
@@ -2368,6 +2404,8 @@ void    Sys_NoFreeFilesError()
     }
     if ( Sys_IsHeadless() ) // zombies: no message box
         Sys_HeadlessDie(3, "Sys_NoFreeFilesError");
+    if ( Sys_IsDedicatedRuntime() ) // dedicated: no message box
+        Sys_DedicatedDie(3, "Sys_NoFreeFilesError");
     Sys_EnterCriticalSection(CRITSECT_FATAL_ERROR);
     v2 = Win_LocalizeRef("WIN_DISK_FULL_TITLE");
     v1 = Win_LocalizeRef("WIN_DISK_FULL_BODY");
@@ -2596,6 +2634,10 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     // zombies: decide headless first, before anything can open a window
     s_headless = Sys_CmdlineIntValue(lpCmdLine, "bo1_headless") != 0;
     s_headlessClient = s_headless && Sys_CmdlineIntValue(lpCmdLine, "bo1_headless_client") != 0;
+    // zombies: '+set dedicated 1' on the raw command line, before the 'dedicated' dvar is registered. Sys_FindInfo runs
+    // before Com_InitDvars, so the dvar alone cannot gate the startup no-UI paths (video card detection, low-memory
+    // prompt); StartingDedicatedServer is the same check WinMain already uses for the remote-session guard.
+    s_dedicatedLaunch = StartingDedicatedServer(lpCmdLine) != 0;
     g_bo1AssertNonFatal = Sys_CmdlineIntValue(lpCmdLine, "bo1_assert_nonfatal") != 0;
     if ( s_headless )
     {

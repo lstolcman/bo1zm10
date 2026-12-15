@@ -4,6 +4,7 @@
 #include <string.h>
 #include <universal/q_shared.h>
 #include <universal/com_buildinfo.h>
+#include <qcommon/common.h>
 #include "win_main.h"
 #include <client/cl_console.h>
 #include <qcommon/threads.h>
@@ -343,10 +344,21 @@ void __cdecl Sys_ShowConsole()
     {
         ModuleHandleA = GetModuleHandleA(0);
         Sys_CreateConsole(ModuleHandleA);
-        if ( !s_wcd.hWnd
-            && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_syscon.cpp", 379, 0, "%s", "s_wcd.hWnd") )
+        if ( !s_wcd.hWnd )
         {
-            __debugbreak();
+            // A dedicated server may run without a usable desktop (Wine with no X11/Xvfb driver, a service session).
+            // The Task 68 console window is optional there: Sys_Print mirrors every line to stdout, Com_LogPrintMessage
+            // writes the log file, and Sys_ConsoleInput still runs commands queued by anything but the missing edit line.
+            // Record the fallback once and keep serving; only a non-dedicated run keeps the old assert.
+            if ( Sys_IsDedicatedRuntime() )
+            {
+                Com_Printf(16, "Sys_ShowConsole: dedicated server has no usable console window; continuing without one (log only)\n");
+                return;
+            }
+            if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_syscon.cpp", 379, 0, "%s", "s_wcd.hWnd") )
+            {
+                __debugbreak();
+            }
         }
     }
     // Ad-hoc task 17: re-read the bound address now that the window exists. If the
@@ -501,10 +513,17 @@ void __cdecl Conbuf_AppendText(char *pMsg)
     char *source; // [esp+8028h] [ebp-8h]
     char *v3; // [esp+802Ch] [ebp-4h]
 
-    if ( !s_wcd.hwndBuffer
-        && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_syscon.cpp", 414, 0, "%s", "s_wcd.hwndBuffer") )
+    if ( !s_wcd.hwndBuffer )
     {
-        __debugbreak();
+        // Windowless dedicated run: the Task 68 edit control does not exist, so there is nothing to append. Sys_Print
+        // already mirrored the line to stdout and Com_LogPrintMessage wrote the log file. Every other run (a client's
+        // error console, a console that failed halfway) keeps the old assert.
+        if ( Sys_IsDedicatedRuntime() )
+            return;
+        if ( !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_syscon.cpp", 414, 0, "%s", "s_wcd.hwndBuffer") )
+        {
+            __debugbreak();
+        }
     }
     if ( strlen(pMsg) <= 0x3FFF )
         source = pMsg;
@@ -544,6 +563,16 @@ void __cdecl Sys_SetErrorText(const char *buf)
     I_strncpyz(s_wcd.errorString, buf, 512);
     if ( Sys_IsHeadless() ) // zombies: no message box (Sys_Error ends headless runs before this anyway)
         return;
+    if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd )
+    {
+        // A dedicated server may run without a usable desktop (Wine without X11/Xvfb, a service session), and there is no
+        // one to dismiss a message box. Sys_Error already wrote the text to the emergency log and the engine log; repeat
+        // it on stderr for a service or a redirected run. A dedicated server whose console window exists keeps the box
+        // below, and a client is unchanged.
+        fprintf(stderr, "Sys_SetErrorText: %s\n", buf);
+        fflush(stderr);
+        return;
+    }
     DestroyWindow(s_wcd.hwndInputLine);
     s_wcd.hwndInputLine = 0;
     ActiveWindow = GetActiveWindow();
