@@ -140,8 +140,9 @@ tail -40 <home>/server.log
 ```
 
 A healthy start shows `Server: zombie_cod5_prototype`, a `Serving map` line,
-`UNCONN ... 0.0.0.0:<forwarded-udp-port>` in `ss`, and
-`bo1_master: https://master.bo1zm.one.pl/heartbeat HTTP 204 ok`. It must also
+`UNCONN ... 0.0.0.0:<forwarded-udp-port>` in `ss`, and a
+`bo1_master: heartbeat to <resolved master IPv4>:20900 (startup)` line (the
+default master is `master.bo1zm.one.pl:20900`). It must also
 show both `fs_mods: hooks of mods/kbcoop` and `fs_mods: hooks of mods/task8shots`
 with no `fs_mods: '...' skipped` line. Those two lines prove the comma list
 reached both mods; a `skipped` line is the whole-`+set`-clause quoting bug
@@ -152,9 +153,10 @@ joiner can be unkillable and unable to fire. Use the public address reported by
 not hard-code it into committed config files.
 
 Keep the generated `bo1_master_key` in the deployed config (not in the repo) so
-a restart does not register a new key. The master returns `409` for a different
-key on a fresh row and only allows takeover after the row's ~660 s stale window.
-A restart with an archived key returns to `HTTP 204` immediately.
+a restart does not register a new key. The UDP master rejects a different key
+for an existing server entry until that entry goes stale and allows takeover
+only after its stale window. A restart with the archived key registers again
+immediately.
 
 For multiple instances, give each one its own run directory, home directory and
 forwarded UDP port from the allocated range. `examples/old-maps-rotation.cfg`

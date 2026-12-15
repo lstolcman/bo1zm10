@@ -1317,7 +1317,7 @@ void __cdecl SV_Shutdown(const char *finalmsg)
         if ( Demo_IsRecording() )
             Demo_End(0);
         Com_Printf(15, "----- Server Shutdown -----\n");
-        // Issue #21: remove this server from the master list before the state is gone.
+        // Issue #21: send the UDP flatline to the configured masters before the state is gone.
         BO1_MasterShutdown();
         SV_FinalMessage(finalmsg);
         if (IsDedicatedServer())

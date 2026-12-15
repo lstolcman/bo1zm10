@@ -2658,7 +2658,7 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     Sys_InitMainThread();
     PMem_Init();
     track_init();
-    // Task 23/21: the HTTPS client is initialized before the first code that can
+    // Task 23: the HTTPS client is initialized before the first code that can
     // assert or fatal (Win_InitLocalization), so a startup crash can upload. This
     // is the one init; Com_Init does not call it again.
     BO1_Http_Init();

@@ -162,8 +162,7 @@ npx --yes wrangler@4.170.0 r2 object get bo1zm-crashes/<key> --file report.zip
 
 ## Deploy with an API token
 
-This uses an account API token instead of an interactive login, the same way as
-`masterserver/cloudflare/README.md`.
+This uses an account API token instead of an interactive login.
 
 1. Create an account API token (**Manage Account -> API Tokens -> Create Token**).
    The **Edit Cloudflare Workers** template covers the Worker rows; add R2 and the

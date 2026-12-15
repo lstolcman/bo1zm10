@@ -73,8 +73,9 @@ input or UI, and links no `d3d9`/`d3dx9`/`dsound`/`xinput`/`binkw32`/`steam_api`
 cmake --build build-dist --config Release --target bo1zombies_dedicated
 ```
 
-Run it like the client's dedicated mode. The master URLs are disabled here so a
-LAN/offline server does not wait on the HTTPS heartbeat:
+Run it like the client's dedicated mode. The empty `bo1_master1`/`bo1_master2`
+values disable the UDP master heartbeats so a LAN/offline server does not send
+them:
 
 ```
 dist\game\bo1zombies_dedicated.exe ^
@@ -82,7 +83,7 @@ dist\game\bo1zombies_dedicated.exe ^
   +set fs_h "%TEMP%\bo1-dedicated-home" ^
   +set fs_cdpath "C:/dev/projects/github/pluto_t5_full_game" ^
   +set net_port 29000 +set sv_maxclients 4 ^
-  +set bo1_master_url1 "" +set bo1_master_url2 "" ^
+  +set bo1_master1 "" +set bo1_master2 "" ^
   +exec dedicated.cfg +devmap zombie_theater
 ```
 
@@ -127,9 +128,9 @@ the binary to `dist/linux/bo1zombies_dedicated`.
 The static libcurl is built with
 `CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` (the CMake equivalent of
 autotools `--with-ca-bundle`), and `src/qcommon/bo1_http.cpp` also sets
-`CURLOPT_CAINFO` to the same absolute path on non-Windows builds. The master
-heartbeat to `https://master.bo1zm.one.pl` therefore verifies normally
-(HTTP 204). Windows keeps Schannel and no CA path.
+`CURLOPT_CAINFO` to the same absolute path on non-Windows builds. The CA bundle
+is still needed for HTTPS crash uploads; the master heartbeat is UDP and needs
+no TLS or CA bundle. Windows keeps Schannel and no CA path.
 
 Run it with the symlink farm and FIFO console:
 

@@ -1,30 +1,39 @@
 // Issue #21, subtask 4: fetch, parse, merge and print the shared master list.
 //
-// The master answers GET /servers with a stream of records. Each record is nine
-// US-separated (0x1f) fields terminated by RS (0x1e), in this order:
+// The master protocol is the classic UDP OOB protocol (ET:Legacy / CoDUO:MP
+// style). A refresh resolves each non-empty bo1_master1..4 (hostname or IPv4
+// with an optional :port, default 20900) and sends this from the local client
+// network socket:
 //
-//   ip^_port^_name^_map^_gametype^_clients^_maxclients^_password^_version^^
+//   getservers 1044
 //
-// A refresh queues one GET /servers per non-empty bo1_master_url1..4 (each dvar
-// is a base URL; trailing slashes are stripped and an explicit /servers suffix
-// is kept) and is all or nothing: if any URL fails the parsed result is thrown
-// away and the previous cls.unrankedServers stays untouched. If all succeed the
-// responses are merged in URL order with first-occurrence-wins by ip:port and
-// copied over source 0.
-// The entries are fresh (ping 0, dirty 1); the stock "needs a query" mark then
-// lets LAN_UpdateDirtyPings / UI_BuildServerDisplayList send the normal UDP
-// getinfo and fill the real ping. No ping is faked here.
+// The master answers with one or more OOB packets, each starting with 4 bytes
+// 0xFF followed by:
+//
+//   getserversResponse\n
+//   (\ + 4 IPv4 octets + 2-byte big-endian port)*   [\EOT\0\0\0]
+//
+// Only the final packet carries \EOT. An empty list is the header followed by
+// \EOT\0\0\0. The packets are raw binary, so the parser works on the data
+// buffer and its length, not on a NUL-terminated string. Valid addresses are
+// merged in master order, de-duplicated by IP:port and capped at the stock
+// 20000-entry array. If no configured master answers, the previous
+// cls.unrankedServers list is kept and an error is reported; if at least one
+// master answers, its rows are installed.
+//
+// The entries are address-only (blank metadata, ping -1, dirty 1); the stock
+// "needs a query" mark then lets LAN_UpdateDirtyPings / UI_BuildServerDisplayList
+// send the normal UDP getinfo and fill the real ping.
 //
 // Issue #33 adds a client-side verifier on top of that: after a fetch installs
 // the rows, the first 128 get a standard UDP getinfo. A valid infoResponse
-// replaces the self-reported name, map, counts and password with the game
-// server's answer and fills the real ping. A row that does not answer after one
-// retry is marked ping -2 and hidden by the browser unless
-// bo1_master_show_offline is set. Nothing is reported back to the master.
+// replaces the metadata with the game server's answer and fills the real ping.
+// A row that does not answer after one retry is marked ping -2 and hidden by
+// the browser unless bo1_master_show_offline is set. Nothing is reported back
+// to the master.
 
 #include "bo1_masterlist.h"
 
-#include <qcommon/bo1_http.h>
 #include <qcommon/cmd.h>
 #include <qcommon/com_clients.h>
 #include <qcommon/common.h>
@@ -39,10 +48,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BO1_MASTERLIST_MAX_URLS 4
-#define BO1_MASTERLIST_FIELDS   9
-#define BO1_MASTERLIST_IP_LEN   64
-#define BO1_MASTERLIST_TEXT_LEN 256
+#define BO1_MASTERLIST_MAX_MASTERS 4
+#define BO1_MASTERLIST_DEFAULT_PORT 20900
+#define BO1_MASTERLIST_CONFIG_LEN 256
+#define BO1_MASTERLIST_ATTEMPT_TIMEOUT_MS 2000
+#define BO1_MASTERLIST_MAX_ATTEMPTS 2
 #define BO1_MASTERLIST_ERROR_LEN 256
 // Issue #33 verification budget. Only the first 128 rows are checked; a
 // response is expected within 750 ms and one retry is sent, then the row is
@@ -52,27 +62,32 @@
 #define BO1_MASTERLIST_VERIFY_BATCH 4
 #define BO1_MASTERLIST_VERIFY_PROTOCOL 1044
 
-#define BO1_US 0x1f // field separator
-#define BO1_RS 0x1e // record terminator
-
-typedef struct bo1MasterField_s
+typedef struct bo1MasterSlot_s
 {
-    const unsigned char *text;
-    int len;
-} bo1MasterField;
+    char config[BO1_MASTERLIST_CONFIG_LEN];
+    netadr_t adr;
+    bool resolved;
+    bool done;
+    bool answered;
+    bool gotEot;
+    int attempts;
+    int packets;
+    int entries;
+    unsigned int sentTime;
+    unsigned int nextActionTime;
+} bo1MasterSlot;
 
 typedef struct bo1MasterJob_s
 {
     bool active;
     bool testMode;
-    int urlCount;
+    int slotCount;
     int completed;
+    int answered;
     int failed;
     int mergedCount;
     bool capWarned;
-    char urls[BO1_MASTERLIST_MAX_URLS][BO1_HTTP_MAX_URL];
-    unsigned char *bodies[BO1_MASTERLIST_MAX_URLS];
-    int bodyLens[BO1_MASTERLIST_MAX_URLS];
+    bo1MasterSlot slots[BO1_MASTERLIST_MAX_MASTERS];
     serverInfo_t *merged; // ARRAY_COUNT(cls.unrankedServers) entries
     char lastError[BO1_MASTERLIST_ERROR_LEN];
 } bo1MasterJob;
@@ -100,93 +115,94 @@ static int s_masterRevision;
 
 static void __cdecl BO1_MasterListTest_f();
 static void __cdecl BO1_ServerList_f();
+static void BO1_MasterList_Finish(void);
 
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
 
-static const char *BO1_MasterList_Url(int index)
+static const char *BO1_MasterList_Dvar(int index)
 {
-    return va("bo1_master_url%d", index + 1);
+    return va("bo1_master%d", index + 1);
 }
 
-// Copy one field into a NUL-terminated buffer. Too-long fields are rejected for
-// the short fields (ip/port/numbers); text fields pass cut=1 and are truncated.
-static bool BO1_FieldToText(const bo1MasterField *field, char *out, int outLen, bool cut)
+// Parse bo1_masterN: "host", "host:port", or IPv4 with optional :port. The
+// default port is 20900. IPv4 only (the engine's netadr_t path is IPv4).
+static bool BO1_MasterList_ParseMaster(const char *value, netadr_t *out)
 {
-    int copy = field->len;
+    char raw[BO1_MASTERLIST_CONFIG_LEN];
+    char host[BO1_MASTERLIST_CONFIG_LEN];
+    char target[BO1_MASTERLIST_CONFIG_LEN + 32];
+    const char *start;
+    const char *end;
+    const char *colon;
+    const char *p;
+    int len;
+    int hostLen;
+    int port = BO1_MASTERLIST_DEFAULT_PORT;
+    netadr_t adr;
 
-    if (!cut && copy >= outLen)
-        return false;
-    if (copy > outLen - 1)
-        copy = outLen - 1;
-
-    memcpy(out, field->text, (size_t)copy);
-    out[copy] = 0;
-    return true;
-}
-
-static bool BO1_FieldIsClean(const bo1MasterField *field)
-{
-    int i;
-
-    for (i = 0; i < field->len; ++i)
-    {
-        unsigned char c = field->text[i];
-
-        if (c < 0x20 || c == 0x7f)
-            return false;
-    }
-    return true;
-}
-
-static bool BO1_FieldToUInt(const bo1MasterField *field, int minValue, int maxValue, int *out)
-{
-    int value = 0;
-    int i;
-
-    if (field->len <= 0 || field->len > 10)
+    if (!value)
         return false;
 
-    for (i = 0; i < field->len; ++i)
-    {
-        unsigned char c = field->text[i];
+    start = value;
+    while (*start == ' ' || *start == '\t')
+        ++start;
+    end = start + strlen(start);
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t'))
+        --end;
+    len = (int)(end - start);
+    if (len <= 0 || len >= (int)sizeof(raw))
+        return false;
+    memcpy(raw, start, (size_t)len);
+    raw[len] = 0;
 
-        if (c < '0' || c > '9')
-            return false;
-        value = value * 10 + (c - '0');
-        if (value > maxValue)
-            return false;
-    }
-
-    if (value < minValue)
+    if (strstr(raw, "://") || strchr(raw, '/'))
         return false;
 
-    *out = value;
-    return true;
-}
-
-static int BO1_SplitFields(const unsigned char *record, int recordLen, bo1MasterField *fields, int maxFields)
-{
-    int count = 0;
-    int start = 0;
-    int i;
-
-    for (i = 0; i <= recordLen; ++i)
+    colon = strchr(raw, ':');
+    if (colon)
     {
-        if (i == recordLen || record[i] == BO1_US)
+        int portValue = 0;
+        int digits = 0;
+
+        if (strchr(colon + 1, ':'))
+            return false; // IPv6 is not supported
+        for (p = colon + 1; *p; ++p)
         {
-            if (count < maxFields)
-            {
-                fields[count].text = record + start;
-                fields[count].len = i - start;
-            }
-            ++count;
-            start = i + 1;
+            if (*p < '0' || *p > '9')
+                return false;
+            portValue = portValue * 10 + (*p - '0');
+            if (++digits > 5 || portValue > 65535)
+                return false;
         }
+        if (digits == 0 || portValue < 1)
+            return false;
+        port = portValue;
+        hostLen = (int)(colon - raw);
+    }
+    else
+    {
+        hostLen = len;
     }
 
-    return count;
+    if (hostLen <= 0 || hostLen >= (int)sizeof(host))
+        return false;
+    memcpy(host, raw, (size_t)hostLen);
+    host[hostLen] = 0;
+    if (!I_stricmp(host, "localhost"))
+        strcpy(host, "127.0.0.1");
+
+    Com_sprintf(target, sizeof(target), "%s:%d", host, port);
+    memset(&adr, 0, sizeof(adr));
+    if (!NET_StringToAdr(target, &adr))
+        return false;
+    if (adr.type != NA_IP)
+        return false;
+    if (adr.ip[0] == 0 && adr.ip[1] == 0 && adr.ip[2] == 0 && adr.ip[3] == 0)
+        return false;
+    *out = adr;
+    return true;
 }
 
 static bool BO1_MasterList_HasAddress(const netadr_t *adr)
@@ -201,32 +217,23 @@ static bool BO1_MasterList_HasAddress(const netadr_t *adr)
     return false;
 }
 
-// Fill one stock serverInfo_t. The caller has already validated the numbers and
-// the 9-field shape. Returns false only when the address does not resolve.
-static bool BO1_MasterList_FillServer(serverInfo_t *server, const char *ip, const char *port,
-                                      const char *name, const char *map, const char *gameType,
-                                      int clients, int maxClients, int password)
+// Fill one address-only stock serverInfo_t. The getinfo verifier fills the
+// metadata, password flag, client counts and ping after the row is installed.
+static void BO1_MasterList_FillServer(serverInfo_t *server, netadr_t adr)
 {
     memset(server, 0, sizeof(*server));
+    server->adr = adr;
 
-    if (!NET_StringToAdr(va("%s:%s", ip, port), &server->adr))
-        return false;
+    server->clients = 0;
+    server->maxClients = 0;
+    server->bPassword = 0;
 
-    // Raw bytes, no UTF-8 decode: our source is already a byte buffer and
-    // I_strncpyz cuts at the destination size.
-    I_strncpyz(server->hostName, name, sizeof(server->hostName));
-    I_strncpyz(server->mapName, map, sizeof(server->mapName));
-    I_strncpyz(server->gameType, gameType, sizeof(server->gameType));
-
-    server->clients = (unsigned __int8)clients;
-    server->maxClients = (unsigned __int8)maxClients;
-    server->bPassword = password != 0;
-
-    // No ping yet. The stock browser only sends its UDP getinfo for a dirty row
-    // whose ping is -1, so the merged list is reset below; it never shows a
-    // made-up positive ping.
-    server->ping = 0;
+    // Not queried yet. The verifier sends getinfo and updates the row; a row
+    // that does not answer is marked ping -2 later.
+    server->ping = -1;
     server->dirty = 1;
+    server->gotInfo = 0;
+    server->pingedTime = 0;
     server->netType = 0;
     server->minPing = 0;
     server->maxPing = 0;
@@ -235,265 +242,38 @@ static bool BO1_MasterList_FillServer(serverInfo_t *server, const char *ip, cons
     server->bdUserID = 0;
     server->city[0] = 0;
     server->countrycode[0] = 0;
+    server->hostName[0] = 0;
+    server->mapName[0] = 0;
+    server->gameType[0] = 0;
+}
+
+static int BO1_MasterList_FindSlot(netadr_t from)
+{
+    int i;
+
+    for (i = 0; i < s_job.slotCount; ++i)
+    {
+        const bo1MasterSlot *slot = &s_job.slots[i];
+
+        if (slot->resolved && !slot->done && NET_CompareAdr(slot->adr, from))
+            return i;
+    }
+    return -1;
+}
+
+static bool BO1_MasterList_SendQuery(int slotIndex)
+{
+    bo1MasterSlot *slot = &s_job.slots[slotIndex];
+
+    if (!NET_OutOfBandPrint(Com_LocalClient_GetNetworkID(0), slot->adr, "getservers 1044"))
+    {
+        Com_PrintWarning(13, "bo1_master: could not send getservers to %s\n",
+                         NET_AdrToString(slot->adr));
+        return false;
+    }
+    if (s_job.testMode)
+        Com_Printf(0, "bo1_master_test: getservers 1044 -> %s\n", NET_AdrToString(slot->adr));
     return true;
-}
-
-// Print a record with the wire separators readable. Other control bytes are
-// printed as \xNN so one record always stays on one line.
-static void BO1_MasterList_PrintEscaped(const unsigned char *data, int len)
-{
-    char line[512];
-    int used = 0;
-    int i;
-
-    for (i = 0; i < len; ++i)
-    {
-        const char *piece;
-        char byte[8];
-
-        switch (data[i])
-        {
-        case BO1_US:
-            piece = "^_";
-            break;
-        case BO1_RS:
-            piece = "^^";
-            break;
-        default:
-            if (data[i] < 0x20 || data[i] == 0x7f)
-            {
-                Com_sprintf(byte, sizeof(byte), "\\x%02x", data[i]);
-                piece = byte;
-            }
-            else
-            {
-                line[used++] = (char)data[i];
-                if (used < (int)sizeof(line) - 8)
-                    continue;
-                line[used] = 0;
-                Com_Printf(0, "%s", line);
-                used = 0;
-                continue;
-            }
-            break;
-        }
-
-        if (used + (int)strlen(piece) >= (int)sizeof(line) - 1)
-        {
-            line[used] = 0;
-            Com_Printf(0, "%s", line);
-            used = 0;
-        }
-        memcpy(line + used, piece, strlen(piece));
-        used += (int)strlen(piece);
-    }
-
-    line[used] = 0;
-    Com_Printf(0, "%s", line);
-}
-
-// Parse one response into s_job.merged. Valid records are appended in response
-// order, de-duplicated by ip:port, and capped at the stock 20000-entry array.
-// Prints a warning (with the record index) for every skipped record.
-static void BO1_MasterList_ParseResponse(const unsigned char *body, int bodyLen, const char *url,
-                                         bool printRaw, int *outRecords, int *outValid)
-{
-    int pos = 0;
-    int recordIndex = 0;
-    int valid = 0;
-    int cap = (int)ARRAY_COUNT(cls.unrankedServers);
-
-    *outRecords = 0;
-    *outValid = 0;
-
-    while (pos <= bodyLen)
-    {
-        bo1MasterField fields[BO1_MASTERLIST_FIELDS];
-        int end = pos;
-        int recordLen;
-        int fieldCount;
-        bool terminated;
-        bool fieldClean = true;
-        int i;
-
-        while (end < bodyLen && body[end] != BO1_RS)
-            ++end;
-
-        recordLen = end - pos;
-        terminated = end < bodyLen;
-
-        if (!terminated && recordLen == 0)
-            break; // normal end of the response
-
-        ++recordIndex;
-
-        if (printRaw)
-        {
-            Com_Printf(0, "bo1_master_test: rec %d: ", recordIndex - 1);
-            BO1_MasterList_PrintEscaped(body + pos, recordLen);
-            Com_Printf(0, terminated ? "^^\n" : "\n");
-        }
-
-        if (!terminated)
-        {
-            Com_PrintWarning(13, "bo1_master: %s record %d: missing RS terminator\n", url, recordIndex - 1);
-            break;
-        }
-
-        if (recordLen == 0)
-        {
-            Com_PrintWarning(13, "bo1_master: %s record %d: empty record\n", url, recordIndex - 1);
-            pos = end + 1;
-            continue;
-        }
-
-        fieldCount = BO1_SplitFields(body + pos, recordLen, fields, BO1_MASTERLIST_FIELDS);
-        if (fieldCount != BO1_MASTERLIST_FIELDS)
-        {
-            Com_PrintWarning(13, "bo1_master: %s record %d: expected %d fields, got %d\n",
-                             url, recordIndex - 1, BO1_MASTERLIST_FIELDS, fieldCount);
-            pos = end + 1;
-            continue;
-        }
-
-        for (i = 0; i < BO1_MASTERLIST_FIELDS; ++i)
-        {
-            if (!BO1_FieldIsClean(&fields[i]))
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: control byte in field %d\n",
-                                 url, recordIndex - 1, i + 1);
-                fieldClean = false;
-                break;
-            }
-        }
-        if (!fieldClean)
-        {
-            pos = end + 1;
-            continue;
-        }
-
-        {
-            char ip[BO1_MASTERLIST_IP_LEN];
-            char port[8];
-            char name[BO1_MASTERLIST_TEXT_LEN];
-            char map[BO1_MASTERLIST_TEXT_LEN];
-            char gameType[BO1_MASTERLIST_TEXT_LEN];
-            int portValue;
-            int clients;
-            int maxClients;
-            int password;
-            netadr_t adr;
-            serverInfo_t server;
-
-            if (!BO1_FieldToText(&fields[0], ip, sizeof(ip), false) || !ip[0])
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: missing server address\n",
-                                 url, recordIndex - 1);
-                pos = end + 1;
-                continue;
-            }
-            if (strchr(ip, ':'))
-            {
-                // NET_StringToAdr splits at the first ':', so an IPv6 literal
-                // cannot be represented through the stock netadr_t here.
-                Com_PrintWarning(13, "bo1_master: %s record %d: unsupported address '%s'\n",
-                                 url, recordIndex - 1, ip);
-                pos = end + 1;
-                continue;
-            }
-            if (!BO1_FieldToUInt(&fields[1], 1, 65535, &portValue))
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: invalid port\n", url, recordIndex - 1);
-                pos = end + 1;
-                continue;
-            }
-            if (!BO1_FieldToUInt(&fields[5], 0, 255, &clients))
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: invalid clients\n", url, recordIndex - 1);
-                pos = end + 1;
-                continue;
-            }
-            if (!BO1_FieldToUInt(&fields[6], 1, 255, &maxClients))
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: invalid maxclients\n", url, recordIndex - 1);
-                pos = end + 1;
-                continue;
-            }
-            if (clients > maxClients)
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: clients > maxclients\n",
-                                 url, recordIndex - 1);
-                pos = end + 1;
-                continue;
-            }
-            if (!BO1_FieldToUInt(&fields[7], 0, 1, &password))
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: invalid password flag\n",
-                                 url, recordIndex - 1);
-                pos = end + 1;
-                continue;
-            }
-
-            BO1_FieldToText(&fields[0], ip, sizeof(ip), true);
-            BO1_FieldToText(&fields[1], port, sizeof(port), true);
-            BO1_FieldToText(&fields[2], name, sizeof(name), true);
-            BO1_FieldToText(&fields[3], map, sizeof(map), true);
-            BO1_FieldToText(&fields[4], gameType, sizeof(gameType), true);
-
-            if (!NET_StringToAdr(va("%s:%s", ip, port), &adr))
-            {
-                Com_PrintWarning(13, "bo1_master: %s record %d: bad server address '%s:%s'\n",
-                                 url, recordIndex - 1, ip, port);
-                pos = end + 1;
-                continue;
-            }
-
-            ++valid;
-
-            if (s_job.mergedCount >= cap)
-            {
-                if (!s_job.capWarned)
-                {
-                    s_job.capWarned = true;
-                    Com_PrintWarning(13, "bo1_master: server list full, dropping records past the %d cap\n", cap);
-                }
-            }
-            else if (!BO1_MasterList_HasAddress(&adr))
-            {
-                if (BO1_MasterList_FillServer(&server, ip, port, name, map, gameType,
-                                              clients, maxClients, password))
-                {
-                    s_job.merged[s_job.mergedCount++] = server;
-                }
-            }
-        }
-
-        pos = end + 1;
-    }
-
-    *outRecords = recordIndex;
-    *outValid = valid;
-}
-
-static void BO1_MasterList_FreeJob(void)
-{
-    int i;
-
-    for (i = 0; i < BO1_MASTERLIST_MAX_URLS; ++i)
-    {
-        free(s_job.bodies[i]);
-        s_job.bodies[i] = NULL;
-        s_job.bodyLens[i] = 0;
-    }
-    free(s_job.merged);
-    s_job.merged = NULL;
-    s_job.active = false;
-    s_job.testMode = false;
-    s_job.urlCount = 0;
-    s_job.completed = 0;
-    s_job.failed = 0;
-    s_job.mergedCount = 0;
-    s_job.capWarned = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -543,15 +323,25 @@ static void BO1_MasterList_VerifyReset(void)
 
 void BO1_MasterList_VerifyFrame(void)
 {
+    static unsigned int s_lastFrameMs;
+    static bool s_frameSeen;
     unsigned int now;
     int i;
     int sent = 0;
     int pending = 0;
 
+    // Both CL_Frame and the open server browser call this; run the state
+    // machines only once per frame/millisecond.
+    now = Sys_Milliseconds();
+    if (s_frameSeen && now == s_lastFrameMs)
+        return;
+    s_frameSeen = true;
+    s_lastFrameMs = now;
+
+    BO1_MasterList_Frame();
+
     if (!s_verifyOpen)
         return;
-
-    now = Sys_Milliseconds();
 
     // Timeouts and retries. The same four-packet budget as new requests keeps
     // a long frame from flushing every retry at once.
@@ -701,45 +491,51 @@ int BO1_MasterList_Revision(void)
     return s_masterRevision;
 }
 
+static void BO1_MasterList_FreeJob(void)
+{
+    free(s_job.merged);
+    s_job.merged = NULL;
+    s_job.active = false;
+    s_job.testMode = false;
+    s_job.slotCount = 0;
+    s_job.completed = 0;
+    s_job.answered = 0;
+    s_job.failed = 0;
+    s_job.mergedCount = 0;
+    s_job.capWarned = false;
+    memset(s_job.slots, 0, sizeof(s_job.slots));
+}
+
 static void BO1_MasterList_Finish(void)
 {
     int i;
     bool testMode = s_job.testMode;
 
-    if (s_job.failed)
+    if (s_job.answered == 0)
     {
+        if (!s_job.lastError[0])
+            Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "no master answered");
         if (testMode)
-            Com_Printf(0, "bo1_master_test: refresh failed, keeping the previous list (%d servers)\n",
-                       cls.numunrankedservers);
+            Com_Printf(0, "bo1_master_test: refresh failed (%s), keeping the previous list (%d servers)\n",
+                       s_job.lastError, cls.numunrankedservers);
         else
-            Com_Printf(0, "bo1_master: refresh failed, keeping the previous list (%d servers)\n",
-                       cls.numunrankedservers);
+            Com_Printf(0, "bo1_master: refresh failed (%s), keeping the previous list (%d servers)\n",
+                       s_job.lastError, cls.numunrankedservers);
         BO1_MasterList_FreeJob();
         return;
     }
 
-    for (i = 0; i < s_job.urlCount; ++i)
-    {
-        int records = 0;
-        int valid = 0;
+    if (s_job.failed > 0)
+        Com_PrintWarning(13, "bo1_master: %d master(s) did not answer\n", s_job.failed);
 
-        BO1_MasterList_ParseResponse(s_job.bodies[i], s_job.bodyLens[i], s_job.urls[i], testMode,
-                                     &records, &valid);
-
-        if (testMode)
-            Com_Printf(0, "bo1_master_test: %s %d bytes, %d records, %d valid\n",
-                       s_job.urls[i], s_job.bodyLens[i], records, valid);
-    }
-
-    // Install the merged list. Nothing is copied until every URL succeeded, so
-    // a failure above leaves the previous source-0 list exactly as it was.
+    // Install the merged rows. At least one master answered, so the answered
+    // rows replace the previous source-0 list (an answered empty list clears it).
     if (s_job.mergedCount > 0)
         memcpy(cls.unrankedServers, s_job.merged, (size_t)s_job.mergedCount * sizeof(serverInfo_t));
     cls.numunrankedservers = s_job.mergedCount;
 
     // Stock "needs a query" state: dirty rows with ping -1 are what
-    // CL_UpdateDirtyPings refreshes over UDP. A fresh row has ping 0, which the
-    // stock browser would skip (ui_server.cpp: ping > 0), so reset it here.
+    // CL_UpdateDirtyPings refreshes over UDP.
     LAN_MarkServerDirty(0, -1, 1);
     LAN_ResetPings(0);
 
@@ -747,82 +543,153 @@ static void BO1_MasterList_Finish(void)
     BO1_MasterList_VerifyReset();
 
     if (testMode)
-        Com_Printf(0, "bo1_master_test: done, %d unique servers\n", s_job.mergedCount);
+        Com_Printf(0, "bo1_master_test: done, %d unique servers from %d of %d master(s)\n",
+                   s_job.mergedCount, s_job.answered, s_job.slotCount);
     else
-        Com_Printf(0, "bo1_master: %d servers from %d url(s)\n", s_job.mergedCount, s_job.urlCount);
+        Com_Printf(0, "bo1_master: %d servers from %d of %d master(s)\n",
+                   s_job.mergedCount, s_job.answered, s_job.slotCount);
 
+    s_job.lastError[0] = 0;
     BO1_MasterList_FreeJob();
 }
 
-// Runs on the main thread from BO1_Http_Poll(), one per queued GET.
-static void BO1_MasterList_Done(long statusCode, const char *body, int bodyLen,
-                                const char *error, void *userData)
+// Called from CL_ConnectionlessPacket with the raw OOB packet (including the
+// four 0xFF bytes) and its full length. The payload is binary, so no string
+// truncation is used.
+bool BO1_MasterList_HandleServersResponse(netadr_t from, const unsigned char *data, int len)
 {
-    int index = (int)(size_t)userData - 1;
+    static const char header[] = "getserversResponse\n";
+    const int headerLen = (int)sizeof(header) - 1;
+    int slotIndex;
+    bo1MasterSlot *slot;
+    int pos;
+    int records = 0;
+    int valid = 0;
+    int added = 0;
+    int cap = (int)ARRAY_COUNT(cls.unrankedServers);
 
-    (void)statusCode;
+    if (!data || len < 4 + headerLen)
+        return false;
+    if (data[0] != 0xFF || data[1] != 0xFF || data[2] != 0xFF || data[3] != 0xFF)
+        return false;
+    if (memcmp(data + 4, header, (size_t)headerLen) != 0)
+        return false;
 
-    if (!s_job.active || index < 0 || index >= s_job.urlCount)
-        return;
+    if (!s_job.active)
+        return true;
+    slotIndex = BO1_MasterList_FindSlot(from);
+    if (slotIndex < 0)
+        return true; // recognized packet, but not from an active configured master
+    slot = &s_job.slots[slotIndex];
 
-    if (error)
+    if (!slot->answered)
     {
-        s_job.failed++;
-        Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "%s", error);
-        Com_Printf(0, "bo1_master: %s error: %s\n", s_job.urls[index], error);
+        slot->answered = true;
+        ++s_job.answered;
     }
-    else
-    {
-        s_job.bodies[index] = (unsigned char *)malloc(bodyLen > 0 ? (size_t)bodyLen : 1);
-        if (!s_job.bodies[index])
-        {
-            s_job.failed++;
-            Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "out of memory");
-            Com_Printf(0, "bo1_master: %s error: out of memory\n", s_job.urls[index]);
-        }
-        else
-        {
-            if (bodyLen > 0)
-                memcpy(s_job.bodies[index], body, (size_t)bodyLen);
-            s_job.bodyLens[index] = bodyLen;
-        }
-    }
+    ++slot->packets;
 
-    s_job.completed++;
-    if (s_job.completed == s_job.urlCount)
+    pos = 4 + headerLen;
+    while (pos < len)
+    {
+        unsigned char ip0;
+        unsigned char ip1;
+        unsigned char ip2;
+        unsigned char ip3;
+        int portValue;
+        netadr_t adr;
+        serverInfo_t server;
+
+        if (data[pos] != '\\')
+        {
+            if (s_job.testMode)
+                Com_PrintWarning(13, "bo1_master_test: %s packet: invalid byte 0x%02x at offset %d\n",
+                                 NET_AdrToString(from), data[pos], pos);
+            break;
+        }
+        if (pos + 4 <= len && data[pos + 1] == 'E' && data[pos + 2] == 'O' && data[pos + 3] == 'T')
+        {
+            slot->gotEot = true;
+            break;
+        }
+        if (pos + 7 > len)
+        {
+            if (s_job.testMode)
+                Com_PrintWarning(13, "bo1_master_test: %s packet: truncated entry at offset %d\n",
+                                 NET_AdrToString(from), pos);
+            break;
+        }
+
+        ip0 = data[pos + 1];
+        ip1 = data[pos + 2];
+        ip2 = data[pos + 3];
+        ip3 = data[pos + 4];
+        portValue = ((int)data[pos + 5] << 8) | (int)data[pos + 6];
+        pos += 7;
+        ++records;
+
+        if (portValue == 0
+            || (ip0 == 0 && ip1 == 0 && ip2 == 0 && ip3 == 0)
+            || (ip0 == 255 && ip1 == 255 && ip2 == 255 && ip3 == 255))
+        {
+            if (s_job.testMode)
+                Com_PrintWarning(13, "bo1_master_test: %s entry %d: invalid %u.%u.%u.%u:%d\n",
+                                 NET_AdrToString(from), records - 1, ip0, ip1, ip2, ip3, portValue);
+            continue;
+        }
+
+        memset(&adr, 0, sizeof(adr));
+        adr.type = NA_IP;
+        adr.ip[0] = ip0;
+        adr.ip[1] = ip1;
+        adr.ip[2] = ip2;
+        adr.ip[3] = ip3;
+        adr.port = (unsigned short)BigShort((short)portValue);
+        adr.addrHandleIndex = 0;
+        ++valid;
+
+        if (s_job.mergedCount >= cap)
+        {
+            if (!s_job.capWarned)
+            {
+                s_job.capWarned = true;
+                Com_PrintWarning(13, "bo1_master: server list full, dropping entries past the %d cap\n", cap);
+            }
+            continue;
+        }
+        if (BO1_MasterList_HasAddress(&adr))
+            continue;
+
+        BO1_MasterList_FillServer(&server, adr);
+        s_job.merged[s_job.mergedCount++] = server;
+        ++added;
+    }
+    slot->entries += added;
+
+    if (s_job.testMode)
+        Com_Printf(0, "bo1_master_test: %s packet %d: %d bytes, %d entries, %d new%s\n",
+                   NET_AdrToString(from), slot->packets, len, (int)records, added,
+                   slot->gotEot ? ", EOT" : "");
+
+    if (slot->gotEot && !slot->done)
+    {
+        slot->done = true;
+        ++s_job.completed;
+        for (int i = 0; i < s_job.slotCount; ++i)
+        {
+            if (!s_job.slots[i].done)
+                return true;
+        }
         BO1_MasterList_Finish();
-}
-
-// Base URL -> GET target. This is the same base-URL contract subtask 3 uses
-// for /heartbeat: "http://host:8789" and "http://host:8789/" both become
-// "http://host:8789/servers", and a value that already ends in "/servers"
-// (case-insensitive) is kept as it is. The copy is clipped to outSize so the
-// BO1_HTTP_MAX_URL cap always holds.
-static void BO1_MasterList_MakeUrl(const char *base, char *out, int outSize)
-{
-    int len = (int)strlen(base);
-
-    while (len > 0 && base[len - 1] == '/')
-        --len;
-
-    if (len >= 8 && !I_strnicmp(base + len - 8, "/servers", 8))
-    {
-        if (len > outSize - 1)
-            len = outSize - 1;
-        memcpy(out, base, (size_t)len);
-        out[len] = 0;
-        return;
     }
-
-    if (len > outSize - 9)
-        len = outSize - 9;
-    memcpy(out, base, (size_t)len);
-    memcpy(out + len, "/servers", 9); // 8 chars + NUL
+    return true;
 }
 
 static void BO1_MasterList_Start(bool testMode)
 {
     int count = 0;
+    unsigned int now;
+    int i;
 
     if (s_job.active)
     {
@@ -832,26 +699,24 @@ static void BO1_MasterList_Start(bool testMode)
 
     memset(&s_job, 0, sizeof(s_job));
 
-    for (int i = 0; i < BO1_MASTERLIST_MAX_URLS; ++i)
+    for (i = 0; i < BO1_MASTERLIST_MAX_MASTERS; ++i)
     {
-        const char *base = Dvar_GetString(BO1_MasterList_Url(i));
-        char url[BO1_HTTP_MAX_URL];
+        const char *base = Dvar_GetString(BO1_MasterList_Dvar(i));
+        bo1MasterSlot *slot;
 
         if (!base || !base[0])
             continue;
-
-        if (strlen(base) >= BO1_HTTP_MAX_URL)
+        if (strlen(base) >= BO1_MASTERLIST_CONFIG_LEN)
             Com_Printf(0, "bo1_master: %s too long, clipped to %d bytes\n",
-                       BO1_MasterList_Url(i), BO1_HTTP_MAX_URL - 1);
-
-        BO1_MasterList_MakeUrl(base, url, sizeof(url));
-        strcpy(s_job.urls[count], url);
+                       BO1_MasterList_Dvar(i), BO1_MASTERLIST_CONFIG_LEN - 1);
+        slot = &s_job.slots[count];
+        I_strncpyz(slot->config, base, (int)sizeof(slot->config));
         ++count;
     }
 
     if (count == 0)
     {
-        Com_Printf(0, "bo1_master: no master url set\n");
+        Com_Printf(0, "bo1_master: no master server set\n");
         return;
     }
 
@@ -864,21 +729,101 @@ static void BO1_MasterList_Start(bool testMode)
 
     s_job.active = true;
     s_job.testMode = testMode;
-    s_job.urlCount = count;
+    s_job.slotCount = count;
 
-    for (int i = 0; i < count; ++i)
+    now = (unsigned int)Sys_Milliseconds();
+    for (i = 0; i < count; ++i)
     {
-        if (BO1_Http_Get(s_job.urls[i], BO1_MasterList_Done, (void *)(size_t)(i + 1)))
-            continue;
+        bo1MasterSlot *slot = &s_job.slots[i];
 
-        ++s_job.failed;
+        slot->attempts = 1;
+        slot->nextActionTime = now + BO1_MASTERLIST_ATTEMPT_TIMEOUT_MS;
+        if (BO1_MasterList_ParseMaster(slot->config, &slot->adr))
+        {
+            slot->resolved = true;
+            if (BO1_MasterList_SendQuery(i))
+                slot->sentTime = now;
+        }
+        else
+        {
+            slot->resolved = false;
+            Com_PrintWarning(13, "bo1_master: could not resolve master '%s'\n", slot->config);
+            if (!s_job.lastError[0])
+                Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "could not resolve %s", slot->config);
+        }
+    }
+}
+
+// Drives query retries, DNS re-resolution and the overall timeout. Safe to call
+// every client frame; does nothing when no refresh is active.
+void BO1_MasterList_Frame(void)
+{
+    unsigned int now;
+    int i;
+
+    if (!s_job.active)
+        return;
+
+    now = (unsigned int)Sys_Milliseconds();
+
+    for (i = 0; i < s_job.slotCount; ++i)
+    {
+        bo1MasterSlot *slot = &s_job.slots[i];
+        netadr_t adr;
+
+        if (slot->done)
+            continue;
+        if ((int)(now - slot->nextActionTime) < 0)
+            continue; // still waiting for packets or the retry deadline
+
+        if (slot->attempts < BO1_MASTERLIST_MAX_ATTEMPTS)
+        {
+            ++slot->attempts;
+            slot->nextActionTime = now + BO1_MASTERLIST_ATTEMPT_TIMEOUT_MS;
+            if (BO1_MasterList_ParseMaster(slot->config, &adr))
+            {
+                if (!slot->resolved || !NET_CompareAdr(slot->adr, adr))
+                {
+                    if (s_job.testMode)
+                        Com_Printf(0, "bo1_master_test: %s resolved to %s\n",
+                                   slot->config, NET_AdrToString(adr));
+                }
+                slot->adr = adr;
+                slot->resolved = true;
+                if (BO1_MasterList_SendQuery(i))
+                    slot->sentTime = now;
+            }
+            else
+            {
+                slot->resolved = false;
+                Com_PrintWarning(13, "bo1_master: could not resolve master '%s'\n", slot->config);
+                if (!s_job.lastError[0])
+                    Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "could not resolve %s", slot->config);
+            }
+            continue;
+        }
+
+        slot->done = true;
         ++s_job.completed;
-        Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "could not queue GET");
-        Com_Printf(0, "bo1_master: %s error: could not queue GET\n", s_job.urls[i]);
+        if (!slot->answered)
+        {
+            ++s_job.failed;
+            if (!s_job.lastError[0])
+                Com_sprintf(s_job.lastError, sizeof(s_job.lastError), "%s did not answer", slot->config);
+            Com_PrintWarning(13, "bo1_master: %s did not answer\n", slot->config);
+        }
+        else if (!slot->gotEot)
+        {
+            Com_PrintWarning(13, "bo1_master: %s response ended without EOT\n", slot->config);
+        }
     }
 
-    if (s_job.completed == s_job.urlCount)
-        BO1_MasterList_Finish();
+    for (i = 0; i < s_job.slotCount; ++i)
+    {
+        if (!s_job.slots[i].done)
+            return;
+    }
+    BO1_MasterList_Finish();
 }
 
 // ---------------------------------------------------------------------------
@@ -911,7 +856,8 @@ void BO1_MasterList_Status(char *buf, int bufLen)
         return;
 
     if (s_job.active)
-        Com_sprintf(buf, (unsigned int)bufLen, "refreshing %d/%d", s_job.completed, s_job.urlCount);
+        Com_sprintf(buf, (unsigned int)bufLen, "querying %d/%d master(s), %d servers",
+                    s_job.answered, s_job.slotCount, s_job.mergedCount);
     else if (s_job.lastError[0])
         Com_sprintf(buf, (unsigned int)bufLen, "error: %s", s_job.lastError);
     else

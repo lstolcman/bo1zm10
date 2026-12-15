@@ -38,7 +38,8 @@ are not duplicated here:
 Both deployed `dedicated.cfg` files had the same content: the shared template
 plus one trailing `set bo1_master_key <key>` line. Keep the real key only in the
 gitignored `dist/linux/bo1_master_key.txt`; a restart with an archived key
-returns to `HTTP 204` immediately, while a new key needs a ~660 s stale window.
+registers again immediately, while a new key must wait for the old entry's
+stale window before the UDP master accepts it.
 
 ## How the two services differ
 

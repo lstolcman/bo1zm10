@@ -1,0 +1,95 @@
+package main
+
+import (
+	"html/template"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+const indexTemplate = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="15">
+<title>BO1 servers</title>
+<style>
+body { font-family: sans-serif; margin: 1em; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #888; padding: 4px 8px; text-align: left; }
+</style>
+</head>
+<body>
+<h1>BO1 servers</h1>
+<table>
+<thead><tr><th>Server</th><th>Map</th><th>Players</th><th>Gametype</th><th>Address</th><th>Last seen</th></tr></thead>
+<tbody>
+{{range .}}<tr><td>{{.Hostname}}</td><td>{{.MapName}}</td><td>{{.Clients}}/{{.MaxClients}}</td><td>{{.GameType}}</td><td>{{.Addr}}</td><td>{{.LastSeen}}</td></tr>
+{{else}}<tr><td colspan="6">No servers</td></tr>
+{{end}}</tbody>
+</table>
+</body>
+</html>
+`
+
+var indexTmpl = template.Must(template.New("index").Parse(indexTemplate))
+
+type tableViewRow struct {
+	Hostname   string
+	MapName    string
+	GameType   string
+	Clients    int
+	MaxClients int
+	Addr       string
+	LastSeen   string
+}
+
+// NewHTTPHandler returns the plain HTTP handler for "/" and "/health".
+func NewHTTPHandler(srv *Server) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		servers := srv.VerifiedServers()
+		rows := make([]tableViewRow, 0, len(servers))
+		for _, s := range servers {
+			rows = append(rows, tableViewRow{
+				Hostname:   s.Info.Hostname,
+				MapName:    s.Info.MapName,
+				GameType:   s.Info.GameType,
+				Clients:    s.Info.Clients,
+				MaxClients: s.Info.MaxClients,
+				Addr:       s.Addr.String(),
+				LastSeen:   s.LastSeen.UTC().Format(time.RFC3339),
+			})
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		if err := indexTmpl.Execute(w, rows); err != nil {
+			// Headers may already be written; nothing else useful to do.
+			return
+		}
+	})
+
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		count := len(srv.VerifiedServers())
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok " + strconv.Itoa(count) + "\n"))
+	})
+
+	return mux
+}

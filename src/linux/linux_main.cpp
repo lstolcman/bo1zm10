@@ -367,9 +367,8 @@ int main(int argc, char **argv)
     Sys_InitMainThread();
     PMem_Init();
     track_init();
-    // Issue #21/Task 23: the HTTPS client is initialised before the first code that
-    // can assert or fatal, so a startup crash could upload (the Linux build has no
-    // crash upload, but the master heartbeat uses the same libcurl).
+    // Task 23: the HTTPS client is initialised before the first code that can
+    // assert or fatal, so a startup crash can upload.
     BO1_Http_Init();
     Win_InitLocalization();
 

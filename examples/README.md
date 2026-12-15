@@ -6,9 +6,9 @@ start the server with `+exec dedicated.cfg`.
 
 Every command in these examples has an inline `//` comment. Boolean values
 enumerate their options as `0: ..., 1: ...`, numeric values show their range,
-and free-form strings, paths and URLs describe their format. The parser treats
-`//` outside quotes as a comment to the end of the line, so a quoted URL such
-as `https://master.bo1zm.one.pl` stays data.
+and free-form strings, paths and master addresses describe their format. The
+parser treats `//` outside quotes as a comment to the end of the line, so a
+quoted value such as `master.bo1zm.one.pl` stays data.
 
 The value list and launch arguments come from `dist/Server Host DEDICATED
 INTERNET.hta` and `dist/Server Host DEDICATED LAN.hta`. The HTA passes
@@ -86,15 +86,17 @@ BO1Zombies.exe ^
   +set sv_maxclients 10 +set com_maxclients 10 ^
   +set bo1_roundminplayers 1 +set bo1_late_join_mode 1 ^
   +set g_inactivity 0 +set bo1_join_freeze_ms 120000 ^
-  +set bo1_master_url1 "https://master.bo1zm.one.pl" ^
+  +set bo1_master1 "master.bo1zm.one.pl" ^
   +devmap zombie_theater
 ```
 
-`Server Host DEDICATED LAN.hta` is the same line with `bo1_master_url1 ""` and
-no heartbeat. To use this template instead of passing every value, add
-`+exec dedicated.cfg` before `+devmap` and keep the paths and the three
-mod-side `+set` arguments (`bo1_roundminplayers`, `bo1_late_join_mode`,
-`bo1_join_freeze_ms`) on the command line.
+`Server Host DEDICATED LAN.hta` is the same line with `bo1_master1 ""` and no
+UDP heartbeat. The master value is a domain name or IPv4, optionally with
+`:port` (default UDP port 20900); `bo1_master2` through `bo1_master4` stay empty
+unless you configure extra masters. To use this template instead of passing
+every value, add `+exec dedicated.cfg` before `+devmap` and keep the paths and
+the three mod-side `+set` arguments (`bo1_roundminplayers`,
+`bo1_late_join_mode`, `bo1_join_freeze_ms`) on the command line.
 
 ## Linux, `bo1zombies_dedicated`
 

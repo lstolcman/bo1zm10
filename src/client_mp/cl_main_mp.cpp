@@ -2389,6 +2389,10 @@ char __cdecl CL_ConnectionlessPacket(int localClientNum, netadr_t from, msg_t *m
     MSG_BeginReading(msg);
     MSG_ReadLong(msg);
     CL_Netchan_AddOOBProfilePacket(localClientNum, msg->cursize);
+    // Issue #21: UDP master list responses are raw binary packets. Handle them
+    // before the string line / tokenized dispatch reads the packet as text.
+    if ( BO1_MasterList_HandleServersResponse(from, msg->data, msg->cursize) )
+        return 1;
     //if ( !strnicmp((const char *)msg->data + 4, "PB_", 3u) )
     //{
     //    if ( msg->data[7] == 83 || msg->data[7] == 50 || msg->data[7] == 73 )
@@ -3330,6 +3334,9 @@ void __cdecl CL_Frame(int localClientNum, int msec)
     CL_BO1ObserveSoundUI();
     // zombies: never leave the SP front end in the interrogation room without a menu.
     CL_BO1FrontEndMenuWatch(localClientNum, msec);
+    // Issue #21: drive UDP master-list retries/timeouts and getinfo verification even if
+    // the browser menu is not open (for example after the console bo1_master_test).
+    BO1_MasterList_VerifyFrame();
     if ( connstate == CA_ACTIVE && s_bo1SndDevicePending )
     {
         s_bo1SndDevicePending = false;
@@ -4828,7 +4835,7 @@ void __cdecl CL_Init(int localClientNum)
         Com_Printf(14, "bo1_mod_netents: client entity numbers are 11-bit (g_entNumBits 11)\n");
     }
 
-    // Issue #21: bo1_master_test / bo1_serverlist and the on-demand master
+    // Issue #21: bo1_master_test / bo1_serverlist and the on-demand UDP master
     // refresh live in client_mp/bo1_masterlist.cpp. Register once, before the
     // startup command buffer runs.
     BO1_MasterList_Init();
