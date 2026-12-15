@@ -1,0 +1,220 @@
+# Wine dedicated server on Debian 13 (full BO1Zombies.exe)
+
+This is the deployment note for the **full 32-bit Windows `BO1Zombies.exe`**
+running as a dedicated server under Wine. It is **not** the Linux ELF
+`bo1zombies_dedicated` (see `docs/server/linux/README.md`) and **not** the
+Windows server-only `bo1zombies_dedicated.exe` target (see
+`docs/task69-dedicated-exe.md`). The full game executable is used with
+`+set dedicated 1`; the runtime dedicated path skips rendering, the console
+window fallback and the UI message boxes when no desktop is available.
+
+Validated stack: Debian 13 (trixie) x86_64, Wine 10.0 (Debian `wine` +
+`wine32:i386`), a 32-bit prefix (`WINEARCH=win32`), no X server and no Xvfb,
+`DISPLAY` unset, `WINEDEBUG=-all`.
+
+## Packages
+
+```sh
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install -y wine wine32:i386
+```
+
+No extra dependency is needed beyond what Debian 13 ships (Wine, systemd and
+coreutils). Exact Debian versions used on the deployment host:
+`wine-10.0 (Debian 10.0~repack-6)`.
+
+## Wine prefix
+
+Create a 32-bit prefix once, without a display. Allowing a few minutes for the
+first `wineboot` is normal:
+
+```sh
+export WINEPREFIX=/opt/bo1zm-wine-server/prefix
+export WINEARCH=win32
+export WINEDEBUG=-all
+unset DISPLAY
+timeout 420 wineboot -u
+```
+
+The service examples use this prefix through `Environment=` entries; the
+production server never needs an X11/Xvfb display.
+
+## Filesystem layout
+
+Use a run directory with symlinks so the game data and mods are only read,
+never copied:
+
+```sh
+mkdir -p /opt/bo1zm-wine-server/run /opt/bo1zm-wine-server/home/main \
+         /var/log/bo1zm-wine-server
+# copy the full 32-bit exe and the runtime DLLs into run/:
+#   BO1Zombies.exe Steam.dll steam_api.dll steamclient.dll tier0_s.dll
+#   vstdlib_s.dll binkw32.dll d3dx9_43.dll xinput1_3.dll msvcp140.dll vcruntime140.dll
+cd /opt/bo1zm-wine-server/run
+ln -sfn /root/bo1zm/pluto_t5_full_game/main main
+ln -sfn /root/bo1zm/pluto_t5_full_game/localization.txt localization.txt
+ln -sfn /root/bo1zm/mods mods
+chmod 0644 ./*.exe ./*.dll ./*.txt
+```
+
+Deployment paths on the verified host:
+
+- `/opt/bo1zm-wine-server/run` — `BO1Zombies.exe`, runtime DLLs, symlinks
+  `main` and `mods`, `localization.txt`.
+- `/opt/bo1zm-wine-server/prefix` — the `win32` Wine prefix.
+- `/opt/bo1zm-wine-server/home` — writable `fs_homepath`; engine logs land in
+  `home/main/console_mp.log`.
+- `/root/bo1zm/pluto_t5_full_game` — game data (`main/`, `zone/`,
+  `localization.txt`).
+- `/root/bo1zm/mods` — mods (the deployment loads `kbcoop,task8shots`).
+- `/var/log/bo1zm-wine-server/server.log` — stdout/stderr of the service.
+
+The engine is case-sensitive on Debian filesystems. If the game data has
+`zone/English` and `zone/Common`, add lowercase aliases in the game data's
+`zone/` directory:
+
+```sh
+ln -s English /root/bo1zm/pluto_t5_full_game/zone/english
+ln -s Common  /root/bo1zm/pluto_t5_full_game/zone/common
+```
+
+## Exact server command
+
+This is the command run by the service examples (the full exe, never the
+Linux ELF or `bo1zombies_dedicated.exe`):
+
+```sh
+/usr/bin/wine /opt/bo1zm-wine-server/run/BO1Zombies.exe \
+  +set bo1_zombies 1 \
+  +set dedicated 1 \
+  +set sv_hostname "BO1 Zombies Server" \
+  +set logfile 2 \
+  +set fs_basepath 'Z:\opt\bo1zm-wine-server\run' \
+  +set fs_homepath 'Z:\opt\bo1zm-wine-server\home' \
+  +set fs_cdpath 'Z:\root\bo1zm\pluto_t5_full_game' \
+  +set fs_mods kbcoop,task8shots \
+  +set net_ip 0.0.0.0 \
+  +set net_port 29000 \
+  +set sv_maxclients 10 \
+  +set com_maxclients 10 \
+  +set bo1_roundminplayers 1 \
+  +set bo1_master1 "master.bo1zm.one.pl" \
+  +set bo1_late_join_mode 1 \
+  +set g_inactivity 0 \
+  +set bo1_join_freeze_ms 120000 \
+  +devmap zombie_cod5_prototype
+```
+
+Environment for the command:
+
+```sh
+export WINEPREFIX=/opt/bo1zm-wine-server/prefix
+export WINEARCH=win32
+export LANG=C.UTF-8
+export WINEDEBUG=-all
+unset DISPLAY
+```
+
+Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
+`bo1_join_freeze_ms`) and `fs_mods` as `+set` arguments: the mod reads them
+while the map loads. Use the comma-separated `kbcoop,task8shots` form with no
+quotes around the whole `+set` clause (`docs/server/linux/README.md` has the
+same parsing caveat).
+
+## systemd unit
+
+Copy the baseline unit from `examples/wine/server/bo1zm-wine-server.service`
+to `/etc/systemd/system/bo1zm-wine-server.service`. It uses
+`StandardInput=null`, appends stdout and stderr to
+`/var/log/bo1zm-wine-server/server.log`, and restarts only on failure:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now bo1zm-wine-server.service
+systemctl status bo1zm-wine-server.service
+ss -lunp | grep 29000
+tail -40 /var/log/bo1zm-wine-server/server.log
+```
+
+A healthy windowless start logs:
+
+- `sys_gpu "Dedicated server (no renderer)"` (no Direct3D/X11 needed),
+- `Sys_ShowConsole: dedicated server has no usable console window; continuing without one (log only)`,
+- `bo1_windowtitle: "BO1Zombies Build ... Dedicated Server - 0.0.0.0:29000"`,
+- `Server: zombie_cod5_prototype`,
+- `fs_mods: hooks of mods/kbcoop` and `fs_mods: hooks of mods/task8shots`
+  with no `skipped` line,
+- `UNCONN ... 0.0.0.0:29000` in `ss`.
+
+While the dedicated server is windowless, `Sys_Print` mirrors every engine
+line to stdout, so `server.log` receives the same lines as the engine log
+(`home/main/console_mp.log` with `logfile 2`). The mirror stops for a
+dedicated server whose Task 68 console window exists, and always stays off for
+a headed client.
+
+## Console input: null, pipe, file, FIFO
+
+The windowless dedicated full exe reads console commands from stdin exactly
+like the Windows dedicated target (Task 69 / iteration 2). No new dvar or
+command-line flag is required.
+
+### `StandardInput=null` (baseline)
+
+`/dev/null` is reported by Wine as `FILE_TYPE_CHAR`. The reader treats it as a
+quiet no-op: no input, no polling loop and no reader thread, while the server
+keeps running frames. This is the production baseline unit.
+
+### Anonymous pipe and regular file
+
+Both work for one-shot command scripts:
+
+```sh
+printf 'status\n' | wine /opt/bo1zm-wine-server/run/BO1Zombies.exe [same +set arguments]
+wine /opt/bo1zm-wine-server/run/BO1Zombies.exe [same +set arguments] < commands.txt
+```
+
+For a pipe/FIFO, a small background reader thread owns the blocking `ReadFile`;
+the frame thread only pops complete lines from a bounded queue, so an idle
+video/named pipe or FIFO never stalls frames. A regular file (`FILE_TYPE_DISK`)
+is read directly to EOF on the frame thread (never blocks on a writer). Lines
+are bounded to 511 bytes, split on `\n`, with one trailing `\r` stripped
+(CRLF/LF), and a final line without a newline is executed at EOF. Commands
+read during a map load are preserved and run after the load finishes.
+
+### FIFO console (optional)
+
+The recommended pattern is a systemd socket unit with `ListenFIFO=`; copy
+`examples/wine/server/bo1zm-wine-server-console.socket` and
+`examples/wine/server/bo1zm-wine-server-console.service` to
+`/etc/systemd/system/`. The socket creates and owns
+`/opt/bo1zm-wine-server/home/server.in`; the service uses
+`StandardInput=socket` and the same full-exe command:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now bo1zm-wine-server-console.socket
+# after the server has loaded:
+printf 'status\n' > /opt/bo1zm-wine-server/home/server.in
+printf 'map_rotate\n' > /opt/bo1zm-wine-server/home/server.in
+printf 'quit\n' > /opt/bo1zm-wine-server/home/server.in
+```
+
+`status` logs the map and player table (`map: zombie_cod5_prototype`,
+`num score ping guid name ...`) and the server stays alive. `quit` runs the
+normal shutdown (`quitting...`, `==== ShutdownGame (1) ====`) and exits
+cleanly. After a zombie game over, `map_rotate` is latched until the restart:
+write `bo1_quickrestart` and then `map_rotate` to the FIFO to advance a
+rotation (`docs/task48-gameover-r-restart.md`).
+
+Writer-session caveat: each `printf ... > .../server.in` is a short-lived
+writer session (open, write, close). The reader retries a zero-byte
+end-of-writer read after a short sleep, so a later writer is still read.
+Using `ListenFIFO` is recommended because systemd keeps the FIFO open across
+these short-lived writers. If you instead use `StandardInput=file:<fifo>` with
+a FIFO created by `mkfifo`, opening the FIFO for reading can block service
+startup until the first writer opens it; the working pattern is to send one
+command right after `systemctl start`, for example
+`printf 'status\n' > /opt/bo1zm-wine-server/home/server.in`, or keep a holder
+writer open. Do not replace the FIFO with a regular file while the service is
+running: a regular file is read once to EOF and is not a command channel.

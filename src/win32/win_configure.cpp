@@ -27,7 +27,7 @@ int __cdecl Sys_SystemMemoryMB()
     {
         statusEx.dwLength = 64;
         MemStatEx(&statusEx);
-        if (statusEx.ullAvailVirtual < 0x8000000 && !Sys_IsHeadless()) // zombies: headless never prompts
+        if (statusEx.ullAvailVirtual < 0x8000000 && !Sys_IsHeadless() && !Sys_IsDedicatedRuntime()) // zombies: headless/dedicated never prompt
         {
             v5 = Win_LocalizeRef("WIN_LOW_MEMORY_TITLE");
             v3 = Win_LocalizeRef("WIN_LOW_MEMORY_BODY");
@@ -48,7 +48,7 @@ int __cdecl Sys_SystemMemoryMB()
     {
         status.dwLength = 32;
         GlobalMemoryStatus(&status);
-        if (status.dwAvailVirtual < 0x8000000 && !Sys_IsHeadless()) // zombies: headless never prompts
+        if (status.dwAvailVirtual < 0x8000000 && !Sys_IsHeadless() && !Sys_IsDedicatedRuntime()) // zombies: headless/dedicated never prompt
         {
             v6 = Win_LocalizeRef("WIN_LOW_MEMORY_TITLE");
             v4 = Win_LocalizeRef("WIN_LOW_MEMORY_BODY");
@@ -85,6 +85,16 @@ void __cdecl Sys_DetectVideoCard(int descLimit, char *description)
                     descLimit) )
     {
         __debugbreak();
+    }
+    // The full exe run as a dedicated server ('+set dedicated 1') has no renderer, so it must not create a D3D9 object:
+    // under Wine without an X11/Xvfb driver that call is the first thing on the dedicated path that needs the graphics
+    // stack. sys_gpu only feeds the client's auto-configure, so a literal is enough here. Runtime-scoped: a headed client
+    // (dedicated 0) still detects its card exactly as before.
+    if ( Sys_IsDedicatedRuntime() )
+    {
+        _snprintf(description, descLimit - 1, "Dedicated server (no renderer)");
+        description[descLimit - 1] = 0;
+        return;
     }
 #ifdef BO1_DEDICATED
     // Task 69: a dedicated server has no renderer and must not load d3d9.dll.

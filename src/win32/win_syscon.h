@@ -28,6 +28,8 @@ struct WinConData // sizeof=0x620
                                         // Sys_CreateConsole(HINSTANCE__ *)+3B6/w
 };
 
+extern WinConData s_wcd;
+
 LRESULT __stdcall InputLineWndProc(HWND__ *hWnd, UINT uMsg, HWND__ *wParam, LPARAM lParam);
 void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance);
 LRESULT __stdcall ConWndProc(HWND__ *hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
