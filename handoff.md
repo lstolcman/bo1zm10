@@ -2,6 +2,43 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-16, **Coordinator handoff: Tasks 81-83 queued from GitHub
+  issues #41, #42, #43; no code changed yet** - branch `main`, code base
+  `3c52c92` (`fix: minimize-fullscreen crash in R_AllocModelLighting`) plus
+  this handoff/spec commit. Working tree is
+  clean except untracked `bugs/` (owner play logs; never edit, stage or delete).
+  Existing binaries in `dist/game`, `build*` and WSL are not proven against this
+  HEAD; rebuild per `COMPILING.md` when a task changes engine code.
+  **Coordinator start:** use
+  `@queued-tasks-coordination headless do task81 task82 task83` when the owner
+  is away, or `headed` when present. Spawn one fresh `general` subagent per
+  task, strictly sequential: Task 81 -> Task 82 -> Task 83. Do not include
+  Task 77 or held Task 79 in this queue. The coordinator must not implement or
+  edit files.
+  Specs: `dev/tasks/task81-rcon-map-stale-gameover/task81-rcon-map-stale-gameover.md`,
+  `dev/tasks/task82-gameover-reconnect-empty/task82-gameover-reconnect-empty.md`,
+  `dev/tasks/task83-dedicated-port-bind/task83-dedicated-port-bind.md`.
+  GitHub issues: #41 `map: clients keep game-over scoreboard after RCON map
+  change` (Task 81, confirmed; branch `fix/gameover-map-state` created from
+  `main`), #42 `game over: reconnect/R restart state and empty-server reset`
+  (Task 82, same branch after Task 81; headed repro first; supersedes Task 48's
+  zero-player dedicated game-over rule), #43 `dedicated: fail hard when
+  net_port is already in use` (Task 83, separate branch
+  `fix/dedicated-port-bind` from `main`).
+  Validation gate (owner decision 2026-12-16): headed Windows clients only; no
+  LXC. Task 81 and Task 82: Windows stock `+set dedicated 1` and WSL Linux
+  dedicated, plus listen-host CREATE MATCH smoke. Task 81 covers RCON `map`
+  during game over, during normal play, while a client is loading, and repeated
+  rapid `map` commands. Task 82 covers headed 3-client `zombie_cod5_sumpf`
+  cases: A one reconnects while others stay; B all leave, wait over 2 s, next
+  join gets a fresh round 1; C all leave and one rejoins inside the 2 s grace,
+  game over stays and R works. Task 83 tests a second dedicated on the same
+  port on Windows `+set dedicated 1` and WSL dedicated; expect a fatal error
+  naming the port, non-zero exit, no `29001` fallback; keep the non-dedicated
+  free-port scan. No push. Each worker fills its task result, writes
+  `docs/task8N-*.md`, marks its README row DONE, and adds its result to the
+  top of this block.
+
 - Updated: 2026-12-08, **Task 79 stock-Windows scope GREEN; dedicated matrix and
   10p god dog cells HELD** - branch is now `main` (the old
   `69-70-dedicated-server` was renamed on 2026-12-08 22:14), HEAD `f9205cb`,
