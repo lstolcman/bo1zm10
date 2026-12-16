@@ -1,8 +1,10 @@
 # Task 79 - soak stability and missing AI animations across the server x map matrix
 
-Status: IN PROGRESS - 2026-12-07: **stock Windows only** on the four old-COD
-base maps until the window/barricade traverse loop and torso orientation are
-fixed; Windows dedicated, Linux dedicated and Phase 2 are paused.
+Status: DONE 2026-12-16 - the owner confirmed the task fixes are complete.
+
+Historical scope note (2026-12-07): **stock Windows only** on the four old-COD
+base maps until the window/barricade traverse loop and torso orientation were
+fixed; Windows dedicated, Linux dedicated and Phase 2 were paused.
 
 Runs after task 78.
 
