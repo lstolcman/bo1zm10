@@ -107,6 +107,21 @@ static unsigned int R_ModelLightingAllocationFailed()
     return 0;
 }
 
+// mod: a fullscreen -> minimized transition reports D3DERR_DEVICELOST; the backend thread then calls
+// R_ReleaseForShutdownOrReset(), which clears modelLightGlob.image, while frontend jobs queued for the
+// current frame can still reach R_AllocModelLighting on a worker. The old code read
+// modelLightGlob.image->pixels (GfxImage::pixels at +0x20) here and faulted on the null pointer.
+// Return the same "no handle" result as exhaustion so callers skip the entity until the atlas is recreated.
+static unsigned int s_modelLightingNoAtlas;
+static unsigned int R_ModelLightingNoAtlas()
+{
+    ++s_modelLightingNoAtlas;
+    if (s_modelLightingNoAtlas == 1 || (s_modelLightingNoAtlas & 1023) == 0)
+        Com_PrintWarning(8, "MODEL_LIGHTING_NO_ATLAS: skipped=%u (atlas released, e.g. a lost device)\n",
+            s_modelLightingNoAtlas);
+    return 0;
+}
+
 //GfxModelLightingPatch *__cdecl R_BackEndDataAllocAndClearModelLightingPatch(GfxBackEndData *frontEndDataOut)
 //{
 //    unsigned int patchIndex; // [esp+4h] [ebp-4h]
@@ -258,6 +273,14 @@ unsigned int __cdecl R_AllocModelLighting(
                 const void *userData,
                 GfxLightingInfo *lightingInfoOut)
 {
+    // mod: the renderer backend clears modelLightGlob.image on device loss/reset (minimizing a fullscreen
+    // window) while already-queued r_add_sceneent jobs can still reach here on a worker thread. Snapshot the
+    // atlas and bail out on a null pointer; the failure path is the same one exhaustion uses. The snapshot
+    // also keeps the worker from re-reading the global after the backend has cleared it.
+    GfxImage *atlas = modelLightGlob.image;
+    if ( !atlas )
+        return R_ModelLightingNoAtlas();
+
     unsigned int v7; // ecx
     DWORD v10; // eax
     unsigned int v11; // ecx
@@ -395,7 +418,7 @@ unsigned int __cdecl R_AllocModelLighting(
         cmd.useHeroLighting = useHeroLighting;
         cmd.primaryLightIndex1 = &lightingInfoOut->primaryLightIndex;
         cmd.primaryLightIndex2 = &modelLightGlob.lightingInfo[usedIndex].primaryLightIndex;
-        cmd.pixels = modelLightGlob.image->pixels;
+        cmd.pixels = atlas->pixels;
         Sys_AddWorkerCmdInternal(&r_model_lightingWorkerCmd, (unsigned __int8 *)&cmd, 0);
         return lightingHandle;
     }
