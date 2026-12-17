@@ -1,6 +1,6 @@
 # Task 85 - game-over scoreboard background shows underground/noclip-like camera view
 
-Status: TO BE STARTED 2026-12-17
+Status: DONE 2026-12-17
 
 Branch: `fix/gameover-camera` from `fix/gameover-map-state` (after Task 82;
 Task 82 branch is not merged into `main`; if Task 82 is merged first, branch
@@ -120,4 +120,49 @@ Test plan:
 
 ## Result / detailed summary
 
-To be filled by the Task 85 worker after validation.
+**DONE (2026-12-17).** Branch `fix/gameover-camera` from `fix/gameover-map-state`
+(`96a2d68`/`706480b`), merged with docs-only `main` (`ab11fcd`); full write-up
+`docs/task85-gameover-camera-background.md`. All validation used zombie maps only and
+full `BO1Zombies.exe +set dedicated 1` on native Windows stock and full Windows exe
+under Wine 10 on the Debian 13 LXC (`192.168.100.113`, 3.5 GB RAM, production UDP
+29000 untouched). Final Release exe `build-dist\Release\BO1Zombies.exe`,
+11,840,512 B, SHA-256 `FA41695B6B6597EC95AB8D2556B0AC3A54FF3935E8EFF855E8D36F04504AE06F`,
+banner `BO1 ab11fcd-dirty 2026-12-17T14:32:50Z Release Win32`; same hash verified on
+LXC `/opt/bo1zm-wine-server/task85/run/BO1Zombies.exe`.
+
+Root cause: retail natural zombie game over (GSC end screen) moves connected players
+onto authored game-over camera origins/angles and `CG_CalcViewValues` (`cg_view_mp.cpp`
+`pm_type == 5`) uses `ps->origin` directly as that camera. The Task 48/82
+`bo1_gameover_force` diagnostic and Task 82's rejoining-client intermission state leave
+a live/spawn **foot** origin in `ps->origin` (sumpf `z=-528.875`, prototype
+`z=1.125`, pre-spawn `0`), so the camera sat at floor height and the lower half showed
+the under-map/water plane. Fix: `src/game_sp/g_sp_level_exit.{h,cpp}` tracks forced
+eye-height mode and per-joiner scripted camera pose, sends reliable `V 1` (foot origin
+needs standing eye height) or `V 0` (use scripted pose); `ClientBegin` +
+`IntermissionClientEndFrame` sync reconnects onto a connected intermission client's
+scripted pose; `cg_servercmds_mp.{h,cpp}` handles `V` and resets it in the Task 81
+reset helper; `cg_view_mp.cpp` adds `ps->viewHeightCurrent` (fallback 60) only in
+zombie `V 1` mode, leaving scripted cameras unchanged. Task 82 latch/M0/M1/intermission
+reconnect/no-live-body/empty-reset/wait-for-R and Task 81 map reset are preserved.
+
+Before (baseline exe SHA-256 `35E3A1D...AA9F09`, banner `ab11fcd 2026-12-17T14:01:11Z`):
+3 headed clients on Windows stock and Wine LXC reproduced the under-floor/water-plane
+view for `/rcon bo1_gameover_force` connected + reconnected, and the under-floor spawn
+view on reconnected natural game over (`t85-before-win-force` 5 PASS/6 FAIL camera;
+`t85-before-win-natural2` 6/6; `t85-before-wine-force2` 5/6; `t85-before-wine-natural`
+6/6; screenshots under `%TEMP%\opencode\task85\`). After: Windows stock and Wine 10 LXC
+all PASS — `t85-final2-win-force` 11/11, `t85-final2-win-natural` 12/12,
+`t85-final-win-caseA/B/C` 15/15, 8/8, 14/14, `t85-final-win-rrestart` 9/9,
+`t85-final-win-rconmap` 7/7; Wine `t85-final-wine-force` 11/11,
+`t85-final-wine-natural` 12/12, `t85-final-wine-caseA/B/C` 15/15, 8/8, 14/14,
+`t85-final-wine-rrestart` 9/9, `t85-final-wine-rconmap` 7/7. Camera PASS lines record
+`mode=eye eyeHeight=60` (force connected/reconnected) or `mode=scripted eyeHeight=0`
+(natural connected, and reconnected synced to a connected scripted pose); screenshots
+`force-gameover-c1..3.png`, `force-reconnected-c1..3.png`, `natural-gameover-c1..3.png`,
+`natural-reconnected-c1..3.png` reviewed in Windows and Wine final runs. 0 server
+`bo1_quickrestart: the game is not over`, 0 server `Com_ERROR`, 0 `Bad rcon`, 0 asserts;
+client `Com_ERROR` only intentional `PLATFORM_DISCONNECTED_FROM_SERVER` on `/disconnect`.
+Limitations: natural validation on `zombie_cod5_prototype`, force on
+`zombie_cod5_sumpf`; listen-host smoke not re-run because owner rule restricts servers
+to dedicated mode (Task 81 dedicated RCON map regression ran on both servers). Evidence
+root `%TEMP%\opencode\task85\` (harness `85.ps1`).

@@ -38,6 +38,7 @@
 #include <game/turret.h>
 #include <client/cl_debugdata.h>
 #include <game_sp/g_sp_lookat.h>
+#include <game_sp/g_sp_level_exit.h>
 #include <game_sp/g_sp_ext.h>
 #include <game_sp/g_sp_player_state.h>
 #include <game_sp/g_sp_levelstart.h>
@@ -1841,6 +1842,9 @@ void __cdecl IntermissionClientEndFrame(gentity_s *ent)
     client->ps.eFlags &= ~0x40u;
     client->ps.viewmodelIndex = 0;
     ent->s.eType = ET_INVISIBLE;
+    // Task 85: keep a rejoining client on the scripted game-over camera pose chosen in ClientBegin
+    // even after the late-join spawn script places it at a normal spawn point.
+    G_SP_IntermissionCameraSync(ent->s.number, client->ps.origin, client->ps.viewangles);
 }
 
 bool __cdecl G_ClientCanSpectateTeam(gclient_s *client, team_t team)
