@@ -85,9 +85,11 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     if ( RegisterClassA(&WndClass) )
     {
         Rect.left = 0;
-        Rect.right = 620;
+        // Task 83 follow-up #3: the accepted bigger default console window is 621x525 outer (was 637x490):
+        // 604x485 passed through AdjustWindowRect with the +1 below yields 621x525 on screen.
+        Rect.right = 604;
         Rect.top = 0;
-        Rect.bottom = 450;
+        Rect.bottom = 485;
         AdjustWindowRect(&Rect, dwStyle, 0);
         DesktopWindow = GetDesktopWindow();
         hdc = GetDC(DesktopWindow);
@@ -166,6 +168,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
             Con_GetTextCopy(text, 0x4000);
             Conbuf_CleanText(text, target, 0x4000);
             SetWindowTextA(s_wcd.hwndBuffer, target);
+            // Task 83 follow-up #3: lay the edit controls out for the initial (bigger) client size instead of
+            // leaving them at the old fixed creation sizes until the first manual resize.
+            GetClientRect(s_wcd.hWnd, &Rect);
+            SendMessageA(s_wcd.hWnd, 0x0005u, 0, (LPARAM)(((Rect.bottom & 0xFFFF) << 16) | (Rect.right & 0xFFFF)));
         }
     }
     // Task 20: print a pending codlogo.bmp install-copy note (the localization note was printed by Com_Init)
