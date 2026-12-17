@@ -86,7 +86,7 @@
     "latejoin",
     "extraargs",
     // "game",
-    // "assets",
+    "assets"
   ];
 
   var MAPDIR = HERE + "\\maps";
@@ -164,6 +164,17 @@
       }
     }
     return p;
+  }
+
+  // The default assets folder (the original installed game data) can sit next to this HTA (the
+  // usual dist layout) or one folder up. On first run, or when no assets path is saved, the first
+  // of those that exists is used; if neither exists, the next-to-this-HTA path is kept so the
+  // missing-folder message names it.
+  function defaultAssets() {
+    if (FSO.FolderExists(HERE + "\\" + DEF_ASSETS)) return DEF_ASSETS;
+    var up = FSO.GetParentFolderName(HERE);
+    if (up && FSO.FolderExists(up + "\\" + DEF_ASSETS)) return up + "\\" + DEF_ASSETS;
+    return DEF_ASSETS;
   }
 
   function gameDir() { return absFolder(el("game").value, DEF_GAME); }
@@ -645,7 +656,7 @@
       if (settingsOutdated(st)) normalise = true;
     }
     el("game").value = loadFolder(st ? st.game : "", DEF_GAME, "Game folder");
-    el("assets").value = loadFolder(st ? st.assets : "", DEF_ASSETS, "Assets folder");
+    el("assets").value = loadFolder(st ? st.assets : "", defaultAssets(), "Assets folder");
     loadMaps();
     update();
     saveArmed = true; // from here on the current values are the user's and get written back

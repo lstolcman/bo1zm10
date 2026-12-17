@@ -62,7 +62,7 @@ The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<pictu
 
 #### Game and assets folders
 
-Both launchers have **Game folder** (where the program lives) and **Assets folder** (the original installed assets) boxes. The built-in defaults are `game` (`dist\game`) and `pluto_t5_full_game` (`dist\pluto_t5_full_game`) **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; the resolved absolute paths are what the boxes show (and what is saved when `game`/`assets` are in `SAVE_KEYS`). The game's own home path is not a box: it is `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launcher.
+Both launchers have **Game folder** (where the program lives) and **Assets folder** (the original installed assets) boxes. The built-in defaults are `game` (`dist\game`) and `pluto_t5_full_game` (`dist\pluto_t5_full_game`) **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; on first run (no saved assets path) `pluto_t5_full_game` is also looked for one folder up; the resolved absolute paths are what the boxes show (and what is saved in the `assets` key). The game's own home path is not a box: it is `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launcher.
 
 - **Browse…** opens the Windows folder dialog: the resizable variant, folders only, with the whole machine visible (Desktop, every drive, Libraries, Network) and a **Folder:** box at the bottom where a path can be typed or pasted. Cancelling leaves the box as it was.
 - A path can also be typed or pasted straight into a box. A path copied from Explorer's *Copy as path* keeps its quotes — they are stripped, a trailing `\` is dropped, and a relative path is read from the HTA's folder, so `..\build-dist\Release` still works.
@@ -71,7 +71,7 @@ Both launchers have **Game folder** (where the program lives) and **Assets folde
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-The launchers remember what you used: `launcher_client.json` and `launcher_game.json` live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` and `extraargs` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. For the join and run launchers the settings folder is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+The launchers remember what you used: `launcher_client.json` (shared by `Server Join via IP.hta` and `Run game.hta`) and `launcher_client_debug.json` (`Join server DEBUG.hta`) live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` and `extraargs` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. `Run game.hta` ignores the `hostip` and `port` keys in `launcher_client.json` and keeps them untouched, while `Server Join via IP.hta` keeps the `master` key of `Run game.hta`; the other launcher's keys are never read or rewritten. For the join and run launchers the settings folder is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
@@ -131,22 +131,22 @@ var SAVE_KEYS = [
   "minplayers",
   "latejoin",
   "extraargs",
-  // "game",
-  // "assets",
+  "assets",
+  // "game"
 ];
 ```
 
 - `SAVE_SETTINGS = false` — the JSON is neither read nor written; every start uses the built-in defaults, and the status line says saving is off. No folder is created.
-- `SAVE_KEYS` — one name per row. **A name that is commented out is neither stored nor loaded**, and it is not deleted: uncomment it to save that value again. `"game"` and `"assets"` are commented out in every launcher, so the folder boxes always start at their built-in defaults; their old entries are removed from the file on the next save. The keys differ per launcher:
+- `SAVE_KEYS` — one name per row. **A name that is commented out is neither stored nor loaded**, and it is not deleted: uncomment it to save that value again. `"assets"` is saved and read back in every launcher; `"game"` stays commented out, so the game folder box always starts at its built-in default. The keys differ per launcher:
 
-| Launcher | `SAVE_KEYS` names (the folder names are there, commented out) |
+| Launcher | `SAVE_KEYS` names |
 |---|---|
 | `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
-| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` |
-| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` (no `master`) |
-| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `win`, `quality`, `res`, `extraargs` |
-| `Run game.hta` | `pname`, `master`, `win`, `quality`, `res`, `extraargs` |
-| `Join server DEBUG.hta` | `hostip`, `port`, `players`, `quality`, `res`, `extraargs` |
+| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets` |
+| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets` (no `master`) |
+| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `assets`, `win`, `quality`, `res`, `extraargs` |
+| `Run game.hta` | `pname`, `master`, `assets`, `win`, `quality`, `res`, `extraargs` |
+| `Join server DEBUG.hta` | `hostip`, `port`, `assets`, `players`, `quality`, `res`, `extraargs` |
 
 A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutdated`/`applySettings` treat it as "not stored" rather than as an invalid value: the box or radio keeps its HTML default.
 

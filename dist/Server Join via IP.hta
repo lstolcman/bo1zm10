@@ -65,13 +65,16 @@
   // SAVE_SETTINGS = false: no launcher_client.json is read or written; every start uses the defaults.
   // SAVE_KEYS = which values are stored (and loaded back), one per row. A name that is commented out
   // (or removed) is neither saved nor loaded, so its control keeps the built-in default.
+  // FOREIGN_KEYS = keys of launcher_client.json that belong to Run game.hta; they are kept in the
+  // file untouched and never read here.
   var SAVE_SETTINGS = true;
+  var FOREIGN_KEYS = ["master"];
   var SAVE_KEYS = [
     "pname",
     "hostip",
     "port",
     // "game",
-    // "assets",
+    "assets",
     "win",
     "quality",
     "res",
@@ -154,6 +157,17 @@
       }
     }
     return p;
+  }
+
+  // The default assets folder (the original installed game data) can sit next to this HTA (the
+  // usual dist layout) or one folder up. On first run, or when no assets path is saved, the first
+  // of those that exists is used; if neither exists, the next-to-this-HTA path is kept so the
+  // missing-folder message names it.
+  function defaultAssets() {
+    if (FSO.FolderExists(HERE + "\\" + DEF_ASSETS)) return DEF_ASSETS;
+    var up = FSO.GetParentFolderName(HERE);
+    if (up && FSO.FolderExists(up + "\\" + DEF_ASSETS)) return up + "\\" + DEF_ASSETS;
+    return DEF_ASSETS;
   }
 
   function gameDir() { return absFolder(el("game").value, DEF_GAME); }
@@ -266,9 +280,10 @@
   }
 
   // --- settings: Documents\BO1Zombies\launcher_client.json -------------------------------------
-  // Polled twice a second: writing on every keystroke would hammer the disk, and a one-shot delay
-  // loses the last edit when the window is closed early. Only a real change is written. A missing or
-  // hand-broken file is ignored, so the defaults above always apply and nothing can stop the launcher.
+  // Shared with Run game.hta. Polled twice a second: writing on every keystroke would hammer the
+  // disk, and a one-shot delay loses the last edit when the window is closed early. Only a real
+  // change is written. A missing or hand-broken file is ignored, so the defaults above always apply
+  // and nothing can stop the launcher.
   var SETTINGS_FILE = "launcher_client.json";
   var saveArmed = false;
   var lastSaved = ""; // last text written, so the poll skips unchanged values
@@ -278,6 +293,15 @@
   function savedKey(k) {
     for (var i = 0; i < SAVE_KEYS.length; i++) if (SAVE_KEYS[i] === k) return true;
     return false;
+  }
+
+  function foreignKey(k) {
+    for (var i = 0; i < FOREIGN_KEYS.length; i++) if (FOREIGN_KEYS[i] === k) return true;
+    return false;
+  }
+
+  function parseJson(text) {
+    return (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
   }
 
   // Only the listed values, so a key removed from SAVE_KEYS is neither written nor applied.
@@ -321,12 +345,12 @@
     if (!path || !FSO.FileExists(path)) return null;
     try {
       var text = readUtf8(path).replace(/^\uFEFF/, "");
-      var raw = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
+      var raw = parseJson(text);
       if (!raw || typeof raw !== "object") return null;
       var o = {}, dropped = false;
       for (var k in raw) {
         if (savedKey(k)) o[k] = raw[k];
-        else dropped = true;
+        else if (!foreignKey(k)) dropped = true;
       }
       settingsStale = dropped; // a key switched off in SAVE_KEYS: rewrite the file without it
       return o;
@@ -379,8 +403,20 @@
     var path = settingsPath();
     if (!path) return;
     lastSaved = text; // set first: a path that always fails is not retried on every poll
+    var out = text;
     try {
-      writeTextFile(path, text);
+      // Keep the keys owned by Run game.hta from the current file.
+      if (FSO.FileExists(path)) {
+        var cur = parseJson(readUtf8(path).replace(/^\uFEFF/, ""));
+        if (cur && typeof cur === "object") {
+          var own = parseJson(text);
+          for (var k in cur) if (foreignKey(k) && !(k in own)) own[k] = cur[k];
+          out = toJson(own);
+        }
+      }
+    } catch (e) { }
+    try {
+      writeTextFile(path, out);
     } catch (e) {
       // a failed write must not break the launcher, but it must not be silent either
       try { say("Settings could not be saved:\r\n" + path + "\r\n" + e.message, true); } catch (e2) { }
@@ -519,7 +555,7 @@
     }
     if (!haveName) el("pname").value = systemUserName();
     el("game").value = loadFolder(st ? st.game : "", DEF_GAME, "Game folder");
-    el("assets").value = loadFolder(st ? st.assets : "", DEF_ASSETS, "Assets folder");
+    el("assets").value = loadFolder(st ? st.assets : "", defaultAssets(), "Assets folder");
     update();
     saveArmed = true; // from here on the current values are the user's and get written back
     lastSaved = toJson(saveObject(collectSettings())); // opening and closing without a change writes nothing
