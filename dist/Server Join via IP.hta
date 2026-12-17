@@ -29,6 +29,10 @@
   button { display: block; width: 100%; margin: 2px 0 10px 0; padding: 9px 0; font-family: Segoe UI, Tahoma, sans-serif; font-size: 15px; font-weight: 600; color: #fff; background: #2f6f45; border: 1px solid #4c9a68; border-radius: 6px; cursor: pointer; }
   button:hover { background: #38804f; }
   .summary { color: #9aa4ad; font-size: 11.5px; margin: 0 0 9px 0; }
+  table.cols { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  table.cols td { width: 50%; vertical-align: top; padding: 0; }
+  table.cols td.colA { padding-right: 7px; }
+  table.cols td.colB { padding-left: 7px; }
   #preview { margin-bottom: 8px; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
@@ -111,7 +115,28 @@
     if (w > screen.availWidth - 40) w = screen.availWidth - 40;
     window.resizeTo(w, h);
     try {
-      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2.5);
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
+      window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
+    } catch (e) { }
+  }
+
+  // Shrink the height to the rendered page after init() has filled in the status and preview, so no
+  // blank band is left at the bottom. The window frame (title bar and borders) is the difference
+  // between the outer window and the page viewport; both are device pixels like SCALE.
+  function fitHeight() {
+    applyScale();
+    var w = Math.round(BASE_W * SCALE), h;
+    if (w > screen.availWidth - 40) w = screen.availWidth - 40;
+    try {
+      var frame = window.outerHeight - document.documentElement.clientHeight;
+      if (!(frame >= 0)) frame = 0;
+      h = Math.ceil((document.body.scrollHeight + 1) * SCALE) + frame; // +1 px rounding slack
+    } catch (e) { return; }
+    if (h > screen.availHeight - 40) h = screen.availHeight - 40;
+    if (h < 1) return;
+    window.resizeTo(w, h);
+    try {
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
       window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
     } catch (e) { }
   }
@@ -583,6 +608,7 @@
     else say("Ready. Set the host address, then press Join.");
     el("status").innerText += settingsHint();
     if (pathNotes.length) el("status").innerText += "\r\n" + pathNotes.join("\r\n");
+    setTimeout(fitHeight, 0); // after the status and preview are filled in
   }
 </script>
 </head>
@@ -591,40 +617,45 @@
   <h1>Black Ops Zombies - Server Join via IP</h1>
   <div class="sub">Join a host or dedicated server over the LAN or the Internet by IP.</div>
 
-  <fieldset>
-    <legend>Join target</legend>
-    <label class="field" for="pname">Player name</label>
-    <input type="text" id="pname" value="Player" onkeyup="update()" onchange="update()">
-    <label class="field" for="hostip">Host IP or name</label>
-    <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()" onchange="update()">
-    <label class="field" for="port">Port</label>
-    <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()" onchange="update()">
-    <div class="note">127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
-  </fieldset>
+  <table class="cols"><tr>
+    <td class="colA">
+      <fieldset>
+        <legend>Join target</legend>
+        <label class="field" for="pname">Player name</label>
+        <input type="text" id="pname" value="Player" onkeyup="update()" onchange="update()">
+        <label class="field" for="hostip">Host IP or name</label>
+        <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()" onchange="update()">
+        <label class="field" for="port">Port</label>
+        <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()" onchange="update()">
+        <div class="note">127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
+      </fieldset>
+    </td>
+    <td class="colB">
+      <fieldset>
+        <legend>Window</legend>
+        <label class="opt"><input type="radio" name="win" value="windowed" onclick="update()"> Windowed</label>
+        <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Not windowed (fullscreen)</label>
+      </fieldset>
 
-  <fieldset>
-    <legend>Window</legend>
-    <label class="opt"><input type="radio" name="win" value="windowed" onclick="update()"> Windowed</label>
-    <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Not windowed (fullscreen)</label>
-  </fieldset>
+      <fieldset>
+        <legend>Quality</legend>
+        <label class="opt"><input type="radio" name="quality" value="low" onclick="update()"> Low - the verified minimal set</label>
+        <label class="opt"><input type="radio" name="quality" value="medium" checked onclick="update()"> Medium</label>
+        <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
+        <div class="note">Medium is the default until you pick a quality; after that the saved choice is used.</div>
+      </fieldset>
 
-  <fieldset>
-    <legend>Quality</legend>
-    <label class="opt"><input type="radio" name="quality" value="low" onclick="update()"> Low - the verified minimal set</label>
-    <label class="opt"><input type="radio" name="quality" value="medium" checked onclick="update()"> Medium</label>
-    <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
-    <div class="note">Medium is the default until you pick a quality; after that the saved choice is used.</div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Resolution</legend>
-    <label class="opt"><input type="radio" name="res" value="640x480" onclick="update()"> 640 x 480</label>
-    <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
-    <label class="opt"><input type="radio" name="res" value="1024x768" onclick="update()"> 1024 x 768</label>
-    <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
-    <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
-    <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
-  </fieldset>
+      <fieldset>
+        <legend>Resolution</legend>
+        <label class="opt"><input type="radio" name="res" value="640x480" onclick="update()"> 640 x 480</label>
+        <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
+        <label class="opt"><input type="radio" name="res" value="1024x768" onclick="update()"> 1024 x 768</label>
+        <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
+        <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
+        <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
+      </fieldset>
+    </td>
+  </tr></table>
 
   <fieldset>
     <legend>Game and assets folders</legend>

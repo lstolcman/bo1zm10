@@ -127,7 +127,28 @@
     if (w > screen.availWidth - 40) w = screen.availWidth - 40;
     window.resizeTo(w, h);
     try {
-      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2.5);
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
+      window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
+    } catch (e) { }
+  }
+
+  // Shrink the height to the rendered page after init() has filled in the map grid, status and
+  // preview, so no blank band is left at the bottom. The window frame (title bar and borders) is the
+  // difference between the outer window and the page viewport; both are device pixels like SCALE.
+  function fitHeight() {
+    applyScale();
+    var w = Math.round(BASE_W * SCALE), h;
+    if (w > screen.availWidth - 40) w = screen.availWidth - 40;
+    try {
+      var frame = window.outerHeight - document.documentElement.clientHeight;
+      if (!(frame >= 0)) frame = 0;
+      h = Math.ceil((document.body.scrollHeight + 1) * SCALE) + frame; // +1 px rounding slack
+    } catch (e) { return; }
+    if (h > screen.availHeight - 40) h = screen.availHeight - 40;
+    if (h < 1) return;
+    window.resizeTo(w, h);
+    try {
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
       window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
     } catch (e) { }
   }
@@ -780,6 +801,7 @@
     if (normalise) saveSettings(); // an outdated file is rewritten in the current form
     if (pathNotes.length) el("status").innerText += "\r\n" + pathNotes.join("\r\n");
     el("status").innerText += settingsHint();
+    setTimeout(fitHeight, 0); // after the map grid, status and preview are filled in
   }
 </script>
 </head>

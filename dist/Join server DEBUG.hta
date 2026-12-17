@@ -29,6 +29,10 @@
   button { display: block; width: 100%; margin: 2px 0 10px 0; padding: 9px 0; font-family: Segoe UI, Tahoma, sans-serif; font-size: 15px; font-weight: 600; color: #fff; background: #2f6f45; border: 1px solid #4c9a68; border-radius: 6px; cursor: pointer; }
   button:hover { background: #38804f; }
   .summary { color: #9aa4ad; font-size: 11.5px; margin: 0 0 9px 0; }
+  table.cols { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  table.cols td { width: 50%; vertical-align: top; padding: 0; }
+  table.cols td.colA { padding-right: 7px; }
+  table.cols td.colB { padding-left: 7px; }
   #preview { margin-bottom: 8px; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
@@ -115,7 +119,28 @@
     if (w > screen.availWidth - 40) w = screen.availWidth - 40;
     window.resizeTo(w, h);
     try {
-      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2.5);
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
+      window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
+    } catch (e) { }
+  }
+
+  // Shrink the height to the rendered page after init() has filled in the status and preview, so no
+  // blank band is left at the bottom. The window frame (title bar and borders) is the difference
+  // between the outer window and the page viewport; both are device pixels like SCALE.
+  function fitHeight() {
+    applyScale();
+    var w = Math.round(BASE_W * SCALE), h;
+    if (w > screen.availWidth - 40) w = screen.availWidth - 40;
+    try {
+      var frame = window.outerHeight - document.documentElement.clientHeight;
+      if (!(frame >= 0)) frame = 0;
+      h = Math.ceil((document.body.scrollHeight + 1) * SCALE) + frame; // +1 px rounding slack
+    } catch (e) { return; }
+    if (h > screen.availHeight - 40) h = screen.availHeight - 40;
+    if (h < 1) return;
+    window.resizeTo(w, h);
+    try {
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
       window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
     } catch (e) { }
   }
@@ -583,6 +608,7 @@
     else say("Ready. Pick the client count, then press Start. The game window title is the build string, so the windows are told apart by position (see the status after a start).");
     el("status").innerText += settingsHint();
     if (pathNotes.length) el("status").innerText += "\r\n" + pathNotes.join("\r\n");
+    setTimeout(fitHeight, 0); // after the status and preview are filled in
   }
 </script>
 </head>
@@ -591,45 +617,50 @@
   <h1>Black Ops Zombies - Join server DEBUG</h1>
   <div class="sub">Starts 1 to 10 windowed clients on this PC in the dev grid (5 per row, 25 px gap), named Player 1 .. Player N.</div>
 
-  <fieldset>
-    <legend>Join target</legend>
-    <label class="field" for="hostip">Host IP or name</label>
-    <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()" onchange="update()">
-    <label class="field" for="port">Port</label>
-    <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()" onchange="update()">
-    <div class="note">127.0.0.1 joins a server on this PC; for another machine use the host's LAN address (the dev scripts use 192.168.1.21).</div>
-  </fieldset>
+  <table class="cols"><tr>
+    <td class="colA">
+      <fieldset>
+        <legend>Join target</legend>
+        <label class="field" for="hostip">Host IP or name</label>
+        <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()" onchange="update()">
+        <label class="field" for="port">Port</label>
+        <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()" onchange="update()">
+        <div class="note">127.0.0.1 joins a server on this PC; for another machine use the host's LAN address (the dev scripts use 192.168.1.21).</div>
+      </fieldset>
 
-  <fieldset>
-    <legend>Clients to start</legend>
-    <div class="counts">
-      <label class="cnt" title="1 client"><input type="radio" name="players" value="1" checked onclick="update()"> 1</label>
-      <label class="cnt" title="2 clients"><input type="radio" name="players" value="2" onclick="update()"> 2</label>
-      <label class="cnt" title="3 clients"><input type="radio" name="players" value="3" onclick="update()"> 3</label>
-      <label class="cnt" title="4 clients"><input type="radio" name="players" value="4" onclick="update()"> 4</label>
-      <label class="cnt" title="5 clients"><input type="radio" name="players" value="5" onclick="update()"> 5</label>
-      <label class="cnt" title="6 clients"><input type="radio" name="players" value="6" onclick="update()"> 6</label>
-      <label class="cnt" title="7 clients"><input type="radio" name="players" value="7" onclick="update()"> 7</label>
-      <label class="cnt" title="8 clients"><input type="radio" name="players" value="8" onclick="update()"> 8</label>
-      <label class="cnt" title="9 clients"><input type="radio" name="players" value="9" onclick="update()"> 9</label>
-      <label class="cnt" title="10 clients"><input type="radio" name="players" value="10" onclick="update()"> 10</label>
-    </div>
-    <div class="note">The number is the player name (Player 1 .. Player 10), positions: 5 per row, each window 640x480 or 800x600 plus a 25 px gap.</div>
-  </fieldset>
+      <fieldset>
+        <legend>Clients to start</legend>
+        <div class="counts">
+          <label class="cnt" title="1 client"><input type="radio" name="players" value="1" checked onclick="update()"> 1</label>
+          <label class="cnt" title="2 clients"><input type="radio" name="players" value="2" onclick="update()"> 2</label>
+          <label class="cnt" title="3 clients"><input type="radio" name="players" value="3" onclick="update()"> 3</label>
+          <label class="cnt" title="4 clients"><input type="radio" name="players" value="4" onclick="update()"> 4</label>
+          <label class="cnt" title="5 clients"><input type="radio" name="players" value="5" onclick="update()"> 5</label>
+          <label class="cnt" title="6 clients"><input type="radio" name="players" value="6" onclick="update()"> 6</label>
+          <label class="cnt" title="7 clients"><input type="radio" name="players" value="7" onclick="update()"> 7</label>
+          <label class="cnt" title="8 clients"><input type="radio" name="players" value="8" onclick="update()"> 8</label>
+          <label class="cnt" title="9 clients"><input type="radio" name="players" value="9" onclick="update()"> 9</label>
+          <label class="cnt" title="10 clients"><input type="radio" name="players" value="10" onclick="update()"> 10</label>
+        </div>
+        <div class="note">The number is the player name (Player 1 .. Player 10), positions: 5 per row, each window 640x480 or 800x600 plus a 25 px gap.</div>
+      </fieldset>
+    </td>
+    <td class="colB">
+      <fieldset>
+        <legend>Quality</legend>
+        <label class="opt"><input type="radio" name="quality" value="ultralow" checked onclick="update()"> Ultra low - the minimal set</label>
+        <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
+        <div class="note">Ultra low is the lowest set this build has (picmip 3, 30 fps cap, effects and shadows off); ten clients on one PC need it.</div>
+      </fieldset>
 
-  <fieldset>
-    <legend>Quality</legend>
-    <label class="opt"><input type="radio" name="quality" value="ultralow" checked onclick="update()"> Ultra low - the minimal set</label>
-    <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
-    <div class="note">Ultra low is the lowest set this build has (picmip 3, 30 fps cap, effects and shadows off); ten clients on one PC need it.</div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Resolution</legend>
-    <label class="opt"><input type="radio" name="res" value="640x480" checked onclick="update()"> 640 x 480</label>
-    <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
-    <div class="note">Windowed only: the grid needs movable windows, so there is no fullscreen choice.</div>
-  </fieldset>
+      <fieldset>
+        <legend>Resolution</legend>
+        <label class="opt"><input type="radio" name="res" value="640x480" checked onclick="update()"> 640 x 480</label>
+        <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
+        <div class="note">Windowed only: the grid needs movable windows, so there is no fullscreen choice.</div>
+      </fieldset>
+    </td>
+  </tr></table>
 
   <fieldset>
     <legend>Game and assets folders</legend>
