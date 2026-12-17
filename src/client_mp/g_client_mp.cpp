@@ -521,6 +521,10 @@ void __cdecl ClientBegin(unsigned int clientNum)
     // instead of pm_type 5), and SP_QuickRestart on the server restarts for everyone.
     if ( G_SP_IsGameOver() )
     {
+        // Task 82: a client that enters or rejoins while the zombie game is over is part of the
+        // intermission, not a live spawned player: IntermissionClientEndFrame then makes the
+        // entity invisible with no viewmodel, matching the clients that stayed connected.
+        client->sess.sessionState = SESS_STATE_INTERMISSION;
         G_SP_SendGameOverToClient(clientNum);
         Com_Printf(15, "bo1_gameover: sent flag to joining client %d\n", clientNum);
     }
