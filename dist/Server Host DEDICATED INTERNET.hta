@@ -46,9 +46,10 @@
   #preview { margin-bottom: 8px; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
-  /* the side panel is 330 px wide: full-width boxes, both Browse buttons on one row */
-  .pathBtns { margin-top: 8px; }
-  .pathBtns button { margin: 0 6px 0 0; }
+  /* one folder per row: the box takes the width, the Browse button keeps its own */
+  table.paths { border-collapse: collapse; width: 100%; }
+  table.paths td { padding: 0; vertical-align: middle; }
+  table.paths td.btn { width: 1%; padding-left: 6px; white-space: nowrap; }
   button.mini { display: inline-block; padding: 5px 9px; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px; font-weight: 600; color: #dbe6ef; background: #2a333c; border: 1px solid #3f4b57; border-radius: 4px; cursor: pointer; }
   button.mini:hover { background: #34404b; }
 </style>
@@ -825,13 +826,15 @@
         <fieldset>
           <legend>Game and assets folders</legend>
           <label class="field" for="game">Game folder (where the program lives)</label>
-          <input type="text" id="game" onkeyup="update()" onchange="update()">
+          <table class="paths"><tr>
+            <td><input type="text" id="game" onkeyup="update()" onchange="update()"></td>
+            <td class="btn"><button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse...</button></td>
+          </tr></table>
           <label class="field" for="assets">Assets folder (the original installed assets)</label>
-          <input type="text" id="assets" onkeyup="update()" onchange="update()">
-          <div class="pathBtns">
-            <button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse game...</button>
-            <button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse assets...</button>
-          </div>
+          <table class="paths"><tr>
+            <td><input type="text" id="assets" onkeyup="update()" onchange="update()"></td>
+            <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
+          </tr></table>
           <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
           <input type="text" id="extraargs" onkeyup="update()" onchange="update()">
           <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs, saves and launcher settings in Documents\BO1ZombiesServer. Anything in Additional command line arguments is added after the generated +set values and before +devmap, so the map command stays last.</div>
