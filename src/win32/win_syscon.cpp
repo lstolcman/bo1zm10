@@ -256,9 +256,10 @@ LRESULT __stdcall ConWndProc(HWND__ *hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         case WM_CLOSE:
             if (IsDedicatedServer())
             {
-                // Task 68: hide the window at once so the X feels instant; the queued quit still runs the
-                // normal shutdown on the main thread.
-                ShowWindow(s_wcd.hWnd, SW_HIDE);
+                // Queue the normal shutdown: the main thread runs "quit" on its next Cbuf_Execute (right
+                // after an in-progress map load), and Com_Quit_f -> Sys_DestroyConsole closes the window.
+                // Keep the window visible until then: hiding it here while a load was still running left
+                // a stale hidden server process when the queued quit was dropped during the load.
                 cmdString = (char *)Com_AllocEvent(5);
                 strcpy(cmdString, "quit");
                 Sys_QueEvent(0, SE_CONSOLE, 0, 0, strlen(cmdString) + 1, cmdString);
