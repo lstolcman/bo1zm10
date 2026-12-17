@@ -542,7 +542,7 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
-    CG_BO1SetGameOver(localClientNum, false); // Task 48: a restart leaves the game-over screen
+    CG_BO1ResetGameOverState(localClientNum); // Task 48/81: a restart leaves the game-over screen and all game-over UI state
     CG_ClearGenericFilter(cgameGlob);
     destroy_client_gjkcc_info(localClientNum);
     if ( cg_showmiss->current.integer )
@@ -800,17 +800,27 @@ void __cdecl CG_MenuShowNotify(int localClientNum, int menuToShow)
 // not the player state, decides whether the intermission scoreboard is drawn.
 static bool s_bo1GameOver[MAX_LOCAL_CLIENTS];
 
+// Task 81: one reset point for every piece of client-side zombie game-over UI state. The level
+// flag, the hint's first-frame latch and the cached end-screen captions live in two files; a full
+// map load (RCON `map`), a same-map cgame restart and a disconnect/reconnect previously kept them
+// alive into the new level. Task 82 can extend this helper with any further game-over client state.
+void CG_BO1ResetGameOverState(int localClientNum)
+{
+    s_bo1GameOver[localClientNum] = false;
+    CG_SP_ResetGameOverHint(localClientNum);
+}
+
 void CG_BO1SetGameOver(int localClientNum, bool on)
 {
-    s_bo1GameOver[localClientNum] = on;
-    if ( on )
+    if ( !on )
     {
-        // From frame 0 of a flagged intermission the scoreboard must fade in like SP's own.
-        cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-        cgameGlob->scoreFadeTime = cgameGlob->physicsTime;
+        CG_BO1ResetGameOverState(localClientNum);
+        return;
     }
-    else
-        CG_SP_ResetGameOverHint(localClientNum);
+    s_bo1GameOver[localClientNum] = true;
+    // From frame 0 of a flagged intermission the scoreboard must fade in like SP's own.
+    cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    cgameGlob->scoreFadeTime = cgameGlob->physicsTime;
 }
 
 bool CG_BO1IsGameOver(int localClientNum)

@@ -524,6 +524,15 @@ void __cdecl ClientBegin(unsigned int clientNum)
         G_SP_SendGameOverToClient(clientNum);
         Com_Printf(15, "bo1_gameover: sent flag to joining client %d\n", clientNum);
     }
+    else if ( G_SP_IsSPLevel() )
+    {
+        // Task 81: every level start clears the server latch in G_SP_ResetLevelExit. Tell each client
+        // that enters the new world that game over is off, so a client reloaded by RCON `map` (or a
+        // listen-host map change) drops any game-over UI from the previous level. A joiner while the
+        // server really is in game over still gets the "M 1" branch above.
+        SV_GameSendServerCommand(clientNum, SV_CMD_RELIABLE, "M 0");
+        Com_Printf(15, "bo1_gameover: sent clear flag to client %d\n", clientNum);
+    }
     CalculateRanks();
     G_SP_HeadlessClientBegin(clientNum);
     Scr_Notify(&g_entities[clientNum], scr_const.begin, 0);

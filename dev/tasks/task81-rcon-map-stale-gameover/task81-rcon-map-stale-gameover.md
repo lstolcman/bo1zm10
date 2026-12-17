@@ -120,4 +120,37 @@ Confirmed code path:
 
 ## Result / detailed summary
 
-To be filled by the Task 81 worker after validation.
+**DONE (2026-12-17), branch `fix/gameover-map-state` (not pushed).** Full write-up:
+`docs/task81-rcon-map-stale-gameover.md`.
+
+- **Root cause:** full map load (`SV_Map_f` -> `SV_SpawnServer`) clears server game-over in
+  `G_SP_ResetLevelExit` without telling clients; client `s_bo1GameOver`, the hint latch and cached
+  captions are statics not reset by `CG_Init`/`CL_RestartCGame`/disconnect/reconnect.
+- **Fix:** shared `CG_BO1ResetGameOverState` (`s_bo1GameOver` + `CG_SP_ResetGameOverHint`, which
+  resets hint/captions) called from `CG_Init`, `CG_MapRestart`/`CG_BO1SetGameOver(false)`,
+  `CL_RestartCGame`, `CL_Disconnect` and `CL_SetupForNewServerMap`; `ClientBegin` sends reliable
+  `M 0` when entering a fresh SP/zombie level and keeps `M 1` for joiners during real game over.
+  No wait-for-R/map_rotate policy, `missionfailed` or Task 48/82 latch changes.
+- **Build / validation:** Release `build-dist\Release\BO1Zombies.exe` rebuilt (`743bda4-dirty`,
+  SHA-256 `88328A584FC205715D18163BB0AC356AD66C46F76B3386FEDFF27BDE0B5A2954`); headed Windows
+  clients only, zombie maps only. Final runs, all PASS: `win-case1-final` 15/15,
+  `wine-case1-final` 15/15, `win-case2-final` 10/10, `wine-case2-final` 10/10,
+  `win-case3-final` 7/7, `wine-case3-final` 7/7, `win-listen-final` 11/11 (CREATE MATCH
+  host+2 joiners), `win-extra-final2` 18/18 and `wine-extra-final` 18/18 (`map_restart` from game
+  over, explicit RCON `map zombie_cod5_factory`, `map_rotate` with zombie-only queue
+  `map zombie_cod5_asylum map zombie_cod5_sumpf`; next map `zombie_cod5_asylum`). Windows native
+  stock `BO1Zombies.exe +set dedicated 1` and full Windows exe under Wine 10 on Debian 13 LXC
+  (`192.168.100.113`); no native ELF/dedicated target used. Every final server log has 0
+  `bo1_quickrestart: the game is not over` and 0 `Com_ERROR`.
+- **Evidence:** `%TEMP%\opencode\task81\<run-tag>\` (`harness.log`, `PASS-FAIL.txt`, RCON
+  responses, client logs, PNGs), harness `%TEMP%\opencode\task81\t81.ps1`.
+- **Unrelated crash note:** `crashdumps\20261217-102023-743bda4-dirty-client` was client 2 in the
+  first Win extra attempt, asserting `db_assetnames.cpp(691)` `Name "(null)" not found for asset
+  type material` then `0xC0000005` at `0x006D694F` in `DB_LinkXAssetEntry` on `DB_Thread` while
+  loading the asylum fastfile before cgame init; extracted to
+  `%TEMP%\opencode\task81\crash-20261217-102023\`. Repeat Win and Wine extra runs loaded asylum
+  cleanly on all 3 clients; classified pre-existing intermittent DB fastfile worker crash, recorded
+  as a follow-up, no Task 81 code touched.
+- **Limitations:** same-process disconnect/reconnect reset and `CL_RestartCGame` are wired but not
+  separately headed-tested here (Task 82 owns headed reconnect A/B/C on this branch); `map_rotate`
+  remains suppressed in game over by Task 48 policy; listen smoke was Windows local.
