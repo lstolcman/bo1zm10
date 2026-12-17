@@ -191,6 +191,131 @@
   row DONE. **Next Task 84** (ADS focus blur) is queued on `main` per README
   `82ba252`; do not merge/push `fix/dedicated-port-bind` unless asked.
 
+- Updated: 2026-12-17, **Task 85 DONE on branch `fix/gameover-camera` (not pushed) - Task 86 is queued next; Tasks 83/84 are done on their own branches** - branch created from `fix/gameover-map-state` (Task 81 `16caa2f`/`913cafd`, Task 82 `96a2d68`/`706480b`) and merged with docs-only `main` `c664142` (merge `ab11fcd`); code commit subject `task85: fix zombie game-over intermission camera origin and reconnect view`. Working tree clean except untracked `bugs/` (owner play logs; never edit, stage or delete). Release build `build-dist\Release\BO1Zombies.exe`, 11,840,512 B, SHA-256 `FA41695B6B6597EC95AB8D2556B0AC3A54FF3935E8EFF855E8D36F04504AE06F`, banner `BO1 ab11fcd-dirty 2026-12-17T14:32:50Z Release Win32`; same hash verified on LXC `/opt/bo1zm-wine-server/task85/run/BO1Zombies.exe` (build logs `%TEMP%\opencode\task85\build-baseline.log`, `build-fix.log`, `build-fix2.log`).
+  Camera fix: natural zombie game over GSC end screen moves connected players to authored camera origins/angles and `CG_CalcViewValues` (`pm_type == 5`) uses `ps->origin` directly as that camera; `bo1_gameover_force` and Task 82 spawn-script reconnects left foot/spawn origins (sumpf z=-528.875, prototype 1.125, pre-spawn 0) so the camera sat on the floor and the lower half showed the under-map/water plane. `src/game_sp/g_sp_level_exit.{h,cpp}` now tracks forced eye-height camera mode and per-joiner scripted camera pose, sends reliable `V 1` (eye mode) / `V 0` (scripted pose); `ClientBegin` + `IntermissionClientEndFrame` sync reconnects onto a connected intermission client scripted pose (or eye fallback); `cg_servercmds_mp.{h,cpp}` handles `V` and resets it in Task 81 `CG_BO1ResetGameOverState`; `cg_view_mp.cpp` adds `ps->viewHeightCurrent` (fallback 60) only in zombie `V 1` mode and leaves scripted natural end-screen cameras unchanged. `client_mp/g_client_mp.cpp` + `game_mp/g_active_mp.cpp` call the new helpers. Task 82 latch/M0/M1/intermission reconnect/no-live-body/empty-reset/wait-for-R and Task 81 reset unchanged.
+  Validation: zombie maps only, 3 headed Windows 640x480 clients, full `BO1Zombies.exe +set dedicated 1` native Windows stock and under Wine 10 on Debian 13 LXC (production UDP 29000 untouched; task85 Wine servers stopped; all task85 run dirs inert). Before baseline exe SHA-256 `35E3A1D916C5960BD193EBD9A8DE3AFD7C93FD9838299E18C629CE19F0AA9F09` reproduced under-floor force view connected/reconnected on Windows and Wine (`t85-before-win-force`, `t85-before-wine-force2`) and natural reconnected under-floor spawn view (`t85-before-win-natural2`, `t85-before-wine-natural`); natural connected clients already used the scripted GSC pose. After final exe all PASS: Windows `t85-final2-win-force` 11/11, `t85-final2-win-natural` 12/12, `t85-final-win-caseA` 15/15, `caseB` 8/8, `caseC` 14/14, `rrestart` 9/9, `rconmap` 7/7; Wine `t85-final-wine-force` 11/11, `natural` 12/12, `caseA` 15/15, `caseB` 8/8, `caseC` 14/14, `rrestart` 9/9, `rconmap` 7/7. Camera lines: force connected/reconnected `mode=eye eyeHeight=60` vieworg eye-height (sumpf z=-468.875); natural connected and reconnected `mode=scripted eyeHeight=0` with reconnected synced to a connected scripted pose. Screenshots under `%TEMP%\opencode\task85\<run-tag>\` (force-gameover/reconnected-c1..3, natural-gameover/reconnected-c1..3); 0 server `bo1_quickrestart: the game is not over`, 0 server `Com_ERROR`, 0 `Bad rcon`, 0 asserts, client `Com_ERROR` only intentional `PLATFORM_DISCONNECTED_FROM_SERVER` on `/disconnect`. Harness `%TEMP%\opencode\task85\85.ps1`. Write-up `docs/task85-gameover-camera-background.md`; README Task 85 DONE; spec Result filled.
+  Limitations: natural game over tested on `zombie_cod5_prototype` (idle zombies kill), force on `zombie_cod5_sumpf`; listen-host CREATE MATCH not re-run because owner rule restricts servers to full dedicated mode (Task 81 dedicated RCON map regression ran on both servers); forced mode shows each player own spawn at eye height, not a map-authored end-screen camera point. **Next: Task 86** (bottom-right HUD ammo counter) queued on main specs; do not merge/push `fix/gameover-camera` unless asked.
+
+
+- Updated: 2026-12-17, **Task 82 DONE on branch `fix/gameover-map-state` (not
+  pushed) — Task 83 is next on its own branch from `main`** - commits
+  `96a2d68` (`task82: canonical game-over latch, reconnect state and empty
+  reset`) plus this handoff record; Task 81 commits `16caa2f` + `913cafd`
+  remain below. Branch `fix/gameover-map-state` is based on `main` `743bda48`;
+  `main` has since moved to `82ba252` (docs-only Task 84 spec/row, not merged
+  into this branch; do not merge/switch unless needed). Working tree clean
+  except untracked `bugs/` (owner play logs; never edit, stage or delete).
+  Release build `build-dist\Release\BO1Zombies.exe`, 11,837,440 B, SHA-256
+  `A99F092F141ECC2FDD48401E73D59A1E84C9AC0986B16B21AF532D317B973D18`, banner
+  `BO1 913cafd-dirty 2026-12-17T10:47:54Z Release Win32`; same exe copied and
+  hash-verified on LXC `/opt/bo1zm-wine-server/task82/run/BO1Zombies.exe`
+  (build `%TEMP%\opencode\task82\build-win.log`).
+  Fix: one canonical server game-over latch in `src/game_sp/g_sp_level_exit.{h,cpp}`
+  set by `missionfailed` (`g_scr_sp_players.cpp`), `ExitLevel` (already) and
+  the GSC `sessionstate = "intermission"` transition (`g_client_fields.cpp`),
+  plus `bo1_gameover_force` (exact spelling; no `bo11_gameover_force`).
+  `G_SP_IsGameOver()` returns the latch; `SP_QuickRestart` keeps `pm_type == 5`
+  only as fallback; `G_SP_SetGameOver(false)` always broadcasts reliable `M 0`;
+  `G_SP_ResetLevelExit` broadcasts/logs `M 0` when it clears a set latch.
+  `ClientBegin` puts a client entering while latched into
+  `SESS_STATE_INTERMISSION` and sends `M 1`, and GSC playing/dead/spectator
+  sessionstate changes are held at intermission while latched, so a reconnected
+  client is not a live pistol body under the scoreboard (Task 81 shared
+  `CG_BO1ResetGameOverState` unchanged). `SV_EmptyResetCheck` removed the
+  Task 48 game-over early return: last client leaving -> normal 2 s empty reset
+  -> fresh map/round 1; wait-for-R forever while any player stays connected.
+  Task 48 docs/spec/README updated to mark the zero-player dedicated rule
+  superseded.
+  Validation (headed Windows clients only, zombie maps only, all commands slash
+  prefixed via game client console `/rcon ...`/`/disconnect`/`/connect`; raw
+  server console/RCON `/status` probe showed `/` rejected there, so every
+  server command went through client console `/rcon`): 13 final runs all PASS
+  with 0 server `bo1_quickrestart: the game is not over`, 0 server `Com_ERROR`,
+  0 `Bad rcon`, 0 asserts (client `Com_ERROR` only intentional
+  `PLATFORM_DISCONNECTED_FROM_SERVER` on `/disconnect`). Windows stock
+  `BO1Zombies.exe +set dedicated 1`: `t82-win-caseA-final3` 15/15,
+  `t82-win-caseB-final` 8/8, `t82-win-caseC-final4` 14/14,
+  `t82-win-rconmap-final` 7/7, `t82-win-rrestart-final` 9/9,
+  `t82-win-listen-final` CREATE MATCH 16/16, `t82-win-extra-final2` 18/18
+  (`map_restart`, explicit map factory, zombie-only `map_rotate` -> asylum).
+  Wine 10 LXC `/opt/bo1zm-wine-server/task82-run.sh` (full exe, `+set dedicated 1`,
+  one at a time; dirs `/opt/bo1zm-wine-server/runs/t82-wine-*` inert, all test
+  Wine servers stopped, production UDP 29000 untouched, `free -m` ~3.5 GB
+  unchanged): `t82-wine-caseA-final3` 15/15, `t82-wine-caseB-final` 8/8,
+  `t82-wine-caseC-final` 14/14, `t82-wine-rconmap-final` 7/7,
+  `t82-wine-rrestart-final` 9/9, `t82-wine-extra-final` 18/18. Case C rejoin
+  inside 2 s grace: 217 ms Win / 733 ms Wine from empty-log observation,
+  `emptyResetRan=False`, game over kept, R fast_restart fresh round n=1.
+  Pre-fix repro `repro-win-caseB`/`repro-win-caseC` (empty reset blocked) and
+  `repro2-win-caseA2` (reconnected live pistol body) remain under
+  `%TEMP%\opencode\task82\`; harness `%TEMP%\opencode\task82\82.ps1`.
+  Owner observations: forced `bo1_gameover_force` and non-reconnected
+  underground/broken view under scoreboard is pre-existing `pm_type == 5`
+  camera using `ps->origin` without view height (identical Task 48 and
+  unmodified Task 81 screenshots), not Task 82 latch; no camera change.
+  Reconnected client live-player view fixed (post-fix `ss=intermission`, no
+  `kbcoop_join playing`, screenshots `caseA-reconnected-state-c1..3.png`).
+  Crash `20261217-114851-913cafd-dirty-client`: assert
+  `win_localize.cpp(140) localization.language` in `Win_GetLanguage` from
+  `DB_LoadXAssets` during startup (0x80000003 at 0x00B274E8); report has
+  command_line only exe path + default dvars, our harness client1 kept running
+  and passed; separate no-args/wrong-cwd launch failed to resolve
+  `localization.txt` (`Sys_ResolveLooseFile`), pre-existing startup issue, not
+  Task 82 and not earlier `20261217-102023` `DB_LinkXAssetEntry` material-null
+  crash at 0x006D694F. One-off/not reproduced in harness; extract
+  `%TEMP%\opencode\task82\crash-20261217-114851\`; documented in
+  `docs/task82-gameover-reconnect-empty.md`. Write-up
+  `docs/task82-gameover-reconnect-empty.md`; README Task 82 DONE and Task 48
+  superseded note; Task 82 spec Result filled. **Next Task 83** (dedicated
+  `net_port` bind failure) is a separate branch `fix/dedicated-port-bind` from
+  `main`; do not merge/push `fix/gameover-map-state` unless asked.
+
+
+- Updated: 2026-12-17, **Task 81 DONE on branch `fix/gameover-map-state` (not
+  pushed) — Task 82 starts next on this same branch** - commit
+  `16caa2f67bebcbadc711197f21f5ac29f9e567d4` (`task81: reset client game-over
+  UI on map changes`). Branch from `main` `743bda48`. Working tree is clean
+  except untracked `bugs/` (owner play logs; never edit, stage or delete).
+  Fresh Release build `build-dist\Release\BO1Zombies.exe`
+  (`743bda4-dirty 2026-12-16T22:42:46Z Release Win32`, SHA-256
+  `88328A584FC205715D18163BB0AC356AD66C46F76B3386FEDFF27BDE0B5A2954`); same
+  exe copied to LXC `/opt/bo1zm-wine-server/task81/run/BO1Zombies.exe`.
+  Fix: shared `CG_BO1ResetGameOverState` resets `s_bo1GameOver` + hint latch +
+  cached captions on `CG_Init`, `CG_MapRestart`/`CG_BO1SetGameOver(false)`,
+  `CL_RestartCGame`, `CL_Disconnect`, `CL_SetupForNewServerMap`; `ClientBegin`
+  sends reliable `M 0` on fresh SP/zombie level entry and keeps `M 1` for
+  joiners during real game over. No wait-for-R/map_rotate/missionfailed or
+  Task 48/82 zero-player policy changes.
+  Validation (headed Windows clients, zombie maps only): all PASS on Windows
+  stock `BO1Zombies.exe +set dedicated 1` and full Windows exe under Wine 10
+  on Debian 13 LXC (`192.168.100.113`, 3.5 GB RAM; no native ELF or
+  `bo1zombies_dedicated.exe` used). Final evidence runs under
+  `%TEMP%\opencode\task81\`: `win-case1-final` 15/15 + `wine-case1-final`
+  15/15 (game-over sumpf -> RCON map factory, clean fresh round, R regression
+  via real key), `win-case2-final` 10/10 + `wine-case2-final` 10/10 (normal
+  play map asylum + same-map RCON map), `win-case3-final` 7/7 +
+  `wine-case3-final` 7/7 (maps while client 3 loading, 3 rapid maps 800 ms
+  apart, final theater), `win-listen-final` 11/11 (CREATE MATCH
+  zombie_theater -> game over -> map factory, clean new joiner),
+  `win-extra-final2` 18/18 + `wine-extra-final` 18/18 (`map_restart` from
+  game over, explicit RCON map factory, `map_rotate` with zombie-only queue
+  `map zombie_cod5_asylum map zombie_cod5_sumpf` -> asylum). Every final
+  server log: 0 `bo1_quickrestart: the game is not over`, 0 `Com_ERROR`.
+  Harness `%TEMP%\opencode\task81\t81.ps1`; per-run `harness.log`,
+  `PASS-FAIL.txt`, RCON text, client logs, PNGs. Crash
+  `crashdumps\20261217-102023-743bda4-dirty-client` (first Win extra run,
+  client 2) asserted `db_assetnames.cpp(691)` material name null then
+  `0xC0000005` at `0x006D694F` in `DB_LinkXAssetEntry` on `DB_Thread`
+  loading asylum fastfile before cgame init; repeat Win/Wine extra runs clean
+  for all 3 clients; classified pre-existing unrelated DB fastfile worker
+  crash, recorded in `docs/task81-rcon-map-stale-gameover.md` and crash
+  extract `%TEMP%\opencode\task81\crash-20261217-102023\`. Write-up
+  `docs/task81-rcon-map-stale-gameover.md`; README Task 81 DONE; spec Result
+  filled. LXC test run dirs `/opt/bo1zm-wine-server/runs/*` remain inert; only
+  production Wine server on 29000 is running. **Next: Task 82 on
+  `fix/gameover-map-state`**, headed reconnect cases A/B/C and canonical latch/
+  empty-reset.
+
 - Updated: 2026-12-16, **Coordinator handoff: Tasks 81-83 queued from GitHub
   issues #41, #42, #43; no code changed yet** - branch `main`, code base
   `3c52c92` (`fix: minimize-fullscreen crash in R_AllocModelLighting`) plus

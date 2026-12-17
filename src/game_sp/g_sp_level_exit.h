@@ -28,14 +28,26 @@ void G_SP_ChangeLevel();
 extern const struct dvar_s *g_reloading;
 extern const struct dvar_s *g_changelevel_time;
 
-// Task 48: zombie game-over latch. The latch is set by end_game (ExitLevel) and by the
-// bo1_gameover_force diagnostic; missionfailed's g_reloading counts as game over too, so a
-// death before end_game never auto-restarts either. Reset on every level init.
+// Task 48/82: zombie game-over latch. Task 82 makes this one canonical server latch, set by
+// every real trigger: missionfailed (g_scr_sp_players.cpp), exitlevel/ExitLevel
+// (g_main_mp.cpp), and the GSC sessionstate intermission transition (g_client_fields.cpp),
+// plus the bo1_gameover_force diagnostic. G_SP_IsGameOver, SP_QuickRestart (pm_type == 5 only
+// as a fallback), M 1/M 0 broadcasts, joiner sync, map_rotate suppression and empty-reset
+// behavior all follow the latch. Reset on every level init.
 bool G_SP_IsGameOver();
 // Sets the latch and replicates it to every connected client as reliable command "M <0|1>".
+// Turning it off always broadcasts "M 0", including a restart that started from missionfailed.
 void G_SP_SetGameOver(bool on);
 // Also sends "M 1" to one client (a joiner that arrives while the latch is set).
 void G_SP_SendGameOverToClient(int clientNum);
+// Task 85: game-over scoreboard background camera mode for one client.
+// - ClientBegin calls this for a joiner that enters while the latch is set: it either syncs the
+//   joiner onto an existing connected intermission client's scripted game-over camera pose
+//   (V 0), or selects the standing eye-height offset (V 1) for forced game over / no source pose.
+// - IntermissionClientEndFrame calls G_SP_IntermissionCameraSync each frame to keep a synced
+//   joiner on that scripted camera pose (kbcoop spawns the joiner at a normal spawn point).
+void G_SP_IntermissionCameraOnClientBegin(int clientNum);
+void G_SP_IntermissionCameraSync(int clientNum, float *origin, float *viewangles);
 // Diagnostic console command: put the current zombie level straight into game over.
 void G_SP_ForceGameOver();
 void G_SP_RegisterGameOverCommands();

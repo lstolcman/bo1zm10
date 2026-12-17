@@ -542,7 +542,7 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
-    CG_BO1SetGameOver(localClientNum, false); // Task 48: a restart leaves the game-over screen
+    CG_BO1ResetGameOverState(localClientNum); // Task 48/81: a restart leaves the game-over screen and all game-over UI state
     CG_ClearGenericFilter(cgameGlob);
     destroy_client_gjkcc_info(localClientNum);
     if ( cg_showmiss->current.integer )
@@ -799,18 +799,49 @@ void __cdecl CG_MenuShowNotify(int localClientNum, int menuToShow)
 // dedicated-server joiners: kbcoop spawns them as spectators instead of pm_type 5, so the flag,
 // not the player state, decides whether the intermission scoreboard is drawn.
 static bool s_bo1GameOver[MAX_LOCAL_CLIENTS];
+// Task 85: camera mode for the zombie game-over scoreboard background. The retail GSC end screen
+// moves every connected player onto authored game-over camera origins/angles, so pm_type 5 uses
+// ps.origin directly (mode 0). Forced game over (bo1_gameover_force) and spawn-script joiners stay
+// at foot origins, which made the old pm_type 5 branch put the camera on the floor/under the map;
+// mode 1 adds the standing eye height there.
+static bool s_bo1IntermissionEyeHeight[MAX_LOCAL_CLIENTS];
+
+// Task 81: one reset point for every piece of client-side zombie game-over UI state. The level
+// flag, the hint's first-frame latch and the cached end-screen captions live in two files; a full
+// map load (RCON `map`), a same-map cgame restart and a disconnect/reconnect previously kept them
+// alive into the new level. Task 82 can extend this helper with any further game-over client state.
+void CG_BO1ResetGameOverState(int localClientNum)
+{
+    s_bo1GameOver[localClientNum] = false;
+    s_bo1IntermissionEyeHeight[localClientNum] = false;
+    CG_SP_ResetGameOverHint(localClientNum);
+}
+
+void CG_BO1SetIntermissionEyeHeight(int localClientNum, bool on)
+{
+    if (localClientNum < 0 || localClientNum >= MAX_LOCAL_CLIENTS)
+        return;
+    s_bo1IntermissionEyeHeight[localClientNum] = on;
+}
+
+bool CG_BO1IntermissionEyeHeightEnabled(int localClientNum)
+{
+    if (localClientNum < 0 || localClientNum >= MAX_LOCAL_CLIENTS)
+        return false;
+    return s_bo1IntermissionEyeHeight[localClientNum];
+}
 
 void CG_BO1SetGameOver(int localClientNum, bool on)
 {
-    s_bo1GameOver[localClientNum] = on;
-    if ( on )
+    if ( !on )
     {
-        // From frame 0 of a flagged intermission the scoreboard must fade in like SP's own.
-        cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-        cgameGlob->scoreFadeTime = cgameGlob->physicsTime;
+        CG_BO1ResetGameOverState(localClientNum);
+        return;
     }
-    else
-        CG_SP_ResetGameOverHint(localClientNum);
+    s_bo1GameOver[localClientNum] = true;
+    // From frame 0 of a flagged intermission the scoreboard must fade in like SP's own.
+    cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    cgameGlob->scoreFadeTime = cgameGlob->physicsTime;
 }
 
 bool CG_BO1IsGameOver(int localClientNum)
@@ -1079,6 +1110,9 @@ void __cdecl CG_DeployServerCommand(int localClientNum)
             v41 = Cmd_Argv(1);
             x = atof(v41);
             CG_ParseAirsupport(localClientNum, x, y, z, v49, type, teamFaction, team, v50, exitType, v51, v53);
+            break;
+        case 0x56: // 'V': Task 85 zombie game-over intermission camera eye-height mode
+            CG_BO1SetIntermissionEyeHeight(localClientNum, atoi(Cmd_Argv(1)) != 0);
             break;
         case 0x57:
             CG_BurnServerCommand(localClientNum);

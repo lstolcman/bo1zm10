@@ -521,8 +521,22 @@ void __cdecl ClientBegin(unsigned int clientNum)
     // instead of pm_type 5), and SP_QuickRestart on the server restarts for everyone.
     if ( G_SP_IsGameOver() )
     {
+        // Task 82: a client that enters or rejoins while the zombie game is over is part of the
+        // intermission, not a live spawned player: IntermissionClientEndFrame then makes the
+        // entity invisible with no viewmodel, matching the clients that stayed connected.
+        client->sess.sessionState = SESS_STATE_INTERMISSION;
         G_SP_SendGameOverToClient(clientNum);
+        G_SP_IntermissionCameraOnClientBegin(clientNum); // Task 85: scripted camera pose or eye-height mode
         Com_Printf(15, "bo1_gameover: sent flag to joining client %d\n", clientNum);
+    }
+    else if ( G_SP_IsSPLevel() )
+    {
+        // Task 81: every level start clears the server latch in G_SP_ResetLevelExit. Tell each client
+        // that enters the new world that game over is off, so a client reloaded by RCON `map` (or a
+        // listen-host map change) drops any game-over UI from the previous level. A joiner while the
+        // server really is in game over still gets the "M 1" branch above.
+        SV_GameSendServerCommand(clientNum, SV_CMD_RELIABLE, "M 0");
+        Com_Printf(15, "bo1_gameover: sent clear flag to client %d\n", clientNum);
     }
     CalculateRanks();
     G_SP_HeadlessClientBegin(clientNum);

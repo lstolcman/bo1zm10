@@ -1,6 +1,6 @@
 # Task 82 - Game over reconnect/R restart state and empty-server reset
 
-Status: TO BE STARTED 2026-12-16
+Status: DONE 2026-12-17
 
 Branch: `fix/gameover-map-state` (continue on the same branch after Task 81;
 do not create a new branch)
@@ -144,4 +144,60 @@ after the second restart, and the empty reset runs at line 64269.
 
 ## Result / detailed summary
 
-To be filled by the Task 82 worker after validation.
+**DONE (2026-12-17), branch `fix/gameover-map-state` (not pushed).** Full write-up:
+`docs/task82-gameover-reconnect-empty.md`.
+
+- Repro before fix (headed 3 clients, `zombie_cod5_sumpf`, Windows stock `+set dedicated 1`):
+  Case B failed with no `bo1_empty_reset` while the game-over latch was set, rejoin saw
+  flag1/scoreboard/hint and no fresh round; Case C had the same blocked empty timer; Case A
+  passed with the forced diagnostic because it set the old latch. Exact pre-fix logs under
+  `%TEMP%\opencode\task82\repro-win-caseB\` and `repro-win-caseC\`.
+- Canonical latch (`src/game_sp/g_sp_level_exit.{h,cpp}`): set from `missionfailed`
+  (`g_scr_sp_players.cpp`), `ExitLevel` (already), and the GSC `sessionstate = "intermission"`
+  transition (`g_client_fields.cpp`), plus `bo1_gameover_force` (exact spelling confirmed).
+  `G_SP_IsGameOver()` returns the latch; `SP_QuickRestart` keeps `pm_type == 5` only as a
+  fallback. `G_SP_SetGameOver(false)` always broadcasts reliable `M 0`; `G_SP_ResetLevelExit`
+  also broadcasts/logs `M 0` when it clears a set latch. `map_rotate` suppression, joiner
+  sync and empty-reset behaviour all follow the latch.
+- Reconnect state (`g_client_mp.cpp`, `g_client_fields.cpp`): a client entering while the
+  latch is set is put into `SESS_STATE_INTERMISSION`, and script attempts to set
+  playing/dead/spectator are held at intermission while the latch is set, so a reconnected
+  client is not a live pistol player under the scoreboard (pre-fix screenshot vs post-fix
+  `caseA-reconnected-state-c1.png`). Task 81's shared `CG_BO1ResetGameOverState` remains the
+  single cgame UI reset.
+- `SV_EmptyResetCheck` (`src/server_mp/sv_main_mp.cpp`): removed the Task 48 game-over early
+  return; after the last client leaves the normal 2-second reset reloads the map fresh; while
+  any client stays connected wait-for-R-forever is unchanged. Task 48 docs/spec updated to
+  mark the zero-player dedicated rule superseded.
+- Validation (headed Windows clients, zombie maps only): final runs all PASS — Windows stock
+  `t82-win-caseA-final3` 15/15, `t82-win-caseB-final` 8/8, `t82-win-caseC-final4` 14/14,
+  `t82-win-rconmap-final` 7/7, `t82-win-rrestart-final` 9/9, `t82-win-listen-final` 16/16,
+  `t82-win-extra-final2` 18/18; Wine 10 LXC `t82-wine-caseA-final3` 15/15,
+  `t82-wine-caseB-final` 8/8, `t82-wine-caseC-final` 14/14, `t82-wine-rconmap-final` 7/7,
+  `t82-wine-rrestart-final` 9/9, `t82-wine-extra-final` 18/18. Case C rejoin measured
+  217 ms (Windows) / 733 ms (Wine) from empty-log observation, before the 2 s reset. All
+  final server logs 0 `bo1_quickrestart: the game is not over`, 0 `Com_ERROR`, 0 `Bad rcon`,
+  0 asserts. Evidence `%TEMP%\opencode\task82\`, harness `82.ps1`. All command input lines
+  used `/` through the game client console (`/rcon ...`, `/disconnect`, `/connect`); a probe
+  showed raw server console/RCON reject `/status`, so every server command was routed via
+  client console `/rcon`.
+- Owner observations: `bo1_gameover_force` underground/broken view underneath the scoreboard
+  is pre-existing (`CG_CalcViewValues` `pm_type == 5` uses `ps->origin` without view height;
+  same on Task 48 and unmodified Task 81 screenshots) and not a Task 82 latch bug; no camera
+  change. Reconnected client live-player view fixed as above; non-reconnected clients' view
+  unchanged before/after reconnect.
+- Crash `20261217-114851-913cafd-dirty-client`: assert `win_localize.cpp(140) localization.language`
+  in `Win_GetLanguage` from `DB_LoadXAssets` during startup (0x80000003 at 0x00B274E8). Report
+  command line has no harness args and default dvars; our harness client1 kept running and
+  passed; the crashing process was a separate no-args/wrong-cwd launch that could not resolve
+  `localization.txt`. Pre-existing startup issue, not Task 82 and not the earlier fastfile DB
+  crash `20261217-102023` (`DB_LinkXAssetEntry`/material null at 0x006D694F). One-off/not
+  reproduced in harness runs; recorded in the write-up, no fix.
+- Files: `src/game_sp/g_sp_level_exit.{h,cpp}`, `src/game_sp/g_scr_sp_players.cpp`,
+  `src/game/g_client_fields.cpp`, `src/client_mp/g_client_mp.cpp`,
+  `src/server_mp/sv_main_mp.cpp`, `docs/task82-gameover-reconnect-empty.md`,
+  `docs/task48-gameover-r-restart.md`, Task 48 spec follow-up, Task 82 spec Result,
+  `dev/tasks/README.md`, `handoff.md`.
+- Limitations: forced `bo1_gameover_force` used for deterministic cases (natural game over
+  observed on Wine confirms latch); intermission camera not changed; listen smoke native
+  Windows only; crash root cause not fixed.
