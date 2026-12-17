@@ -49,6 +49,10 @@ static void G_f_missionfailed()
     if (!G_Find(nullptr, offsetof(gentity_s, classname), scr_const.player))
         return;
 
+    // Task 82: missionfailed is a real game-over trigger; set the canonical latch here so the
+    // server M 1 broadcast, joiner sync, R restart and map_rotate suppression all see it, not only
+    // the g_reloading fallback window.
+    G_SP_SetGameOver(true);
     // zombies: G_MissionFailed death-fade setup (SP 0x00503650).
     if (!g_reloading->current.integer)
     {

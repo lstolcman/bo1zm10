@@ -158,3 +158,12 @@ left the flag set while `Com_LoadFrontEnd_SP` set `onlinegame 0`; the front-end 
 then asserted `ValidateGameModes` on the stock private-match invariant. The SP front-end
 path now calls `Com_GameMode_ResetGameModes()` before queueing `map frontend`. See
 `docs/task48f-private-match-quit-frontend-assert.md`.
+
+Follow-up 2026-12-17 (Task 82): the Task 48 dedicated **zero-player** rule is superseded.
+Game over no longer blocks `SV_EmptyResetCheck`; after the last client leaves the normal
+2-second empty reset reloads the map fresh and the next join starts round 1 with no
+scoreboard/hint. A rejoin inside the 2-second grace still sees game over and R works.
+Wait-for-R forever remains while at least one player stays connected. The Task 48
+dedicated + one-joiner test (latch held with zero players) is no longer the expected
+behaviour; replacement validation is in `docs/task82-gameover-reconnect-empty.md`
+(Cases B/C, normal R restart regression on Windows stock and Wine LXC).

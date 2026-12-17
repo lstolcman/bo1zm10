@@ -28,11 +28,15 @@ void G_SP_ChangeLevel();
 extern const struct dvar_s *g_reloading;
 extern const struct dvar_s *g_changelevel_time;
 
-// Task 48: zombie game-over latch. The latch is set by end_game (ExitLevel) and by the
-// bo1_gameover_force diagnostic; missionfailed's g_reloading counts as game over too, so a
-// death before end_game never auto-restarts either. Reset on every level init.
+// Task 48/82: zombie game-over latch. Task 82 makes this one canonical server latch, set by
+// every real trigger: missionfailed (g_scr_sp_players.cpp), exitlevel/ExitLevel
+// (g_main_mp.cpp), and the GSC sessionstate intermission transition (g_client_fields.cpp),
+// plus the bo1_gameover_force diagnostic. G_SP_IsGameOver, SP_QuickRestart (pm_type == 5 only
+// as a fallback), M 1/M 0 broadcasts, joiner sync, map_rotate suppression and empty-reset
+// behavior all follow the latch. Reset on every level init.
 bool G_SP_IsGameOver();
 // Sets the latch and replicates it to every connected client as reliable command "M <0|1>".
+// Turning it off always broadcasts "M 0", including a restart that started from missionfailed.
 void G_SP_SetGameOver(bool on);
 // Also sends "M 1" to one client (a joiner that arrives while the latch is set).
 void G_SP_SendGameOverToClient(int clientNum);

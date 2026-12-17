@@ -11,6 +11,7 @@
 #include <game_mp/g_spawn_mp.h>
 #include <qcommon/common.h>
 #include <game_sp/g_sp_ext.h>
+#include <game_sp/g_sp_level_exit.h>
 #include <game_sp/g_scr_sp_zombietron.h>
 
 static void __cdecl ClientScr_SetSpField(gclient_s *client, const client_fields_s *field);
@@ -423,6 +424,15 @@ void __cdecl ClientScr_SetSessionState(gclient_s *pSelf, const client_fields_s *
         __debugbreak();
     }
     newState = (unsigned __int16)Scr_GetConstString(0, SCRIPTINSTANCE_SERVER);
+    // Task 82: while the canonical zombie game-over latch is set, every client stays in the
+    // intermission session state. A late-join / reconnect spawn script must not put the client
+    // back into a live playing/dead/spectator body under the game-over scoreboard.
+    if ( G_SP_IsGameOver()
+        && (newState == scr_const.playing || newState == scr_const.dead || newState == scr_const.spectator) )
+    {
+        pSelf->sess.sessionState = SESS_STATE_INTERMISSION;
+        return;
+    }
     if ( newState == scr_const.playing )
     {
         pSelf->sess.sessionState = SESS_STATE_PLAYING;
@@ -439,6 +449,9 @@ void __cdecl ClientScr_SetSessionState(gclient_s *pSelf, const client_fields_s *
     {
         pSelf->ps.eFlags ^= 2u;
         pSelf->sess.sessionState = SESS_STATE_INTERMISSION;
+        // Task 82: the GSC intermission session-state transition is a real zombie game-over
+        // trigger; set the canonical server latch (gated to zombies inside G_SP_SetGameOver).
+        G_SP_SetGameOver(true);
         if ( Demo_IsRecording() )
             Demo_End(0);
     }

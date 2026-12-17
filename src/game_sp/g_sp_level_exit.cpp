@@ -21,8 +21,10 @@ sp_level_exit_t g_spLevelExit;
 const dvar_s *g_reloading;
 const dvar_s *g_changelevel_time;
 
-// Task 48: server-side game-over latch. The client copy is the reliable "M 1" server command;
-// this is the authority that also gates map_rotate and decides who may restart.
+// Task 48/82: canonical server-side game-over latch. The client copy is the reliable "M 1"/"M 0"
+// server command; this latch is the authority that drives G_SP_IsGameOver, SP_QuickRestart,
+// joiner sync, map_rotate suppression and empty-reset behavior. Every real trigger sets it:
+// missionfailed, ExitLevel, and the GSC sessionstate intermission transition.
 static bool s_gameOver;
 static cmd_function_s G_SP_ForceGameOver_f_VAR;
 // Timed variants of the same diagnostics, for headless runs where command-line "wait" does not
@@ -36,8 +38,9 @@ bool G_SP_IsGameOver()
 {
     if ( !zombiemode || !zombiemode->current.enabled )
         return false;
-    // missionfailed sets g_reloading before the GSC end_game reaches ExitLevel; cover that window.
-    return s_gameOver || (g_reloading && g_reloading->current.integer != 0);
+    // Task 82: the canonical latch is set by missionfailed, ExitLevel and the GSC
+    // sessionstate intermission transition, so g_reloading is no longer a second source here.
+    return s_gameOver;
 }
 
 void G_SP_SendGameOverToClient(int clientNum)
@@ -49,11 +52,20 @@ void G_SP_SetGameOver(bool on)
 {
     if ( !zombiemode || !zombiemode->current.enabled )
         return;
-    if ( s_gameOver == on )
+    if ( on )
+    {
+        if ( s_gameOver )
+            return;
+        s_gameOver = true;
+        SV_GameSendServerCommand(-1, SV_CMD_RELIABLE, "M 1");
+        Com_Printf(15, "bo1_gameover: server latch set (waiting for R, no map_rotate)\n");
         return;
-    s_gameOver = on;
-    SV_GameSendServerCommand(-1, SV_CMD_RELIABLE, on ? "M 1" : "M 0");
-    Com_Printf(15, "bo1_gameover: server latch %s (waiting for R, no map_rotate)\n", on ? "set" : "cleared");
+    }
+    // Task 82: every transition out of game over broadcasts M 0, even when the latch was not the
+    // evidence (for example a restart on the pm_type == 5 fallback path or a missionfailed path).
+    s_gameOver = false;
+    SV_GameSendServerCommand(-1, SV_CMD_RELIABLE, "M 0");
+    Com_Printf(15, "bo1_gameover: server latch cleared (waiting for R, no map_rotate)\n");
 }
 
 // TEST SWITCH (off by default): force the zombie game-over state without having to die, for
@@ -96,7 +108,15 @@ void G_SP_ResetLevelExit()
 {
     // The timed test switches are absolute level.time values: a fast_restart keeps level.time
     // running, so they must NOT re-arm or they would force game over again right after R.
+    // Task 82: a new level is a transition out of game over; broadcast M 0 when the latch was set
+    // (ClientBegin also sends M 0 to each client entering a fresh zombie level).
+    const bool wasGameOver = s_gameOver;
     s_gameOver = false;
+    if ( wasGameOver )
+    {
+        SV_GameSendServerCommand(-1, SV_CMD_RELIABLE, "M 0");
+        Com_Printf(15, "bo1_gameover: server latch cleared on level reset\n");
+    }
     memset(&g_spLevelExit, 0, sizeof(g_spLevelExit));
     // zombies: SP G_RegisterDvars registrations (0x007E0C8B g_reloading int 0, 0..4, flags 0x40;
     // 0x007E167F g_changelevel_time float 0, 0..FLT_MAX, flags 0x2000; both without a description).

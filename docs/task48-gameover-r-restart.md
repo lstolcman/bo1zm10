@@ -9,6 +9,10 @@ Status: **DONE** (2026-11-28). Branch `main`, one commit, **not pushed**.
 - `bo1_mod_quickrestart` defaults **ON** (dvar can still disable it; the hint and R then stop).
 - Dedicated server implemented and verified, including game over with zero players and a
   later joiner who sees the scoreboard + hint and restarts for everyone.
+  **Superseded by Task 82 (2026-12-17):** a zero-player dedicated server no longer holds
+  game over forever; the normal 2-second empty reset now reloads the map fresh and the next
+  join starts at round 1 with no scoreboard/hint. The scoreboard still waits indefinitely
+  while at least one player stays connected.
 
 ## What happened
 
@@ -37,9 +41,11 @@ set it), and the hint was drawn immediately at the first intermission frame.
   `bo1_quickrestart` is registered next to `fast_restart` as a client forwarder + server handler.
   Setting `sv_mapRotation` to the current map was rejected: it auto-restarts and the hint is
   never seen.
-- `src/server_mp/sv_main_mp.cpp` `SV_EmptyResetCheck`: skip the Task 11b empty-dedicated-server
-  map reset while the game-over latch is set, otherwise a zero-player dedicated server reloads
-  the map before a joiner can see the scoreboard.
+- `src/server_mp/sv_main_mp.cpp` `SV_EmptyResetCheck`: skipped the Task 11b empty-dedicated-server
+  map reset while the game-over latch was set, otherwise a zero-player dedicated server reloaded
+  the map before a joiner could see the scoreboard. **Task 82 removed that early return** so game
+  over does not block the normal 2-second empty reset; the wait-for-R policy while any player is
+  connected is unchanged.
 - `src/game_sp/g_sp_loadgame.cpp`: `bo1_mod_quickrestart` default true; `SP_QuickRestart` uses
   the latch, no longer calls `SP_LoadGameContinue_f`, and its restart goes through
   `SP_TemporaryReloadMap(true)` — same map via `fast_restart`, no `Dvar_ResetDvars`, no
@@ -82,7 +88,7 @@ All commands were run exactly as recorded in the logs under `build\run\task48-*`
 |---|---|---|
 | solo headless, final code | `tools/headless.ps1 -Zombies -Client -ClientMode 800x600 -RunDir build\run\task48-headless-final -Commands "+set bo1_gameover_force_at 15000 +set bo1_gameover_restart_at 165000 +devmap zombie_cod5_prototype" -ShotsAtMs "19000 22000 25000" -AutoQuitMs 40000` | exit 0; latch set, intermission frame, hint after 3002 ms, no `map_rotate`, no `map mp_array` execution, no `loadgame_continue`; JPG scoreboard/hint 800x600 |
 | 2p host + pure client, final code | `build\run\task48-2p-final-{host,client}`: host `+set bo1_gameover_force_at 18000 +devmap zombie_cod5_prototype`; client `+set bo1_clientCommands 9000:bo1_quickrestart_key +connect 127.0.0.1:29060` | both exit 0; host latch + hint (3003 ms), joiner got flag + hint (3009 ms), client reliable command → host `bo1_quickrestart: restarting zombie_cod5_prototype` → `loadgame: TEMPORARY fast map restart` → `fast_restart`, same map, all flags cleared |
-| dedicated + one joiner, final code | `build\run\task48-ded4-{server,client}`: dedicated `+set bo1_gameover_force_at 12000 +devmap zombie_cod5_prototype`, zero players; client joins with `bo1_clientCommands 8000:bo1_quickrestart_key` | both exit 0; latch set with 0 players, no `bo1_empty_reset` while latched, joining client sent flag + intermission frame + hint (3029 ms), reliable R → server restart `zombie_cod5_prototype` → `fast_restart`, flag 0 for all; no `mp_array` |
+| dedicated + one joiner, final code | `build\run\task48-ded4-{server,client}`: dedicated `+set bo1_gameover_force_at 12000 +devmap zombie_cod5_prototype`, zero players; client joins with `bo1_clientCommands 8000:bo1_quickrestart_key` | both exit 0; latch set with 0 players, no `bo1_empty_reset` while latched, joining client sent flag + intermission frame + hint (3029 ms), reliable R → server restart `zombie_cod5_prototype` → `fast_restart`, flag 0 for all; no `mp_array`. **Task 82 test update:** zero-player game over now resets after 2 s; a rejoin inside the 2 s grace still sees game over and R works (Task 82 Case C), while after the reset the next join is fresh round 1 (Case B). |
 | headed 800x600 | `tools/headed.ps1 -Commands "+set r_mode 800x600 +set r_borderless 0 +set bo1_gameover_force_at 12000 +set bo1_autoquit 55000 +devmap zombie_cod5_prototype" -Mode 800x600` + `%TEMP%\opencode\t48-headed-input.ps1` (SendInput + AppActivate/AttachThreadInput) | exit 0; log `hint shown ... after 3002 ms`, `forwarding R to server`, `restarting zombie_cod5_prototype`, flag 0; three 800x600 JPGs: scoreboard before hint, hint visible, round 1 after R, no MP team select |
 
 Decisive log lines (dedicated, `build\run\task48-ded4-server\console-saved.log`):
@@ -123,6 +129,23 @@ bo1_gameover: client 0 got server flag 0
 music lines after `fast_restart` in the dedicated host log. `Server: zombie_cod5_prototype` is
 logged at initial map start; a `fast_restart` deliberately re-enters game init without a second
 `Server:` line.
+
+## Task 82 supersedes the zero-player dedicated rule (2026-12-17)
+
+Task 82 (`docs/task82-gameover-reconnect-empty.md`) replaced the Task 48 zero-player
+dedicated rule. Current behaviour:
+
+- Game over no longer blocks `SV_EmptyResetCheck`: after the last client disconnects, the
+  normal `bo1_empty_reset_delay_ms` (2000 ms) reloads the map fresh; the next join starts
+  round 1 with no scoreboard and no R press (Task 82 Case B PASS on Windows stock and Wine LXC).
+- A rejoin inside the 2-second grace still sees the active game over scoreboard and R works
+  (Task 82 Case C PASS on Windows stock and Wine LXC).
+- While at least one player remains connected, game over still waits for R indefinitely
+  (Task 82 normal R restart regression PASS on both servers).
+- The server game-over state is now one canonical latch set by `missionfailed`, `ExitLevel`
+  and the GSC intermission session-state transition; reconnect joiner sync also puts the
+  joining client into intermission state. The original Task 48 dedicated + one-joiner test
+  above describes the superseded behaviour only.
 
 ## Crash ledger
 

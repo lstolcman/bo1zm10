@@ -1569,11 +1569,11 @@ static void SV_EmptyResetCheck()
     }
     if ( !IsDedicatedServer() || !emptyReset->current.enabled )
         return;
-    // Task 48: a zombie game over with zero players must stay on this map so a joiner can see
-    // the scoreboard + hint and press R. The old empty-server reset would reload the map and
-    // erase the game-over latch before anyone joined.
-    if ( G_SP_IsGameOver() )
-        return;
+    // Task 82: game over no longer blocks the empty-server reset. Task 48's zero-player rule
+    // (keep the scoreboard forever for a later joiner) is superseded: once the last client leaves,
+    // the normal 2-second reset reloads the map fresh (round 1, no scoreboard/hint). While at least
+    // one client stays connected, the connected branch below keeps resetting the timer, so the
+    // wait-for-R-forever rule is unchanged.
     if ( !com_sv_running->current.enabled || sv.state == SS_LOADING || sv.restarting )
         return;
 
