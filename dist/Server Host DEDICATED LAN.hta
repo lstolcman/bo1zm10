@@ -33,13 +33,15 @@
   .note { color: #7c848d; font-size: 11px; line-height: 1.5; margin-top: 6px; }
   .noteInline { color: #7c848d; font-size: 11px; }
   .summary { color: #9aa4ad; font-size: 11.5px; margin: 0 0 9px 0; }
-  .card { box-sizing: border-box; float: left; width: 162px; margin: 0 8px 8px 0; padding: 5px; background: #1a1d21; border: 1px solid #2c3238; border-radius: 6px; cursor: pointer; text-align: center; }
+  .card { box-sizing: border-box; float: left; width: 162px; margin: 0 8px 8px 0; padding: 5px; background: #1a1d21; border: 1px solid #2c3238; border-radius: 6px; text-align: center; }
   .card:hover { border-color: #4cc2ff; background: #212831; }
-  .card img { display: block; width: 150px; height: 150px; border: 0; border-radius: 3px; background: #0e1012; }
+  .card img { display: block; width: 150px; height: 150px; border: 0; border-radius: 3px; background: #0e1012; cursor: pointer; }
   .card .cap { font-size: 12px; margin-top: 6px; color: #d9dde1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .map { font-family: Consolas, monospace; font-size: 10.5px; margin-top: 1px; color: #8b949d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* a map with no picture: the name alone, in the same grid slot */
-  .card.noart { background: #16191c; padding: 18px 8px; }
+  .card.noart { background: #16191c; padding: 18px 8px; cursor: pointer; }
   .card.noart .cap { white-space: normal; line-height: 1.35; margin-top: 0; }
+  .card.noart .map { white-space: normal; }
   .clear { clear: both; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
@@ -555,7 +557,7 @@
     say("Ready. " + MAPS.length + " maps" +
         (withArt < MAPS.length ? " (" + (MAPS.length - withArt) + " without a picture, name only)" : "") +
         (fromJson ? "" : " - maps\\maps.json not found, built-in list") +
-        ". Left-click a map to start the server.");
+        ". Left-click a map picture to start the server.");
   }
 
   function mapCard(m) {
@@ -566,10 +568,15 @@
     card.title = "Start a server on " + m.title + " (" + m.map + ")" +
                  (hasArt ? "" : "\r\nNo picture: maps\\" + m.file);
 
+    var mapName = m.map, mapTitle = m.title;
+    var start = function () { startHost(mapName, mapTitle); };
+
     if (hasArt) {
       var img = document.createElement("img");
       img.src = "maps/" + m.file;
       img.alt = m.title;
+      img.title = "Start a server on " + m.title + " (" + m.map + ")";
+      img.onclick = start;
       card.appendChild(img);
     }
 
@@ -578,8 +585,25 @@
     cap.innerText = m.title;
     card.appendChild(cap);
 
-    var mapName = m.map, mapTitle = m.title;
-    card.onclick = function () { startHost(mapName, mapTitle); };
+    // The +devmap name (picture file name without .jpg) sits under the title. Only the picture
+    // starts the server, so the name text can be selected and copied without a misclick. A map
+    // with no picture has no image to click: its card stays clickable, but not while selecting.
+    var sub = document.createElement("div");
+    sub.className = "map";
+    sub.innerText = m.map;
+    card.appendChild(sub);
+
+    if (!hasArt) {
+      card.onclick = function () {
+        var sel = "";
+        try {
+          sel = String(window.getSelection ? window.getSelection() :
+                      (document.selection ? document.selection.createRange().text : ""));
+        } catch (e) { }
+        if (sel) return;
+        start();
+      };
+    }
     return card;
   }
 
