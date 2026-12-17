@@ -1,8 +1,10 @@
 # Task 81 - RCON `map` leaves clients on a stale game-over scoreboard
 
 **Status: DONE (2026-12-17).** Branch `fix/gameover-map-state` from `main`
-`743bda48a07586b0a9fa6c73904b27652caa8c26`; one task commit, not pushed.
-All final validation used **zombie maps only**; no MP map was loaded.
+`743bda48a07586b0a9fa6c73904b27652caa8c26`; Task 81 commit `16caa2f`
+(`task81: reset client game-over UI on map changes`) plus the handoff state
+record, not pushed. All final validation used **zombie maps only**; no MP map
+was loaded.
 
 ## What happened
 
