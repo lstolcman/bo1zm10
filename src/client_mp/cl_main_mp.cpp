@@ -4213,7 +4213,7 @@ void __cdecl CL_InitOnceForAllClients()
     for ( int i = 0; i < 10; ++i )
         customclass[i] = _Dvar_RegisterString(customClassDvars[i], (char *)"", 1u, "Custom class name");
     cl_hudDrawsBehindUI = _Dvar_RegisterBool("cl_hudDrawsBehindUI", 1, 0, "Should the HUD draw when the UI is up?");
-    cl_voice = _Dvar_RegisterBool("cl_voice", 1, 3u, "Use voice communications");
+    cl_voice = _Dvar_RegisterBool("cl_voice", 0, 3u, "Use voice communications");
     cl_timeout = _Dvar_RegisterFloat(
                                  "cl_timeout",
                                  40.0,

@@ -74,7 +74,8 @@ void __cdecl SCR_Init()
 }
 
 // mod: bo1_fpscounter 1 draws a small FPS number at the top left (like Steam's overlay counter), in the console
-// font, which every map loads. Off by default; not in the retail exe. Averages real frame times over 500 ms.
+// font, which every map loads. On by default; bo1_fpscounter 0 turns it off. Not in the retail exe.
+// Averages real frame times over 500 ms.
 static void CL_DrawModFpsCounter()
 {
     static const dvar_t *bo1_fpscounter;
@@ -82,7 +83,7 @@ static void CL_DrawModFpsCounter()
     static int windowFrames;
     static int shownFps;
     if (!bo1_fpscounter)
-        bo1_fpscounter = _Dvar_RegisterBool("bo1_fpscounter", 0, 0, "mod: small FPS counter at the top left");
+        bo1_fpscounter = _Dvar_RegisterBool("bo1_fpscounter", 1, 0, "mod: small FPS counter at the top left");
     if (!bo1_fpscounter->current.enabled || !cls.consoleFont)
         return;
     const unsigned int now = Sys_Milliseconds();
