@@ -2,6 +2,44 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-17, **Task 83 DONE on branch `fix/dedicated-port-bind`
+  (not pushed) — next is Task 84 on `main`** - commit `fb68f37` (`task83:
+  dedicated server fails hard on busy net_port`) plus this handoff record;
+  based on `main` `82ba252` (main includes the docs-only Task 84 spec/row;
+  Task 81/82 branch `fix/gameover-map-state` stays unmerged and untouched).
+  Working tree clean except untracked `bugs/` (owner play logs; never edit,
+  stage or delete). Release build `build-dist\Release\BO1Zombies.exe`,
+  11,837,440 B, SHA-256
+  `A2C4A9681924C78FDB93FE397C9A0356CE3180769D0C6B8082E09E576BEE700D`, banner
+  `BO1 82ba252-dirty 2026-12-17T12:11:21Z Release Win32` (build log
+  `%TEMP%\opencode\task83\build-win.log`); same exe hash-verified on LXC
+  `/opt/bo1zm-wine-server/task83/run/BO1Zombies.exe`.
+  Fix: `NET_OpenIP` (`src/win32/win_net.cpp`) when `IsDedicatedServer()` binds
+  exact `net_port` once and on failure calls `Com_Error(ERR_FATAL, "NET_OpenIP:
+  Couldn't allocate dedicated server IP port %i.", port)`; non-dedicated
+  clients/listen hosts keep the 16-port scan. `Sys_Error` dedicated branch now
+  does `Sys_SetErrorText` then `TerminateProcess(..., 2)` (was modal
+  MessageBox/exit 0); `Sys_SetErrorText` always prints to stderr for dedicated
+  runtime and never opens a modal box (the Task 68 console exists before
+  `NET_Init`). `com_buildinfo.cpp` comment and `COMPILING.md` troubleshooting
+  updated. Only full `BO1Zombies.exe +set dedicated 1` was built/validated per
+  owner rule; native Linux/WSL ELF and separate dedicated exe not built/tested.
+  Validation (zombie_theater; no server console/RCON commands needed so the
+  slash-prefix rule was not triggered): Windows stock port 29000
+  (`win-after4`) second exited code 2 in 0.59 s with exact fatal line and no
+  29001, first alive; pre-fix old build (`before-win`) fell back 29000->29001.
+  Wine 10 LXC port 29183 (`wine-after`, own
+  `/opt/bo1zm-wine-server/runs/t83-wine-srv{1,2}`) second exited 2 with fatal
+  line for 29183 and no 29184, first alive; pre-fix old Task 82 exe
+  (`wine-before`) fell back 29183->29184. Production PID 88 on UDP 29000
+  untouched; own test stopped; port 29183 free; `free -m` ~506 MB used /
+  ~2993 MB available. Non-dedicated client with port 29300 occupied
+  (`win-client-scan`) scanned 29300 -> WSAEADDRINUSE -> 29301 and stayed
+  running. Evidence `%TEMP%\opencode\task83\`; write-up
+  `docs/task83-dedicated-port-bind.md`; Task 83 spec Result filled and README
+  row DONE. **Next Task 84** (ADS focus blur) is queued on `main` per README
+  `82ba252`; do not merge/push `fix/dedicated-port-bind` unless asked.
+
 - Updated: 2026-12-16, **Coordinator handoff: Tasks 81-83 queued from GitHub
   issues #41, #42, #43; no code changed yet** - branch `main`, code base
   `3c52c92` (`fix: minimize-fullscreen crash in R_AllocModelLighting`) plus
