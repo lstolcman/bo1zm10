@@ -46,6 +46,7 @@ Convention:
 | 81 | Task 81 - RCON `map` leaves clients on a stale game-over scoreboard | TO BE STARTED | `dev/tasks/task81-rcon-map-stale-gameover/task81-rcon-map-stale-gameover.md` | GitHub #41; branch `fix/gameover-map-state` from `main`; shared branch with Task 82. Fix stale client game-over UI on map reload; headed Windows `+set dedicated 1` + WSL dedicated + listen-host smoke, no LXC. |
 | 82 | Task 82 - game over reconnect/R restart state and empty-server reset | TO BE STARTED | `dev/tasks/task82-gameover-reconnect-empty/task82-gameover-reconnect-empty.md` | GitHub #42; same branch `fix/gameover-map-state` after Task 81. Reproduce headed 3-client cases A/B/C first; canonical latch; supersedes Task 48 zero-player dedicated rule. |
 | 83 | Task 83 - dedicated server fails hard when net_port is already in use | TO BE STARTED | `dev/tasks/task83-dedicated-port-bind/task83-dedicated-port-bind.md` | GitHub #43; separate branch `fix/dedicated-port-bind` from `main`. Dedicated binds exact port; fatal error, non-zero exit, no fallback; client/listen scan stays. |
+| 84 | Task 84 - right-click gun focus (ADS) blurs the screen; HTA Medium settings has no blur | TO BE STARTED | `dev/tasks/task84-ads-focus-blur/task84-ads-focus-blur.md` | Owner request 2026-12-17; right-click ADS/focus screen blur; HTA Run Game Medium settings shows no blur; zombie maps only. |
 
 Task 38, Task 39 and Task 47 are done and documented in `docs/`; they were never given
 numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
