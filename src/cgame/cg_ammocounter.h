@@ -21,6 +21,7 @@ void __cdecl CG_DrawPlayerWeaponAmmoStock(
 unsigned int __cdecl ClipCounterWeapIdx(const cg_s *cgameGlob, unsigned int weapIndex);
 unsigned int __cdecl GetWeaponAltIndex(const cg_s *cgameGlob, unsigned int weaponIndex);
 double __cdecl AmmoCounterFadeAlpha(int localClientNum, cg_s *cgameGlob);
+double __cdecl CG_AmmoHudFadeAlpha(int localClientNum, int displayStartTime);
 void __cdecl CG_DrawFuelTankPercentage(
                 int localClientNum,
                 const rectDef_s *rect,
