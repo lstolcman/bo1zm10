@@ -4197,6 +4197,11 @@ void __cdecl R_SetDepthOfField(GfxViewInfo *viewInfo, const GfxSceneParms *scene
         viewInfo->dof.nearBlur = 0.0;
         viewInfo->dof.farBlur = 0.0;
     }
+    // Task 84: the INTZ renderer path is only created while r_dof_enable is off (the default), and
+    // its DOF shader blurs the entire screen. If depth of field is switched on later without a
+    // renderer restart, keep it off here; a vid_restart with r_dof_enable 1 selects the float-Z path.
+    if ( dx.supportsIntZ )
+        memset(&viewInfo->dof, 0, sizeof(viewInfo->dof));
     if ( r_dof_showdebug->current.enabled )
     {
         font = R_RegisterFont("fonts/consoleFont", 1);

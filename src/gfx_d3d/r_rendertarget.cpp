@@ -1051,6 +1051,17 @@ void R_InitIntZRenderTarget_PC()
         return;
     }
 
+    // Task 84: the INTZ DOF shader (postfx_dof_nv_intz) blurs the entire screen when depth of field
+    // is on (ADS viewmodel DOF equation), while the R32F float-Z DOF path is localized and correct.
+    // r_dof_enable defaults to 0 (disabled), so normal launches keep INTZ with depth of field off.
+    // Only when r_dof_enable 1 is explicitly set does the renderer use the float-Z DOF path
+    // (R_InitRenderTargets_PC allocates the R32F float-Z target when supportsIntZ stays 0).
+    if ( r_dof_enable->current.enabled )
+    {
+        Com_Printf(8, "bo1_intz: disabled because r_dof_enable 1 (depth of field uses the R32F float-Z path); set r_dof_enable 0 to enable INTZ\n");
+        return;
+    }
+
     // BO1TODO: fix this INTZ thing, see if we can enable it on modern gpu's without nvapi (I believe the below code fails)
     // Update: this library works now along with the other fixes, seems to add about 10%~ performance
 #ifdef BO1_NVAPI_INTZ

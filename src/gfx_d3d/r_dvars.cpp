@@ -1767,7 +1767,7 @@ void __cdecl R_RegisterDvars()
                                              2.0,
                                              0x5000u,
                                              "water wave speed");
-    r_dof_enable = _Dvar_RegisterBool("r_dof_enable", 1, 0x4001u, "Enable the depth of field effect");
+    r_dof_enable = _Dvar_RegisterBool("r_dof_enable", 0, 0x4001u, "Enable the depth of field effect");
     r_dof_tweak = _Dvar_RegisterBool(
                                     "r_dof_tweak",
                                     0,

@@ -2,6 +2,40 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-17, **Task 84 follow-up on branch `fix/ads-focus-blur`
+  (pushed to PR #46)** - `r_dof_enable` default changed from `1` to `0`
+  (disabled): DOF gives an ultra-minor visual change for about 20-30% FPS cost,
+  so default launches now keep the faster INTZ depth path with DOF off; explicit
+  `r_dof_enable 1` + `vid_restart` still uses the localized float-Z DOF path.
+  All `r_dof_enable` entries removed from HTA launchers (`Run game.hta`
+  Low/Medium, `Join server DEBUG.hta` ultralow, `Server Join via IP.hta`
+  Low/Medium; no `r_dof` remains in `dist/*.hta`, all 5 parsed OK with Node).
+  `dist/README.md`, `docs/task84-ads-focus-blur.md`, Task 84 spec/registry and
+  code comments updated. Full Release `build-dist\Release\BO1Zombies.exe`
+  rebuilt (`BO1Zombies` target only, exit 0, no warnings; 11,837,440 B, SHA-256
+  `DCB12592...622E671C`) and copied to `dist\game\BO1Zombies.exe` (same hash).
+  Limitations: no headed/Wine run in this follow-up; default checked from
+  source + rebuild, explicit `r_dof_enable 1` path unchanged from Task 84.
+- Updated: 2026-12-17, **Task 84 DONE on branch `fix/ads-focus-blur`
+  (commit `c2d609f`, pushed)** - right-click ADS full-screen blur fixed. Normal launch with fresh
+  `fs_h` on `zombie_cod5_prototype` had `r_dof_enable 1` (default, archived)
+  and Task 51's INTZ depth path; `postFxDofNvIntzMaterial` + viewmodel DOF
+  blurred every pixel, while HTA Low/Medium hid it via `+set r_dof_enable 0`
+  and the R32F float-Z DOF path blurs only the intended near/foreground
+  region. Fix: `R_InitIntZRenderTarget_PC` skips INTZ when `r_dof_enable 1`
+  (logs `bo1_intz: disabled because r_dof_enable 1 ...`, float-Z DOF path),
+  `R_SetDepthOfField` clears DOF on the INTZ renderer (runtime 0->1 guard
+  until `vid_restart`); HTA presets unchanged (Low/Medium `r_dof_enable 0` +
+  INTZ, High config-driven). Full Release `build\Release\BO1Zombies.exe`
+  rebuilt (11,837,440 B, SHA-256 `6008EA2E...3080AF`, exit 0). Headed
+  before/after runs in `%TEMP%\opencode\task84\` (before normal full blur,
+  after normal/High localized float-Z DOF; Medium/Low sharp); screenshots
+  `docs/shots/task84-*.jpg`; write-up `docs/task84-ads-focus-blur.md`.
+  Limitations: runtime `r_dof_enable 0->1` needs `vid_restart`; DOF-on loses
+  Task 51 INTZ FPS gain, DOF-off keeps INTZ. Next queued Task 85 (branch from
+  `fix/gameover-map-state`). Working tree had only untracked `bugs/` plus
+  this task's files before commit.
+
 - Updated: 2026-12-17, **Task 83 follow-up #2 DONE on branch
   `fix/dedicated-port-bind` (PR #44)** - code/docs commit `4605b43` (`task83:
   close interactive bind error window only via X and keep title steady`) plus
