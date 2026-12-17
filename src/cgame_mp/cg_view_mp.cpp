@@ -22,6 +22,7 @@
 #include <demo/demo_playback.h>
 #include <gfx_d3d/r_adszscale.h>
 #include <qcommon/dobj_management.h>
+#include <qcommon/common.h>
 #include <clientscript/scr_const.h>
 #include "cg_ents_mp.h"
 #include <game/statindex.h>
@@ -60,6 +61,8 @@
 #include <gfx_d3d/r_scene.h>
 #include <gfx_d3d/r_workercmds_common.h>
 #include <gfx_d3d/r_rendercmds.h>
+
+static bool CG_SP_GetFrontEndSeatedViewOrigin(cg_s *cgameGlob, int localClientNum, float *out);
 
 ClientViewParams clientViewParamsArray[1][1][1] = { { { { 0.0, 0.0, 1.0, 1.0, VIEWPORT_LARGE } } } };
 
@@ -2294,6 +2297,8 @@ void __cdecl CG_CalcViewValues(int localClientNum)
     cg_s *cgameGlob; // [esp+84h] [ebp-Ch]
     float uiBlurRadius; // [esp+88h] [ebp-8h]
     playerState_s *ps; // [esp+8Ch] [ebp-4h]
+    bool spSeatedView = false;
+    float spSeatedViewOrg[3];
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgameGlob->refdef.zNear = 0.0f;
@@ -2377,6 +2382,13 @@ void __cdecl CG_CalcViewValues(int localClientNum)
             cgameGlob->refdef.vieworg[0] = ps->origin[0];
             v12[1] = v13[1];
             v12[2] = v13[2];
+            spSeatedView = CG_SP_GetFrontEndSeatedViewOrigin(cgameGlob, localClientNum, spSeatedViewOrg);
+            if ( spSeatedView )
+            {
+                cgameGlob->refdef.vieworg[0] = spSeatedViewOrg[0];
+                cgameGlob->refdef.vieworg[1] = spSeatedViewOrg[1];
+                cgameGlob->refdef.vieworg[2] = spSeatedViewOrg[2];
+            }
             if (!cgameGlob->playerTeleported
                 && (!cgameGlob->nextSnap->ps.pm_type
                     || cgameGlob->nextSnap->ps.pm_type == 2
@@ -2462,7 +2474,7 @@ void __cdecl CG_CalcViewValues(int localClientNum)
                     {
                         CG_RadiantCamCalcView(localClientNum);
                     }
-                    else if (cgameGlob->renderingThirdPerson != TP_FOR_MODEL)
+                    else if (!spSeatedView && cgameGlob->renderingThirdPerson != TP_FOR_MODEL)
                     {
                         CG_OffsetFirstPersonView(cgameGlob);
                     }
@@ -3052,6 +3064,89 @@ void __cdecl CG_SmoothCameraZ(cg_s *cgameGlob)
         cgameGlob->refdef.vieworg[2] = cgameGlob->refdef.vieworg[2]
                                                                  - (float)((float)(1.0 - lerp) * cgameGlob->stepViewChange);
     }
+}
+
+// bo1: the SP front end's seated view is the animated tag_camera of the body model the player
+// is linked to, not ps.origin + viewHeightCurrent. Retail reaches it through the TP_FOR_MODEL
+// branch of CG_CalcViewValues (SP 0x0079434D -> 0x007914E0), which starts at the tag and leaves
+// the view there for this chair link; the front end otherwise runs the normal first-person add,
+// which put the eye 10.2 units above the model's camera bone and exposed the neck.
+static bool CG_SP_GetBodyTagCamera(int localClientNum, centity_s *cent, float *out)
+{
+    if ( !cent || !cent->nextValid )
+        return false;
+    DObj *obj = Com_GetClientDObj(cent->nextState.number, localClientNum);
+    return obj && CG_DObjGetWorldTagPos(&cent->pose, obj, scr_const.tag_camera, out);
+}
+
+// The local player entity's clientLinkInfo is not delivered to the client (the prediction copy
+// overwrites it), so fall back to the body script model sitting at the player's origin.
+static int CG_SP_FindFrontEndBody(int localClientNum, const float *origin, float *out)
+{
+    static int cachedBodyEnt = -1;
+    if ( cachedBodyEnt >= 0 )
+    {
+        if ( CG_SP_GetBodyTagCamera(localClientNum, CG_GetEntity(localClientNum, cachedBodyEnt), out) )
+            return cachedBodyEnt;
+        cachedBodyEnt = -1;
+    }
+
+    int bestEnt = -1;
+    float bestDistSq = 16.0f;
+    for ( int i = 0; i < 1024; ++i )
+    {
+        centity_s *cent = CG_GetEntity(localClientNum, i);
+        if ( !cent->nextValid || cent->nextState.eType != ET_SCRIPTMOVER )
+            continue;
+        const float dx = cent->pose.origin[0] - origin[0];
+        const float dy = cent->pose.origin[1] - origin[1];
+        const float dz = cent->pose.origin[2] - origin[2];
+        const float distSq = dx * dx + dy * dy + dz * dz;
+        if ( distSq > bestDistSq )
+            continue;
+        float tag[3];
+        if ( !CG_SP_GetBodyTagCamera(localClientNum, cent, tag) )
+            continue;
+        bestEnt = i;
+        bestDistSq = distSq;
+        out[0] = tag[0];
+        out[1] = tag[1];
+        out[2] = tag[2];
+    }
+    cachedBodyEnt = bestEnt;
+    return bestEnt;
+}
+
+static bool CG_SP_GetFrontEndSeatedViewOrigin(cg_s *cgameGlob, int localClientNum, float *out)
+{
+    static int lastLogTime = -1000;
+    const bool spfe = Com_IsSPFrontEndRunning();
+    const playerState_s *ps = &cgameGlob->predictedPlayerState;
+    const bool seated = spfe && (ps->pm_type == 1 || ps->pm_type == 10)
+        && (ps->pm_flags & 0x4000000) == 0;
+
+    centity_s *playerCent = seated ? CG_GetEntity(localClientNum, ps->clientNum) : nullptr;
+    const int parentEnt = (playerCent && playerCent->nextValid) ? playerCent->nextState.clientLinkInfo.parentEnt : 0;
+    centity_s *bodyCent = (parentEnt > 0) ? CG_GetEntity(localClientNum, parentEnt - 1) : nullptr;
+    int bodyEnt = bodyCent ? parentEnt - 1 : -1;
+    bool tagOk = CG_SP_GetBodyTagCamera(localClientNum, bodyCent, out);
+    if ( seated && !tagOk )
+    {
+        bodyEnt = CG_SP_FindFrontEndBody(localClientNum, ps->origin, out);
+        tagOk = bodyEnt >= 0;
+    }
+
+    if ( !seated || !tagOk )
+        return false;
+
+    if ( Dvar_GetBool("bo1_measure") && cgameGlob->time - lastLogTime >= 1000 )
+    {
+        lastLogTime = cgameGlob->time;
+        Com_Printf(14, "bo1_frontend_cam: player=%d body=%d tag_camera=%.2f %.2f %.2f ps_origin=%.2f %.2f %.2f\n",
+            ps->clientNum, bodyEnt,
+            out[0], out[1], out[2], ps->origin[0], ps->origin[1], ps->origin[2]);
+    }
+    return true;
 }
 
 void __cdecl CG_OffsetFirstPersonView(cg_s *cgameGlob)
