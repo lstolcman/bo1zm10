@@ -84,20 +84,39 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     WndClass.lpszClassName = "CoD Black Ops WinConsole";
     if ( RegisterClassA(&WndClass) )
     {
-        Rect.left = 0;
-        // Task 83 follow-up #3: the accepted bigger default console window is 621x525 outer (was 637x490):
-        // 604x485 passed through AdjustWindowRect with the +1 below yields 621x525 on screen.
-        Rect.right = 604;
-        Rect.top = 0;
-        Rect.bottom = 485;
-        AdjustWindowRect(&Rect, dwStyle, 0);
         DesktopWindow = GetDesktopWindow();
         hdc = GetDC(DesktopWindow);
         DeviceCaps = GetDeviceCaps(hdc, 8);
         v7 = GetDeviceCaps(hdc, 10);
+        int desktopDpi = GetDeviceCaps(hdc, 88); // LOGPIXELSX
         v4 = hdc;
         v2 = GetDesktopWindow();
         ReleaseDC(v2, v4);
+        if ( desktopDpi <= 0 )
+            desktopDpi = 96;
+        // Task 83 follow-up #4: match ET:Legacy's Windows dedicated console window geometry.
+        // ET:Legacy's etlded.exe is a console-subsystem program (con_win32.c) and Windows opens it in the
+        // default console host window: 1320x720 client / 1368x776 outer at 150% desktop scaling, i.e.
+        // 912x517 DIPs outer. Scale that DIP geometry by the desktop DPI so the DPI-aware HTA launch of
+        // dist\game\BO1Zombies.exe (the HIGHDPIAWARE compatibility layer) and a DPI-unaware run both
+        // reach the same physical window size.
+        tagRECT frameRect;
+        frameRect.left = 0;
+        frameRect.top = 0;
+        frameRect.right = 0;
+        frameRect.bottom = 0;
+        AdjustWindowRect(&frameRect, dwStyle, 0);
+        const int frameWidth = frameRect.right - frameRect.left;
+        const int frameHeight = frameRect.bottom - frameRect.top;
+        const int outerWidth = MulDiv(912, desktopDpi, 96);
+        const int outerHeight = MulDiv(517, desktopDpi, 96);
+        Rect.left = 0;
+        // Keep the historic AdjustWindowRect +1 path, subtracting the frame so the created outer window
+        // is exactly outerWidth x outerHeight.
+        Rect.right = outerWidth - frameWidth - 1;
+        Rect.top = 0;
+        Rect.bottom = outerHeight - frameHeight - 1;
+        AdjustWindowRect(&Rect, dwStyle, 0);
         s_wcd.windowWidth = Rect.right - Rect.left + 1;
         s_wcd.windowHeight = Rect.bottom - Rect.top + 1;
         s_wcd.hWnd = CreateWindowExA(
@@ -105,10 +124,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
                                      lpClassName,
                                      lpWindowName,
                                      dwStyle,
-                                     (DeviceCaps - 600) / 2,
-                                     (v7 - 450) / 2,
-                                     Rect.right - Rect.left + 1,
-                                     Rect.bottom - Rect.top + 1,
+                                     (DeviceCaps - s_wcd.windowWidth) / 2,
+                                     (v7 - s_wcd.windowHeight) / 2,
+                                     s_wcd.windowWidth,
+                                     s_wcd.windowHeight,
                                      0,
                                      0,
                                      hInstance,
