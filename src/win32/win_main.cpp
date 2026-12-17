@@ -1563,6 +1563,10 @@ void    Sys_Error(char *error, ...)
     if (IsDedicatedServer())
     {
         Sys_SetErrorText(string);
+        // Task 83 follow-up: an interactive Windows launch keeps the Task 68
+        // console up with the error until a key/click/close; redirected, Wine,
+        // service and headless runs return immediately (see Sys_DedicatedErrorWait).
+        Sys_DedicatedErrorWait(string);
         // Task 83: a dedicated server has no user to dismiss a dialog and must
         // report a fatal startup failure (for example a busy net_port) through
         // a non-zero process exit. Do not run exit()/DLL detach here: other

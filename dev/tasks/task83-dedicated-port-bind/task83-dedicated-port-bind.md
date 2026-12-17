@@ -188,3 +188,72 @@ tested per owner instruction. A listen-host instance was not run separately
 (it shares the unchanged non-dedicated branch with the tested client). The
 fatal path still writes the existing Task 16b/67 crash bundle, and no runtime
 `net_restart` rebind test was performed.
+
+### Follow-up 2026-12-17: interactive console stays open on fatal bind error
+
+Owner report: on a Windows interactive dedicated launch the Task 68 console
+window vanished immediately on the busy-port fatal error, so the player could
+not read the message. Fixed on branch `fix/dedicated-port-bind` with a Task 83
+follow-up commit.
+
+- `src/win32/win_syscon.cpp` / `win_syscon.h`: new `Sys_DedicatedErrorWait`
+  called from `Sys_Error`'s dedicated branch after `Sys_SetErrorText` and before
+  `TerminateProcess(..., 2)`. On an interactive Windows launch it restores and
+  foregrounds the Task 68 console, appends a `FATAL ERROR - DEDICATED SERVER
+  STOPPED` block containing the bind error, blinks the caption every 500 ms
+  between the real title and `FATAL ERROR: ... - Press any key or close this
+  window`, and pumps messages until a key/char/click, console `WM_CLOSE`,
+  `WM_QUIT` or hidden/destroyed window, then returns for the existing exit 2.
+  No modal `MessageBoxA`, no port fallback.
+- Non-interactive rule: wait only on the main thread, not headless, with an
+  existing visible Task 68 console HWND, not Wine (`ntdll!wine_get_version`),
+  visible window station (`WSF_VISIBLE`), and none of stdin/stdout/stderr a
+  `FILE_TYPE_PIPE` or `FILE_TYPE_DISK`. Invalid/NULL or `FILE_TYPE_CHAR` stdio
+  (Explorer/HTA/cmd launches of this GUI exe) waits; redirected logs/files,
+  FIFO/pipe harnesses, headless, Wine and service/session-0 runs return and
+  exit 2 immediately. Details and evidence are in
+  `docs/task83-dedicated-port-bind.md`.
+- `COMPILING.md` troubleshooting notes the interactive keep-open behavior.
+- Final build: full `build-dist\Release\BO1Zombies.exe` only, 11,838,976 B,
+  SHA-256 `93C4DC984180E132647450825A391E4824DA2A1F9716F74F0401B0E6174856A7`,
+  banner `BO1 9ec37f6-dirty 2026-12-17T18:42:41Z Release Win32`, no compiler
+  warnings. Native Linux/WSL ELF, WSL and `bo1zombies_dedicated.exe` were not
+  built or tested per owner rule.
+- Validation evidence under `%TEMP%\opencode\task83-followup\`:
+  - Windows stock noninteractive (`win-after2`, `run-tests2.out`): port 29430
+    two dedicated instances, first alive, second exited code 2 in ~0.65 s with
+    exact `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port
+    29430.` and stderr `Sys_SetErrorText` lines, no 29431 bind:
+    `PASS win redirected fatal line=True bind_line=True no_fallback=True
+    stderr=True exit2=True server1_alive=True`. Pipe-redirected run with open
+    stdin (port 29431): `PASS win pipe(open stdin) fatal=True no_fallback=True
+    stderr=True exit3=2 exited=True`.
+  - Windows stock interactive (`win-after2`,
+    `interactive-error-window.png` 637x490, `interactive-console-text.txt`):
+    plain launch on held port 29432 kept the Task 68 console visible and alive
+    past 2.5 s, showed the full `FATAL ERROR - DEDICATED SERVER STOPPED` block
+    and blinking caption (`... || BO1Zombies Build ... Dedicated Server -
+    0.0.0.0:29432`), dismissed by SendInput `A` in 29 ms with code 2:
+    `PASS win interactive kept_open=True console_block=True title_blink=True
+    sendinput_sent=2 key_exit_ms=29 exit4=2 fatal=True no_fallback=True`.
+    Second interactive run on port 29433 dismissed with `WM_CLOSE`:
+    `PASS win interactive close kept_open=True exit5=2 fatal=True`.
+  - Wine 10 LXC port 29185 (`wine-after/`, own run dirs
+    `/opt/bo1zm-wine-server/runs/t83f-wine-srv1` and `t83f-wine-srv2`, own
+    exe copy `/opt/bo1zm-wine-server/task83-followup/run/BO1Zombies.exe`
+    SHA-256 verified): first server pid 15581 bound and `sv_running "1"` alive;
+    second pid 15829 exited 2 (`srv2-exitcode.txt` = `2`) with
+    `Sys_ShowConsole: dedicated server has no usable console window;...`,
+    `Opening IP socket: 0.0.0.0:29185`,
+    `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29185.`,
+    stderr `NET_OpenIP: Couldn't allocate dedicated server IP port 29185.` and
+    no `29186`. Production PID 88/UDP 29000 untouched (wineserver 116, master
+    87), own test stopped via `task83-stop.sh`, port 29185 free, `free -m`
+    508 MB used / 2991 MB available.
+  - Non-dedicated free-port scan unchanged (`win_net.cpp` untouched; Task 83
+    `win-client-scan` 29300 -> WSAEADDRINUSE -> 29301 stayed running).
+- Limitations: only full `BO1Zombies.exe +set dedicated 1` built/tested;
+  Wine with X11/Xvfb showing a Task 68 window and service/session-0 launch not
+  separately tested; live mouse click/Alt+F4 not separately exercised (key and
+  posted `WM_CLOSE` tested); a launch redirecting any stdio handle is treated
+  as unattended by design.

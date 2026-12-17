@@ -218,5 +218,9 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
   and fails hard with `NET_OpenIP: Couldn't allocate dedicated server IP port <port>.`
   (non-zero exit, no `net_port + 1` fallback) when the port is busy. Non-dedicated clients
   and listen hosts still scan `net_port` through `net_port + 15` for a free port.
+  On an interactive Windows dedicated launch the Task 68 console window stays open with
+  the fatal error block and a blinking `FATAL ERROR` title until a key/click or close;
+  redirected/pipe/FIFO, headless, service-session and Wine runs print the error and exit 2
+  immediately.
 - **Steam auth** — without a running Steam client the exe is ticketless
   (`g_steamInitialized` 0); server and clients must both run without Steam.

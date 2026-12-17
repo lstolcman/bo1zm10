@@ -734,3 +734,168 @@ void __cdecl Sys_SetErrorText(const char *buf)
     ActiveWindow = GetActiveWindow();
     MessageBoxA(ActiveWindow, buf, "Error", 0x10u);
 }
+
+// Task 83 follow-up: a dedicated server launched from the Windows desktop (double-click, HTA launcher or a console)
+// owns only the Task 68 console window, and Sys_Error used to terminate the process at once, so the window vanished
+// before the player could read a fatal bind error. This helper keeps that window visible with a prominent error block
+// and a blinking "FATAL ERROR:" title until a key/click or WM_CLOSE, then returns so Sys_Error still terminates 2.
+//
+// Interactive detection (no modal MessageBox, no hang in unattended runs):
+//   - only the main thread, only with an existing Task 68 console HWND (s_wcd.hWnd);
+//   - not Wine (ntdll!wine_get_version): Wine/Xvfb or a service session must stay non-interactive, exit 2;
+//   - window station must be visible (WSF_VISIBLE), so session-0/service runs never wait;
+//   - stdin/stdout/stderr must not be a pipe or a regular file. Redirected logs, FIFO/pipe runs and the
+//     Task 83 automation harness are therefore non-interactive and terminate at once. Invalid/NULL or console
+//     (FILE_TYPE_CHAR) handles are what Explorer/HTA/cmd launches of this GUI-subsystem exe have, so those wait.
+// Headless runs never reach here (Sys_Error terminates headless before Sys_SetErrorText).
+static bool Sys_DedicatedErrorIsWine()
+{
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    return ntdll != 0 && GetProcAddress(ntdll, "wine_get_version") != 0;
+}
+
+static bool Sys_DedicatedErrorStdioRedirected()
+{
+    static const DWORD kHandles[3] = { STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE };
+    for ( int i = 0; i < 3; ++i )
+    {
+        HANDLE h = GetStdHandle(kHandles[i]);
+        if ( !h || h == INVALID_HANDLE_VALUE )
+            continue;
+        const DWORD type = GetFileType(h);
+        if ( type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK )
+            return true;
+    }
+    return false;
+}
+
+static bool Sys_DedicatedErrorWindowStationVisible()
+{
+    HWINSTA station = GetProcessWindowStation();
+    USEROBJECTFLAGS flags;
+    DWORD needed = 0;
+
+    if ( !station )
+        return false;
+    memset(&flags, 0, sizeof(flags));
+    if ( !GetUserObjectInformationA(station, UOI_FLAGS, &flags, sizeof(flags), &needed) )
+        return false;
+    return (flags.dwFlags & WSF_VISIBLE) != 0;
+}
+
+static bool Sys_DedicatedErrorShouldWait()
+{
+    if ( Sys_IsHeadless() || !Sys_IsMainThread() )
+        return false;
+    if ( !s_wcd.hWnd || !IsWindow(s_wcd.hWnd) || !IsWindowVisible(s_wcd.hWnd) )
+        return false;
+    if ( Sys_DedicatedErrorIsWine() )
+        return false;
+    if ( !Sys_DedicatedErrorWindowStationVisible() )
+        return false;
+    if ( Sys_DedicatedErrorStdioRedirected() )
+        return false;
+    return true;
+}
+
+void __cdecl Sys_DedicatedErrorWait(const char *buf)
+{
+    char errorText[512];
+    char origTitle[512];
+    char oneLine[240];
+    char fatalTitle[512];
+    char block[1400];
+    int oneLineLen = 0;
+
+    if ( !Sys_DedicatedErrorShouldWait() )
+        return;
+
+    I_strncpyz(errorText, buf ? buf : "", sizeof(errorText));
+    origTitle[0] = 0;
+    GetWindowTextA(s_wcd.hWnd, origTitle, sizeof(origTitle));
+
+    // Bring the console back if it was minimized or covered by the launcher while the server was starting.
+    ShowWindow(s_wcd.hWnd, SW_RESTORE);
+    Sys_ForceConsoleForeground();
+
+    // Append a clearly marked fatal block to the console edit control (Com_Error already printed the
+    // "Com_ERROR: ..." line). Sys_Print/Conbuf keeps the engine log unchanged; this is console-only UI.
+    Com_sprintf(block, sizeof(block),
+        "\n\n======================================================================\n"
+        "  FATAL ERROR - DEDICATED SERVER STOPPED\n"
+        "%s\n"
+        "  Press any key or close this window to exit.\n"
+        "======================================================================\n",
+        errorText);
+    Conbuf_AppendText(block);
+    SendMessageA(s_wcd.hwndBuffer, 0xB6u, 0, 0xFFFF); // EM_SCROLLCARET
+    UpdateWindow(s_wcd.hwndBuffer);
+    UpdateWindow(s_wcd.hWnd);
+
+    // One-line error for the caption; the caption blinks between the real title and this fatal text.
+    for ( const char *p = errorText; *p && oneLineLen < (int)sizeof(oneLine) - 1; ++p )
+    {
+        const char c = *p;
+        if ( c == '\r' || c == '\n' )
+        {
+            if ( oneLineLen > 0 && oneLine[oneLineLen - 1] != ' ' )
+                oneLine[oneLineLen++] = ' ';
+        }
+        else
+        {
+            oneLine[oneLineLen++] = c;
+        }
+    }
+    while ( oneLineLen > 0 && oneLine[oneLineLen - 1] == ' ' )
+        --oneLineLen;
+    oneLine[oneLineLen] = 0;
+    if ( !oneLine[0] )
+        I_strncpyz(oneLine, "dedicated server fatal error", sizeof(oneLine));
+    Com_sprintf(fatalTitle, sizeof(fatalTitle), "FATAL ERROR: %s - Press any key or close this window", oneLine);
+
+    bool showErrorTitle = true;
+    DWORD nextBlink = GetTickCount() + 500;
+    SetWindowTextA(s_wcd.hWnd, fatalTitle);
+
+    for ( ;; )
+    {
+        if ( !IsWindow(s_wcd.hWnd) || !IsWindowVisible(s_wcd.hWnd) )
+            break;
+
+        bool dismiss = false;
+        MSG msg;
+        while ( PeekMessageA(&msg, 0, 0, 0, PM_REMOVE) )
+        {
+            if ( msg.message == WM_QUIT )
+            {
+                dismiss = true;
+                break;
+            }
+            if ( msg.message == WM_CLOSE && msg.hwnd == s_wcd.hWnd )
+            {
+                dismiss = true;
+                break;
+            }
+            if ( msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN || msg.message == WM_CHAR
+                || msg.message == WM_LBUTTONDOWN || msg.message == WM_RBUTTONDOWN
+                || msg.message == WM_MBUTTONDOWN || msg.message == WM_XBUTTONDOWN )
+            {
+                dismiss = true;
+                break;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+        if ( dismiss )
+            break;
+
+        const DWORD now = GetTickCount();
+        if ( (int)(now - nextBlink) >= 0 )
+        {
+            showErrorTitle = !showErrorTitle;
+            SetWindowTextA(s_wcd.hWnd, showErrorTitle ? fatalTitle : origTitle);
+            nextBlink = now + 500;
+        }
+        Sleep(15);
+    }
+}
