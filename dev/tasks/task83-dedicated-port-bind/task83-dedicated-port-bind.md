@@ -200,11 +200,17 @@ follow-up commit.
   called from `Sys_Error`'s dedicated branch after `Sys_SetErrorText` and before
   `TerminateProcess(..., 2)`. On an interactive Windows launch it restores and
   foregrounds the Task 68 console, appends a `FATAL ERROR - DEDICATED SERVER
-  STOPPED` block containing the bind error, blinks the caption every 500 ms
-  between the real title and `FATAL ERROR: ... - Press any key or close this
-  window`, and pumps messages until a key/char/click, console `WM_CLOSE`,
-  `WM_QUIT` or hidden/destroyed window, then returns for the existing exit 2.
-  No modal `MessageBoxA`, no port fallback.
+  STOPPED` block containing the bind error and
+  `Close this window with the close button (X) to exit.`, leaves the normal
+  window title steady (no caption blinking), ignores ordinary keys, characters
+  and mouse clicks inside the console, and pumps messages until the window is
+  explicitly closed (console `WM_CLOSE` from the X button/Alt+F4, `WM_QUIT`, or
+  a hidden/destroyed window), then returns for the existing exit 2. No modal
+  `MessageBoxA`, no port fallback. (Follow-up #1 initially blinked the caption
+  between the real title and a `FATAL ERROR: ...` title, said `Press any key or
+  close this window to exit.`, and dismissed on any key/char/mouse click; owner
+  requested steady-title + close-button-only dismissal, so that behavior was
+  replaced.)
 - Non-interactive rule: wait only on the main thread, not headless, with an
   existing visible Task 68 console HWND, not Wine (`ntdll!wine_get_version`),
   visible window station (`WSF_VISIBLE`), and none of stdin/stdout/stderr a
@@ -254,6 +260,98 @@ follow-up commit.
     `win-client-scan` 29300 -> WSAEADDRINUSE -> 29301 stayed running).
 - Limitations: only full `BO1Zombies.exe +set dedicated 1` built/tested;
   Wine with X11/Xvfb showing a Task 68 window and service/session-0 launch not
-  separately tested; live mouse click/Alt+F4 not separately exercised (key and
-  posted `WM_CLOSE` tested); a launch redirecting any stdio handle is treated
-  as unattended by design.
+  separately tested; follow-up #1 validation used an injected key and posted
+  `WM_CLOSE` (superseded by follow-up #2 below); a launch redirecting any stdio
+  handle is treated as unattended by design.
+
+#### Follow-up #2 2026-12-17: close-button-only dismissal and steady title
+
+Owner change request: the interactive Windows dedicated bind-error window must
+not close on "press any key" or any key/click inside the console; the user must
+explicitly click the window's close button (X -> `WM_CLOSE`; Alt+F4 also sends
+`WM_CLOSE`). It must not blink the caption/title. The prompt text must tell the
+user to close the window with the close button (X), keeping the fatal error line
+clearly visible, and exit code 2 after the window is closed. All other Task 83
+behavior stays the same (non-interactive/redirected/FIFO/Wine/headless/service
+runs return immediately with exit 2, no `MessageBoxA`, no `net_port + 1`
+fallback, full error in log/stderr, non-dedicated free-port scan unchanged).
+
+- `src/win32/win_syscon.cpp` `Sys_DedicatedErrorWait`: removed the 500 ms
+  caption blink/title alternation (`origTitle`/`oneLine`/`fatalTitle`, timer and
+  `SetWindowTextA`), so the original window title stays steady. Removed the
+  `WM_KEYDOWN`/`WM_SYSKEYDOWN`/`WM_CHAR`/mouse-button dismissal checks; messages
+  are still pumped normally so the window stays responsive and the X button /
+  Alt+F4 (`WM_SYSCOMMAND SC_CLOSE` -> `WM_CLOSE`) works, but the only wait exit
+  conditions are `WM_QUIT`, console `WM_CLOSE`, or window hidden/destroyed.
+  Prompt text is now `Close this window with the close button (X) to exit.`
+  (was `Press any key or close this window to exit.`). Interactive detection
+  rule, no-`MessageBox`, exit 2 and log/stderr behavior unchanged.
+- `src/win32/win_main.cpp` comment, `COMPILING.md` troubleshooting note,
+  `docs/task83-dedicated-port-bind.md` follow-up section and `dev/tasks/README.md`
+  Task 83 note updated to the steady-title/close-button-only behavior.
+- Final build: only full `build-dist\Release\BO1Zombies.exe`, 11,838,464 B,
+  SHA-256 `CFE84DC580817EBE25BBC7FFD517999CC0655709CD7ECE0E69F16D92CA3FAA97`,
+  timestamp `2026-12-17T19:56:30.1587210+01:00`, banner
+  `BO1 d255502-dirty 2026-12-17T19:56:18Z Release Win32`; `BO1Zombies` target
+  build exit 0, no compiler warnings, log
+  `%TEMP%\opencode\task83-followup2\build-win.log`. Native Linux/WSL ELF, WSL
+  and `bo1zombies_dedicated.exe` were not built or tested per owner rule.
+- Validated Windows stock full `BO1Zombies.exe +set dedicated 1` on
+  `zombie_theater` (evidence `%TEMP%\opencode\task83-followup2\`, `run-tests.out`
+  and `win-after/result.txt`):
+  - Redirected noninteractive two-instance run on port 29440: first server pid
+    15568 alive; second pid 10092 exited with code 2, exact
+    `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29440.`,
+    bind line, stderr `Sys_SetErrorText` error, no 29441 fallback:
+    `PASS win redirected fatal line=True bind_line=True no_fallback=True
+    stderr=True exit2=True server1_alive=True`. Open-stdin pipe run on port
+    29441 exited code 2 with fatal/no-fallback/stderr:
+    `PASS win pipe(open stdin) fatal=True no_fallback=True stderr=True exit3=2
+    exited=True`.
+  - Interactive held port 29442 (plain `Start-Process`, no redirection): pid
+    20724, console hwnd `0x2B03F0` found at 403 ms, alive after 2500 ms, no
+    `MessageBox` dialog. Title sampled 20 times over 1.8 s: one distinct title
+    only `BO1Zombies Build 2026-12-17 19:56:18 (d255502-dirty) Dedicated
+    Server - 0.0.0.0:29442` (no `FATAL ERROR`, no blink). Console edit text
+    (`win-after/interactive-console-text.txt`) contains the full `Com_ERROR`
+    line and the `FATAL ERROR - DEDICATED SERVER STOPPED` block with
+    `Close this window with the close button (X) to exit.` and no "Press any
+    key". Screenshot `interactive-error-window.png` (637x490, `PrintWindow`
+    true). Injected SendInput keys `A`, Enter, Space and 2 real mouse clicks
+    inside the console client area: process stayed alive, window visible, title
+    unchanged; then posted `WM_CLOSE` (X path) exited code 2 in 35 ms:
+    `PASS win interactive ignore+wmclose kept_open=True console_block=True
+    close_instr=True no_key_prompt=True title_steady=True no_dialog=True
+    ignored_input_alive=True exit4=2 fatal=True no_fallback=True`.
+  - Interactive held port 29443 dismissed via posted `WM_SYSCOMMAND SC_CLOSE`
+    (the X-button/Alt+F4 message path): steady title, exited code 2:
+    `PASS win interactive SC_CLOSE(X path) kept_open=True title_steady=True
+    exit5=2 exited=True fatal=True`. Held port 29444 dismissed by a real
+    SendInput mouse click on the window's X close button (click `(1595,510)` on
+    rect `(980,495,1617,985)`): exited code 2:
+    `PASS win interactive X close button click exited=True exit6=2 fatal=True`.
+  - Wine 10 LXC (Debian 13, own dirs
+    `/opt/bo1zm-wine-server/runs/t83f2-wine-srv1` and `t83f2-wine-srv2`, own exe
+    copy `/opt/bo1zm-wine-server/task83-followup2/run/BO1Zombies.exe` SHA-256
+    verified `cfe84dc5...3faa97`, own test port 29187, `zombie_theater`, runner
+    `/opt/bo1zm-wine-server/task83f2-run.sh`): first server pid 16229 bound
+    `Opening IP socket: 0.0.0.0:29187` and reached `sv_running "1"`; second pid
+    16474 exited 2 (`srv2-exitcode.txt` = `2`) with
+    `Sys_ShowConsole: dedicated server has no usable console window;...`,
+    `Opening IP socket: 0.0.0.0:29187`,
+    `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29187.`,
+    stderr `Sys_SetErrorText: Error during initialization:` /
+    `NET_OpenIP: Couldn't allocate dedicated server IP port 29187.`; grep for
+    `29188` returned 0 matches in both logs. Own first server stopped via
+    `task83-stop.sh`; production PID 88/UDP 29000 untouched (wineserver 116),
+    port 29187/29188 free, `free -m` 507 MB used / 2992 MB available. Evidence
+    copied to `%TEMP%\opencode\task83-followup2\wine-after\`.
+  - Non-dedicated free-port scan unchanged (`win_net.cpp` untouched; earlier
+    Task 83 `win-client-scan` evidence still applies).
+- Limitations: only full `BO1Zombies.exe +set dedicated 1` built/tested; Wine
+  with X11/Xvfb showing a Task 68 window and service/session-0 launch not
+  separately tested; Alt+F4 was covered by the same `WM_SYSCOMMAND SC_CLOSE`
+  path as the tested X click but not pressed separately; a launch redirecting
+  any stdio handle is still treated as unattended by design; fatal bind still
+  writes the existing Task 16b/67 crash bundle and no runtime `net_restart`
+  rebind was tested.

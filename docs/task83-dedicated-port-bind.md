@@ -255,94 +255,110 @@ blocked forever on a dedicated window, which is why Task 83 had removed it.
   Error during initialization:
   NET_OpenIP: Couldn't allocate dedicated server IP port <port>.
 
-    Press any key or close this window to exit.
+    Close this window with the close button (X) to exit.
   ======================================================================
   ```
 
-  The window caption blinks every 500 ms between the real title and
-  `FATAL ERROR: Error during initialization: NET_OpenIP: Couldn't allocate
-  dedicated server IP port <port>. - Press any key or close this window`.
-  The loop pumps messages until a key, character, mouse click, `WM_CLOSE` on
-  the console window, `WM_QUIT` or a hidden/destroyed window. It then returns
-  and `Sys_Error` terminates with code 2. No `MessageBoxA`, no port fallback,
-  and the engine log/crash bundle/stderr lines are unchanged.
-- `COMPILING.md` troubleshooting now mentions the interactive keep-open
-  behavior next to the existing dedicated busy-port note.
+  The window keeps its normal steady title (no caption blink and no title
+  rewrite). Ordinary keys, characters and mouse clicks inside the console are
+  ignored; the loop pumps messages so the window stays responsive and returns
+  only when the window is explicitly closed: console `WM_CLOSE` (the close
+  button/X or Alt+F4, both via `WM_SYSCOMMAND SC_CLOSE` -> `WM_CLOSE`),
+  `WM_QUIT`, or a hidden/destroyed window. It then returns and `Sys_Error`
+  terminates with code 2. No `MessageBoxA`, no port fallback, and the engine
+  log/crash bundle/stderr lines are unchanged.
+- Changed from follow-up #1 (`5bcb29c`): follow-up #1 blinked the caption
+  every 500 ms between the real title and `FATAL ERROR: ... - Press any key or
+  close this window`, printed `Press any key or close this window to exit.`,
+  and dismissed on any key/character/mouse click. Owner requested steady title
+  and explicit close-button/X-only dismissal, so that behavior was removed and
+  replaced by the current one; interactive detection, non-interactive immediate
+  exit 2, exit code 2 and all other Task 83 behavior are unchanged.
+- `COMPILING.md` troubleshooting now mentions the interactive steady-title
+  close-button-only behavior next to the existing dedicated busy-port note.
 
-### Validation
+### Validation (follow-up #2, current behavior)
+
+Follow-up #1's validation (`%TEMP%\opencode\task83-followup\`, build
+`93C4DC98...4856A7`) tested the superseded blink + key-dismiss behavior; the
+current build and evidence below supersede it.
 
 Final build (owner rule: only full `BO1Zombies.exe +set dedicated 1`; native
 Linux/WSL ELF, WSL and `bo1zombies_dedicated.exe` were not built or tested):
 
-- `build-dist\Release\BO1Zombies.exe`, 11,838,976 B, SHA-256
-  `93C4DC984180E132647450825A391E4824DA2A1F9716F74F0401B0E6174856A7`,
-  timestamp `2026-12-17T19:42:54.6123990+01:00`, banner
-  `BO1 9ec37f6-dirty 2026-12-17T18:42:41Z Release Win32`; `BO1Zombies` target
+- `build-dist\Release\BO1Zombies.exe`, 11,838,464 B, SHA-256
+  `CFE84DC580817EBE25BBC7FFD517999CC0655709CD7ECE0E69F16D92CA3FAA97`,
+  timestamp `2026-12-17T19:56:30.1587210+01:00`, banner
+  `BO1 d255502-dirty 2026-12-17T19:56:18Z Release Win32`; `BO1Zombies` target
   build exit 0, no compiler warnings, log
-  `%TEMP%\opencode\task83-followup\build-win.log`.
+  `%TEMP%\opencode\task83-followup2\build-win.log`.
 - Windows stock non-interactive redirected second server on first dedicated
-  server's port 29430 (`%TEMP%\opencode\task83-followup\win-after2`,
-  `run-tests2.out`): first server pid 24484 started
-  `2026-12-17T19:46:25.1248178+01:00`, `Opening IP socket: 0.0.0.0:29430`,
-  alive; second pid 16908 started `2026-12-17T19:46:27.1204323+01:00`,
-  exited `2026-12-17T19:46:27.7712301+01:00`, `exitcode=2`. Second log:
-  `Opening IP socket: 0.0.0.0:29430`,
+  server's port 29440 (`%TEMP%\opencode\task83-followup2\win-after`,
+  `run-tests.out`): first server pid 15568 `Opening IP socket: 0.0.0.0:29440`,
+  alive; second pid 10092 exited with `exitcode=2`, elapsed 2946 ms. Second
+  log: `Opening IP socket: 0.0.0.0:29440`,
   `WARNING: UDP_OpenSocket: bind: WSAEADDRINUSE`,
-  `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29430.`;
+  `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29440.`;
   stderr:
   `Sys_SetErrorText: Error during initialization:` /
-  `NET_OpenIP: Couldn't allocate dedicated server IP port 29430.`; no
-  `29431` bind. First server alive after second:
+  `NET_OpenIP: Couldn't allocate dedicated server IP port 29440.`; no
+  `29441` bind. First server alive after second:
   `PASS win redirected fatal line=True bind_line=True no_fallback=True
   stderr=True exit2=True server1_alive=True`.
 - Windows stock pipe-redirected second server with stdin/stdout/stderr pipes
-  and stdin left open (port 29431): exited immediately with `exit3=2`, exact
-  fatal line, stderr line, no fallback:
+  and stdin left open (port 29441): exited immediately with `exit3=2`, exact
+  fatal line, stderr error and no fallback:
   `PASS win pipe(open stdin) fatal=True no_fallback=True stderr=True exit3=2
   exited=True`.
 - Windows stock interactive (plain `Start-Process` with no stdio redirection,
-  own UDP socket holding port 29432, full `BO1Zombies.exe +set dedicated 1`,
-  map `zombie_theater`): pid 15436, console window found at 399 ms, still
-  alive after 2500 ms (`alive_after_2500ms=True`), window visible class
-  `CoD Black Ops WinConsole` (`hwnd=0x2B01F8`). Captured captions over 1.6 s:
-  `FATAL ERROR: Error during initialization: NET_OpenIP: Couldn't allocate
-  dedicated server IP port 29432. - Press any key or close this window` and
-  original `BO1Zombies Build 2026-12-17 19:42:41 (9ec37f6-dirty) Dedicated
-  Server - 0.0.0.0:29432`, confirming the blink. Console edit-control text
-  contains the full `Com_ERROR` line and the `FATAL ERROR - DEDICATED SERVER
-  STOPPED` block (`win-after2/interactive-console-text.txt`); screenshot
-  `%TEMP%\opencode\task83-followup\interactive-error-window.png` (637x490,
-  captured via `PrintWindow`). SendInput `A` key dismiss: exited in 29 ms with
-  code 2; `PASS win interactive kept_open=True console_block=True
-  title_blink=True sendinput_sent=2 key_exit_ms=29 exit4=2 fatal=True
-  no_fallback=True`. A second interactive run on port 29433 dismissed with
-  `WM_CLOSE`: `PASS win interactive close kept_open=True exit5=2 fatal=True`.
+  own UDP socket holding port 29442, full `BO1Zombies.exe +set dedicated 1`,
+  map `zombie_theater`): pid 20724, console window `CoD Black Ops WinConsole`
+  (`hwnd=0x2B03F0`) found at 403 ms, still alive after 2500 ms, no `#32770`
+  MessageBox dialog. Title sampled 20 times over 1.8 s: exactly one distinct
+  title, `BO1Zombies Build 2026-12-17 19:56:18 (d255502-dirty) Dedicated
+  Server - 0.0.0.0:29442` (steady, no `FATAL ERROR`, no blink). Console
+  edit-control text (`win-after/interactive-console-text.txt`) contains the
+  full `Com_ERROR` line and the `FATAL ERROR - DEDICATED SERVER STOPPED` block
+  with the port error and
+  `Close this window with the close button (X) to exit.`, and no `Press any
+  key` text; screenshot
+  `%TEMP%\opencode\task83-followup2\interactive-error-window.png` (637x490,
+  `PrintWindow` true). Injected SendInput keys `A`, Enter, Space and two real
+  mouse clicks inside the console client area were ignored: process still
+  alive, window visible and title unchanged 1.3 s later. Posted `WM_CLOSE`
+  (X path) then closed the window and exited code 2 in 35 ms:
+  `PASS win interactive ignore+wmclose kept_open=True console_block=True
+  close_instr=True no_key_prompt=True title_steady=True no_dialog=True
+  ignored_input_alive=True exit4=2 fatal=True no_fallback=True`.
+- Interactive held port 29443 dismissed via posted `WM_SYSCOMMAND SC_CLOSE`
+  (the X-button/Alt+F4 message path): steady title, exited code 2:
+  `PASS win interactive SC_CLOSE(X path) kept_open=True title_steady=True
+  exit5=2 exited=True fatal=True`. Held port 29444 dismissed by a real
+  SendInput mouse click on the X close button (click `(1595,510)` on rect
+  `(980,495,1617,985)`): `PASS win interactive X close button click
+  exited=True exit6=2 fatal=True`.
 - Wine 10 LXC (Debian 13, own dirs
-  `/opt/bo1zm-wine-server/runs/t83f-wine-srv1` and `t83f-wine-srv2`, exe copy
-  `/opt/bo1zm-wine-server/task83-followup/run/BO1Zombies.exe` SHA-256
-  verified `93c4dc...5a7`, own test port 29185, `zombie_theater`, runner
-  `/opt/bo1zm-wine-server/task83f-run.sh`): first server pid 15581 bound
-  `Opening IP socket: 0.0.0.0:29185` and reached `sv_running "1"` (`srv1
-  alive=yes`); second server runner output
-  `run=t83f-wine-srv2 port=29185 map=zombie_theater pid=15829 exit=2
-  base=/opt/bo1zm-wine-server/runs/t83f-wine-srv2`,
-  `wine-after/srv2-exitcode.txt` = `2`. Its log:
-  `Sys_ShowConsole: dedicated server has no usable console window; continuing
-  without one (log only)`, `Opening IP socket: 0.0.0.0:29185`,
-  `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29185.`,
+  `/opt/bo1zm-wine-server/runs/t83f2-wine-srv1` and `t83f2-wine-srv2`, own exe
+  copy `/opt/bo1zm-wine-server/task83-followup2/run/BO1Zombies.exe` SHA-256
+  verified `cfe84dc5...3faa97`, own test port 29187, `zombie_theater`, runner
+  `/opt/bo1zm-wine-server/task83f2-run.sh`): first server pid 16229 bound
+  `Opening IP socket: 0.0.0.0:29187` and reached `sv_running "1"`; second pid
+  16474 exited 2 (`wine-after/srv2-exitcode.txt` = `2`) with
+  `Sys_ShowConsole: dedicated server has no usable console window;...`,
+  `Opening IP socket: 0.0.0.0:29187`,
+  `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29187.`,
   stderr `Sys_SetErrorText: Error during initialization:` /
-  `NET_OpenIP: Couldn't allocate dedicated server IP port 29185.`; no `29186`
-  bind. First server stayed alive; own test server and FIFO holder stopped with
+  `NET_OpenIP: Couldn't allocate dedicated server IP port 29187.`; no `29188`
+  bind (grep count 0 in both logs). Own first server stopped with
   `/opt/bo1zm-wine-server/task83-stop.sh`; production PID 88 stayed alive on
-  UDP 29000 (wineserver 116, master 87), only own port 29185 freed, `free -m`
-  after stop 508 MB used / 2991 MB available. Evidence copied to
-  `%TEMP%\opencode\task83-followup\wine-after\`.
+  UDP 29000 (wineserver 116), port 29187/29188 free, `free -m` after stop
+  507 MB used / 2992 MB available. Evidence copied to
+  `%TEMP%\opencode\task83-followup2\wine-after\`.
 - Non-dedicated free-port scan is unchanged by this follow-up: `win_net.cpp`
   is untouched; the earlier Task 83 `win-client-scan` evidence (client started
   with `net_port 29300` while that port was held, logged `Opening IP socket:
   0.0.0.0:29300`, `WARNING: UDP_OpenSocket: bind: WSAEADDRINUSE`, `Opening IP
-  socket: 0.0.0.0:29301`, and stayed running) still applies. First dedicated
-  server stays up across each failing second server above.
+  socket: 0.0.0.0:29301`, and stayed running) still applies.
 
 ### Limitations
 
@@ -357,7 +373,8 @@ Linux/WSL ELF, WSL and `bo1zombies_dedicated.exe` were not built or tested):
 - Only full `BO1Zombies.exe +set dedicated 1` was built and tested per owner
   rule; `bo1zombies_dedicated.exe` and native Linux/WSL ELF share the modified
   `win_syscon.cpp`/`win_main.cpp` source but were not built or tested.
-- Dismissal was tested with an injected key and posted `WM_CLOSE`; a live
-  mouse click / Alt+F4 was not separately exercised. Fatal bind still writes
-  the existing Task 16b/67 crash bundle and no runtime `net_restart` rebind was
-  tested.
+- The close-button path was tested with a real SendInput mouse click on the X
+  button, a posted `WM_SYSCOMMAND SC_CLOSE` message, and a posted `WM_CLOSE`;
+  Alt+F4 shares the `WM_SYSCOMMAND SC_CLOSE` path but was not pressed
+  separately. Fatal bind still writes the existing Task 16b/67 crash bundle
+  and no runtime `net_restart` rebind was tested.
