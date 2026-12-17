@@ -526,6 +526,7 @@ void __cdecl ClientBegin(unsigned int clientNum)
         // entity invisible with no viewmodel, matching the clients that stayed connected.
         client->sess.sessionState = SESS_STATE_INTERMISSION;
         G_SP_SendGameOverToClient(clientNum);
+        G_SP_IntermissionCameraOnClientBegin(clientNum); // Task 85: scripted camera pose or eye-height mode
         Com_Printf(15, "bo1_gameover: sent flag to joining client %d\n", clientNum);
     }
     else if ( G_SP_IsSPLevel() )

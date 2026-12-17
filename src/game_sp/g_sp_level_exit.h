@@ -40,6 +40,14 @@ bool G_SP_IsGameOver();
 void G_SP_SetGameOver(bool on);
 // Also sends "M 1" to one client (a joiner that arrives while the latch is set).
 void G_SP_SendGameOverToClient(int clientNum);
+// Task 85: game-over scoreboard background camera mode for one client.
+// - ClientBegin calls this for a joiner that enters while the latch is set: it either syncs the
+//   joiner onto an existing connected intermission client's scripted game-over camera pose
+//   (V 0), or selects the standing eye-height offset (V 1) for forced game over / no source pose.
+// - IntermissionClientEndFrame calls G_SP_IntermissionCameraSync each frame to keep a synced
+//   joiner on that scripted camera pose (kbcoop spawns the joiner at a normal spawn point).
+void G_SP_IntermissionCameraOnClientBegin(int clientNum);
+void G_SP_IntermissionCameraSync(int clientNum, float *origin, float *viewangles);
 // Diagnostic console command: put the current zombie level straight into game over.
 void G_SP_ForceGameOver();
 void G_SP_RegisterGameOverCommands();

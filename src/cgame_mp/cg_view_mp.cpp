@@ -54,6 +54,7 @@
 #include <sound/snd_public_async.h>
 #include <bgame/bg_fire.h>
 #include "cg_draw_mp.h"
+#include "cg_servercmds_mp.h"
 #include <ik/ik.h>
 #include <gfx_d3d/r_extracam.h>
 #include <client/client.h>
@@ -2326,17 +2327,62 @@ void __cdecl CG_CalcViewValues(int localClientNum)
         ps = &cgameGlob->predictedPlayerState;
         if (cgameGlob->predictedPlayerState.pm_type == 5)
         {
+            // Task 85: zombies game over. The retail GSC end screen moves connected players onto
+            // authored camera origins/angles, and SP's intermission view uses ps.origin as that
+            // camera directly (mode 0). Forced game over and spawn-script reconnects keep a
+            // foot/spawn origin in intermission, where using ps.origin directly put the camera on
+            // the floor (under the map/water); mode 1 adds the standing eye-height offset.
+            bool eyeMode = zombiemode && zombiemode->current.enabled
+                && CG_BO1IntermissionEyeHeightEnabled(localClientNum);
+            float intermissionEyeHeight = 0.0f;
+            if (eyeMode)
+            {
+                intermissionEyeHeight = ps->viewHeightCurrent;
+                if (intermissionEyeHeight < 30.0f)
+                    intermissionEyeHeight = 60.0f;
+            }
             vieworg = cgameGlob->refdef.vieworg;
             origin = ps->origin;
             cgameGlob->refdef.vieworg[0] = ps->origin[0];
             vieworg[1] = origin[1];
-            vieworg[2] = origin[2];
+            vieworg[2] = origin[2] + intermissionEyeHeight;
             refdefViewAngles = cgameGlob->refdefViewAngles;
             viewangles = ps->viewangles;
             cgameGlob->refdefViewAngles[0] = ps->viewangles[0];
             refdefViewAngles[1] = viewangles[1];
             refdefViewAngles[2] = viewangles[2];
             AnglesToAxis(cgameGlob->refdefViewAngles, cgameGlob->refdef.viewaxis);
+            static bool s_cameraLogged;
+            static float s_lastOrigin[3];
+            static float s_lastAngles[3];
+            static float s_lastEyeHeight;
+            static bool s_lastEyeMode;
+            if (!s_cameraLogged
+                || s_lastEyeMode != eyeMode
+                || fabsf(s_lastEyeHeight - intermissionEyeHeight) > 0.5f
+                || fabsf(s_lastOrigin[0] - ps->origin[0]) > 1.0f
+                || fabsf(s_lastOrigin[1] - ps->origin[1]) > 1.0f
+                || fabsf(s_lastOrigin[2] - ps->origin[2]) > 1.0f
+                || fabsf(s_lastAngles[0] - ps->viewangles[0]) > 1.0f
+                || fabsf(s_lastAngles[1] - ps->viewangles[1]) > 1.0f
+                || fabsf(s_lastAngles[2] - ps->viewangles[2]) > 1.0f)
+            {
+                s_cameraLogged = true;
+                s_lastEyeMode = eyeMode;
+                s_lastEyeHeight = intermissionEyeHeight;
+                s_lastOrigin[0] = ps->origin[0];
+                s_lastOrigin[1] = ps->origin[1];
+                s_lastOrigin[2] = ps->origin[2];
+                s_lastAngles[0] = ps->viewangles[0];
+                s_lastAngles[1] = ps->viewangles[1];
+                s_lastAngles[2] = ps->viewangles[2];
+                Com_Printf(16,
+                    "bo1_gameover: intermission camera local client %d mode=%s eyeHeight=%.2f origin=(%.3f, %.3f, %.3f) vieworg=(%.3f, %.3f, %.3f) angles=(%.3f, %.3f, %.3f)\n",
+                    localClientNum, eyeMode ? "eye" : "scripted", intermissionEyeHeight,
+                    ps->origin[0], ps->origin[1], ps->origin[2],
+                    cgameGlob->refdef.vieworg[0], cgameGlob->refdef.vieworg[1], cgameGlob->refdef.vieworg[2],
+                    cgameGlob->refdefViewAngles[0], cgameGlob->refdefViewAngles[1], cgameGlob->refdefViewAngles[2]);
+            }
         }
         else if (Demo_IsPlaying() && ps->pm_type == 4 && !Demo_IsMovieCamera() && ps->stats[4] < 2)
         {
