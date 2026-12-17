@@ -55,6 +55,9 @@ void __cdecl CG_ExecuteNewServerCommands(int localClientNum, int latestSequence)
 // Task 48: reliable "M 1"/"M 0" game-over flag from the server (for joiners whose pm_type is not 5).
 void CG_BO1SetGameOver(int localClientNum, bool on);
 bool CG_BO1IsGameOver(int localClientNum);
+// Task 81: shared reset of all client-side game-over UI state (flag, hint latch, cached captions).
+// Called on every cgame init, same-map restart, connection teardown and server map change.
+void CG_BO1ResetGameOverState(int localClientNum);
 
 struct GfxFog;
 extern GfxFog cg_serverVolFog;

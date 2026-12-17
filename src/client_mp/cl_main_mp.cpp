@@ -2,6 +2,7 @@
 #include <cgame_mp/cg_anim_commands.h>
 #include "cl_main_mp.h"
 #include <cgame_mp/cg_main_mp.h>
+#include <cgame_mp/cg_servercmds_mp.h>
 #include <qcommon/common.h>
 #include <qcommon/sv_msg_write.h>
 #include <ui/ui_main.h>
@@ -1441,6 +1442,7 @@ void __cdecl CL_Disconnect(unsigned int localClientNum, bool deactivateClient)
             *(&clc->nonce + 1) = 0;
         }
         CL_ClearState(localClientNum);
+        CG_BO1ResetGameOverState(localClientNum); // Task 81: connection teardown leaves no game-over UI behind
         CL_ClearMutedList();
         if ( connstate >= CA_CONNECTED )
             memset((unsigned __int8 *)clc, 0, sizeof(clientConnection_t));
@@ -5184,6 +5186,7 @@ void    CL_SetupForNewServerMap(int localClientNum, char *pszMapName, const char
     int num; // [esp+0h] [ebp-4h]
 
     Com_Printf(14, "Server changing map %s, gametype %s\n", pszMapName, pszGametype);
+    CG_BO1ResetGameOverState(localClientNum); // Task 81: reconnect/new-map load starts with clean game-over UI
     if ( !com_sv_running->current.enabled )
         Cbuf_ExecuteBuffer(0, 0, (char*)"selectStringTableEntryInDvar mp/didyouknow.csv 0 didyouknow");
     if ( (!*pszMapName || !*pszGametype)

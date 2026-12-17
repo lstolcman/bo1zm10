@@ -1242,6 +1242,7 @@ void __cdecl CL_RestartCGame(int localClientNum)
     clc = CL_GetLocalClientConnection(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    CG_BO1ResetGameOverState(localClientNum); // Task 81: same-map cgame restart starts with clean game-over UI
     cgameGlob->newPlayerViewmodel = 1;
     cgs->processedSnapshotNum = clc->serverMessageSequence;
     cgs->serverCommandSequence = clc->lastExecutedServerCommand;
