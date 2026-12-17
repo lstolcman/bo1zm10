@@ -29,6 +29,11 @@
   button { display: block; width: 100%; margin: 2px 0 10px 0; padding: 9px 0; font-family: Segoe UI, Tahoma, sans-serif; font-size: 15px; font-weight: 600; color: #fff; background: #2f6f45; border: 1px solid #4c9a68; border-radius: 6px; cursor: pointer; }
   button:hover { background: #38804f; }
   .summary { color: #9aa4ad; font-size: 11.5px; margin: 0 0 9px 0; }
+  table.cols { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  table.cols td { width: 50%; vertical-align: top; padding: 0; }
+  table.cols td.colA { padding-right: 7px; }
+  table.cols td.colB { padding-left: 7px; }
+  #preview { margin-bottom: 8px; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
   /* one folder per row: the box takes the width, the Browse button keeps its own */
@@ -65,13 +70,16 @@
   // SAVE_SETTINGS = false: no launcher_client.json is read or written; every start uses the defaults.
   // SAVE_KEYS = which values are stored (and loaded back), one per row. A name that is commented out
   // (or removed) is neither saved nor loaded, so its control keeps the built-in default.
+  // FOREIGN_KEYS = keys of launcher_client.json that belong to Run game.hta; they are kept in the
+  // file untouched and never read here.
   var SAVE_SETTINGS = true;
+  var FOREIGN_KEYS = ["master"];
   var SAVE_KEYS = [
     "pname",
     "hostip",
     "port",
     // "game",
-    // "assets",
+    "assets",
     "win",
     "quality",
     "res",
@@ -79,7 +87,8 @@
   ];
 
   var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
-  var BASE_W = 1120, BASE_H = 1210; // tall enough for all seven panels without a scrollbar
+  var BASE_W = 1120, BASE_H = 1210; // initial size; fitHeight() then shrinks to the content
+  var HEIGHT_SLACK = 40; // spare bottom room (CSS px) for preview lines that grow when options change
   var SCALE = 1;
 
   function el(id) { return document.getElementById(id); }
@@ -107,7 +116,28 @@
     if (w > screen.availWidth - 40) w = screen.availWidth - 40;
     window.resizeTo(w, h);
     try {
-      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2.5);
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
+      window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
+    } catch (e) { }
+  }
+
+  // Shrink the height to the rendered page after init() has filled in the status and preview, so no
+  // blank band is left at the bottom. The window frame (title bar and borders) is the difference
+  // between the outer window and the page viewport; both are device pixels like SCALE.
+  function fitHeight() {
+    applyScale();
+    var w = Math.round(BASE_W * SCALE), h;
+    if (w > screen.availWidth - 40) w = screen.availWidth - 40;
+    try {
+      var frame = window.outerHeight - document.documentElement.clientHeight;
+      if (!(frame >= 0)) frame = 0;
+      h = Math.ceil((document.body.scrollHeight + 1 + HEIGHT_SLACK) * SCALE) + frame;
+    } catch (e) { return; }
+    if (h > screen.availHeight - 40) h = screen.availHeight - 40;
+    if (h < 1) return;
+    window.resizeTo(w, h);
+    try {
+      var x = Math.round((screen.availWidth - w) / 2), y = Math.round((screen.availHeight - h) / 2);
       window.moveTo(x > 0 ? x : 0, y > 0 ? y : 0);
     } catch (e) { }
   }
@@ -154,6 +184,17 @@
       }
     }
     return p;
+  }
+
+  // The default assets folder (the original installed game data) can sit next to this HTA (the
+  // usual dist layout) or one folder up. On first run, or when no assets path is saved, the first
+  // of those that exists is used; if neither exists, the next-to-this-HTA path is kept so the
+  // missing-folder message names it.
+  function defaultAssets() {
+    if (FSO.FolderExists(HERE + "\\" + DEF_ASSETS)) return DEF_ASSETS;
+    var up = FSO.GetParentFolderName(HERE);
+    if (up && FSO.FolderExists(up + "\\" + DEF_ASSETS)) return up + "\\" + DEF_ASSETS;
+    return DEF_ASSETS;
   }
 
   function gameDir() { return absFolder(el("game").value, DEF_GAME); }
@@ -266,9 +307,10 @@
   }
 
   // --- settings: Documents\BO1Zombies\launcher_client.json -------------------------------------
-  // Polled twice a second: writing on every keystroke would hammer the disk, and a one-shot delay
-  // loses the last edit when the window is closed early. Only a real change is written. A missing or
-  // hand-broken file is ignored, so the defaults above always apply and nothing can stop the launcher.
+  // Shared with Run game.hta. Polled twice a second: writing on every keystroke would hammer the
+  // disk, and a one-shot delay loses the last edit when the window is closed early. Only a real
+  // change is written. A missing or hand-broken file is ignored, so the defaults above always apply
+  // and nothing can stop the launcher.
   var SETTINGS_FILE = "launcher_client.json";
   var saveArmed = false;
   var lastSaved = ""; // last text written, so the poll skips unchanged values
@@ -278,6 +320,15 @@
   function savedKey(k) {
     for (var i = 0; i < SAVE_KEYS.length; i++) if (SAVE_KEYS[i] === k) return true;
     return false;
+  }
+
+  function foreignKey(k) {
+    for (var i = 0; i < FOREIGN_KEYS.length; i++) if (FOREIGN_KEYS[i] === k) return true;
+    return false;
+  }
+
+  function parseJson(text) {
+    return (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
   }
 
   // Only the listed values, so a key removed from SAVE_KEYS is neither written nor applied.
@@ -321,12 +372,12 @@
     if (!path || !FSO.FileExists(path)) return null;
     try {
       var text = readUtf8(path).replace(/^\uFEFF/, "");
-      var raw = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(text) : eval("(" + text + ")");
+      var raw = parseJson(text);
       if (!raw || typeof raw !== "object") return null;
       var o = {}, dropped = false;
       for (var k in raw) {
         if (savedKey(k)) o[k] = raw[k];
-        else dropped = true;
+        else if (!foreignKey(k)) dropped = true;
       }
       settingsStale = dropped; // a key switched off in SAVE_KEYS: rewrite the file without it
       return o;
@@ -379,8 +430,20 @@
     var path = settingsPath();
     if (!path) return;
     lastSaved = text; // set first: a path that always fails is not retried on every poll
+    var out = text;
     try {
-      writeTextFile(path, text);
+      // Keep the keys owned by Run game.hta from the current file.
+      if (FSO.FileExists(path)) {
+        var cur = parseJson(readUtf8(path).replace(/^\uFEFF/, ""));
+        if (cur && typeof cur === "object") {
+          var own = parseJson(text);
+          for (var k in cur) if (foreignKey(k) && !(k in own)) own[k] = cur[k];
+          out = toJson(own);
+        }
+      }
+    } catch (e) { }
+    try {
+      writeTextFile(path, out);
     } catch (e) {
       // a failed write must not break the launcher, but it must not be silent either
       try { say("Settings could not be saved:\r\n" + path + "\r\n" + e.message, true); } catch (e2) { }
@@ -435,33 +498,16 @@
     return p ? "\r\nSettings: " + p : "";
   }
 
-  function update() {
-    var res = radioVal("res");
-    el("nativeLabel").innerText = "(" + nativeRes() + ")";
-    var parts = [];
-    parts.push(el("pname").value === "" ? "Player" : el("pname").value);
-    parts.push(el("hostip").value === "" ? "?" : el("hostip").value + ":" + el("port").value);
-    parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
-    parts.push(res === "native" ? "native " + nativeRes() : res);
-    parts.push("quality " + radioVal("quality"));
-    el("summary").innerText = "Next join: " + parts.join("  |  ");
-  }
-
-  function startJoin() {
+  // The exact command line startJoin() would launch, built from the current controls. The live
+  // preview and the start both call this, so what the window shows is what runs.
+  function buildCommand() {
     var pname = cleanName(el("pname").value);
     var ip = String(el("hostip").value).replace(/[\s"'+;]/g, "");
     var port = readPort();
-
-    if (!ip) { say("Enter the host IP (or host name).", true); el("hostip").focus(); return; }
-    if (!port) { say("Port must be a number from 1 to 65535.", true); el("port").focus(); return; }
-    var bad = pathProblem();
-    if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
-
-    el("pname").value = pname;
-
+    if (!ip) ip = "<host>";
+    if (!port) port = "<port>";
     var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
     var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
-    try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
     var p = [];
     p.push("bo1_zombies 1");
@@ -483,7 +529,39 @@
     var extra = extraArgs();
     if (extra) parts.push(extra); // added before +connect, which must stay last
     parts.push("+wait 300 +connect " + ip + ":" + port); // the connect command must stay last
-    var cmd = "\"" + EXE + "\" " + parts.join(" ");
+    return "\"" + EXE + "\" " + parts.join(" ");
+  }
+
+  function update() {
+    var res = radioVal("res");
+    el("nativeLabel").innerText = "(" + nativeRes() + ")";
+    var parts = [];
+    parts.push(el("pname").value === "" ? "Player" : el("pname").value);
+    parts.push(el("hostip").value === "" ? "?" : el("hostip").value + ":" + el("port").value);
+    parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
+    parts.push(res === "native" ? "native " + nativeRes() : res);
+    parts.push("quality " + radioVal("quality"));
+    el("summary").innerText = "Next join: " + parts.join("  |  ");
+    el("preview").innerText = "Next command:\r\n" + buildCommand();
+  }
+
+  function startJoin() {
+    var pname = cleanName(el("pname").value);
+    var ip = String(el("hostip").value).replace(/[\s"'+;]/g, "");
+    var port = readPort();
+
+    if (!ip) { say("Enter the host IP (or host name).", true); el("hostip").focus(); return; }
+    if (!port) { say("Port must be a number from 1 to 65535.", true); el("port").focus(); return; }
+    var bad = pathProblem();
+    if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
+
+    el("pname").value = pname;
+
+    var GAME = gameDir();
+    var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
+    try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
+
+    var cmd = buildCommand();
 
     saveSettings(); // remember exactly what was used
 
@@ -519,7 +597,7 @@
     }
     if (!haveName) el("pname").value = systemUserName();
     el("game").value = loadFolder(st ? st.game : "", DEF_GAME, "Game folder");
-    el("assets").value = loadFolder(st ? st.assets : "", DEF_ASSETS, "Assets folder");
+    el("assets").value = loadFolder(st ? st.assets : "", defaultAssets(), "Assets folder");
     update();
     saveArmed = true; // from here on the current values are the user's and get written back
     lastSaved = toJson(saveObject(collectSettings())); // opening and closing without a change writes nothing
@@ -531,6 +609,7 @@
     else say("Ready. Set the host address, then press Join.");
     el("status").innerText += settingsHint();
     if (pathNotes.length) el("status").innerText += "\r\n" + pathNotes.join("\r\n");
+    setTimeout(fitHeight, 0); // after the status and preview are filled in
   }
 </script>
 </head>
@@ -539,60 +618,66 @@
   <h1>Black Ops Zombies - Server Join via IP</h1>
   <div class="sub">Join a host or dedicated server over the LAN or the Internet by IP.</div>
 
-  <fieldset>
-    <legend>Join target</legend>
-    <label class="field" for="pname">Player name</label>
-    <input type="text" id="pname" value="Player" onkeyup="update()">
-    <label class="field" for="hostip">Host IP or name</label>
-    <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()">
-    <label class="field" for="port">Port</label>
-    <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()">
-    <div class="note">127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
-  </fieldset>
+  <table class="cols"><tr>
+    <td class="colA">
+      <fieldset>
+        <legend>Join target</legend>
+        <label class="field" for="pname">Player name</label>
+        <input type="text" id="pname" value="Player" onkeyup="update()" onchange="update()">
+        <label class="field" for="hostip">Host IP or name</label>
+        <input type="text" id="hostip" value="127.0.0.1" onkeyup="update()" onchange="update()">
+        <label class="field" for="port">Port</label>
+        <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()" onchange="update()">
+        <div class="note">127.0.0.1 joins a server on this PC; another machine on the LAN uses the host's LAN address (192.168.x.x), and a server on the Internet uses its public IP or name and the forwarded port. The player name starts as your Windows user name.</div>
+      </fieldset>
+    </td>
+    <td class="colB">
+      <fieldset>
+        <legend>Window</legend>
+        <label class="opt"><input type="radio" name="win" value="windowed" onclick="update()"> Windowed</label>
+        <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Not windowed (fullscreen)</label>
+      </fieldset>
 
-  <fieldset>
-    <legend>Window</legend>
-    <label class="opt"><input type="radio" name="win" value="windowed" onclick="update()"> Windowed</label>
-    <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Not windowed (fullscreen)</label>
-  </fieldset>
+      <fieldset>
+        <legend>Quality</legend>
+        <label class="opt"><input type="radio" name="quality" value="low" onclick="update()"> Low - the verified minimal set</label>
+        <label class="opt"><input type="radio" name="quality" value="medium" checked onclick="update()"> Medium</label>
+        <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
+        <div class="note">Medium is the default until you pick a quality; after that the saved choice is used.</div>
+      </fieldset>
 
-  <fieldset>
-    <legend>Quality</legend>
-    <label class="opt"><input type="radio" name="quality" value="low" onclick="update()"> Low - the verified minimal set</label>
-    <label class="opt"><input type="radio" name="quality" value="medium" checked onclick="update()"> Medium</label>
-    <label class="opt"><input type="radio" name="quality" value="high" onclick="update()"> High - config.cfg, no overrides</label>
-    <div class="note">Medium is the default until you pick a quality; after that the saved choice is used.</div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Resolution</legend>
-    <label class="opt"><input type="radio" name="res" value="640x480" onclick="update()"> 640 x 480</label>
-    <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
-    <label class="opt"><input type="radio" name="res" value="1024x768" onclick="update()"> 1024 x 768</label>
-    <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
-    <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
-    <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
-  </fieldset>
+      <fieldset>
+        <legend>Resolution</legend>
+        <label class="opt"><input type="radio" name="res" value="640x480" onclick="update()"> 640 x 480</label>
+        <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
+        <label class="opt"><input type="radio" name="res" value="1024x768" onclick="update()"> 1024 x 768</label>
+        <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
+        <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
+        <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
+      </fieldset>
+    </td>
+  </tr></table>
 
   <fieldset>
     <legend>Game and assets folders</legend>
     <label class="field" for="game">Game folder (where the program lives)</label>
     <table class="paths"><tr>
-      <td><input type="text" id="game" onkeyup="update()"></td>
+      <td><input type="text" id="game" onkeyup="update()" onchange="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse...</button></td>
     </tr></table>
     <label class="field" for="assets">Assets folder (the original installed assets)</label>
     <table class="paths"><tr>
-      <td><input type="text" id="assets" onkeyup="update()"></td>
+      <td><input type="text" id="assets" onkeyup="update()" onchange="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
     </tr></table>
     <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
-    <input type="text" id="extraargs" onkeyup="update()">
+    <input type="text" id="extraargs" onkeyup="update()" onchange="update()">
     <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings. Anything in Additional command line arguments is added after the generated values and before +connect, so the connect command stays last.</div>
   </fieldset>
 
   <div id="summary" class="summary"></div>
   <button onclick="startJoin()">Join server</button>
+  <div id="preview" class="status preview">Loading command...</div>
   <div id="status" class="status">Loading...</div>
 </body>
 </html>

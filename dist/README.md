@@ -2,7 +2,7 @@
 
 The `.hta` launchers start the staged build in `dist\game` with the verified argument groups and the low-spec settings. Game assets are read from `dist\pluto_t5_full_game` (`fs_cdpath`), and the game keeps its config, logs and saves in `Documents\BO1Zombies` (`fs_h`), the same folder as the launcher settings. Clients join with `+connect`, so the `task10lobby` mod is not loaded.
 
-They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
+They are HTA applications: double-click to run, nothing is installed or copied. Each launcher shows the exact command line it will run in a green preview box before a start; it updates live as the options, folders or additional arguments change (the host launchers show `<map>` in `+devmap` for LAN or `+map` for Internet until a map picture is clicked). The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
 
 The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat`, `_COMPILE_DEBUG.bat` and `_CLEAN.bat` stay: the two compile scripts are the one-shot builds and stage the runnable copy into `dist\game`, and the cleanup script removes that output again (see [COMPILING.md](COMPILING.md)).
 
@@ -11,8 +11,8 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 | File | What it does |
 |---|---|
 | `Server Host.hta` | Windowed launcher for hosting: one picture per map (titles from `maps\maps.json`), a dedicated-server checkbox (checked by default), the minimum-players box, max players, bind IP and port, the headed host's player name, window / quality / resolution radios, and the game / assets folder boxes with a Browse button. Left-click a picture to start the server on that map. |
-| `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master choice, minimum players, late joiners, the folder boxes and an additional command line arguments box. No Dedicated tick and no window / quality / resolution panel: every start is a visible console server that announces to `bo1_master1` (UDP, default `master.bo1zm.one.pl` port 20900). |
-| `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. |
+| `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master choice, minimum players, late joiners, the folder boxes and an additional command line arguments box. No Dedicated tick and no window / quality / resolution panel: every start is a visible console server that announces to `bo1_master1` (UDP, default `master.bo1zm.one.pl` port 20900). Starts maps with `+map`, so `sv_cheats` is `0` and connected clients cannot use cheat commands. |
+| `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. Starts maps with `+devmap`, so `sv_cheats` is `1` and cheats are available for private/LAN testing. |
 | `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, the same game / assets folder boxes and an additional command line arguments box. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
 | `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 4-per-row, 5 px-gap grid (ten clients are 4 + 4 + 2). 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
 | `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution, the game / assets folders and an additional command line arguments box. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
@@ -41,7 +41,7 @@ Both are HTA applications (double-click; no install). They build the same argume
 
 | Control | Value passed |
 |---|---|
-| Map picture click (host) | `+devmap <map>`, where `<map>` is the picture file name without `.jpg` (`zombie_theater` for Kino der Toten) |
+| Map picture click (host) | `+devmap <map>` on the LAN host (`sv_cheats 1`, cheats available) or `+map <map>` on the Internet host (`sv_cheats 0`, cheats disabled), where `<map>` is the picture file name without `.jpg` (`zombie_theater` for Kino der Toten) |
 | Dedicated server (host, checked by default) | `+set dedicated 1` and `+set bo1_join_freeze_ms 120000`; no window/quality/resolution cvars and no player name, visible console (the removed `Host Dedicated.bat` behaviour) |
 | Player name (host, only when not dedicated) | `+set name "<name>"`: a headed host joins its own server under this name. Defaults to the Windows account name; the box is disabled while dedicated is ticked |
 | Bind IP / Port (host) | `+set net_ip <ip>` and `+set net_port <port>`; defaults `0.0.0.0` (all interfaces) and `29000` |
@@ -58,11 +58,11 @@ Both are HTA applications (double-click; no install). They build the same argume
 | Frame-rate default (join/run) | `+set com_maxfps 60` in the generated base group; the engine default is `85`, and the other network cvars use the engine defaults |
 | Additional command line arguments (join) | the typed text is added after the generated values and before the final `+wait 300 +connect`, so the connect command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
 
-The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<picture>.jpg"`, and the title is shown under the picture; if the picture file is missing the map is listed by its title alone and still starts. If `maps\maps.json` is gone the launcher falls back to a built-in list of the eleven retail maps (title and `+devmap` name), so the map names still appear — with no `maps\` folder at all it is names only, no pictures. Any extra `.jpg` in `maps\` that the built-in list does not name is added too, titled by its file name.
+The pictures are optional. Each entry in `maps\maps.json` is `"<title>": "<picture>.jpg"`, and the title is shown under the picture with the map name (the picture file name without `.jpg`, which is the `+devmap` / `+map` name) on a second line; only the picture itself starts the server, so the title and map name can be selected and copied without a misclick; clicking the map name line selects the whole map name so Ctrl+C copies it. If the picture file is missing the map is listed by its title and map name alone and still starts when clicked (a click made while selecting text does not start it). If `maps\maps.json` is gone the launcher falls back to a built-in list of the eleven retail maps (title and `+devmap` name), so the map names still appear — with no `maps\` folder at all it is names only, no pictures. Any extra `.jpg` in `maps\` that the built-in list does not name is added too, titled by its file name.
 
 #### Game and assets folders
 
-Both launchers have **Game folder** (where the program lives) and **Assets folder** (the original installed assets) boxes. The built-in defaults are `game` (`dist\game`) and `pluto_t5_full_game` (`dist\pluto_t5_full_game`) **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; the resolved absolute paths are what the boxes show (and what is saved when `game`/`assets` are in `SAVE_KEYS`). The game's own home path is not a box: it is `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launcher.
+Both launchers have **Game folder** (where the program lives) and **Assets folder** (the original installed assets) boxes. The built-in defaults are `game` (`dist\game`) and `pluto_t5_full_game` (`dist\pluto_t5_full_game`) **relative to the HTA's own folder**, so a copied or moved `dist` keeps working; on first run (no saved assets path) `pluto_t5_full_game` is also looked for one folder up; the resolved absolute paths are what the boxes show (and what is saved in the `assets` key). The game's own home path is not a box: it is `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launcher.
 
 - **Browse…** opens the Windows folder dialog: the resizable variant, folders only, with the whole machine visible (Desktop, every drive, Libraries, Network) and a **Folder:** box at the bottom where a path can be typed or pasted. Cancelling leaves the box as it was.
 - A path can also be typed or pasted straight into a box. A path copied from Explorer's *Copy as path* keeps its quotes — they are stripped, a trailing `\` is dropped, and a relative path is read from the HTA's folder, so `..\build-dist\Release` still works.
@@ -71,7 +71,7 @@ Both launchers have **Game folder** (where the program lives) and **Assets folde
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-The launchers remember what you used: `launcher_client.json` and `launcher_game.json` live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` and `extraargs` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. For the join and run launchers the settings folder is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+The launchers remember what you used: `launcher_client.json` (shared by `Server Join via IP.hta` and `Run game.hta`) and `launcher_client_debug.json` (`Join server DEBUG.hta`) live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` and `extraargs` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. `Run game.hta` ignores the `hostip` and `port` keys in `launcher_client.json` and keeps them untouched, while `Server Join via IP.hta` keeps the `master` key of `Run game.hta`; the other launcher's keys are never read or rewritten. For the join and run launchers the settings folder is also the `fs_h` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
@@ -131,22 +131,22 @@ var SAVE_KEYS = [
   "minplayers",
   "latejoin",
   "extraargs",
-  // "game",
-  // "assets",
+  "assets",
+  // "game"
 ];
 ```
 
 - `SAVE_SETTINGS = false` — the JSON is neither read nor written; every start uses the built-in defaults, and the status line says saving is off. No folder is created.
-- `SAVE_KEYS` — one name per row. **A name that is commented out is neither stored nor loaded**, and it is not deleted: uncomment it to save that value again. `"game"` and `"assets"` are commented out in every launcher, so the folder boxes always start at their built-in defaults; their old entries are removed from the file on the next save. The keys differ per launcher:
+- `SAVE_KEYS` — one name per row. **A name that is commented out is neither stored nor loaded**, and it is not deleted: uncomment it to save that value again. `"assets"` is saved and read back in every launcher; `"game"` stays commented out, so the game folder box always starts at its built-in default. The keys differ per launcher:
 
-| Launcher | `SAVE_KEYS` names (the folder names are there, commented out) |
+| Launcher | `SAVE_KEYS` names |
 |---|---|
 | `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
-| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` |
-| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` (no `master`) |
-| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `win`, `quality`, `res`, `extraargs` |
-| `Run game.hta` | `pname`, `master`, `win`, `quality`, `res`, `extraargs` |
-| `Join server DEBUG.hta` | `hostip`, `port`, `players`, `quality`, `res`, `extraargs` |
+| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets` |
+| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets` (no `master`) |
+| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `assets`, `win`, `quality`, `res`, `extraargs` |
+| `Run game.hta` | `pname`, `master`, `assets`, `win`, `quality`, `res`, `extraargs` |
+| `Join server DEBUG.hta` | `hostip`, `port`, `assets`, `players`, `quality`, `res`, `extraargs` |
 
 A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutdated`/`applySettings` treat it as "not stored" rather than as an invalid value: the box or radio keeps its HTML default.
 
@@ -162,7 +162,7 @@ Dedicated-only twins of the host launcher: the same map grid and folder boxes, w
 | Master (INTERNET) | `+set bo1_master1 "<master>"`; the drop-down offers the public master (`master.bo1zm.one.pl`, default) and the test master (`test2.master.bo1zm.one.pl`). A domain name or IPv4 with an optional `:port` is accepted; the engine uses UDP port `20900` when the port is omitted. A custom host or IP:port can be passed as an override in **Additional command line arguments** |
 | Master (LAN) | there is no master panel; the launcher always passes `+set bo1_master1 ""`. The empty value is the engine's "unused" case (`src/server_mp/sv_main_pc_mp.cpp`), so the server sends no UDP heartbeat and does not appear in any server list |
 | Minimum players, Max players, Late joiners | the same `bo1_roundminplayers`, `sv_maxclients`/`com_maxclients` and `bo1_late_join_mode` values as `Server Host.hta` |
-| Additional command line arguments | the typed text is added after the generated `+set` values and before the final `+devmap`, so the map command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
+| Additional command line arguments | the typed text is added after the generated `+set` values and before the final `+devmap` (LAN host) or `+map` (Internet host), so the map command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
 
 A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:29000`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json`; the LAN one does not store `master`, so that key comes back when the INTERNET or the old host launcher is opened again.
 
@@ -194,7 +194,7 @@ If a script error ever happens, its message, line and character are written to `
 
 The minimum-players box is a real minimum for round 1. `bo1_roundminplayers` (`src/qcommon/common.cpp:2452`, default 1, min 1) is the count the round waits for, and the port answers `getnumexpectedplayers()` with the players that are fully in the level, never fewer than that minimum (`src/game_sp/g_scr_sp_players.cpp`), so the stock start gate is satisfied at 3 connected with a minimum of 1. Before, that comparison needed an exact match and three clients could wait out the whole window. The value cannot go below 1. The join-freeze window is only the fallback for a group that never reaches the minimum.
 
-The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. The four windows are sized to their content (1120x1140 base for the join, 1120x1050 for the run-game launcher, 1120x1180 for the debug launcher, 1540x1185 for the host) so nothing needs a scrollbar, and the size is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
+The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the page is zoomed to match instead of rendering 13 px text at device size. The join, run-game and debug client launchers put the join target / player panels in the left column and Window / Quality / Resolution in the right column (1120 base width); the two dedicated host launchers use a 1540 base width. After `init()` fills the preview and status, every launcher shrinks its height to the rendered page (`body.scrollHeight` plus the window frame plus 40 CSS px of spare bottom room for preview lines that appear when options change) and centers the window on the screen, so there is no large blank band and no scrollbar. The height is capped at the screen height on a small display, which then falls back to the window's own scrollbar. Fullscreen modes must exist in the display adapter's mode list; an unsupported `r_mode` falls back to the mode in `players\config.cfg`.
 
 ### `Run game.hta` and `run game.bat` — the game without a server
 
@@ -214,7 +214,7 @@ The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the pag
 
 ## How the launchers are built
 
-Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, the client flags a join needs), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network where a server is involved (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` from the **Max players** box, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` or `+connect`. Client launchers set `com_maxfps 60`; the other network cvars use the engine defaults. The dedicated-only twins skip the name and the window / quality groups entirely. A non-empty **Additional command line arguments** box is inserted after those groups and before the final `+devmap` / `+connect`, so the map or connect command stays last. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()` where they apply; everything else comes from the panels.
+Each launcher builds the same argument groups in the same order as the removed batch files: boot (`bo1_zombies`, name, `logfile 2`, the client flags a join needs), paths (`fs_b`, `fs_h`, `fs_cdpath`, `fs_mods`), network where a server is involved (`net_ip`, `net_port`, `sv_maxclients`/`com_maxclients` from the **Max players** box, `bo1_roundminplayers`), then the window / quality groups, then the final `+devmap` (LAN host), `+map` (Internet host) or `+connect`. Client launchers set `com_maxfps 60`; the other network cvars use the engine defaults. The dedicated-only twins skip the name and the window / quality groups entirely. A non-empty **Additional command line arguments** box is inserted after those groups and before the final `+devmap` / `+map` / `+connect`, so the map or connect command stays last. `+devmap` sets `sv_cheats 1`; `+map` leaves it `0` on the online host session, which is why the Internet host does not offer cheat commands to clients. The fixed values are near the top of each `.hta` (`MODS`, `DEF_GAME`, `DEF_ASSETS`) plus `videoPairs()` / `qualityPairs()` where they apply; everything else comes from the panels.
 
 | Launcher | Covers |
 |---|---|
@@ -286,7 +286,7 @@ Host, straight into a map:
 .\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set logfile 2 +set net_ip 0.0.0.0 +set net_port 29000 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 60 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
-Host, menu instead of `+devmap`: remove the final `+devmap zombie_cod5_prototype`.
+Host, menu instead of a map command: remove the final `+devmap zombie_cod5_prototype`. Swap `+devmap` for `+map` there to start the map with `sv_cheats 0` (as the Internet host does).
 
 Client:
 
@@ -294,4 +294,4 @@ Client:
 .\BO1Zombies.exe +set bo1_zombies 1 +set fs_b "C:\dev\projects\github\bo1zm10\build-dist\Release" +set fs_h "C:\Users\Ryzen3600\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set com_maxfps 60 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:29000
 ```
 
-`29000` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap` or `+connect` last.
+`29000` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap`, `+map` or `+connect` last.
