@@ -13,6 +13,7 @@
 
 const dvar_t *ammoCounterHide;
 const dvar_t *actionSlotsHide;
+static const dvar_t *s_ammoHudAlwaysVisible;
 const dvar_t *lowAmmoWarningColor1;
 const dvar_t *lowAmmoWarningColor2;
 const dvar_t *lowAmmoWarningPulseFreq;
@@ -33,6 +34,11 @@ void __cdecl CG_AmmoCounterRegisterDvars()
 {
     ammoCounterHide = _Dvar_RegisterBool("ammoCounterHide", 0, 0x1000u, "Hide the Ammo Counter");
     actionSlotsHide = _Dvar_RegisterBool("actionSlotsHide", 0, 0x1000u, "Hide the actionslots.");
+    s_ammoHudAlwaysVisible = _Dvar_RegisterBool(
+            "bo1_ammo_hud_always_visible",
+            1,
+            0,
+            "Zombies: keep the weapon/ammo HUD visible while idle (1 = always visible, 0 = stock fade after hud_fade_ammodisplay)");
     lowAmmoWarningColor1 = _Dvar_RegisterColor(
                                                      "lowAmmoWarningColor1",
                                                      0.89999998,
@@ -297,6 +303,30 @@ unsigned int __cdecl GetWeaponAltIndex(const cg_s *cgameGlob, unsigned int weapo
     }
 }
 
+// Task 86: the zombie weapon/ammo HUD (menu weaponinfo_zombie and dpad_zombie) is a persistent
+// gameplay HUD, not the MP/campaign weapon info that fades after hud_fade_ammodisplay. The port
+// kept the SP default 8 s fade timer (ammoFadeTime is only refreshed by input and the GSC
+// refreshhudammocounter server command), so standing idle for 8 s zeroed AmmoCounterFadeAlpha and
+// removed the magazine/reserve counter and its backdrop. In zombie mode keep the fade fully open
+// while hud_enable / CG_ShouldDrawHud still gate the HUD; MP maps keep the stock timer unchanged.
+// bo1_ammo_hud_always_visible (default 1) controls this behavior for zombie mode; a mod/config can
+// set it to 0 to restore the stock finite fade.
+double __cdecl CG_AmmoHudFadeAlpha(int localClientNum, int displayStartTime)
+{
+    if ( zombiemode && zombiemode->current.enabled
+        && (!s_ammoHudAlwaysVisible || s_ammoHudAlwaysVisible->current.enabled) )
+    {
+        if ( !hud_enable->current.enabled || !CG_ShouldDrawHud(localClientNum) )
+            return 0.0;
+        return 1.0;
+    }
+    return CG_FadeHudMenu(
+                     localClientNum,
+                     hud_fade_ammodisplay,
+                     displayStartTime,
+                     (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10));
+}
+
 double __cdecl AmmoCounterFadeAlpha(int localClientNum, cg_s *cgameGlob)
 {
     if ( !cgameGlob
@@ -307,11 +337,7 @@ double __cdecl AmmoCounterFadeAlpha(int localClientNum, cg_s *cgameGlob)
     if ( (cgameGlob->predictedPlayerState.weapFlags & 0x80) != 0 )
         return 0.0;
     else
-        return CG_FadeHudMenu(
-                         localClientNum,
-                         hud_fade_ammodisplay,
-                         cgameGlob->ammoFadeTime,
-                         (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10));
+        return CG_AmmoHudFadeAlpha(localClientNum, cgameGlob->ammoFadeTime);
 }
 
 void __cdecl CG_DrawFuelTankPercentage(
@@ -798,12 +824,7 @@ void __cdecl CG_DrawPlayerActionSlotArrow(
     colorMod[3] = color[3];
     if ( ActionSlotIsActive(localClientNum, slotIdx) )
         colorMod[3] = 0.8f;
-    colorMod[3] = CG_FadeHudMenu(
-                                    localClientNum,
-                                    hud_fade_ammodisplay,
-                                    cgameGlob->ammoFadeTime,
-                                    (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10))
-                            * colorMod[3];
+    colorMod[3] = CG_AmmoHudFadeAlpha(localClientNum, cgameGlob->ammoFadeTime) * colorMod[3];
     if ( colorMod[3] != 0.0 )
         CL_DrawStretchPic(
             &scrPlaceView[localClientNum],
@@ -1296,12 +1317,7 @@ void __cdecl CG_DrawPlayerActionSlotBind(
         colorMod[2] = colorMod[2] * 0.40000001;
         colorMod[3] = 0.8f;
     }
-    colorMod[3] = CG_FadeHudMenu(
-                                    localClientNum,
-                                    hud_fade_ammodisplay,
-                                    cgameGlob->ammoFadeTime,
-                                    (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10))
-                            * colorMod[3];
+    colorMod[3] = CG_AmmoHudFadeAlpha(localClientNum, cgameGlob->ammoFadeTime) * colorMod[3];
     if ( colorMod[3] != 0.0 )
         UI_DrawText(
             &scrPlaceView[localClientNum],
@@ -1333,12 +1349,7 @@ void __cdecl CG_DrawPlayerWeaponBackground(
     colorMod[1] = color[1];
     colorMod[2] = color[2];
     colorMod[3] = color[3];
-    colorMod[3] = CG_FadeHudMenu(
-                                    localClientNum,
-                                    hud_fade_ammodisplay,
-                                    cgameGlob->ammoFadeTime,
-                                    (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10))
-                            * colorMod[3];
+    colorMod[3] = CG_AmmoHudFadeAlpha(localClientNum, cgameGlob->ammoFadeTime) * colorMod[3];
     if ( colorMod[3] != 0.0 )
         CL_DrawStretchPic(
             &scrPlaceView[localClientNum],

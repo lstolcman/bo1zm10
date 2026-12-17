@@ -882,11 +882,7 @@ void __cdecl CG_DrawPlayerAmmoBackdrop(
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     if ( cgameGlob->predictedPlayerState.weapon )
     {
-        drawColor[3] = CG_FadeHudMenu(
-                                         localClientNum,
-                                         hud_fade_ammodisplay,
-                                         cgameGlob->ammoFadeTime,
-                                         (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10));
+        drawColor[3] = CG_AmmoHudFadeAlpha(localClientNum, cgameGlob->ammoFadeTime);
         if ( drawColor[3] != 0.0 )
         {
             if ( CG_CheckPlayerForLowAmmo(cgameGlob) )
@@ -4301,11 +4297,7 @@ void __cdecl CG_DrawPlayerAmmoValue(
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     if ( cgameGlob->predictedPlayerState.weapon )
     {
-        color[3] = CG_FadeHudMenu(
-                                 localClientNum,
-                                 hud_fade_ammodisplay,
-                                 cgameGlob->ammoFadeTime,
-                                 (int)((float)(hud_fade_ammodisplay->current.value * 1000.0) + 9.313225746154785e-10));
+        color[3] = CG_AmmoHudFadeAlpha(localClientNum, cgameGlob->ammoFadeTime);
         if ( color[3] != 0.0 )
         {
             if ( !cgameGlob->nextSnap
