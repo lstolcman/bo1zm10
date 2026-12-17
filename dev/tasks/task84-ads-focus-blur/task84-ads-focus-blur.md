@@ -4,6 +4,14 @@ Status: DONE 2026-12-17
 
 Branch: `fix/ads-focus-blur` (created from `main`)
 
+Follow-up 2026-12-17: `r_dof_enable` default changed to `0` (disabled; DOF is
+an ultra-minor visual change for about 20-30% FPS cost) and all `r_dof_enable`
+entries removed from the HTA launchers, so normal launches keep the INTZ path
+with DOF off; explicit `r_dof_enable 1` + `vid_restart` still uses the
+localized float-Z DOF path. `dist/README.md`, `docs/task84-ads-focus-blur.md`,
+the registry row and `handoff.md` were updated; see `handoff.md` for the
+follow-up build details.
+
 ## Goal
 
 Right-clicking to focus (aim down sights, ADS) a gun blurs the screen in a

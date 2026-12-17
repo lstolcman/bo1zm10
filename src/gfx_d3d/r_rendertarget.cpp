@@ -1053,8 +1053,8 @@ void R_InitIntZRenderTarget_PC()
 
     // Task 84: the INTZ DOF shader (postfx_dof_nv_intz) blurs the entire screen when depth of field
     // is on (ADS viewmodel DOF equation), while the R32F float-Z DOF path is localized and correct.
-    // Keep INTZ only for accounts with depth of field off (r_dof_enable 0, e.g. HTA Low/Medium and
-    // +set r_dof_enable 0 for weak GPUs). With r_dof_enable 1 the renderer uses the float-Z path
+    // r_dof_enable defaults to 0 (disabled), so normal launches keep INTZ with depth of field off.
+    // Only when r_dof_enable 1 is explicitly set does the renderer use the float-Z DOF path
     // (R_InitRenderTargets_PC allocates the R32F float-Z target when supportsIntZ stays 0).
     if ( r_dof_enable->current.enabled )
     {

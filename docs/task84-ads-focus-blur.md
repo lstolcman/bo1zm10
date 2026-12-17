@@ -3,6 +3,16 @@
 Status: **DONE** (2026-12-17). Branch `fix/ads-focus-blur` from `main`
 (HEAD `d3dcd46`). Engine/client change + docs; full Release `BO1Zombies.exe` rebuilt.
 
+> **Follow-up (2026-12-17):** `r_dof_enable` now defaults to **`0`**
+> (disabled), because DOF gives an ultra-minor visual change for about 20-30%
+> FPS cost. Normal launches therefore keep the faster INTZ depth path with DOF
+> off. Explicit `r_dof_enable 1` (plus `vid_restart`) still selects the
+> localized R32F float-Z DOF path. All `r_dof_enable` entries were also removed
+> from the HTA launchers (`Run game.hta` Low/Medium,
+> `Join server DEBUG.hta` ultralow, `Server Join via IP.hta` Low/Medium), and
+> `dist/README.md` was updated; `handoff.md` has the follow-up build details.
+> The fix/evidence below describe the original Task 84 commit.
+
 ## What happened
 
 - **Normal zombie launch (Play.bat-equivalent, fresh `fs_h`)** on
