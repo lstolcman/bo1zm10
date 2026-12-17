@@ -48,6 +48,7 @@ Convention:
 | 83 | Task 83 - dedicated server fails hard when net_port is already in use | TO BE STARTED | `dev/tasks/task83-dedicated-port-bind/task83-dedicated-port-bind.md` | GitHub #43; separate branch `fix/dedicated-port-bind` from `main`. Dedicated binds exact port; fatal error, non-zero exit, no fallback; client/listen scan stays. |
 | 84 | Task 84 - right-click gun focus (ADS) blurs the screen; HTA Medium settings has no blur | TO BE STARTED | `dev/tasks/task84-ads-focus-blur/task84-ads-focus-blur.md` | Owner request 2026-12-17; right-click ADS/focus screen blur; HTA Run Game Medium settings shows no blur; zombie maps only. |
 | 85 | Task 85 - game-over scoreboard background shows underground/noclip-like camera view | TO BE STARTED | `dev/tasks/task85-gameover-camera-background/task85-gameover-camera-background.md` | Owner request 2026-12-17; scoreboard background underground/noclip-like camera during game over/bo1_gameover_force; pre-existing Task 82 finding; branch from fix/gameover-map-state; zombie maps only; Windows stock + Wine LXC only. |
+| 86 | Task 86 - bottom-right HUD bullet count and available bullets must not disappear | TO BE STARTED | `dev/tasks/task86-ammo-hud-disappear/task86-ammo-hud-disappear.md` | Owner request 2026-12-17; bottom-right HUD bullet count/available bullets must not disappear; zombie maps only. |
 
 Task 38, Task 39 and Task 47 are done and documented in `docs/`; they were never given
 numbered PLAN entries. Task 50 is parked on another branch, hence the jump to 51.
