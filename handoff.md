@@ -2,6 +2,26 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-17, **Task 84 DONE on branch `fix/ads-focus-blur` (not
+  pushed)** - right-click ADS full-screen blur fixed. Normal launch with fresh
+  `fs_h` on `zombie_cod5_prototype` had `r_dof_enable 1` (default, archived)
+  and Task 51's INTZ depth path; `postFxDofNvIntzMaterial` + viewmodel DOF
+  blurred every pixel, while HTA Low/Medium hid it via `+set r_dof_enable 0`
+  and the R32F float-Z DOF path blurs only the intended near/foreground
+  region. Fix: `R_InitIntZRenderTarget_PC` skips INTZ when `r_dof_enable 1`
+  (logs `bo1_intz: disabled because r_dof_enable 1 ...`, float-Z DOF path),
+  `R_SetDepthOfField` clears DOF on the INTZ renderer (runtime 0->1 guard
+  until `vid_restart`); HTA presets unchanged (Low/Medium `r_dof_enable 0` +
+  INTZ, High config-driven). Full Release `build\Release\BO1Zombies.exe`
+  rebuilt (11,837,440 B, SHA-256 `6008EA2E...3080AF`, exit 0). Headed
+  before/after runs in `%TEMP%\opencode\task84\` (before normal full blur,
+  after normal/High localized float-Z DOF; Medium/Low sharp); screenshots
+  `docs/shots/task84-*.jpg`; write-up `docs/task84-ads-focus-blur.md`.
+  Limitations: runtime `r_dof_enable 0->1` needs `vid_restart`; DOF-on loses
+  Task 51 INTZ FPS gain, DOF-off keeps INTZ. Next queued Task 85 (branch from
+  `fix/gameover-map-state`). Working tree had only untracked `bugs/` plus
+  this task's files before commit.
+
 - Updated: 2026-12-17, **Task 83 follow-up #2 DONE on branch
   `fix/dedicated-port-bind` (PR #44)** - code/docs commit `4605b43` (`task83:
   close interactive bind error window only via X and keep title steady`) plus
