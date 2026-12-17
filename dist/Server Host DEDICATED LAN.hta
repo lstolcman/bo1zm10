@@ -268,7 +268,8 @@
   }
 
   // The exact command line startHost() would launch, built from the current controls. The live
-  // preview passes no map (shows <map>) and the start passes the clicked map's name.
+  // preview passes no map (shows <map>) and the start passes the clicked map's name. The LAN
+  // host keeps +devmap (sv_cheats 1), unlike the Internet host which uses +map.
   function buildHostCommand(mapName) {
     var n = readMin(), maxPlayers = readMax();
     var ip = cleanIp(), port = readPort();

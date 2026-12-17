@@ -267,7 +267,7 @@
   }
 
   // Free-form command line elements for the next start. They are added after the generated +set
-  // values and before +devmap, so the map command stays last. A line break would end the single
+  // values and before +map, so the map command stays last. A line break would end the single
   // command line, so it becomes a space; an argument that contains spaces needs its own quotes.
   function extraArgs() {
     return String(el("extraargs").value).replace(/[\r\n]+/g, " ").replace(/^\s+|\s+$/g, "");
@@ -291,7 +291,8 @@
   }
 
   // The exact command line startHost() would launch, built from the current controls. The live
-  // preview passes no map (shows <map>) and the start passes the clicked map's name.
+  // preview passes no map (shows <map>) and the start passes the clicked map's name. The Internet
+  // host uses +map (not the LAN launcher's +devmap) so sv_cheats stays 0 for connected clients.
   function buildHostCommand(mapName) {
     var n = readMin(), maxPlayers = readMax();
     var ip = cleanIp(), port = readPort();
@@ -322,8 +323,8 @@
     p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
 
     var parts = [sets(p)];
-    if (extra) parts.push(extra); // added before +devmap, which must stay last
-    parts.push("+devmap " + (mapName || "<map>")); // must stay last
+    if (extra) parts.push(extra); // added before +map, which must stay last
+    parts.push("+map " + (mapName || "<map>")); // must stay last; +map keeps sv_cheats 0
     return "\"" + EXE + "\" " + parts.join(" ");
   }
 
@@ -338,7 +339,7 @@
     parts.push("master " + cleanMaster(el("master").value));
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
-    el("preview").innerText = "Next command (click a map picture; +devmap gets that map):\r\n" + buildHostCommand("");
+    el("preview").innerText = "Next command (click a map picture; +map gets that map):\r\n" + buildHostCommand("");
   }
 
   function readUtf8(path) {
@@ -585,7 +586,7 @@
     return false;
   }
 
-  // Built-in list for when maps\maps.json is gone (or maps\ itself): the retail title and the +devmap
+  // Built-in list for when maps\maps.json is gone (or maps\ itself): the retail title and the +map
   // name. The picture is looked up by name, so a missing folder just means names without pictures.
   var DEFAULT_MAPS = [
     ["Nacht der Untoten", "zombie_cod5_prototype"],
@@ -610,7 +611,7 @@
   }
 
   // Titles come from maps\maps.json: key = the title to show, value = the picture. The picture name is
-  // also the map name (+devmap). A missing picture is fine: the map is still listed by its name, and a
+  // also the map name (+map). A missing picture is fine: the map is still listed by its name, and a
   // missing maps\ folder falls back to DEFAULT_MAPS instead of leaving an empty window.
   function loadMaps() {
     var path = MAPDIR + "\\maps.json";
@@ -690,7 +691,7 @@
     cap.innerText = m.title;
     card.appendChild(cap);
 
-    // The +devmap name (picture file name without .jpg) sits under the title. Only the picture
+    // The +map name (picture file name without .jpg) sits under the title. Only the picture
     // starts the server, so the name text can be selected and copied without a misclick. A map
     // with no picture has no image to click: its card stays clickable, but not while selecting.
     var sub = document.createElement("div");
@@ -837,7 +838,7 @@
           </tr></table>
           <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
           <input type="text" id="extraargs" onkeyup="update()" onchange="update()">
-          <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs, saves and launcher settings in Documents\BO1ZombiesServer. Anything in Additional command line arguments is added after the generated +set values and before +devmap, so the map command stays last.</div>
+          <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs, saves and launcher settings in Documents\BO1ZombiesServer. Anything in Additional command line arguments is added after the generated +set values and before +map, so the map command stays last. +map keeps sv_cheats off for this Internet host.</div>
         </fieldset>
       </td>
 
