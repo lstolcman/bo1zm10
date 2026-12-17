@@ -96,7 +96,8 @@ const char *__cdecl Com_GetBO1BuildLabel()
 // The address is the socket's bind address, not the public/NAT one: net_ip is what
 // NET_IPSocket binds, and "localhost" (the dvar default) is the 0.0.0.0 wildcard.
 // net_port is read here (not cached) because NET_OpenIP may bump it to the first
-// free port after NET_GetDvars registers it; a server bound to 29000 while the
+// free port for a non-dedicated client/listen host after NET_GetDvars registers
+// it (a dedicated server binds exactly net_port or fails hard); a server bound to 29000 while the
 // world dials 79.186.34.130 therefore truthfully shows 0.0.0.0:29000.
 const char *__cdecl Com_GetBO1WindowTitle()
 {

@@ -213,7 +213,15 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
   `git submodule update --init libs/curl`.
 - **DLL error on launch** — run `setup.ps1` (copies `binkw32.dll`, Steam DLLs next to the exe).
   `localization.txt`/`codlogo.bmp` are optional there: they are read from the game install when missing (Task 20).
-- **Can't connect to the server** — check `net_ip`/`net_port` (the server increments
-  the port if busy, the client won't).
+- **Can't connect to the server / `net_port` already in use** — check `net_ip`/`net_port`.
+  A dedicated server (`+set dedicated 1` or the dedicated executable) binds exactly `net_port`
+  and fails hard with `NET_OpenIP: Couldn't allocate dedicated server IP port <port>.`
+  (non-zero exit, no `net_port + 1` fallback) when the port is busy. Non-dedicated clients
+  and listen hosts still scan `net_port` through `net_port + 15` for a free port.
+  On an interactive Windows dedicated launch the Task 68 console window stays open with
+  the normal steady title and the fatal error block until the user explicitly closes the
+  window with its close button (X) (keys, characters and mouse clicks inside the console
+  are ignored); redirected/pipe/FIFO, headless, service-session and Wine runs print the
+  error and exit 2 immediately.
 - **Steam auth** — without a running Steam client the exe is ticketless
   (`g_steamInitialized` 0); server and clients must both run without Steam.

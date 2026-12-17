@@ -753,9 +753,27 @@ void __cdecl NET_OpenIP()
     ip = _Dvar_RegisterString("net_ip", "localhost", 0x20u, "Network IP Address");
     port = _Dvar_RegisterInt("net_port", 29000, 0, 0xFFFF, 0x20u, "Network port");
 
-    // ADD - automatic free-port scan: a client tries net_port and up to 15
-    // following ports until one binds, so several clients on one PC can start
-    // with no explicit net_port and get distinct local UDP source ports.
+    // Task 83: a dedicated server binds exactly the requested net_port. If it is
+    // already in use, fail hard through the engine fatal error path instead of
+    // silently moving to net_port + 1 while clients still dial the configured
+    // port. This matches ET:Legacy's dedicated startup behavior.
+    if (IsDedicatedServer())
+    {
+        ip_socket = NET_IPSocket(ip->current.string, port->current.integer);
+        if (!ip_socket)
+            Com_Error(ERR_FATAL, "NET_OpenIP: Couldn't allocate dedicated server IP port %i.", port->current.integer);
+        NET_GetLocalAddress();
+        // Ad-hoc task 17: net_ip/net_port now hold the address actually bound.
+        // Refresh the dedicated title (and log it) here; the console window may
+        // have been created earlier, before these dvars were registered.
+        Com_BO1RefreshWindowTitle();
+        return;
+    }
+
+    // ADD - automatic free-port scan: a non-dedicated client/listen host tries
+    // net_port and up to 15 following ports until one binds, so several clients
+    // on one PC can start with no explicit net_port and get distinct local UDP
+    // source ports.
     for (int i = 0; i < 16; ++i)
     {
         ip_socket = NET_IPSocket(ip->current.string, i + port->current.integer);

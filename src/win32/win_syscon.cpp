@@ -84,18 +84,39 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     WndClass.lpszClassName = "CoD Black Ops WinConsole";
     if ( RegisterClassA(&WndClass) )
     {
-        Rect.left = 0;
-        Rect.right = 620;
-        Rect.top = 0;
-        Rect.bottom = 450;
-        AdjustWindowRect(&Rect, dwStyle, 0);
         DesktopWindow = GetDesktopWindow();
         hdc = GetDC(DesktopWindow);
         DeviceCaps = GetDeviceCaps(hdc, 8);
         v7 = GetDeviceCaps(hdc, 10);
+        int desktopDpi = GetDeviceCaps(hdc, 88); // LOGPIXELSX
         v4 = hdc;
         v2 = GetDesktopWindow();
         ReleaseDC(v2, v4);
+        if ( desktopDpi <= 0 )
+            desktopDpi = 96;
+        // Task 83 follow-up #4: match ET:Legacy's Windows dedicated console window geometry.
+        // ET:Legacy's etlded.exe is a console-subsystem program (con_win32.c) and Windows opens it in the
+        // default console host window: 1320x720 client / 1368x776 outer at 150% desktop scaling, i.e.
+        // 912x517 DIPs outer. Scale that DIP geometry by the desktop DPI so the DPI-aware HTA launch of
+        // dist\game\BO1Zombies.exe (the HIGHDPIAWARE compatibility layer) and a DPI-unaware run both
+        // reach the same physical window size.
+        tagRECT frameRect;
+        frameRect.left = 0;
+        frameRect.top = 0;
+        frameRect.right = 0;
+        frameRect.bottom = 0;
+        AdjustWindowRect(&frameRect, dwStyle, 0);
+        const int frameWidth = frameRect.right - frameRect.left;
+        const int frameHeight = frameRect.bottom - frameRect.top;
+        const int outerWidth = MulDiv(912, desktopDpi, 96);
+        const int outerHeight = MulDiv(517, desktopDpi, 96);
+        Rect.left = 0;
+        // Keep the historic AdjustWindowRect +1 path, subtracting the frame so the created outer window
+        // is exactly outerWidth x outerHeight.
+        Rect.right = outerWidth - frameWidth - 1;
+        Rect.top = 0;
+        Rect.bottom = outerHeight - frameHeight - 1;
+        AdjustWindowRect(&Rect, dwStyle, 0);
         s_wcd.windowWidth = Rect.right - Rect.left + 1;
         s_wcd.windowHeight = Rect.bottom - Rect.top + 1;
         s_wcd.hWnd = CreateWindowExA(
@@ -103,10 +124,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
                                      lpClassName,
                                      lpWindowName,
                                      dwStyle,
-                                     (DeviceCaps - 600) / 2,
-                                     (v7 - 450) / 2,
-                                     Rect.right - Rect.left + 1,
-                                     Rect.bottom - Rect.top + 1,
+                                     (DeviceCaps - s_wcd.windowWidth) / 2,
+                                     (v7 - s_wcd.windowHeight) / 2,
+                                     s_wcd.windowWidth,
+                                     s_wcd.windowHeight,
                                      0,
                                      0,
                                      hInstance,
@@ -166,6 +187,10 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
             Con_GetTextCopy(text, 0x4000);
             Conbuf_CleanText(text, target, 0x4000);
             SetWindowTextA(s_wcd.hwndBuffer, target);
+            // Task 83 follow-up #3: lay the edit controls out for the initial (bigger) client size instead of
+            // leaving them at the old fixed creation sizes until the first manual resize.
+            GetClientRect(s_wcd.hWnd, &Rect);
+            SendMessageA(s_wcd.hWnd, 0x0005u, 0, (LPARAM)(((Rect.bottom & 0xFFFF) << 16) | (Rect.right & 0xFFFF)));
         }
     }
     // Task 20: print a pending codlogo.bmp install-copy note (the localization note was printed by Com_Init)
@@ -719,12 +744,12 @@ void __cdecl Sys_SetErrorText(const char *buf)
     I_strncpyz(s_wcd.errorString, buf, 512);
     if ( Sys_IsHeadless() ) // zombies: no message box (Sys_Error ends headless runs before this anyway)
         return;
-    if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd )
+    if ( Sys_IsDedicatedRuntime() )
     {
-        // A dedicated server may run without a usable desktop (Wine without X11/Xvfb, a service session), and there is no
-        // one to dismiss a message box. Sys_Error already wrote the text to the emergency log and the engine log; repeat
-        // it on stderr for a service or a redirected run. A dedicated server whose console window exists keeps the box
-        // below, and a client is unchanged.
+        // A dedicated server may run without a usable desktop (Wine without X11/Xvfb, a service session) or with the
+        // Task 68 console window, but there is never a user to dismiss a modal message box. Sys_Error already wrote the
+        // text to the emergency log and the engine log; repeat it on stderr and let the caller terminate non-zero.
+        // A non-dedicated client is unchanged.
         fprintf(stderr, "Sys_SetErrorText: %s\n", buf);
         fflush(stderr);
         return;
@@ -733,4 +758,128 @@ void __cdecl Sys_SetErrorText(const char *buf)
     s_wcd.hwndInputLine = 0;
     ActiveWindow = GetActiveWindow();
     MessageBoxA(ActiveWindow, buf, "Error", 0x10u);
+}
+
+// Task 83 follow-up: a dedicated server launched from the Windows desktop (double-click, HTA launcher or a console)
+// owns only the Task 68 console window, and Sys_Error used to terminate the process at once, so the window vanished
+// before the player could read a fatal bind error. This helper keeps that window visible with a prominent error block
+// and the normal steady title until the user explicitly closes the window (close button/X or Alt+F4 -> WM_CLOSE),
+// then returns so Sys_Error still terminates 2. Ordinary keys, characters and mouse clicks are ignored.
+//
+// Interactive detection (no modal MessageBox, no hang in unattended runs):
+//   - only the main thread, only with an existing Task 68 console HWND (s_wcd.hWnd);
+//   - not Wine (ntdll!wine_get_version): Wine/Xvfb or a service session must stay non-interactive, exit 2;
+//   - window station must be visible (WSF_VISIBLE), so session-0/service runs never wait;
+//   - stdin/stdout/stderr must not be a pipe or a regular file. Redirected logs, FIFO/pipe runs and the
+//     Task 83 automation harness are therefore non-interactive and terminate at once. Invalid/NULL or console
+//     (FILE_TYPE_CHAR) handles are what Explorer/HTA/cmd launches of this GUI-subsystem exe have, so those wait.
+// Headless runs never reach here (Sys_Error terminates headless before Sys_SetErrorText).
+static bool Sys_DedicatedErrorIsWine()
+{
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    return ntdll != 0 && GetProcAddress(ntdll, "wine_get_version") != 0;
+}
+
+static bool Sys_DedicatedErrorStdioRedirected()
+{
+    static const DWORD kHandles[3] = { STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE };
+    for ( int i = 0; i < 3; ++i )
+    {
+        HANDLE h = GetStdHandle(kHandles[i]);
+        if ( !h || h == INVALID_HANDLE_VALUE )
+            continue;
+        const DWORD type = GetFileType(h);
+        if ( type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK )
+            return true;
+    }
+    return false;
+}
+
+static bool Sys_DedicatedErrorWindowStationVisible()
+{
+    HWINSTA station = GetProcessWindowStation();
+    USEROBJECTFLAGS flags;
+    DWORD needed = 0;
+
+    if ( !station )
+        return false;
+    memset(&flags, 0, sizeof(flags));
+    if ( !GetUserObjectInformationA(station, UOI_FLAGS, &flags, sizeof(flags), &needed) )
+        return false;
+    return (flags.dwFlags & WSF_VISIBLE) != 0;
+}
+
+static bool Sys_DedicatedErrorShouldWait()
+{
+    if ( Sys_IsHeadless() || !Sys_IsMainThread() )
+        return false;
+    if ( !s_wcd.hWnd || !IsWindow(s_wcd.hWnd) || !IsWindowVisible(s_wcd.hWnd) )
+        return false;
+    if ( Sys_DedicatedErrorIsWine() )
+        return false;
+    if ( !Sys_DedicatedErrorWindowStationVisible() )
+        return false;
+    if ( Sys_DedicatedErrorStdioRedirected() )
+        return false;
+    return true;
+}
+
+void __cdecl Sys_DedicatedErrorWait(const char *buf)
+{
+    char errorText[512];
+    char block[1400];
+
+    if ( !Sys_DedicatedErrorShouldWait() )
+        return;
+
+    I_strncpyz(errorText, buf ? buf : "", sizeof(errorText));
+
+    // Bring the console back if it was minimized or covered by the launcher while the server was starting.
+    ShowWindow(s_wcd.hWnd, SW_RESTORE);
+    Sys_ForceConsoleForeground();
+
+    // Append a clearly marked fatal block to the console edit control (Com_Error already printed the
+    // "Com_ERROR: ..." line). Sys_Print/Conbuf keeps the engine log unchanged; this is console-only UI.
+    // Do not touch the caption: the real title stays steady, and only an explicit window close (WM_CLOSE from
+    // the X button / Alt+F4, WM_QUIT, or a hidden/destroyed window) ends the wait. Keys, characters and mouse
+    // clicks inside the console are ignored so the error cannot be dismissed by accident.
+    Com_sprintf(block, sizeof(block),
+        "\n\n======================================================================\n"
+        "  FATAL ERROR - DEDICATED SERVER STOPPED\n"
+        "%s\n"
+        "  Close this window with the close button (X) to exit.\n"
+        "======================================================================\n",
+        errorText);
+    Conbuf_AppendText(block);
+    SendMessageA(s_wcd.hwndBuffer, 0xB6u, 0, 0xFFFF); // EM_SCROLLCARET
+    UpdateWindow(s_wcd.hwndBuffer);
+    UpdateWindow(s_wcd.hWnd);
+
+    for ( ;; )
+    {
+        if ( !IsWindow(s_wcd.hWnd) || !IsWindowVisible(s_wcd.hWnd) )
+            break;
+
+        bool dismiss = false;
+        MSG msg;
+        while ( PeekMessageA(&msg, 0, 0, 0, PM_REMOVE) )
+        {
+            if ( msg.message == WM_QUIT )
+            {
+                dismiss = true;
+                break;
+            }
+            if ( msg.message == WM_CLOSE && msg.hwnd == s_wcd.hWnd )
+            {
+                dismiss = true;
+                break;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+        if ( dismiss )
+            break;
+
+        Sleep(15);
+    }
 }
