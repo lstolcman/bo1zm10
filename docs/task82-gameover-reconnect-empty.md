@@ -1,7 +1,8 @@
 # Task 82 - Game over reconnect/R restart state and empty-server reset
 
-**Status: DONE (2026-12-17).** Branch `fix/gameover-map-state` (continued after
-Task 81 on the same branch, not pushed). Working tree source changes: six files
+**Status: DONE (2026-12-17).** Branch `fix/gameover-map-state`, commit
+`96a2d68` (`task82: canonical game-over latch, reconnect state and empty reset`),
+continued after Task 81 on the same branch, not pushed. Working tree source changes: six files
 (`src/game_sp/g_sp_level_exit.{h,cpp}`, `src/game_sp/g_scr_sp_players.cpp`,
 `src/game/g_client_fields.cpp`, `src/client_mp/g_client_mp.cpp`,
 `src/server_mp/sv_main_mp.cpp`). All final validation used **zombie maps only**
