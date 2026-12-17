@@ -2,6 +2,51 @@
 
 ## Current state (child bootstrap — read this block only)
 
+- Updated: 2026-12-17, **Task 81 DONE on branch `fix/gameover-map-state` (not
+  pushed) — Task 82 starts next on this same branch** - commit
+  `16caa2f67bebcbadc711197f21f5ac29f9e567d4` (`task81: reset client game-over
+  UI on map changes`). Branch from `main` `743bda48`. Working tree is clean
+  except untracked `bugs/` (owner play logs; never edit, stage or delete).
+  Fresh Release build `build-dist\Release\BO1Zombies.exe`
+  (`743bda4-dirty 2026-12-16T22:42:46Z Release Win32`, SHA-256
+  `88328A584FC205715D18163BB0AC356AD66C46F76B3386FEDFF27BDE0B5A2954`); same
+  exe copied to LXC `/opt/bo1zm-wine-server/task81/run/BO1Zombies.exe`.
+  Fix: shared `CG_BO1ResetGameOverState` resets `s_bo1GameOver` + hint latch +
+  cached captions on `CG_Init`, `CG_MapRestart`/`CG_BO1SetGameOver(false)`,
+  `CL_RestartCGame`, `CL_Disconnect`, `CL_SetupForNewServerMap`; `ClientBegin`
+  sends reliable `M 0` on fresh SP/zombie level entry and keeps `M 1` for
+  joiners during real game over. No wait-for-R/map_rotate/missionfailed or
+  Task 48/82 zero-player policy changes.
+  Validation (headed Windows clients, zombie maps only): all PASS on Windows
+  stock `BO1Zombies.exe +set dedicated 1` and full Windows exe under Wine 10
+  on Debian 13 LXC (`192.168.100.113`, 3.5 GB RAM; no native ELF or
+  `bo1zombies_dedicated.exe` used). Final evidence runs under
+  `%TEMP%\opencode\task81\`: `win-case1-final` 15/15 + `wine-case1-final`
+  15/15 (game-over sumpf -> RCON map factory, clean fresh round, R regression
+  via real key), `win-case2-final` 10/10 + `wine-case2-final` 10/10 (normal
+  play map asylum + same-map RCON map), `win-case3-final` 7/7 +
+  `wine-case3-final` 7/7 (maps while client 3 loading, 3 rapid maps 800 ms
+  apart, final theater), `win-listen-final` 11/11 (CREATE MATCH
+  zombie_theater -> game over -> map factory, clean new joiner),
+  `win-extra-final2` 18/18 + `wine-extra-final` 18/18 (`map_restart` from
+  game over, explicit RCON map factory, `map_rotate` with zombie-only queue
+  `map zombie_cod5_asylum map zombie_cod5_sumpf` -> asylum). Every final
+  server log: 0 `bo1_quickrestart: the game is not over`, 0 `Com_ERROR`.
+  Harness `%TEMP%\opencode\task81\t81.ps1`; per-run `harness.log`,
+  `PASS-FAIL.txt`, RCON text, client logs, PNGs. Crash
+  `crashdumps\20261217-102023-743bda4-dirty-client` (first Win extra run,
+  client 2) asserted `db_assetnames.cpp(691)` material name null then
+  `0xC0000005` at `0x006D694F` in `DB_LinkXAssetEntry` on `DB_Thread`
+  loading asylum fastfile before cgame init; repeat Win/Wine extra runs clean
+  for all 3 clients; classified pre-existing unrelated DB fastfile worker
+  crash, recorded in `docs/task81-rcon-map-stale-gameover.md` and crash
+  extract `%TEMP%\opencode\task81\crash-20261217-102023\`. Write-up
+  `docs/task81-rcon-map-stale-gameover.md`; README Task 81 DONE; spec Result
+  filled. LXC test run dirs `/opt/bo1zm-wine-server/runs/*` remain inert; only
+  production Wine server on 29000 is running. **Next: Task 82 on
+  `fix/gameover-map-state`**, headed reconnect cases A/B/C and canonical latch/
+  empty-reset.
+
 - Updated: 2026-12-16, **Coordinator handoff: Tasks 81-83 queued from GitHub
   issues #41, #42, #43; no code changed yet** - branch `main`, code base
   `3c52c92` (`fix: minimize-fullscreen crash in R_AllocModelLighting`) plus
