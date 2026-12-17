@@ -321,8 +321,8 @@ void __cdecl Field_DrawTextOverride(
     {
         font = cls.consoleFont;
         fontStyle = 0;
-        xScale = 1.0f;
-        yScale = 1.0f;
+        xScale = Con_GetUiScale();
+        yScale = xScale;
         if ( Key_GetOverstrikeMode(localClientNum) )
             cursorChar = 95;
         else

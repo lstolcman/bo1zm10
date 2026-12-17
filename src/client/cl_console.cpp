@@ -39,6 +39,16 @@ bool con_ignoreMatchPrefixOnly;
 int g_console_field_width = 620;
 float g_console_char_height = 16.0f;
 
+// The console was drawn at a fixed 16 px font in physical pixels, so on a 4K display its text was tiny
+// while the virtual-coordinate layout filled the screen. Scale the console UI with the vertical
+// resolution (1.0 up to 1080p, 2.0 at 2160p); bo1_console_scale multiplies that auto scale.
+static float s_conUiScale = 1.0f;
+
+float __cdecl Con_GetUiScale()
+{
+    return s_conUiScale;
+}
+
 char con_gameMsgWindowNMsgTime_Descs[3][69];
 char con_gameMsgWindowNMsgTime_Names[3][26];
 char con_gameMsgWindowNLineCount_Descs[3][73];
@@ -337,6 +347,18 @@ void __cdecl Con_CheckResize()
     float v5; // [esp+1Ch] [ebp-Ch]
     float v6; // [esp+20h] [ebp-8h]
     float v7; // [esp+24h] [ebp-4h]
+    int i;
+
+    // 1080p = scaleVirtualToReal[1] 2.25; keep the stock size up to 1080p and grow above it.
+    s_conUiScale = scrPlaceFull.scaleVirtualToReal[1] / 2.25f;
+    if ( s_conUiScale < 1.0f )
+        s_conUiScale = 1.0f;
+    v0 = Dvar_GetFloat("bo1_console_scale");
+    if ( v0 > 0.0f )
+        s_conUiScale *= v0;
+    g_consoleField.charHeight = g_console_char_height * s_conUiScale;
+    for ( i = 0; i < 32; ++i )
+        historyEditLines[i].charHeight = g_console_char_height * s_conUiScale;
 
     v7 = ScrPlace_ApplyX(&scrPlaceFull, 4.0, 1);
     v3 = floor(v7);
@@ -354,7 +376,7 @@ void __cdecl Con_CheckResize()
     con.screenMax[1] = v0;
     if ( cls.consoleFont )
     {
-        con.fontHeight = R_TextHeight(cls.consoleFont);
+        con.fontHeight = (int)((float)R_TextHeight(cls.consoleFont) * s_conUiScale + 0.5f);
         if ( con.fontHeight <= 0
             && !Assert_MyHandler(
                         "C:\\projects_pc\\cod\\codsrc\\src\\client\\cl_console.cpp",
@@ -367,10 +389,10 @@ void __cdecl Con_CheckResize()
         }
         con.visibleLineCount = (int)(float)((float)((float)(con.screenMax[1] - con.screenMin[1])
                                                                                             - (float)(2 * con.fontHeight))
-                                                                            - (float)(6.0 * 4.0))
+                                                                            - (float)(6.0 * 4.0) * s_conUiScale)
                                                  / con.fontHeight;
-        con.visiblePixelWidth = (int)(float)((float)((float)(con.screenMax[0] - con.screenMin[0]) - 10.0)
-                                                                             - (float)(6.0 * 3.0));
+        con.visiblePixelWidth = (int)(float)((float)(con.screenMax[0] - con.screenMin[0]) - 10.0 * s_conUiScale)
+                                                 - (int)(float)(6.0 * 3.0 * s_conUiScale);
     }
     else
     {
@@ -1008,7 +1030,7 @@ void CL_ConsolePrint_AddLine(
         else
         {
             font = cls.consoleFont;
-            xScale = 1.0f;
+            xScale = s_conUiScale;
         }
         if (!pixelWidth)
             pixelWidth = con.visiblePixelWidth;
@@ -3159,17 +3181,20 @@ void __cdecl Con_DrawInput(int localClientNum)
     }
     if ( Key_IsCatcherActive(localClientNum, 1) )
     {
+        const float uiScale = Con_GetUiScale();
+        const float pad = 6.0f * uiScale;
+
         BuildName = Com_GetBuildName();
         BuildNumber = Com_GetBuildNumber();
         promptString = va("%s.%s.%d: %s> ", "7", "0", BuildNumber, BuildName);
-        conDrawInputGlob.fontHeight = (float)R_TextHeight(cls.consoleFont);
-        conDrawInputGlob.x = con.screenMin[0] + 6.0;
-        conDrawInputGlob.y = con.screenMin[1] + 6.0;
-        conDrawInputGlob.leftX = con.screenMin[0] + 6.0;
+        conDrawInputGlob.fontHeight = (float)R_TextHeight(cls.consoleFont) * uiScale;
+        conDrawInputGlob.x = con.screenMin[0] + pad;
+        conDrawInputGlob.y = con.screenMin[1] + pad;
+        conDrawInputGlob.leftX = con.screenMin[0] + pad;
         ConDrawInput_Box(1, &con_inputBoxColor->current.value);
         ConDrawInput_TextAndOver(promptString, con_versionColor);
         conDrawInputGlob.leftX = conDrawInputGlob.x;
-        g_consoleField.widthInPixels = (int)(float)((float)(con.screenMax[0] - 6.0) - conDrawInputGlob.x);
+        g_consoleField.widthInPixels = (int)(float)((float)(con.screenMax[0] - pad) - conDrawInputGlob.x);
         inputTextLenPrev = conDrawInputGlob.inputTextLen;
         conDrawInputGlob.inputText = Con_TokenizeInput();
         conDrawInputGlob.inputTextLen = strlen(conDrawInputGlob.inputText);
@@ -3270,6 +3295,8 @@ void __cdecl Con_DrawInput(int localClientNum)
 
 void __cdecl ConDrawInput_Text(char *str, const float *color)
 {
+    const float uiScale = Con_GetUiScale();
+
     if ( !str && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\client\\cl_console.cpp", 1896, 0, "%s", "str") )
         __debugbreak();
     R_AddCmdDrawText(
@@ -3278,8 +3305,8 @@ void __cdecl ConDrawInput_Text(char *str, const float *color)
         cls.consoleFont,
         conDrawInputGlob.x,
         conDrawInputGlob.y + conDrawInputGlob.fontHeight,
-        1.0,
-        1.0,
+        uiScale,
+        uiScale,
         0.0,
         color,
         0);
@@ -3297,22 +3324,25 @@ int __cdecl ConDrawInput_TextWidth(const char *text)
 {
     if ( !text && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\client\\cl_console.cpp", 1889, 0, "%s", "text") )
         __debugbreak();
-    return R_TextWidth(text, 0, cls.consoleFont);
+    return (int)((float)R_TextWidth(text, 0, cls.consoleFont) * Con_GetUiScale() + 0.5f);
 }
 
 void __cdecl ConDrawInput_Box(int lines, const float *color)
 {
+    const float pad = 6.0f * Con_GetUiScale();
+
     ConDraw_Box(
-        conDrawInputGlob.x - 6.0,
-        conDrawInputGlob.y - 6.0,
-        (float)(con.screenMax[0] - con.screenMin[0]) - (float)((float)(conDrawInputGlob.x - 6.0) - con.screenMin[0]),
-        (float)((float)lines * conDrawInputGlob.fontHeight) + (float)(2.0 * 6.0),
+        conDrawInputGlob.x - pad,
+        conDrawInputGlob.y - pad,
+        (float)(con.screenMax[0] - con.screenMin[0]) - (float)((float)(conDrawInputGlob.x - pad) - con.screenMin[0]),
+        (float)((float)lines * conDrawInputGlob.fontHeight) + (float)(2.0f * pad),
         color);
 }
 
 void __cdecl ConDraw_Box(float x, float y, float w, float h, const float *color)
 {
     float darkColor[4]; // [esp+28h] [ebp-10h] BYREF
+    const float border = 2.0f * Con_GetUiScale();
 
     if ( color[3] != 0.0 )
     {
@@ -3322,10 +3352,10 @@ void __cdecl ConDraw_Box(float x, float y, float w, float h, const float *color)
         darkColor[2] = 0.5 * color[2];
         darkColor[3] = 0.5 * color[3];
         darkColor[3] = color[3];
-        R_AddCmdDrawStretchPic(x, y, 2.0, h, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
-        R_AddCmdDrawStretchPic((float)(x + w) - 2.0, y, 2.0, h, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
-        R_AddCmdDrawStretchPic(x, y, w, 2.0, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
-        R_AddCmdDrawStretchPic(x, (float)(y + h) - 2.0, w, 2.0, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
+        R_AddCmdDrawStretchPic(x, y, border, h, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
+        R_AddCmdDrawStretchPic((float)(x + w) - border, y, border, h, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
+        R_AddCmdDrawStretchPic(x, y, w, border, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
+        R_AddCmdDrawStretchPic(x, (float)(y + h) - border, w, border, 0.0, 0.0, 0.0, 0.0, darkColor, cls.whiteMaterial);
     }
 }
 
@@ -3351,7 +3381,7 @@ void __cdecl ConDrawInput_DvarMatch(char *str)
     if ( Con_IsAutoCompleteMatch(str, conDrawInputGlob.inputText, conDrawInputGlob.inputTextLen) )
     {
         ConDrawInput_TextLimitChars(str, 24, con_inputDvarMatchColor);
-        conDrawInputGlob.x = conDrawInputGlob.x + 200.0;
+        conDrawInputGlob.x = conDrawInputGlob.x + 200.0f * Con_GetUiScale();
         VariantString = (char *)Dvar_GetVariantString(str);
         ConDrawInput_TextLimitChars(VariantString, 40, con_inputDvarValueColor);
         conDrawInputGlob.y = conDrawInputGlob.y + conDrawInputGlob.fontHeight;
@@ -3361,6 +3391,8 @@ void __cdecl ConDrawInput_DvarMatch(char *str)
 
 void __cdecl ConDrawInput_TextLimitChars(char *str, int maxChars, const float *color)
 {
+    const float uiScale = Con_GetUiScale();
+
     if ( !str && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\client\\cl_console.cpp", 1903, 0, "%s", "str") )
         __debugbreak();
     R_AddCmdDrawText(
@@ -3369,8 +3401,8 @@ void __cdecl ConDrawInput_TextLimitChars(char *str, int maxChars, const float *c
         cls.consoleFont,
         conDrawInputGlob.x,
         conDrawInputGlob.y + conDrawInputGlob.fontHeight,
-        1.0,
-        1.0,
+        uiScale,
+        uiScale,
         0.0,
         color,
         0);
@@ -3404,8 +3436,10 @@ void __cdecl ConDrawInput_DetailedDvarMatch(char *str)
             ConDrawInput_Box(3, &con_inputHintBoxColor->current.value);
         else
             ConDrawInput_Box(2, &con_inputHintBoxColor->current.value);
+        const float column = 200.0f * Con_GetUiScale();
+
         ConDrawInput_TextLimitChars(str, 24, con_inputDvarMatchColor);
-        conDrawInputGlob.x = conDrawInputGlob.x + 200.0;
+        conDrawInputGlob.x = conDrawInputGlob.x + column;
         v1 = (char *)Dvar_DisplayableValue(dvar);
         ConDrawInput_TextLimitChars(v1, 40, con_inputDvarValueColor);
         conDrawInputGlob.y = conDrawInputGlob.y + conDrawInputGlob.fontHeight;
@@ -3413,14 +3447,14 @@ void __cdecl ConDrawInput_DetailedDvarMatch(char *str)
         if ( hasLatchedValue )
         {
             ConDrawInput_Text((char*)"    latched value", con_inputDvarInactiveValueColor);
-            conDrawInputGlob.x = conDrawInputGlob.x + 200.0;
+            conDrawInputGlob.x = conDrawInputGlob.x + column;
             v2 = (char *)Dvar_DisplayableLatchedValue(dvar);
             ConDrawInput_TextLimitChars(v2, 40, con_inputDvarInactiveValueColor);
             conDrawInputGlob.y = conDrawInputGlob.y + conDrawInputGlob.fontHeight;
             conDrawInputGlob.x = conDrawInputGlob.leftX;
         }
         ConDrawInput_Text((char *)"    default", con_inputDvarInactiveValueColor);
-        conDrawInputGlob.x = conDrawInputGlob.x + 200.0;
+        conDrawInputGlob.x = conDrawInputGlob.x + column;
         v3 = (char *)Dvar_DisplayableResetValue(dvar);
         ConDrawInput_TextLimitChars(v3, 40, con_inputDvarInactiveValueColor);
         conDrawInputGlob.y = conDrawInputGlob.y + conDrawInputGlob.fontHeight;
@@ -3492,17 +3526,20 @@ void __cdecl ConDrawInput_AutoCompleteArg(const char **stringList, int stringCou
         }
         if ( matchCount )
         {
+            const float uiScale = Con_GetUiScale();
+            const float pad = 6.0f * uiScale;
+
             qsort(matches, matchCount, 4u, (int (__cdecl *)(const void *, const void *))ConDrawInput_CompareStrings);
             consoleFont = cls.consoleFont;
             ArgChar = ConDrawInput_TextFieldFirstArgChar();
-            x = (float)((float)R_TextWidth(g_consoleField.buffer, ArgChar, consoleFont) + conDrawInputGlob.leftX) - 6.0;
-            y = (float)(con.screenMin[1] + conDrawInputGlob.fontHeight) + 6.0;
-            w = (float)matchLenMax + (float)(6.0 * 2.0);
-            h = (float)((float)matchCount * conDrawInputGlob.fontHeight) + (float)(6.0 * 2.0);
+            x = (float)((float)R_TextWidth(g_consoleField.buffer, ArgChar, consoleFont) * uiScale + conDrawInputGlob.leftX) - pad;
+            y = (float)(con.screenMin[1] + conDrawInputGlob.fontHeight) + pad;
+            w = (float)matchLenMax + (float)(2.0f * pad);
+            h = (float)((float)matchCount * conDrawInputGlob.fontHeight) + (float)(2.0f * pad);
             ConDraw_Box(x, y, w, h, &con_inputHintBoxColor->current.value);
-            conDrawInputGlob.x = x + 6.0;
-            conDrawInputGlob.y = y + 6.0;
-            conDrawInputGlob.leftX = x + 6.0;
+            conDrawInputGlob.x = x + pad;
+            conDrawInputGlob.y = y + pad;
+            conDrawInputGlob.leftX = x + pad;
             for ( matchIndex = 0; matchIndex < matchCount; ++matchIndex )
             {
                 ConDrawInput_Text(matches[matchIndex], con_inputDvarInfoColor);
@@ -3841,20 +3878,24 @@ void Con_DrawOuputWindow()
     float y; // [esp+20h] [ebp-4h]
     float ya; // [esp+20h] [ebp-4h]
 
+    const float uiScale = Con_GetUiScale();
+    const float pad = 6.0f * uiScale;
+    const float top = 32.0f * uiScale;
+
     x = con.screenMin[0];
     width = con.screenMax[0] - con.screenMin[0];
-    y = con.screenMin[1] + 32.0;
-    height = (float)(con.screenMax[1] - con.screenMin[1]) - 32.0;
+    y = con.screenMin[1] + top;
+    height = (float)(con.screenMax[1] - con.screenMin[1]) - top;
     ConDraw_Box(
         con.screenMin[0],
-        con.screenMin[1] + 32.0,
+        con.screenMin[1] + top,
         con.screenMax[0] - con.screenMin[0],
         height,
         &con_outputWindowColor->current.value);
-    xa = x + 6.0;
-    ya = y + 6.0;
-    widtha = width - (float)(6.0 * 2.0);
-    heighta = height - (float)(6.0 * 2.0);
+    xa = x + pad;
+    ya = y + pad;
+    widtha = width - (float)(2.0f * pad);
+    heighta = height - (float)(2.0f * pad);
     Con_DrawOutputVersion(xa, ya, widtha, heighta);
     Con_DrawOutputScrollBar(xa, ya, widtha, heighta);
     Con_DrawOutputText(xa, ya);
@@ -3870,9 +3911,11 @@ void __cdecl Con_DrawOutputScrollBar(float x, float y, float width, float height
     float v8; // [esp+2Ch] [ebp-10h]
     float scale; // [esp+34h] [ebp-8h]
     float xa; // [esp+44h] [ebp+8h]
+    const float uiScale = Con_GetUiScale();
+    const float barWidth = con_outputBarSize * uiScale;
 
-    xa = (float)(x + width) - 10.0;
-    ConDraw_Box(xa, y, 10.0, height, &con_outputBarColor->current.value);
+    xa = (float)(x + width) - barWidth;
+    ConDraw_Box(xa, y, barWidth, height, &con_outputBarColor->current.value);
     if ( con.consoleWindow.activeLineCount > con.visibleLineCount )
     {
         scale = 1.0 / (float)(con.consoleWindow.activeLineCount - con.visibleLineCount);
@@ -3886,20 +3929,20 @@ void __cdecl Con_DrawOutputScrollBar(float x, float y, float width, float height
         else
             v6 = 0.0f;
         v5 = ceil((float)((float)((float)con.visibleLineCount * scale) * height));
-        if ( (float)(10.0 - v5) < 0.0 )
+        if ( (float)(barWidth - v5) < 0.0 )
             h = v5;
         else
-            h = con_outputBarSize;
+            h = barWidth;
         ConDraw_Box(
             xa,
             (float)((float)((float)((float)(y + height) - h) - y) * v6) + y,
-            10.0,
+            barWidth,
             h,
             &con_outputSliderColor->current.value);
     }
     else
     {
-        ConDraw_Box(xa, y, 10.0, height, &con_outputSliderColor->current.value);
+        ConDraw_Box(xa, y, barWidth, height, &con_outputSliderColor->current.value);
     }
 }
 
@@ -3937,8 +3980,8 @@ void __cdecl Con_DrawOutputText(float x, float y)
             cls.consoleFont,
             x,
             y,
-            1.0,
-            1.0,
+            Con_GetUiScale(),
+            Con_GetUiScale(),
             color,
             0);
     }
@@ -3946,10 +3989,11 @@ void __cdecl Con_DrawOutputText(float x, float y)
 
 void __cdecl Con_DrawOutputVersion(float x, float y, float width, float height)
 {
+    const float uiScale = Con_GetUiScale();
     char *versionString; // [esp+0h] [ebp-4h]
 
     versionString = Con_GetVersionString();
-    SCR_DrawSmallStringExt((int)x, (int)(float)((float)(height - 16.0) + y), versionString, con_versionColor);
+    R_AddCmdDrawText(versionString, 0x7FFFFFFF, cls.consoleFont, x, y + height, uiScale, uiScale, 0.0, con_versionColor, 0);
 }
 
 char *__cdecl Con_GetVersionString()

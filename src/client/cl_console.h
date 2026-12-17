@@ -501,6 +501,7 @@ extern bool con_ignoreMatchPrefixOnly;
 
 extern int g_console_field_width;
 extern float g_console_char_height;
+float __cdecl Con_GetUiScale();
 
 static const float con_screenPadding = 4.0f;
 static const int con_inputMaxMatchesShown = 24;

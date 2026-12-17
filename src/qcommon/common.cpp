@@ -2413,6 +2413,12 @@ void Com_InitDvars()
     // cfg would be ignored.
     bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
+    // Console window (win_syscon.cpp): font size in points, default 12 (was a fixed 8pt, tiny on 4K).
+    // Read when the window is created and re-read live in Sys_ConsoleInput; '+set' or a cfg line works.
+    _Dvar_RegisterInt("bo1_console_font_pt", 12, 6, 48, 0, "Console window font size in points (6-48, default 12; takes effect live)");
+    // In-game ~ console (cl_console.cpp): multiplier on top of the automatic resolution scale (1x up
+    // to 1080p, 2x at 2160p). 1.0 keeps the automatic size; 0.5 at 4K gives the old stock-size text.
+    _Dvar_RegisterFloat("bo1_console_scale", 1.0, 0.25, 8.0, 0, "In-game console UI scale multiplier on top of the automatic resolution scale (default 1.0)");
     // Issue #21: UDP master server list. master1..master4 are hostnames or IPv4 addresses with
     // an optional :port (default 20900); the server sends UDP heartbeats and the client sends a
     // UDP getservers query. Flag 0x1 is archive, so a 'set bo1_master1' survives the exit-time
