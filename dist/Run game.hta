@@ -90,7 +90,8 @@
   ];
 
   var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
-  var BASE_W = 1120, BASE_H = 1180; // tall enough for all six panels without a scrollbar
+  var BASE_W = 1120, BASE_H = 1180; // initial size; fitHeight() then shrinks to the content
+  var HEIGHT_SLACK = 40; // spare bottom room (CSS px) for preview lines that grow when options change
   var SCALE = 1;
 
   function el(id) { return document.getElementById(id); }
@@ -133,7 +134,7 @@
     try {
       var frame = window.outerHeight - document.documentElement.clientHeight;
       if (!(frame >= 0)) frame = 0;
-      h = Math.ceil((document.body.scrollHeight + 1) * SCALE) + frame; // +1 px rounding slack
+      h = Math.ceil((document.body.scrollHeight + 1 + HEIGHT_SLACK) * SCALE) + frame;
     } catch (e) { return; }
     if (h > screen.availHeight - 40) h = screen.availHeight - 40;
     if (h < 1) return;
