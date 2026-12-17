@@ -2,7 +2,7 @@
 
 The `.hta` launchers start the staged build in `dist\game` with the verified argument groups and the low-spec settings. Game assets are read from `dist\pluto_t5_full_game` (`fs_cdpath`), and the game keeps its config, logs and saves in `Documents\BO1Zombies` (`fs_h`), the same folder as the launcher settings. Clients join with `+connect`, so the `task10lobby` mod is not loaded.
 
-They are HTA applications: double-click to run, nothing is installed or copied. The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
+They are HTA applications: double-click to run, nothing is installed or copied. Each launcher shows the exact command line it will run in a green preview box before a start; it updates live as the options, folders or additional arguments change (the host launchers show `<map>` in `+devmap` until a map picture is clicked). The folder defaults sit next to each launcher, so a copied or moved `dist` keeps working. To rebuild the game first, see [COMPILING.md](COMPILING.md).
 
 The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host Auto Map.bat`, `Host Dedicated.bat`, `Join.bat`, `dev\*.bat` and `dev\grid_runs\*.bat`) are gone: each one's arguments are covered by a panel or a default in the launchers below. `_COMPILE_RELEASE.bat`, `_COMPILE_DEBUG.bat` and `_CLEAN.bat` stay: the two compile scripts are the one-shot builds and stage the runnable copy into `dist\game`, and the cleanup script removes that output again (see [COMPILING.md](COMPILING.md)).
 

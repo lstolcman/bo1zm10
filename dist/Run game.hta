@@ -29,6 +29,7 @@
   button { display: block; width: 100%; margin: 2px 0 10px 0; padding: 9px 0; font-family: Segoe UI, Tahoma, sans-serif; font-size: 15px; font-weight: 600; color: #fff; background: #2f6f45; border: 1px solid #4c9a68; border-radius: 6px; cursor: pointer; }
   button:hover { background: #38804f; }
   .summary { color: #9aa4ad; font-size: 11.5px; margin: 0 0 9px 0; }
+  #preview { margin-bottom: 8px; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
   /* one folder per row: the box takes the width, the Browse button keeps its own */
@@ -501,27 +502,12 @@
     return p ? "\r\nSettings: " + p : "";
   }
 
-  function update() {
-    var res = radioVal("res");
-    el("nativeLabel").innerText = "(" + nativeRes() + ")";
-    var parts = [];
-    parts.push(el("pname").value === "" ? "Player" : el("pname").value);
-    parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
-    parts.push(res === "native" ? "native " + nativeRes() : res);
-    parts.push("quality " + radioVal("quality"));
-    el("summary").innerText = "Next run: " + parts.join("  |  ");
-  }
-
-  function runGame() {
+  // The exact command line runGame() would launch, built from the current controls. The live
+  // preview and the start both call this, so what the window shows is what runs.
+  function buildCommand() {
     var pname = cleanName(el("pname").value);
-    var bad = pathProblem();
-    if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
-
-    el("pname").value = pname;
-
     var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
     var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
-    try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
     var p = [];
     p.push("bo1_zombies 1");
@@ -543,7 +529,33 @@
     if (gfx) parts.push(gfx);
     var extra = extraArgs();
     if (extra) parts.push(extra); // free-form additions override the generated values (no final +connect here)
-    var cmd = "\"" + EXE + "\" " + parts.join(" ");
+    return "\"" + EXE + "\" " + parts.join(" ");
+  }
+
+  function update() {
+    var res = radioVal("res");
+    el("nativeLabel").innerText = "(" + nativeRes() + ")";
+    var parts = [];
+    parts.push(el("pname").value === "" ? "Player" : el("pname").value);
+    parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
+    parts.push(res === "native" ? "native " + nativeRes() : res);
+    parts.push("quality " + radioVal("quality"));
+    el("summary").innerText = "Next run: " + parts.join("  |  ");
+    el("preview").innerText = "Next command:\r\n" + buildCommand();
+  }
+
+  function runGame() {
+    var pname = cleanName(el("pname").value);
+    var bad = pathProblem();
+    if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
+
+    el("pname").value = pname;
+
+    var GAME = gameDir();
+    var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
+    try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
+
+    var cmd = buildCommand();
 
     saveSettings(); // remember exactly what was used
 
@@ -602,7 +614,7 @@
   <fieldset>
     <legend>Player</legend>
     <label class="field" for="pname">Player name</label>
-    <input type="text" id="pname" value="Player" onkeyup="update()">
+    <input type="text" id="pname" value="Player" onkeyup="update()" onchange="update()">
     <div class="note">The local player's name. It starts as your Windows user name.</div>
   </fieldset>
 
@@ -644,21 +656,22 @@
     <legend>Game and assets folders</legend>
     <label class="field" for="game">Game folder (where the program lives)</label>
     <table class="paths"><tr>
-      <td><input type="text" id="game" onkeyup="update()"></td>
+      <td><input type="text" id="game" onkeyup="update()" onchange="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse...</button></td>
     </tr></table>
     <label class="field" for="assets">Assets folder (the original installed assets)</label>
     <table class="paths"><tr>
-      <td><input type="text" id="assets" onkeyup="update()"></td>
+      <td><input type="text" id="assets" onkeyup="update()" onchange="update()"></td>
       <td class="btn"><button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse...</button></td>
     </tr></table>
     <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
-    <input type="text" id="extraargs" onkeyup="update()">
+    <input type="text" id="extraargs" onkeyup="update()" onchange="update()">
     <div class="note">The defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive and the network) with a Folder box you can paste a path into - these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs and saves in Documents\BO1Zombies, together with the launcher settings. Anything in Additional command line arguments is added after the generated values, so it can override a default.</div>
   </fieldset>
 
   <div id="summary" class="summary"></div>
   <button onclick="runGame()">Run game</button>
+  <div id="preview" class="status preview">Loading command...</div>
   <div id="status" class="status">Loading...</div>
 </body>
 </html>

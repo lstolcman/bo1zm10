@@ -43,6 +43,7 @@
   .card.noart .cap { white-space: normal; line-height: 1.35; margin-top: 0; }
   .card.noart .map { white-space: normal; }
   .clear { clear: both; }
+  #preview { margin-bottom: 8px; }
   .status { background: #101214; border: 1px solid #2a3036; border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px; line-height: 1.55; color: #8fd39b; white-space: pre-wrap; word-wrap: break-word; }
   .status.err { color: #f09a9a; border-color: #5a2a2a; }
   /* the side panel is 330 px wide: full-width boxes, both Browse buttons on one row */
@@ -288,6 +289,43 @@
     return out.join(" ");
   }
 
+  // The exact command line startHost() would launch, built from the current controls. The live
+  // preview passes no map (shows <map>) and the start passes the clicked map's name.
+  function buildHostCommand(mapName) {
+    var n = readMin(), maxPlayers = readMax();
+    var ip = cleanIp(), port = readPort();
+    if (!ip) ip = "<bind ip>";
+    if (!port) port = "<port>";
+    var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
+    var HOME = gameHomeDir() || GAME; // fs_h: Documents\BO1ZombiesServer, its own config/logs/saves
+    var master = cleanMaster(el("master").value);
+    var extra = extraArgs();
+
+    var p = [];
+    p.push("bo1_zombies 1");
+    p.push("dedicated 1");
+    p.push("sv_hostname \"" + cleanName(el("srvname").value) + "\""); // the name the server list shows
+    p.push("logfile 2");
+    p.push("fs_b \"" + GAME + "\"");
+    p.push("fs_h \"" + HOME + "\"");
+    p.push("fs_cdpath \"" + ASSETS + "\"");
+    p.push("fs_mods " + MODS);
+    p.push("net_ip " + ip);
+    p.push("net_port " + port);
+    p.push("sv_maxclients " + maxPlayers);
+    p.push("com_maxclients " + maxPlayers);
+    p.push("bo1_roundminplayers " + n);
+    p.push("bo1_master1 \"" + master + "\""); // the UDP master this server announces to
+    p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
+    p.push("g_inactivity 0");  // important - dont kick for inactivity
+    p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
+
+    var parts = [sets(p)];
+    if (extra) parts.push(extra); // added before +devmap, which must stay last
+    parts.push("+devmap " + (mapName || "<map>")); // must stay last
+    return "\"" + EXE + "\" " + parts.join(" ");
+  }
+
   // Always a dedicated console server: the summary names what the next map click will start.
   function update() {
     var parts = [];
@@ -299,6 +337,7 @@
     parts.push("master " + cleanMaster(el("master").value));
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
+    el("preview").innerText = "Next command (click a map picture; +devmap gets that map):\r\n" + buildHostCommand("");
   }
 
   function readUtf8(path) {
@@ -693,35 +732,12 @@
     var bad = pathProblem();
     if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
 
-    var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
+    var GAME = gameDir();
     var HOME = gameHomeDir() || GAME; // fs_h: Documents\BO1ZombiesServer, its own config/logs/saves
     try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
     var master = cleanMaster(el("master").value);
-    var extra = extraArgs();
-    var p = [];
-    p.push("bo1_zombies 1");
-    p.push("dedicated 1");
-    p.push("sv_hostname \"" + cleanName(el("srvname").value) + "\""); // the name the server list shows
-    p.push("logfile 2");
-    p.push("fs_b \"" + GAME + "\"");
-    p.push("fs_h \"" + HOME + "\"");
-    p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods " + MODS);
-    p.push("net_ip " + ip);
-    p.push("net_port " + port);
-    p.push("sv_maxclients " + maxPlayers);
-    p.push("com_maxclients " + maxPlayers);
-    p.push("bo1_roundminplayers " + n);
-    p.push("bo1_master1 \"" + master + "\""); // the UDP master this server announces to
-    p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
-    p.push("g_inactivity 0");  // important - dont kick for inactivity
-    p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
-
-    var parts = [sets(p)];
-    if (extra) parts.push(extra); // added before +devmap, which must stay last
-    parts.push("+devmap " + mapName); // must stay last
-    var cmd = "\"" + EXE + "\" " + parts.join(" ");
+    var cmd = buildHostCommand(mapName);
 
     saveSettings(); // remember exactly what was launched
 
@@ -777,11 +793,11 @@
           <legend>Server</legend>
           <div class="note">Dedicated console server: no game window and no local player. It takes the admin commands (status, say, bo1_lobbystart, kick).</div>
           <label class="field" for="srvname">Server name (shown in the server list)</label>
-          <input type="text" id="srvname" value="BO1 Zombies Server" onkeyup="update()">
+          <input type="text" id="srvname" value="BO1 Zombies Server" onkeyup="update()" onchange="update()">
           <label class="field" for="bindip">Bind IP (0.0.0.0 = all interfaces)</label>
-          <input type="text" id="bindip" value="0.0.0.0" onkeyup="update()">
+          <input type="text" id="bindip" value="0.0.0.0" onkeyup="update()" onchange="update()">
           <label class="field" for="port">Port</label>
-          <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()">
+          <input type="number" id="port" value="29000" min="1" max="65535" onkeyup="update()" onchange="update()">
           <label class="field" for="maxplayers">Max players (1 - 10)</label>
           <input type="number" id="maxplayers" value="10" min="1" max="10" onkeyup="update()" onchange="clampMax()">
           <label class="field" for="minplayers">Minimum players to start a round (1 - 10)</label>
@@ -809,15 +825,15 @@
         <fieldset>
           <legend>Game and assets folders</legend>
           <label class="field" for="game">Game folder (where the program lives)</label>
-          <input type="text" id="game" onkeyup="update()">
+          <input type="text" id="game" onkeyup="update()" onchange="update()">
           <label class="field" for="assets">Assets folder (the original installed assets)</label>
-          <input type="text" id="assets" onkeyup="update()">
+          <input type="text" id="assets" onkeyup="update()" onchange="update()">
           <div class="pathBtns">
             <button class="mini" onclick="browseFolder('game', 'Select the game folder')">Browse game...</button>
             <button class="mini" onclick="browseFolder('assets', 'Select the assets folder')">Browse assets...</button>
           </div>
           <label class="field" for="extraargs">Additional command line arguments (appended; quote values with spaces)</label>
-          <input type="text" id="extraargs" onkeyup="update()">
+          <input type="text" id="extraargs" onkeyup="update()" onchange="update()">
           <div class="note">Defaults sit next to this folder, inside the repo. Browse opens the Windows folder dialog (resizable, folders only, every drive) with a Folder box you can paste into; these boxes take a pasted path too. A start stops if the game folder or the assets folder is missing. The game reads the assets from the assets folder and keeps its config, logs, saves and launcher settings in Documents\BO1ZombiesServer. Anything in Additional command line arguments is added after the generated +set values and before +devmap, so the map command stays last.</div>
         </fieldset>
       </td>
@@ -826,6 +842,7 @@
         <div id="summary" class="summary"></div>
         <div id="grid"></div>
         <div class="clear"></div>
+        <div id="preview" class="status preview">Loading command...</div>
         <div id="status" class="status">Loading map list...</div>
       </td>
     </tr>
