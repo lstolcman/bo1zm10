@@ -108,4 +108,83 @@ Confirmed code path:
 
 ## Result / detailed summary
 
-To be filled by the Task 83 worker after validation.
+DONE 2026-12-17 on branch `fix/dedicated-port-bind` from `main` `82ba252`
+(not pushed). Only the full Windows release `build-dist\Release\BO1Zombies.exe`
+was built and validated per owner rules; native Linux/WSL ELF, the separate
+`bo1zombies_dedicated.exe`, and WSL were not built or tested.
+
+Fix:
+
+- `src/win32/win_net.cpp` `NET_OpenIP`: when `IsDedicatedServer()` is true
+  (`BO1_DEDICATED` target or the full exe's `dedicated` dvar / `+set
+  dedicated 1`), call `NET_IPSocket` once with the exact requested `net_port`.
+  On failure call `Com_Error(ERR_FATAL, "NET_OpenIP: Couldn't allocate
+  dedicated server IP port %i.", port)`; no 16-port scan, no `net_port + 1`
+  fallback and no continuation without a socket. Non-dedicated clients and
+  listen hosts keep the original 16-port scan and `Dvar_SetInt(port, bound)`.
+- `src/win32/win_main.cpp` `Sys_Error`: the dedicated branch now ends with
+  `TerminateProcess(GetCurrentProcess(), 2)` after `Sys_SetErrorText`, instead
+  of falling into `exit(0)` (which previously exited 0 on non-headless Windows
+  dedicated). `exit()`/DLL detach is avoided because `Sys_Error` has already
+  suspended the other threads; headless already used `TerminateProcess(..., 2)`.
+- `src/win32/win_syscon.cpp` `Sys_SetErrorText`: all dedicated-runtime runs
+  print the error to stderr and return; a dedicated server with its Task 68
+  console window no longer opens a blocking modal MessageBox during a fatal
+  startup error. (First validation attempt hung in that box; the full exe
+  creates its console in `CL_InitDedicated` before `NET_Init`.)
+- `src/universal/com_buildinfo.cpp`: comment clarified that only non-dedicated
+  clients/listen hosts may bump `net_port`.
+- `COMPILING.md` troubleshooting updated: dedicated fails hard on a busy port;
+  clients/listen hosts still scan.
+
+Validation (all logs under `%TEMP%\opencode\task83\`; final exe 11,837,440 B,
+SHA-256 `A2C4A9681924C78FDB93FE397C9A0356CE3180769D0C6B8082E09E576BEE700D`,
+banner `BO1 82ba252-dirty 2026-12-17T12:11:21Z Release Win32`; build log
+`build-win.log`):
+
+- Before fix (old build `913cafd-dirty`, SHA-256 `A99F092F...373D18`), Windows
+  stock second `+set dedicated 1` on port 29000 (`before-win/`): logged
+  `Opening IP socket: 0.0.0.0:29000`, `WARNING: UDP_OpenSocket: bind:
+  WSAEADDRINUSE`, `Opening IP socket: 0.0.0.0:29001`, title `0.0.0.0:29001`,
+  and kept running. Wine before with the old Task 82 exe (`wine-before/`) on
+  busy 29183 likewise logged `29183` -> `WSAEADDRINUSE` -> `29184` and title
+  `0.0.0.0:29184`.
+- Windows stock after, full `BO1Zombies.exe +set dedicated 1`
+  (`win-after4/result.txt`): first server on `net_port 29000` / `zombie_theater`
+  bound `0.0.0.0:29000` and was ready (`sv_running "1"`); second same address
+  and port started at `13:13:20.050` and exited at `13:13:20.642`,
+  `server2 exitcode=2`, `server1 alive after server2=True`. Second server's
+  `console_mp.log`: `Opening IP socket: 0.0.0.0:29000`, `WARNING:
+  UDP_OpenSocket: bind: WSAEADDRINUSE`, `Com_ERROR: NET_OpenIP: Couldn't
+  allocate dedicated server IP port 29000.`; stderr carried
+  `Sys_SetErrorText: Error during initialization:` / `NET_OpenIP: Couldn't
+  allocate dedicated server IP port 29000.`; no `0.0.0.0:29001` anywhere.
+- Wine 10 LXC after (`wine-after/`, full exe copied from the same build,
+  SHA-256 verified): own run dirs `/opt/bo1zm-wine-server/runs/t83-wine-srv1`
+  and `t83-wine-srv2`, own test port `29183`, map `zombie_theater`. First
+  server bound `0.0.0.0:29183` and reached `sv_running "1"`; second on 29183
+  exited with `exit=2` (`srv2-exitcode.txt` = `2`), log lines `Opening IP
+  socket: 0.0.0.0:29183`, `WARNING: UDP_OpenSocket: bind: WSAEADDRINUSE`,
+  `Com_ERROR: NET_OpenIP: Couldn't allocate dedicated server IP port 29183.`,
+  plus `Sys_SetErrorText` on stderr; no `29184`; first server remained alive
+  (`srv1_alive=yes pid=8386`, `Opening IP socket: 0.0.0.0:29183` only).
+  Production PID 88 stayed alive on UDP 29000 (`ss` showed pid 88/wineserver32
+  116); own test server stopped, only PID 88 remained, port 29183 free,
+  `free -m` back to ~506 MB used / ~2993 MB available.
+- Non-dedicated free-port scan after (`win-client-scan/result.txt`): a normal
+  non-dedicated client (`dedicated "listen server"`) started with `net_port
+  29300` while our own UDP socket held 29300; log showed `Opening IP socket:
+  0.0.0.0:29300`, `WARNING: UDP_OpenSocket: bind: WSAEADDRINUSE`, `Opening IP
+  socket: 0.0.0.0:29301`; client stayed running and was killed as our own test
+  process.
+- No server console/RCON commands were sent in these tests (bind outcome is
+  visible in startup logs and process exit codes), so the slash-prefix console
+  rule was not triggered.
+
+Limitations: only Windows full exe `+set dedicated 1` on Windows stock and Wine
+10 LXC plus a normal Windows client were run; the separate dedicated exe and
+native Linux/WSL ELF share the changed `win_net.cpp` path but were not built or
+tested per owner instruction. A listen-host instance was not run separately
+(it shares the unchanged non-dedicated branch with the tested client). The
+fatal path still writes the existing Task 16b/67 crash bundle, and no runtime
+`net_restart` rebind test was performed.

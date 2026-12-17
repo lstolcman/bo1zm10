@@ -719,12 +719,12 @@ void __cdecl Sys_SetErrorText(const char *buf)
     I_strncpyz(s_wcd.errorString, buf, 512);
     if ( Sys_IsHeadless() ) // zombies: no message box (Sys_Error ends headless runs before this anyway)
         return;
-    if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd )
+    if ( Sys_IsDedicatedRuntime() )
     {
-        // A dedicated server may run without a usable desktop (Wine without X11/Xvfb, a service session), and there is no
-        // one to dismiss a message box. Sys_Error already wrote the text to the emergency log and the engine log; repeat
-        // it on stderr for a service or a redirected run. A dedicated server whose console window exists keeps the box
-        // below, and a client is unchanged.
+        // A dedicated server may run without a usable desktop (Wine without X11/Xvfb, a service session) or with the
+        // Task 68 console window, but there is never a user to dismiss a modal message box. Sys_Error already wrote the
+        // text to the emergency log and the engine log; repeat it on stderr and let the caller terminate non-zero.
+        // A non-dedicated client is unchanged.
         fprintf(stderr, "Sys_SetErrorText: %s\n", buf);
         fflush(stderr);
         return;
