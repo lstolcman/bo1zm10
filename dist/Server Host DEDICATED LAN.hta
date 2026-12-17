@@ -480,6 +480,29 @@
     return file.replace(/\.(jpg|jpeg|png)$/i, "");
   }
 
+  // Selects the whole text of an element, like a double-click, so Ctrl+C copies it.
+  function selectNodeText(node) {
+    try {
+      if (document.body.createTextRange) {
+        var tr = document.body.createTextRange();
+        tr.moveToElementText(node);
+        tr.select();
+        return true;
+      }
+    } catch (e) { }
+    try {
+      if (window.getSelection && document.createRange) {
+        var range = document.createRange();
+        range.selectNodeContents(node);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return true;
+      }
+    } catch (e2) { }
+    return false;
+  }
+
   // Built-in list for when maps\maps.json is gone (or maps\ itself): the retail title and the +devmap
   // name. The picture is looked up by name, so a missing folder just means names without pictures.
   var DEFAULT_MAPS = [
@@ -591,6 +614,12 @@
     var sub = document.createElement("div");
     sub.className = "map";
     sub.innerText = m.map;
+    sub.title = "Click to select the map name (" + m.map + "), then Ctrl+C to copy";
+    sub.onclick = function (ev) {
+      if (window.event) window.event.cancelBubble = true; // never falls through to the card click
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      selectNodeText(sub);
+    };
     card.appendChild(sub);
 
     if (!hasArt) {
