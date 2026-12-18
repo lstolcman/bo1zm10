@@ -2413,9 +2413,10 @@ void Com_InitDvars()
     // cfg would be ignored.
     bo1_skip_press_any_key = _Dvar_RegisterBool("bo1_skip_press_any_key", 1, 0, "zombies: skip the boot \"Press Any Key\" splash and open the main menu (0 keeps the splash)");
     bo1_writeconfig = _Dvar_RegisterBool("bo1_writeconfig", 0, 0, "p1 test switch: a headless -Client run writes the player config");
-    // Console window (win_syscon.cpp): font size in points, default 12 (was a fixed 8pt, tiny on 4K).
-    // Read when the window is created and re-read live in Sys_ConsoleInput; '+set' or a cfg line works.
-    _Dvar_RegisterInt("bo1_console_font_pt", 12, 6, 48, 0, "Console window font size in points (6-48, default 12; takes effect live)");
+    // Console window (win_syscon.cpp): 0 follows the Windows console host settings (HKCU\Console,
+    // like ET:Legacy's conhost window); 6-48 overrides the size in points. Read when the window is
+    // created and re-read live in Sys_ConsoleInput; '+set' or a cfg line works.
+    _Dvar_RegisterInt("bo1_console_font_pt", 0, 0, 48, 0, "Console window font size in points: 0 = Windows console settings (default), 6-48 = override");
     // In-game ~ console (cl_console.cpp): multiplier on top of the automatic resolution scale (1x up
     // to 1080p, 2x at 2160p). 1.0 keeps the automatic size; 0.5 at 4K gives the old stock-size text.
     _Dvar_RegisterFloat("bo1_console_scale", 1.0, 0.25, 8.0, 0, "In-game console UI scale multiplier on top of the automatic resolution scale (default 1.0)");

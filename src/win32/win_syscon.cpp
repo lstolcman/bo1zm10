@@ -18,24 +18,119 @@ unsigned int s_totalChars;
 #define CONBUF_SCROLLBACK_BYTES (128 * 1024)
 #define CONBUF_EDIT_LIMIT (256 * 1024)
 
-// Console window font. The old console used a hardcoded 8pt Courier New, which is tiny on a 4K display.
-// The size is in points so it still scales with the monitor DPI; bo1_console_font_pt (registered in
-// Com_InitDvars) overrides the 12pt default, and is re-read live in Sys_ConsoleInput when the window exists.
-#define CONSOLE_FONT_PT_DEFAULT 12
+// Dedicated console font. ET:Legacy is a console-subsystem program, so Windows opens it in the normal
+// console host and uses the console host's user settings. This window is a custom edit control, so copy
+// those settings: HKCU\Console FaceName, FontSize (logical-pixel cell height, default 16) and FontWeight.
+// 16 px cell height at 96 DPI scales with the monitor DPI like conhost; bo1_console_font_pt (0 = use
+// Windows console settings, 6..48 = point-size override) is re-read live in Sys_ConsoleInput.
+#define CONSOLE_FONT_PT_AUTO 0
 #define CONSOLE_FONT_PT_MIN 6
 #define CONSOLE_FONT_PT_MAX 48
+#define CONSOLE_CELL_HEIGHT_DEFAULT 16
+#define CONSOLE_FACE_DEFAULT "Consolas"
 #define CONSOLE_TOP_MARGIN 70
 
 static int s_consoleDpi = 96;
-static int s_consoleFontPt = CONSOLE_FONT_PT_DEFAULT;
+static int s_consoleFontPt = CONSOLE_FONT_PT_AUTO;
 static int s_consoleLineHeight = 16;
 
 static int Sys_ConsoleFontPointSize()
 {
     const int pt = Dvar_GetInt("bo1_console_font_pt");
-    if ( pt < CONSOLE_FONT_PT_MIN || pt > CONSOLE_FONT_PT_MAX )
-        return CONSOLE_FONT_PT_DEFAULT;
+    if ( pt <= 0 )
+        return CONSOLE_FONT_PT_AUTO;
+    if ( pt < CONSOLE_FONT_PT_MIN )
+        return CONSOLE_FONT_PT_MIN;
+    if ( pt > CONSOLE_FONT_PT_MAX )
+        return CONSOLE_FONT_PT_MAX;
     return pt;
+}
+
+static void Sys_ConsoleSystemFont(char *face, size_t faceSize, int *cellHeight, int *weight)
+{
+    char regFace[64];
+    DWORD size;
+    DWORD type;
+    DWORD value;
+
+    strncpy(face, CONSOLE_FACE_DEFAULT, faceSize - 1);
+    face[faceSize - 1] = 0;
+    *cellHeight = CONSOLE_CELL_HEIGHT_DEFAULT;
+    *weight = 400;
+
+    size = sizeof(regFace);
+    type = 0;
+    regFace[0] = 0;
+    if ( RegGetValueA(HKEY_CURRENT_USER, "Console", "FaceName", RRF_RT_REG_SZ, &type, regFace, &size) == ERROR_SUCCESS
+        && regFace[0]
+        && I_stricmp(regFace, "__DefaultTTFont__") != 0 )
+    {
+        strncpy(face, regFace, faceSize - 1);
+        face[faceSize - 1] = 0;
+    }
+    size = sizeof(value);
+    type = 0;
+    if ( RegGetValueA(HKEY_CURRENT_USER, "Console", "FontSize", RRF_RT_REG_DWORD, &type, &value, &size) == ERROR_SUCCESS )
+    {
+        const int h = (int)((value >> 16) & 0xFFFF);
+        if ( h >= 6 && h <= 72 )
+            *cellHeight = h;
+    }
+    size = sizeof(value);
+    type = 0;
+    if ( RegGetValueA(HKEY_CURRENT_USER, "Console", "FontWeight", RRF_RT_REG_DWORD, &type, &value, &size) == ERROR_SUCCESS )
+    {
+        if ( value >= 100 && value <= 900 )
+            *weight = (int)value;
+    }
+}
+
+static int Sys_ConsoleMeasureLineHeight(const char *face, int weight, int lfHeight)
+{
+    HDC hdc = GetDC(0);
+    HFONT__ *font;
+    int lineHeight = -lfHeight;
+
+    if ( !hdc )
+        return lineHeight;
+    font = CreateFontA(lfHeight, 0, 0, 0, weight, 0, 0, 0, 1u, 0, 0, 0, 0x31u, face);
+    if ( font )
+    {
+        HFONT__ *prevFont = (HFONT__ *)SelectObject(hdc, font);
+        TEXTMETRICA tm;
+        if ( GetTextMetricsA(hdc, &tm) )
+            lineHeight = tm.tmHeight + tm.tmExternalLeading;
+        if ( prevFont )
+            SelectObject(hdc, prevFont);
+        DeleteObject(font);
+    }
+    ReleaseDC(0, hdc);
+    return lineHeight;
+}
+
+static int Sys_ConsoleLfHeightForCell(const char *face, int weight, int targetCell)
+{
+    int bestHeight = -targetCell;
+    int bestDiff = 0x7FFFFFFF;
+    int bestLine = 0x7FFFFFFF;
+    int h;
+
+    if ( targetCell < 6 )
+        targetCell = 6;
+    for ( h = 1; h <= 96; ++h )
+    {
+        const int line = Sys_ConsoleMeasureLineHeight(face, weight, -h);
+        const int diff = line > targetCell ? line - targetCell : targetCell - line;
+        if ( diff < bestDiff || (diff == bestDiff && line < bestLine) )
+        {
+            bestDiff = diff;
+            bestLine = line;
+            bestHeight = -h;
+        }
+        if ( diff == 0 )
+            break;
+    }
+    return bestHeight;
 }
 
 static int Sys_ConsoleInputHeight()
@@ -86,6 +181,10 @@ static void Sys_ConsoleApplyFont(int dpiY)
     HFONT__ *newFont;
     HFONT__ *oldFont;
     HDC hdc;
+    char face[64];
+    int cellHeight;
+    int weight;
+    int pointSize;
     int cHeight;
     int lineHeight = 16;
 
@@ -94,11 +193,16 @@ static void Sys_ConsoleApplyFont(int dpiY)
     if ( dpiY <= 0 )
         dpiY = 96;
     s_consoleDpi = dpiY;
-    s_consoleFontPt = Sys_ConsoleFontPointSize();
-    cHeight = -MulDiv(s_consoleFontPt, dpiY, 72);
-    if ( cHeight == 0 )
+    Sys_ConsoleSystemFont(face, sizeof(face), &cellHeight, &weight);
+    pointSize = Sys_ConsoleFontPointSize();
+    s_consoleFontPt = pointSize;
+    if ( pointSize > 0 )
+        cHeight = -MulDiv(pointSize, dpiY, 72);
+    else
+        cHeight = Sys_ConsoleLfHeightForCell(face, weight, MulDiv(cellHeight, dpiY, 96));
+    if ( cHeight >= 0 )
         cHeight = -16;
-    newFont = CreateFontA(cHeight, 0, 0, 0, 300, 0, 0, 0, 1u, 0, 0, 0, 0x31u, "Courier New");
+    newFont = CreateFontA(cHeight, 0, 0, 0, weight, 0, 0, 0, 1u, 0, 0, 0, 0x31u, face);
     if ( !newFont )
         return;
     hdc = GetDC(s_wcd.hWnd);
