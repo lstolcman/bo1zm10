@@ -4571,8 +4571,23 @@ static const char *const s_bo1AdvancedLeaveFocus = "setLocalVarInt ui_highlight 
 static const char *const s_bo1AdvancedTabAction =
     "play \"uin_navigation_click\" ; close self ; open options_advanced ;";
 static const char *const s_bo1LagometerOnFocus =
-    "play \"uin_navigation_over\" ; setLocalVarInt ui_highlight 91 ; setLocalVarString ui_choicegroup \"\" ;";
-static const char *const s_bo1LagometerLeaveFocus = "setLocalVarInt ui_highlight 0 ;";
+    "play \"uin_navigation_over\" ; setLocalVarInt ui_highlight 91 ; setLocalVarString ui_choicegroup \"\" ; "
+    "setdvar bo1_advanced_desc \"Enable the 'lagometer'\" ;";
+static const char *const s_bo1FpsCounterOnFocus =
+    "play \"uin_navigation_over\" ; setLocalVarInt ui_highlight 92 ; setLocalVarString ui_choicegroup \"\" ; "
+    "setdvar bo1_advanced_desc \"mod: small FPS counter at the top left\" ;";
+static const char *const s_bo1AdvancedRowLeaveFocus =
+    "setLocalVarInt ui_highlight 0 ; setdvar bo1_advanced_desc \"\" ;";
+
+static void UI_BO1Advanced_EnsureDvars()
+{
+    static bool registered;
+    if ( !registered )
+    {
+        _Dvar_RegisterString("bo1_advanced_desc", "", 0, "Settings > Advanced hover description");
+        registered = true;
+    }
+}
 
 static void UI_BO1Advanced_ForgetCopies()
 {
@@ -4735,7 +4750,8 @@ static itemDef_s *UI_BO1Advanced_MakeTabLabel(
 }
 
 static itemDef_s *UI_BO1Advanced_MakeYesNo(
-    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const char *dvarName)
+    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const char *dvarName,
+    const char *onFocus, const char *leaveFocus)
 {
     itemDef_s *item = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
     Item_Init(item, menu->imageTrack);
@@ -4756,8 +4772,33 @@ static itemDef_s *UI_BO1Advanced_MakeYesNo(
     item->enableDvar = nullptr;
     item->dvarFlags = 0;
     item->window.staticFlags &= ~0x100000; // focusable
-    item->onEvent = UI_BO1Advanced_Event("onFocus", s_bo1LagometerOnFocus);
-    item->onEvent->next = UI_BO1Advanced_Event("leaveFocus", s_bo1LagometerLeaveFocus);
+    item->onEvent = UI_BO1Advanced_Event("onFocus", onFocus);
+    item->onEvent->next = UI_BO1Advanced_Event("leaveFocus", leaveFocus);
+    item->parent = menu;
+    Item_PostParse(item);
+    Item_InitControls(item);
+    return item;
+}
+
+static itemDef_s *UI_BO1Advanced_MakeDescription(
+    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const char *dvarName)
+{
+    itemDef_s *item = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+    Item_Init(item, menu->imageTrack);
+    UI_BO1Advanced_InitWindow(item, tpl, name, y);
+    item->type = 1; // ITEM_TYPE_TEXT
+    Item_ValidateTypeData(item, 0);
+    textDef_s *td = item->typeData.textDef;
+    if ( tpl->typeData.textDef )
+        UI_BO1CopyTextDef(td, tpl->typeData.textDef);
+    td->text = nullptr; // Item_Text_Paint falls back to the dvar string value
+    td->textExpData = nullptr;
+    td->textRect[0].x = 0.0f;
+    td->textRect[0].y = 0.0f;
+    td->textRect[0].w = 0.0f;
+    td->textRect[0].h = 0.0f;
+    item->dvar = dvarName;
+    item->window.staticFlags |= 0x100000; // decoration: never focusable
     item->parent = menu;
     Item_PostParse(item);
     Item_InitControls(item);
@@ -4912,6 +4953,9 @@ static void UI_BO1Advanced_CreateMenu(UiContext *dc, menuDef_t *optionsGame)
     const float colX = -75.4664f;
     const float titleY = -135.0f;
     const float rowY = -115.0f;
+    const float rowStep = 19.0f;
+    const float fpsY = rowY + rowStep;
+    const float descY = -58.0f;
     itemDef_s *titleTpl = nullptr;
     itemDef_s *rowBgTpl = nullptr;
     itemDef_s *rowHlTpl = nullptr;
@@ -4980,7 +5024,7 @@ static void UI_BO1Advanced_CreateMenu(UiContext *dc, menuDef_t *optionsGame)
             || (item->window.rect.w == 0.0f && item->window.rect.h == 0.0f) )
             ++keepCount;
     }
-    const int addedCount = 6; // title, bar, highlight bar, label, label highlight, YES/NO value
+    const int addedCount = 12; // title + 2 rows (5 each) + hover description
     itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (keepCount + addedCount), 4);
     int n = 0;
     for ( int i = 0; i < optionsGame->itemCount; ++i )
@@ -4997,6 +5041,12 @@ static void UI_BO1Advanced_CreateMenu(UiContext *dc, menuDef_t *optionsGame)
         items[n++] = owned;
     }
 
+    itemDef_s *descTpl = nullptr;
+    if ( menuDef_t *voice = Menus_FindByName(dc, "options_voice") )
+        descTpl = Menu_FindItemByName(voice, "graphic_warning");
+    if ( !descTpl )
+        descTpl = rowLabelTpl;
+
     items[n++] = UI_BO1Advanced_MakeLabel(menu, titleTpl, "bo1_advanced_title", titleY, "ADVANCED", nullptr, true);
     items[n++] = UI_BO1Advanced_MakeBar(menu, rowBgTpl, "bo1_lagometer_bar", rowY, nullptr);
     ExpressionStatement rowHlExp = UI_BO1Advanced_PatchExpInt(rowHlTpl->visibleExp, 22, 91);
@@ -5005,7 +5055,20 @@ static void UI_BO1Advanced_CreateMenu(UiContext *dc, menuDef_t *optionsGame)
     ExpressionStatement rowLabelHlExp = UI_BO1Advanced_PatchExpInt(rowLabelHlTpl->visibleExp, 22, 91);
     items[n++] = UI_BO1Advanced_MakeLabel(menu, rowLabelHlTpl, "bo1_lagometer_label_hl", rowY, "LAGOMETER",
         &rowLabelHlExp, true);
-    items[n++] = UI_BO1Advanced_MakeYesNo(menu, rowValueTpl, "bo1_lagometer_value", rowY, "cg_drawLagometer");
+    items[n++] = UI_BO1Advanced_MakeYesNo(menu, rowValueTpl, "bo1_lagometer_value", rowY, "cg_drawLagometer",
+        s_bo1LagometerOnFocus, s_bo1AdvancedRowLeaveFocus);
+
+    items[n++] = UI_BO1Advanced_MakeBar(menu, rowBgTpl, "bo1_fpscounter_bar", fpsY, nullptr);
+    ExpressionStatement fpsHlExp = UI_BO1Advanced_PatchExpInt(rowHlTpl->visibleExp, 22, 92);
+    items[n++] = UI_BO1Advanced_MakeBar(menu, rowHlTpl, "bo1_fpscounter_hl", fpsY, &fpsHlExp);
+    items[n++] = UI_BO1Advanced_MakeLabel(menu, rowLabelTpl, "bo1_fpscounter_label", fpsY, "FPS COUNTER",
+        nullptr, true);
+    ExpressionStatement fpsLabelHlExp = UI_BO1Advanced_PatchExpInt(rowLabelHlTpl->visibleExp, 22, 92);
+    items[n++] = UI_BO1Advanced_MakeLabel(menu, rowLabelHlTpl, "bo1_fpscounter_label_hl", fpsY, "FPS COUNTER",
+        &fpsLabelHlExp, true);
+    items[n++] = UI_BO1Advanced_MakeYesNo(menu, rowValueTpl, "bo1_fpscounter_value", fpsY, "bo1_fpscounter",
+        s_bo1FpsCounterOnFocus, s_bo1AdvancedRowLeaveFocus);
+    items[n++] = UI_BO1Advanced_MakeDescription(menu, descTpl, "bo1_advanced_desc", descY, "bo1_advanced_desc");
     menu->items = items;
     menu->itemCount = n;
     menu->cursorItem[0] = -1;
@@ -5050,6 +5113,7 @@ static void UI_BO1Advanced_PatchMenuList(UiContext *dc, MenuList *menuList)
 {
     if ( !menuList || !menuList->menus )
         return;
+    UI_BO1Advanced_EnsureDvars();
     for ( int i = 0; i < menuList->menuCount; ++i )
     {
         menuDef_t *src = menuList->menus[i];
