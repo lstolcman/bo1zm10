@@ -54,6 +54,7 @@
 #include <live/live_win.h>
 #include <stringed/stringed_hooks.h>
 static void UI_ModFov_PatchMenus(UiContext *dc); // mod: bo1_mod_fov
+static void UI_BO1Advanced_ForgetCopies();        // Options > Advanced tab/lagometer copies
 
 const dvar_t *ui_netGameType;
 const dvar_t *uiscript_debug;
@@ -4094,6 +4095,7 @@ void UI_BO1PlayerName_ForgetCopies()
             if ( dc->Menus[m] == s_bo1PlayerNameCopies[i].copy )
                 dc->Menus[m] = s_bo1PlayerNameCopies[i].source;
     s_bo1PlayerNameCopyCount = 0;
+    UI_BO1Advanced_ForgetCopies();
 }
 
 static const char *UI_BO1ItemText(const itemDef_s *item)
@@ -4545,6 +4547,532 @@ static void UI_BO1PlayerName_PatchMenuList(UiContext *dc, MenuList *menuList)
         UI_BO1PlayerName_PatchMenu(dc, menuList->menus[i]);
 }
 
+// ---------------------------------------------------------------------------
+// Settings > Game: an ADVANCED tab directly under GAME with a LAGOMETER YES/NO row.
+//
+// The stock options menus are fastfile assets, so the tab row, the new page and its row are built
+// at runtime like the Task 31/34 Player Name row. Every stock page duplicates the left tab strip,
+// so each page that has the GAME tab row gets the new ADVANCED row (inserted right after GAME at
+// y -58). options_advanced is a new menuDef cloned from options_game: it keeps the frames, back
+// button and tab strip and replaces the right column with the LAGOMETER row bound to the
+// cg_drawLagometer dvar. All copies live in the UI hunk and are restored/removed before the UI
+// zone is freed (UI_BO1PlayerName_ForgetCopies is the existing hook for that).
+struct BO1AdvancedMenuCopy
+{
+    menuDef_t *copy;
+    menuDef_t *source; // null when the menu was added (options_advanced)
+};
+static BO1AdvancedMenuCopy s_bo1AdvancedCopies[32];
+static int s_bo1AdvancedCopyCount;
+
+static const char *const s_bo1AdvancedOnFocus =
+    "play \"uin_navigation_over\" ; setLocalVarInt ui_highlight 90 ; setLocalVarString ui_choicegroup \"\" ;";
+static const char *const s_bo1AdvancedLeaveFocus = "setLocalVarInt ui_highlight 0 ;";
+static const char *const s_bo1AdvancedTabAction =
+    "play \"uin_navigation_click\" ; close self ; open options_advanced ;";
+static const char *const s_bo1LagometerOnFocus =
+    "play \"uin_navigation_over\" ; setLocalVarInt ui_highlight 91 ; setLocalVarString ui_choicegroup \"\" ;";
+static const char *const s_bo1LagometerLeaveFocus = "setLocalVarInt ui_highlight 0 ;";
+
+static void UI_BO1Advanced_ForgetCopies()
+{
+    UiContext *dc = &UI_GetInfo(0)->uiDC;
+    for ( int i = 0; i < s_bo1AdvancedCopyCount; ++i )
+    {
+        for ( int m = 0; m < dc->menuCount; ++m )
+        {
+            if ( dc->Menus[m] != s_bo1AdvancedCopies[i].copy )
+                continue;
+            if ( s_bo1AdvancedCopies[i].source )
+            {
+                dc->Menus[m] = s_bo1AdvancedCopies[i].source;
+            }
+            else
+            {
+                for ( int k = m; k + 1 < dc->menuCount; ++k )
+                    dc->Menus[k] = dc->Menus[k + 1];
+                --dc->menuCount;
+                --m;
+            }
+            break;
+        }
+    }
+    s_bo1AdvancedCopyCount = 0;
+}
+
+static bool UI_BO1Advanced_IsOwnedCopy(const menuDef_t *menu)
+{
+    for ( int i = 0; i < s_bo1PlayerNameCopyCount; ++i )
+        if ( s_bo1PlayerNameCopies[i].copy == menu )
+            return true;
+    for ( int i = 0; i < s_bo1AdvancedCopyCount; ++i )
+        if ( s_bo1AdvancedCopies[i].copy == menu )
+            return true;
+    return false;
+}
+
+static GenericEventHandler *UI_BO1Advanced_Event(const char *name, const char *action)
+{
+    GenericEventHandler *handler = (GenericEventHandler *)UI_Alloc(sizeof(GenericEventHandler), 4);
+    memset(handler, 0, sizeof(GenericEventHandler));
+    GenericEventScript *script = (GenericEventScript *)UI_Alloc(sizeof(GenericEventScript), 4);
+    memset(script, 0, sizeof(GenericEventScript));
+    script->action = action;
+    handler->name = name;
+    handler->eventScript = script;
+    return handler;
+}
+
+static void UI_BO1Advanced_InitWindow(itemDef_s *item, const itemDef_s *tpl, const char *name, float y)
+{
+    memcpy(&item->window, &tpl->window, sizeof(windowDef_t));
+    item->window.name = name;
+    item->window.rect.y = y;
+    item->window.rectClient = item->window.rect;
+    item->window.dynamicFlags[0] |= 0x10004;
+}
+
+static ExpressionStatement UI_BO1Advanced_PatchExpInt(const ExpressionStatement &src, int from, int to)
+{
+    ExpressionStatement out = src;
+    if ( src.rpn && src.numRpn > 0 )
+    {
+        expressionRpn *rpn = (expressionRpn *)UI_Alloc(sizeof(expressionRpn) * src.numRpn, 4);
+        memcpy(rpn, src.rpn, sizeof(expressionRpn) * src.numRpn);
+        for ( int i = 0; i < src.numRpn; ++i )
+        {
+            if ( rpn[i].type == 0 && rpn[i].data.constant.dataType == VAL_INT
+                && rpn[i].data.constant.internals.intVal == from )
+                rpn[i].data.constant.internals.intVal = to;
+        }
+        out.rpn = rpn;
+    }
+    return out;
+}
+
+static itemDef_s *UI_BO1Advanced_MakeBar(
+    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const ExpressionStatement *visibleExp)
+{
+    itemDef_s *item = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+    Item_Init(item, menu->imageTrack);
+    UI_BO1Advanced_InitWindow(item, tpl, name, y);
+    item->type = 0;
+    item->window.staticFlags |= 0x100000; // decoration: never focusable
+    if ( visibleExp )
+        item->visibleExp = *visibleExp;
+    item->parent = menu;
+    Item_ValidateTypeData(item, 0);
+    Item_PostParse(item);
+    Item_InitControls(item);
+    return item;
+}
+
+static itemDef_s *UI_BO1Advanced_MakeLabel(
+    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const char *text,
+    const ExpressionStatement *visibleExp, bool decoration)
+{
+    itemDef_s *item = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+    Item_Init(item, menu->imageTrack);
+    UI_BO1Advanced_InitWindow(item, tpl, name, y);
+    item->type = 1; // ITEM_TYPE_TEXT
+    Item_ValidateTypeData(item, 0);
+    textDef_s *td = item->typeData.textDef;
+    if ( tpl->typeData.textDef )
+        UI_BO1CopyTextDef(td, tpl->typeData.textDef);
+    td->text = text;
+    td->textExpData = nullptr;
+    td->textRect[0].x = 0.0f;
+    td->textRect[0].y = 0.0f;
+    td->textRect[0].w = 0.0f;
+    td->textRect[0].h = 0.0f;
+    item->dvar = tpl->dvar ? tpl->dvar : "";
+    if ( decoration )
+        item->window.staticFlags |= 0x100000;
+    else
+        item->window.staticFlags &= ~0x100000;
+    if ( visibleExp )
+        item->visibleExp = *visibleExp;
+    item->parent = menu;
+    Item_PostParse(item);
+    Item_InitControls(item);
+    return item;
+}
+
+static itemDef_s *UI_BO1Advanced_MakeTabLabel(
+    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const char *text)
+{
+    itemDef_s *item = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+    Item_Init(item, menu->imageTrack);
+    UI_BO1Advanced_InitWindow(item, tpl, name, y);
+    item->type = 3; // ITEM_TYPE_BUTTON (clickable text tab)
+    Item_ValidateTypeData(item, 0);
+    textDef_s *td = item->typeData.textDef;
+    if ( tpl->typeData.textDef )
+    {
+        UI_BO1CopyTextDef(td, tpl->typeData.textDef);
+        if ( tpl->typeData.textDef->textTypeData.focusItemDef && td->textTypeData.focusItemDef )
+        {
+            *td->textTypeData.focusItemDef = *tpl->typeData.textDef->textTypeData.focusItemDef;
+            td->textTypeData.focusItemDef->onKey = nullptr;
+        }
+    }
+    td->text = text;
+    td->textExpData = nullptr;
+    td->textRect[0].x = 0.0f;
+    td->textRect[0].y = 0.0f;
+    td->textRect[0].w = 0.0f;
+    td->textRect[0].h = 0.0f;
+    item->dvar = tpl->dvar ? tpl->dvar : "";
+    item->window.staticFlags &= ~0x100000; // focusable
+    item->visibleExp = tpl->visibleExp;
+    item->onEvent = UI_BO1Advanced_Event("onFocus", s_bo1AdvancedOnFocus);
+    item->onEvent->next = UI_BO1Advanced_Event("leaveFocus", s_bo1AdvancedLeaveFocus);
+    item->onEvent->next->next = UI_BO1Advanced_Event("action", s_bo1AdvancedTabAction);
+    item->parent = menu;
+    Item_PostParse(item);
+    Item_InitControls(item);
+    return item;
+}
+
+static itemDef_s *UI_BO1Advanced_MakeYesNo(
+    menuDef_t *menu, const itemDef_s *tpl, const char *name, float y, const char *dvarName)
+{
+    itemDef_s *item = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+    Item_Init(item, menu->imageTrack);
+    UI_BO1Advanced_InitWindow(item, tpl, name, y);
+    item->type = 9; // ITEM_TYPE_YESNO
+    Item_ValidateTypeData(item, 0);
+    textDef_s *td = item->typeData.textDef;
+    if ( tpl->typeData.textDef )
+        UI_BO1CopyTextDef(td, tpl->typeData.textDef);
+    td->text = nullptr;
+    td->textExpData = nullptr;
+    td->textRect[0].x = 0.0f;
+    td->textRect[0].y = 0.0f;
+    td->textRect[0].w = 0.0f;
+    td->textRect[0].h = 0.0f;
+    item->dvar = dvarName;
+    item->dvarTest = nullptr;
+    item->enableDvar = nullptr;
+    item->dvarFlags = 0;
+    item->window.staticFlags &= ~0x100000; // focusable
+    item->onEvent = UI_BO1Advanced_Event("onFocus", s_bo1LagometerOnFocus);
+    item->onEvent->next = UI_BO1Advanced_Event("leaveFocus", s_bo1LagometerLeaveFocus);
+    item->parent = menu;
+    Item_PostParse(item);
+    Item_InitControls(item);
+    return item;
+}
+
+static void UI_BO1Advanced_InsertItems(menuDef_t *menu, int at, itemDef_s *const *newItems, int count)
+{
+    itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (menu->itemCount + count), 4);
+    memcpy(items, menu->items, sizeof(itemDef_s *) * at);
+    memcpy(items + at, newItems, sizeof(itemDef_s *) * count);
+    memcpy(items + at + count, menu->items + at, sizeof(itemDef_s *) * (menu->itemCount - at));
+    menu->items = items;
+    if ( menu->cursorItem[0] >= at )
+        menu->cursorItem[0] += count;
+    menu->itemCount += count;
+}
+
+static bool UI_BO1Advanced_HasGameTabRow(const menuDef_t *menu)
+{
+    const float tabX = -266.4664f;
+    const float gameY = -77.0f;
+    bool bar = false, hl = false, label = false, labelHl = false;
+    for ( int i = 0; i < menu->itemCount; ++i )
+    {
+        const itemDef_s *item = menu->items[i];
+        if ( !item || fabsf(item->window.rect.x - tabX) > 2.0f || fabsf(item->window.rect.y - gameY) > 2.0f )
+            continue;
+        if ( item->type == 0 && item->window.style == 3 && item->window.background )
+        {
+            if ( item->window.foreColor[3] < 0.5f )
+                bar = true;
+            else
+                hl = true;
+        }
+        else if ( item->type == 3 && item->typeData.textDef )
+            label = true;
+        else if ( item->type == 1 && item->typeData.textDef )
+            labelHl = true;
+    }
+    return bar && hl && label && labelHl;
+}
+
+static void UI_BO1Advanced_AddTabRow(menuDef_t *menu)
+{
+    const float tabX = -266.4664f;
+    const float gameY = -77.0f;
+    itemDef_s *gameBar = nullptr, *gameHl = nullptr, *gameLabel = nullptr, *gameLabelHl = nullptr;
+    int lastIndex = -1;
+    for ( int i = 0; i < menu->itemCount; ++i )
+    {
+        itemDef_s *item = menu->items[i];
+        if ( !item || fabsf(item->window.rect.x - tabX) > 2.0f || fabsf(item->window.rect.y - gameY) > 2.0f )
+            continue;
+        bool matched = false;
+        if ( item->type == 0 && item->window.style == 3 && item->window.background )
+        {
+            if ( item->window.foreColor[3] < 0.5f )
+            {
+                if ( !gameBar )
+                    gameBar = item;
+                matched = true;
+            }
+            else
+            {
+                if ( !gameHl )
+                    gameHl = item;
+                matched = true;
+            }
+        }
+        else if ( item->type == 3 && item->typeData.textDef )
+        {
+            if ( !gameLabel )
+                gameLabel = item;
+            matched = true;
+        }
+        else if ( item->type == 1 && item->typeData.textDef )
+        {
+            if ( !gameLabelHl )
+                gameLabelHl = item;
+            matched = true;
+        }
+        if ( matched && i > lastIndex )
+            lastIndex = i;
+    }
+    if ( !gameBar || !gameHl || !gameLabel || !gameLabelHl || lastIndex < 0 )
+        return;
+
+    const float newY = -58.0f; // the free row directly under GAME
+    const float rowStep = 19.0f;
+    // Keep the one empty row space that used to sit between GAME and the button below it:
+    // move the rows below the new ADVANCED tab down by one row instead of closing that gap.
+    for ( int i = 0; i < menu->itemCount; ++i )
+    {
+        itemDef_s *item = menu->items[i];
+        if ( !item || fabsf(item->window.rect.x - tabX) > 2.0f || item->window.rect.y <= newY + 0.5f )
+            continue;
+        item->window.rect.y += rowStep;
+        item->window.rectClient.y += rowStep;
+    }
+    itemDef_s *newItems[4];
+    newItems[0] = UI_BO1Advanced_MakeBar(menu, gameBar, "bo1_advanced_tab_bar", newY, &gameBar->visibleExp);
+    ExpressionStatement hlExp = UI_BO1Advanced_PatchExpInt(gameHl->visibleExp, 4, 90);
+    newItems[1] = UI_BO1Advanced_MakeBar(menu, gameHl, "bo1_advanced_tab_hl", newY, &hlExp);
+    newItems[2] = UI_BO1Advanced_MakeTabLabel(menu, gameLabel, "bo1_advanced_tab", newY, "ADVANCED");
+    ExpressionStatement labelHlExp = UI_BO1Advanced_PatchExpInt(gameLabelHl->visibleExp, 4, 90);
+    newItems[3] = UI_BO1Advanced_MakeLabel(menu, gameLabelHl, "bo1_advanced_tab_label_hl", newY, "ADVANCED",
+        &labelHlExp, true);
+    UI_BO1Advanced_InsertItems(menu, lastIndex + 1, newItems, 4);
+    Com_Printf(16, "bo1_advanced: menu '%s' added ADVANCED tab row at y %g (after item %d)\n",
+        menu->window.name, newY, lastIndex);
+}
+
+static menuDef_t *UI_BO1Advanced_MakeLiveCopy(UiContext *dc, menuDef_t *source)
+{
+    if ( UI_BO1Advanced_IsOwnedCopy(source) )
+        return source;
+    menuDef_t *copy = (menuDef_t *)UI_Alloc(sizeof(menuDef_t), 4);
+    memcpy(copy, source, sizeof(menuDef_t));
+    itemDef_s **items = nullptr;
+    if ( source->itemCount > 0 )
+    {
+        items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * source->itemCount, 4);
+        for ( int i = 0; i < source->itemCount; ++i )
+        {
+            itemDef_s *owned = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+            memcpy(owned, source->items[i], sizeof(itemDef_s));
+            owned->parent = copy;
+            items[i] = owned;
+        }
+    }
+    copy->items = items;
+
+    int slot = -1;
+    for ( int i = 0; i < dc->menuCount; ++i )
+        if ( dc->Menus[i] == source )
+        {
+            slot = i;
+            break;
+        }
+    if ( slot < 0 || s_bo1AdvancedCopyCount >= (int)ARRAY_COUNT(s_bo1AdvancedCopies) )
+        return nullptr;
+    dc->Menus[slot] = copy;
+    BO1AdvancedMenuCopy &entry = s_bo1AdvancedCopies[s_bo1AdvancedCopyCount++];
+    entry.copy = copy;
+    entry.source = source;
+    return copy;
+}
+
+static void UI_BO1Advanced_CreateMenu(UiContext *dc, menuDef_t *optionsGame)
+{
+    const float colX = -75.4664f;
+    const float titleY = -135.0f;
+    const float rowY = -115.0f;
+    itemDef_s *titleTpl = nullptr;
+    itemDef_s *rowBgTpl = nullptr;
+    itemDef_s *rowHlTpl = nullptr;
+    itemDef_s *rowLabelTpl = nullptr;
+    itemDef_s *rowLabelHlTpl = nullptr;
+    itemDef_s *rowValueTpl = nullptr;
+    for ( int i = 0; i < optionsGame->itemCount; ++i )
+    {
+        itemDef_s *item = optionsGame->items[i];
+        if ( !item || fabsf(item->window.rect.x - colX) > 2.0f )
+            continue;
+        if ( fabsf(item->window.rect.y - titleY) <= 2.0f && item->type == 1 && item->typeData.textDef )
+        {
+            if ( !titleTpl )
+                titleTpl = item;
+        }
+        else if ( fabsf(item->window.rect.y - rowY) <= 2.0f )
+        {
+            if ( item->type == 0 && item->window.style == 3 && item->window.background )
+            {
+                if ( item->window.foreColor[3] < 0.5f )
+                {
+                    if ( !rowBgTpl )
+                        rowBgTpl = item;
+                }
+                else if ( !rowHlTpl )
+                {
+                    rowHlTpl = item;
+                }
+            }
+            else if ( item->type == 1 && item->typeData.textDef )
+            {
+                if ( item->window.foreColor[0] > 0.5f )
+                {
+                    if ( !rowLabelTpl )
+                        rowLabelTpl = item;
+                }
+                else if ( !rowLabelHlTpl )
+                {
+                    rowLabelHlTpl = item;
+                }
+            }
+            else if ( item->type == 10 && item->dvar && !rowValueTpl )
+            {
+                rowValueTpl = item;
+            }
+        }
+    }
+    if ( !titleTpl || !rowBgTpl || !rowHlTpl || !rowLabelTpl || !rowLabelHlTpl || !rowValueTpl )
+    {
+        Com_Printf(16, "bo1_advanced: options_game row templates missing; options_advanced not created\n");
+        return;
+    }
+
+    menuDef_t *menu = (menuDef_t *)UI_Alloc(sizeof(menuDef_t), 4);
+    memcpy(menu, optionsGame, sizeof(menuDef_t));
+    menu->window.name = "options_advanced";
+
+    int keepCount = 0;
+    for ( int i = 0; i < optionsGame->itemCount; ++i )
+    {
+        itemDef_s *item = optionsGame->items[i];
+        if ( !item )
+            continue;
+        if ( item->window.rect.x <= -250.0f || item->window.rect.y > 100.0f
+            || (item->window.rect.w == 0.0f && item->window.rect.h == 0.0f) )
+            ++keepCount;
+    }
+    const int addedCount = 6; // title, bar, highlight bar, label, label highlight, YES/NO value
+    itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (keepCount + addedCount), 4);
+    int n = 0;
+    for ( int i = 0; i < optionsGame->itemCount; ++i )
+    {
+        itemDef_s *item = optionsGame->items[i];
+        if ( !item )
+            continue;
+        if ( !(item->window.rect.x <= -250.0f || item->window.rect.y > 100.0f
+               || (item->window.rect.w == 0.0f && item->window.rect.h == 0.0f)) )
+            continue;
+        itemDef_s *owned = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 4);
+        memcpy(owned, item, sizeof(itemDef_s));
+        owned->parent = menu;
+        items[n++] = owned;
+    }
+
+    items[n++] = UI_BO1Advanced_MakeLabel(menu, titleTpl, "bo1_advanced_title", titleY, "ADVANCED", nullptr, true);
+    items[n++] = UI_BO1Advanced_MakeBar(menu, rowBgTpl, "bo1_lagometer_bar", rowY, nullptr);
+    ExpressionStatement rowHlExp = UI_BO1Advanced_PatchExpInt(rowHlTpl->visibleExp, 22, 91);
+    items[n++] = UI_BO1Advanced_MakeBar(menu, rowHlTpl, "bo1_lagometer_hl", rowY, &rowHlExp);
+    items[n++] = UI_BO1Advanced_MakeLabel(menu, rowLabelTpl, "bo1_lagometer_label", rowY, "LAGOMETER", nullptr, true);
+    ExpressionStatement rowLabelHlExp = UI_BO1Advanced_PatchExpInt(rowLabelHlTpl->visibleExp, 22, 91);
+    items[n++] = UI_BO1Advanced_MakeLabel(menu, rowLabelHlTpl, "bo1_lagometer_label_hl", rowY, "LAGOMETER",
+        &rowLabelHlExp, true);
+    items[n++] = UI_BO1Advanced_MakeYesNo(menu, rowValueTpl, "bo1_lagometer_value", rowY, "cg_drawLagometer");
+    menu->items = items;
+    menu->itemCount = n;
+    menu->cursorItem[0] = -1;
+
+    if ( dc->menuCount >= 600
+        || s_bo1AdvancedCopyCount >= (int)ARRAY_COUNT(s_bo1AdvancedCopies) )
+    {
+        Com_Printf(16, "bo1_advanced: no room to register options_advanced (menus %d, copies %d)\n",
+            dc->menuCount, s_bo1AdvancedCopyCount);
+        return;
+    }
+    dc->Menus[dc->menuCount++] = menu;
+    BO1AdvancedMenuCopy &entry = s_bo1AdvancedCopies[s_bo1AdvancedCopyCount++];
+    entry.copy = menu;
+    entry.source = nullptr;
+    Com_Printf(16, "bo1_advanced: menu 'options_advanced' created (%d items: %d base + %d, dvar 'cg_drawLagometer')\n",
+        menu->itemCount, keepCount, addedCount);
+}
+
+// The left tab strip is also present on the CONTROLS top-level pages (options_controls_new_pc,
+// options_look, options_move, ...). Those pages belong to the CONTROLS tab and must not show the
+// SETTINGS-only ADVANCED tab. Settings pages return to options_new_pc on ESC; controls pages return
+// to options_controls_new_pc.
+static bool UI_BO1Advanced_IsSettingsPage(const menuDef_t *menu)
+{
+    if ( !menu || !menu->window.name )
+        return false;
+    if ( !I_stricmp(menu->window.name, "options_new_pc") )
+        return true;
+    for ( const GenericEventHandler *handler = menu->onEvent; handler; handler = handler->next )
+    {
+        if ( !handler->name || I_stricmp(handler->name, "onESC") )
+            continue;
+        for ( const GenericEventScript *script = handler->eventScript; script; script = script->next )
+            if ( script->action && strstr(script->action, "open options_new_pc") )
+                return true;
+    }
+    return false;
+}
+
+static void UI_BO1Advanced_PatchMenuList(UiContext *dc, MenuList *menuList)
+{
+    if ( !menuList || !menuList->menus )
+        return;
+    for ( int i = 0; i < menuList->menuCount; ++i )
+    {
+        menuDef_t *src = menuList->menus[i];
+        if ( !src || !src->window.name )
+            continue;
+        menuDef_t *live = Menus_FindByName(dc, src->window.name);
+        if ( !live || Menu_FindItemByName(live, "bo1_advanced_tab") || !UI_BO1Advanced_HasGameTabRow(live)
+            || !UI_BO1Advanced_IsSettingsPage(live) )
+            continue;
+        menuDef_t *owned = UI_BO1Advanced_MakeLiveCopy(dc, live);
+        if ( !owned )
+            continue;
+        if ( UI_BO1Advanced_HasGameTabRow(owned) )
+            UI_BO1Advanced_AddTabRow(owned);
+    }
+    if ( !Menus_FindByName(dc, "options_advanced") )
+    {
+        menuDef_t *optionsGame = Menus_FindByName(dc, "options_game");
+        if ( optionsGame && Menu_FindItemByName(optionsGame, "bo1_advanced_tab") )
+            UI_BO1Advanced_CreateMenu(dc, optionsGame);
+    }
+}
+
 void __cdecl UI_LoadIngameMenus(int contextIndex)
 {
     const char *v1; // eax
@@ -4564,6 +5092,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
         uiInfo = UI_UIContext_GetInfo(contextIndex);
         UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
         UI_BO1PlayerName_PatchMenuList(&uiInfo->uiDC, menuList); // Task 31/34: any options_game in this list
+        UI_BO1Advanced_PatchMenuList(&uiInfo->uiDC, menuList);   // Settings > Game: ADVANCED tab + LAGOMETER
         // zombies: the SP front end's menus. SP UI_Load (SP 0x00837c10, from CL_InitUI 0x005a2340 -> UI_Init
         // 0x0052dd00) adds ui/code.txt (fast files), ui/menus.txt and ui/patch_menus.txt; frontend.ff holds
         // ui/menus.txt (main.menu, main_online.menu, levels.menu, ...). KB's UI_Load runs before the level's
@@ -4588,6 +5117,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
                 {
                     UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
                     UI_BO1PlayerName_PatchMenuList(&uiInfo->uiDC, menuList); // Task 31/34: front-end options_game
+                    UI_BO1Advanced_PatchMenuList(&uiInfo->uiDC, menuList);   // front-end ADVANCED tab + LAGOMETER
                 }
             }
             Menus_CloseAll(contextIndex, &uiInfo->uiDC);
@@ -4597,6 +5127,7 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
             menuList = UI_LoadMenus("ui/ingame_options.txt", 3);
             UI_AddMenuList(contextIndex, &uiInfo->uiDC, menuList, 1);
             UI_BO1PlayerName_PatchMenuList(&uiInfo->uiDC, menuList); // Task 31/34: freshly loaded options_game
+            UI_BO1Advanced_PatchMenuList(&uiInfo->uiDC, menuList);   // freshly loaded ADVANCED tab + LAGOMETER
         }
         // BO1FIX: the SP front end's menus run it too (backing out of a menu printed "Unknown command"), so it is
         // registered on every UI load, not only in a zombies level.
