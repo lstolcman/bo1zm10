@@ -100,8 +100,10 @@ static void CL_DrawModFpsCounter()
         windowFrames = 0;
     }
     static const float fpsColor[4] = { 0.95f, 0.9f, 0.2f, 1.0f };
-    const float h = (float)R_TextHeight(cls.consoleFont);
-    R_AddCmdDrawText(va("%i", shownFps), 0x7FFFFFFF, cls.consoleFont, 6.0f, 4.0f + h, 1.0f, 1.0f, 0.0f, fpsColor, 3);
+    const float uiScale = Con_GetUiScale(); // same resolution/DPI scaling as the in-game console
+    const float h = (float)R_TextHeight(cls.consoleFont) * uiScale;
+    R_AddCmdDrawText(va("%i", shownFps), 0x7FFFFFFF, cls.consoleFont,
+        6.0f * uiScale, 4.0f * uiScale + h, uiScale, uiScale, 0.0f, fpsColor, 3);
 }
 
 void __cdecl CL_DrawScreen(int localClientNum)

@@ -892,7 +892,7 @@ void __cdecl CG_RegisterDvars()
                                                         0,
                                                         0,
                                                         "Show the safe area outlines for the safe areas on the UI");
-    cg_drawLagometer = _Dvar_RegisterBool("drawLagometer", 0, 1u, "Enable the 'lagometer'");
+    cg_drawLagometer = _Dvar_RegisterBool("cg_drawLagometer", 0, 1u, "Enable the 'lagometer'");
     drawEntityCount = _Dvar_RegisterBool("drawEntityCount", 0, 0, "Enable entity count drawing");
     drawEntityCountPos = _Dvar_RegisterVec2(
                                                  "drawEntityCountPos",
