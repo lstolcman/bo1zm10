@@ -1761,8 +1761,11 @@ void __cdecl Sys_LoadingKeepAlive()
 #else
         // Iteration 2: the full exe run as a windowless dedicated server reads the same
         // redirected stdin/FIFO; a line consumed by LoadingKeepAlive must be kept too.
-        // A headed client and a dedicated server with its console window keep the old drop.
-        if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd && v1.evType == SE_CONSOLE && v1.evPtr )
+        // A dedicated server with a console window must keep its console lines as well: closing
+        // that console queues "quit" as SE_CONSOLE, and the old !s_wcd.hWnd guard dropped it
+        // during a map load, leaving the server process running with no way to close it. A headed
+        // client keeps the old drop.
+        if ( Sys_IsDedicatedRuntime() && v1.evType == SE_CONSOLE && v1.evPtr )
         {
             Con_Restricted_AddBuf((char *)v1.evPtr);
             Com_FreeEvent((char *)v1.evPtr);
