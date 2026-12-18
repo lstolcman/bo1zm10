@@ -19,7 +19,11 @@ masterserver/
   http.go        plain HTTP table and /health
   *_test.go      unit and loopback integration tests
   bo1zm-master.conf.example
-  bo1zm-master.service
+  debian/bo1zm-master.service   systemd unit (Debian/Ubuntu)
+  alpine/bo1zm-master.initd     OpenRC script (Alpine)
+  deploy.sh      upload binary + service and start it over SSH (bash)
+  deploy.bat     cmd.exe wrapper for deploy.ps1
+  deploy.ps1     same deploy flow for Windows / PowerShell
 ```
 
 ## Protocol
@@ -164,14 +168,53 @@ go build -o bo1zm-master .
 ./bo1zm-master -config bo1zm-master.conf.example
 ```
 
-Or on Windows with an explicit Go path:
+Or on Windows (use the full path to `go.exe` if Go is not on `PATH`):
 
 ```powershell
 cd masterserver
-C:\dev\software\go\bin\go.exe test ./...
-C:\dev\software\go\bin\go.exe build -o bo1zm-master.exe .
+go test ./...
+go build -o bo1zm-master.exe .
 .\bo1zm-master.exe -config bo1zm-master.conf.example
 ```
+
+### Cross-compiling for Debian and Alpine (from Windows)
+
+The server is standard-library only and does not use cgo, so one **static**
+`linux/amd64` binary runs on both Debian (glibc) and Alpine (musl). With
+`CGO_ENABLED=0` the binary has no dynamic linker or libc dependency; no build
+is needed on the Linux host.
+
+Run the tests on Windows first, then cross-compile into the gitignored
+`dist/linux/` directory:
+
+```powershell
+cd masterserver
+go test ./...
+
+$env:GOOS = "linux"
+$env:GOARCH = "amd64"
+$env:CGO_ENABLED = "0"
+go build -trimpath -ldflags "-s -w" -o ..\dist\linux\bo1zm-master .
+Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
+```
+
+From Git Bash / WSL / Linux the same build is:
+
+```bash
+cd masterserver
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
+  -o ../dist/linux/bo1zm-master .
+```
+
+On the target, verify it is a static 64-bit x86-64 ELF:
+
+```bash
+file bo1zm-master
+# ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped
+```
+
+For another architecture (for example `linux/386` or `linux/arm64`), change
+`GOARCH`; check the target with `uname -m` first.
 
 Override options on the command line, for example:
 
@@ -209,25 +252,83 @@ game.sendto(b"\xff\xff\xff\xff" + f"heartbeat BO1-flatline 1044 {key}".encode(),
 game.close()
 ```
 
-## systemd
+## Debian (systemd)
 
-The included `bo1zm-master.service` runs:
+The included `debian/bo1zm-master.service` runs:
 
 ```
 /opt/bo1zm-master/bo1zm-master -config /etc/bo1zm-master/bo1zm-master.conf
 ```
 
-Install example:
+Install example (binary built above into `dist/linux/bo1zm-master`):
 
 ```bash
-sudo install -D -m 0755 bo1zm-master /opt/bo1zm-master/bo1zm-master
+sudo install -D -m 0755 ../dist/linux/bo1zm-master /opt/bo1zm-master/bo1zm-master
 sudo install -D -m 0644 bo1zm-master.conf.example /etc/bo1zm-master/bo1zm-master.conf
-sudo install -D -m 0644 bo1zm-master.service /etc/systemd/system/bo1zm-master.service
+sudo install -D -m 0644 debian/bo1zm-master.service /etc/systemd/system/bo1zm-master.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now bo1zm-master.service
 journalctl -u bo1zm-master -f
 ```
 
+## Alpine (OpenRC)
+
+The included `alpine/bo1zm-master.initd` is an OpenRC service script that uses
+`supervise-daemon` (auto-restart, logs to `/var/log/bo1zm-master.log`).
+
+```bash
+sudo install -D -m 0755 ../dist/linux/bo1zm-master /opt/bo1zm-master/bo1zm-master
+sudo install -D -m 0644 bo1zm-master.conf.example /etc/bo1zm-master/bo1zm-master.conf
+sudo install -D -m 0755 alpine/bo1zm-master.initd /etc/init.d/bo1zm-master
+sudo rc-update add bo1zm-master default
+sudo rc-service bo1zm-master start
+sudo rc-service bo1zm-master status
+sudo tail -f /var/log/bo1zm-master.log
+```
+
 Edit `/etc/bo1zm-master/bo1zm-master.conf` before starting. Open the UDP port
 (default 20900/udp) and the HTTP port (default 8000/tcp) only as needed; the
 HTTP endpoint is plain HTTP.
+
+## Deploy script
+
+`deploy.bat` / `deploy.ps1` (Windows) and `deploy.sh` (bash) upload the
+cross-compiled binary, the config example and the matching service file, then
+enable and restart the service over SSH. They assume SSH key authentication
+(default user `root`, default port `22`). The target host must already be
+reachable by SSH.
+
+From `cmd.exe`, run without arguments for an interactive prompt:
+
+```bat
+deploy.bat
+```
+
+It asks `1` for Alpine (OpenRC) or `0` for Debian (systemd), then asks for the
+host (`IP` or `IP:port`, port 22 when omitted), and deploys on Enter.
+
+Or pass the same arguments as `deploy.sh`:
+
+```bat
+deploy.bat alpine 192.168.100.113
+deploy.bat debian 192.168.100.113:2222
+deploy.bat alpine 192.168.100.113:22 root
+```
+
+From bash / Git Bash / WSL:
+
+```bash
+# Alpine host on the default port 22
+bash deploy.sh alpine 192.168.100.113
+
+# Explicit port, Debian host
+bash deploy.sh debian 192.168.100.113:2222
+
+# Optional third argument overrides the SSH user
+bash deploy.sh alpine 192.168.100.113:22 root
+```
+
+The scripts install to `/opt/bo1zm-master/bo1zm-master`, `/etc/bo1zm-master/bo1zm-master.conf`
+(only if missing, so an existing config is kept) and the distro service file.
+Build the binary first as shown above; `MASTER_BIN` can override the binary
+path and `SSH_USER` the default user.

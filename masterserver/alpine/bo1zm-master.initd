@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+
+name="bo1zm-master"
+description="bo1zm UDP master server"
+
+command="/opt/bo1zm-master/bo1zm-master"
+command_args="-config /etc/bo1zm-master/bo1zm-master.conf"
+pidfile="/run/${RC_SVCNAME}.pid"
+
+supervisor="supervise-daemon"
+respawn_delay=2
+respawn_max=0
+output_log="/var/log/bo1zm-master.log"
+error_log="/var/log/bo1zm-master.log"
+
+depend() {
+	need net
+	after firewall
+}
