@@ -8,6 +8,7 @@
 #include "win_main.h"
 #include <client/cl_console.h>
 #include <qcommon/threads.h>
+#include <universal/dvar.h>
 
 WinConData s_wcd;
 unsigned int s_totalChars;
@@ -16,6 +17,218 @@ unsigned int s_totalChars;
 // them as soon as the server finished loading. Keep 128 KB of text and give the edit control 256 KB of headroom.
 #define CONBUF_SCROLLBACK_BYTES (128 * 1024)
 #define CONBUF_EDIT_LIMIT (256 * 1024)
+
+// Dedicated console font. ET:Legacy is a console-subsystem program, so Windows opens it in the normal
+// console host and uses the console host's user settings. This window is a custom edit control, so copy
+// those settings: HKCU\Console FaceName, FontSize (logical-pixel cell height, default 16) and FontWeight.
+// 16 px cell height at 96 DPI scales with the monitor DPI like conhost; bo1_console_font_pt (0 = use
+// Windows console settings, 6..48 = point-size override) is re-read live in Sys_ConsoleInput.
+#define CONSOLE_FONT_PT_AUTO 0
+#define CONSOLE_FONT_PT_MIN 6
+#define CONSOLE_FONT_PT_MAX 48
+#define CONSOLE_CELL_HEIGHT_DEFAULT 16
+#define CONSOLE_FACE_DEFAULT "Consolas"
+#define CONSOLE_TOP_MARGIN 70
+
+static int s_consoleDpi = 96;
+static int s_consoleFontPt = CONSOLE_FONT_PT_AUTO;
+static int s_consoleLineHeight = 16;
+
+static int Sys_ConsoleFontPointSize()
+{
+    const int pt = Dvar_GetInt("bo1_console_font_pt");
+    if ( pt <= 0 )
+        return CONSOLE_FONT_PT_AUTO;
+    if ( pt < CONSOLE_FONT_PT_MIN )
+        return CONSOLE_FONT_PT_MIN;
+    if ( pt > CONSOLE_FONT_PT_MAX )
+        return CONSOLE_FONT_PT_MAX;
+    return pt;
+}
+
+static void Sys_ConsoleSystemFont(char *face, size_t faceSize, int *cellHeight, int *weight)
+{
+    char regFace[64];
+    DWORD size;
+    DWORD type;
+    DWORD value;
+
+    strncpy(face, CONSOLE_FACE_DEFAULT, faceSize - 1);
+    face[faceSize - 1] = 0;
+    *cellHeight = CONSOLE_CELL_HEIGHT_DEFAULT;
+    *weight = 400;
+
+    size = sizeof(regFace);
+    type = 0;
+    regFace[0] = 0;
+    if ( RegGetValueA(HKEY_CURRENT_USER, "Console", "FaceName", RRF_RT_REG_SZ, &type, regFace, &size) == ERROR_SUCCESS
+        && regFace[0]
+        && I_stricmp(regFace, "__DefaultTTFont__") != 0 )
+    {
+        strncpy(face, regFace, faceSize - 1);
+        face[faceSize - 1] = 0;
+    }
+    size = sizeof(value);
+    type = 0;
+    if ( RegGetValueA(HKEY_CURRENT_USER, "Console", "FontSize", RRF_RT_REG_DWORD, &type, &value, &size) == ERROR_SUCCESS )
+    {
+        const int h = (int)((value >> 16) & 0xFFFF);
+        if ( h >= 6 && h <= 72 )
+            *cellHeight = h;
+    }
+    size = sizeof(value);
+    type = 0;
+    if ( RegGetValueA(HKEY_CURRENT_USER, "Console", "FontWeight", RRF_RT_REG_DWORD, &type, &value, &size) == ERROR_SUCCESS )
+    {
+        if ( value >= 100 && value <= 900 )
+            *weight = (int)value;
+    }
+}
+
+static int Sys_ConsoleMeasureLineHeight(const char *face, int weight, int lfHeight)
+{
+    HDC hdc = GetDC(0);
+    HFONT__ *font;
+    int lineHeight = -lfHeight;
+
+    if ( !hdc )
+        return lineHeight;
+    font = CreateFontA(lfHeight, 0, 0, 0, weight, 0, 0, 0, 1u, 0, 0, 0, 0x31u, face);
+    if ( font )
+    {
+        HFONT__ *prevFont = (HFONT__ *)SelectObject(hdc, font);
+        TEXTMETRICA tm;
+        if ( GetTextMetricsA(hdc, &tm) )
+            lineHeight = tm.tmHeight + tm.tmExternalLeading;
+        if ( prevFont )
+            SelectObject(hdc, prevFont);
+        DeleteObject(font);
+    }
+    ReleaseDC(0, hdc);
+    return lineHeight;
+}
+
+static int Sys_ConsoleLfHeightForCell(const char *face, int weight, int targetCell)
+{
+    int bestHeight = -targetCell;
+    int bestDiff = 0x7FFFFFFF;
+    int bestLine = 0x7FFFFFFF;
+    int h;
+
+    if ( targetCell < 6 )
+        targetCell = 6;
+    for ( h = 1; h <= 96; ++h )
+    {
+        const int line = Sys_ConsoleMeasureLineHeight(face, weight, -h);
+        const int diff = line > targetCell ? line - targetCell : targetCell - line;
+        if ( diff < bestDiff || (diff == bestDiff && line < bestLine) )
+        {
+            bestDiff = diff;
+            bestLine = line;
+            bestHeight = -h;
+        }
+        if ( diff == 0 )
+            break;
+    }
+    return bestHeight;
+}
+
+static int Sys_ConsoleInputHeight()
+{
+    int height = s_consoleLineHeight + 8;
+    if ( height < 20 )
+        height = 20;
+    return height;
+}
+
+static void Sys_ConsoleLayout(HWND__ *hWnd)
+{
+    tagRECT rc;
+    int clientWidth;
+    int clientHeight;
+    int editWidth;
+    int inputHeight;
+    int inputY;
+    int bufferHeight;
+
+    if ( !hWnd )
+        return;
+    GetClientRect(hWnd, &rc);
+    clientWidth = rc.right - rc.left;
+    clientHeight = rc.bottom - rc.top;
+    if ( clientWidth <= 0 || clientHeight <= 0 )
+        return;
+    editWidth = clientWidth - 15;
+    if ( editWidth < 1 )
+        editWidth = 1;
+    inputHeight = Sys_ConsoleInputHeight();
+    inputY = clientHeight - inputHeight - 5;
+    if ( inputY < 1 )
+        inputY = 1;
+    bufferHeight = inputY - 5 - CONSOLE_TOP_MARGIN;
+    if ( bufferHeight < 1 )
+        bufferHeight = 1;
+    if ( IsWindow(s_wcd.hwndBuffer) )
+        MoveWindow(s_wcd.hwndBuffer, 5, CONSOLE_TOP_MARGIN, editWidth, bufferHeight, TRUE);
+    if ( IsWindow(s_wcd.hwndInputLine) )
+        MoveWindow(s_wcd.hwndInputLine, 5, inputY, editWidth, inputHeight, TRUE);
+    s_wcd.windowWidth = clientWidth;
+    s_wcd.windowHeight = clientHeight;
+}
+
+static void Sys_ConsoleApplyFont(int dpiY)
+{
+    HFONT__ *newFont;
+    HFONT__ *oldFont;
+    HDC hdc;
+    char face[64];
+    int cellHeight;
+    int weight;
+    int pointSize;
+    int cHeight;
+    int lineHeight = 16;
+
+    if ( !s_wcd.hWnd )
+        return;
+    if ( dpiY <= 0 )
+        dpiY = 96;
+    s_consoleDpi = dpiY;
+    Sys_ConsoleSystemFont(face, sizeof(face), &cellHeight, &weight);
+    pointSize = Sys_ConsoleFontPointSize();
+    s_consoleFontPt = pointSize;
+    if ( pointSize > 0 )
+        cHeight = -MulDiv(pointSize, dpiY, 72);
+    else
+        cHeight = Sys_ConsoleLfHeightForCell(face, weight, MulDiv(cellHeight, dpiY, 96));
+    if ( cHeight >= 0 )
+        cHeight = -16;
+    newFont = CreateFontA(cHeight, 0, 0, 0, weight, 0, 0, 0, 1u, 0, 0, 0, 0x31u, face);
+    if ( !newFont )
+        return;
+    hdc = GetDC(s_wcd.hWnd);
+    if ( hdc )
+    {
+        TEXTMETRICA tm;
+        HFONT__ *prevFont = (HFONT__ *)SelectObject(hdc, newFont);
+        if ( GetTextMetricsA(hdc, &tm) )
+            lineHeight = tm.tmHeight + tm.tmExternalLeading;
+        if ( prevFont )
+            SelectObject(hdc, prevFont);
+        ReleaseDC(s_wcd.hWnd, hdc);
+    }
+    if ( lineHeight < 8 )
+        lineHeight = 8;
+    s_consoleLineHeight = lineHeight;
+    oldFont = s_wcd.hfBufferFont;
+    s_wcd.hfBufferFont = newFont;
+    if ( s_wcd.hwndBuffer )
+        SendMessageA(s_wcd.hwndBuffer, 0x30u, (WPARAM)newFont, TRUE); // WM_SETFONT
+    if ( s_wcd.hwndInputLine )
+        SendMessageA(s_wcd.hwndInputLine, 0x30u, (WPARAM)newFont, TRUE); // WM_SETFONT
+    if ( oldFont )
+        DeleteObject(oldFont);
+    Sys_ConsoleLayout(s_wcd.hWnd);
+}
 
 LRESULT __stdcall InputLineWndProc(HWND__ *hWnd, UINT uMsg, HWND__ *wParam, LPARAM lParam)
 {
@@ -55,7 +268,6 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
     char target[16384]; // [esp+30h] [ebp-8030h] BYREF
     LPCSTR lpClassName; // [esp+4030h] [ebp-4030h]
     LPCSTR lpWindowName; // [esp+4034h] [ebp-402Ch]
-    int cHeight; // [esp+4038h] [ebp-4028h]
     HDC hdc; // [esp+403Ch] [ebp-4024h]
     tagRECT Rect; // [esp+4040h] [ebp-4020h] BYREF
     int DeviceCaps; // [esp+4050h] [ebp-4010h]
@@ -94,6 +306,7 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
         ReleaseDC(v2, v4);
         if ( desktopDpi <= 0 )
             desktopDpi = 96;
+        s_consoleDpi = desktopDpi;
         // Task 83 follow-up #4: match ET:Legacy's Windows dedicated console window geometry.
         // ET:Legacy's etlded.exe is a console-subsystem program (con_win32.c) and Windows opens it in the
         // default console host window: 1320x720 client / 1368x776 outer at 150% desktop scaling, i.e.
@@ -136,8 +349,8 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
         {
             hdc = GetDC(s_wcd.hWnd);
             v3 = GetDeviceCaps(hdc, 90);
-            cHeight = -MulDiv(8, v3, 72);
-            s_wcd.hfBufferFont = CreateFontA(cHeight, 0, 0, 0, 300, 0, 0, 0, 1u, 0, 0, 0, 0x31u, "Courier New");
+            if ( v3 <= 0 )
+                v3 = s_consoleDpi;
             ReleaseDC(s_wcd.hWnd, hdc);
             // Task 20: codlogo.bmp is only the syscon icon and is optional. Read it from the working directory, then the
             // game install; LoadImageA returns 0 when neither has it and the console is simply created without a logo.
@@ -177,20 +390,18 @@ void __cdecl Sys_CreateConsole(HINSTANCE__ *hInstance)
                                                      0);
             // Task 68: the edit control's default text limit is smaller than the 128 KB scrollback; raise it.
             SendMessageA(s_wcd.hwndBuffer, 0x00C5u, CONBUF_EDIT_LIMIT, 0); // EM_SETLIMITTEXT
-            SendMessageA(s_wcd.hwndBuffer, 0x30u, (WPARAM)s_wcd.hfBufferFont, 0);
+            Sys_ConsoleApplyFont(v3);
             s_wcd.SysInputLineWndProc = (int (__stdcall *)(HWND__ *, unsigned int, unsigned int, int))SetWindowLongA(
                                                                                                                                                                                                     s_wcd.hwndInputLine,
                                                                                                                                                                                                     -4,
                                                                                                                                                                                                     (int)InputLineWndProc);
-            SendMessageA(s_wcd.hwndInputLine, 0x30u, (WPARAM)s_wcd.hfBufferFont, 0);
             SetFocus(s_wcd.hwndInputLine);
             Con_GetTextCopy(text, 0x4000);
             Conbuf_CleanText(text, target, 0x4000);
             SetWindowTextA(s_wcd.hwndBuffer, target);
             // Task 83 follow-up #3: lay the edit controls out for the initial (bigger) client size instead of
             // leaving them at the old fixed creation sizes until the first manual resize.
-            GetClientRect(s_wcd.hWnd, &Rect);
-            SendMessageA(s_wcd.hWnd, 0x0005u, 0, (LPARAM)(((Rect.bottom & 0xFFFF) << 16) | (Rect.right & 0xFFFF)));
+            Sys_ConsoleLayout(s_wcd.hWnd);
         }
     }
     // Task 20: print a pending codlogo.bmp install-copy note (the localization note was printed by Com_Init)
@@ -213,35 +424,32 @@ LRESULT __stdcall ConWndProc(HWND__ *hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             DefWindowProcA(hWnd, uMsg, wParam, lParam);
             rc.left = 0;
             rc.top = 0;
-            rc.right = 400;
-            rc.bottom = 300;
+            rc.right = MulDiv(400, s_consoleDpi, 96);
+            rc.bottom = MulDiv(300, s_consoleDpi, 96);
             AdjustWindowRect(&rc, (DWORD)GetWindowLongA(hWnd, GWL_STYLE), 0);
             mmi->ptMinTrackSize.x = rc.right - rc.left;
             mmi->ptMinTrackSize.y = rc.bottom - rc.top;
             return 0;
         }
+        case WM_DPICHANGED:
+        {
+            const int newDpi = HIWORD(wParam);
+            const tagRECT *suggested = (const tagRECT *)lParam;
+
+            if ( newDpi > 0 )
+                Sys_ConsoleApplyFont(newDpi);
+            if ( suggested )
+                SetWindowPos(hWnd, 0, suggested->left, suggested->top,
+                             suggested->right - suggested->left, suggested->bottom - suggested->top,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            return 0;
+        }
         case WM_SIZE:
         {
             // Task 68: WM_SIZE also arrives as SIZE_MINIMIZED, where the children must not move.
-            int clientWidth = (unsigned __int16)lParam;
-            int clientHeight = HIWORD(lParam);
-            int editWidth;
-            int editHeight;
-
-            if ( clientWidth <= 0 || clientHeight <= 0 )
+            if ( (unsigned __int16)lParam <= 0 || HIWORD(lParam) <= 0 )
                 return DefWindowProcA(hWnd, uMsg, wParam, lParam);
-            editWidth = clientWidth - 15;
-            if ( editWidth < 1 )
-                editWidth = 1;
-            editHeight = clientHeight - 100;
-            if ( editHeight < 1 )
-                editHeight = 1;
-            if ( IsWindow(s_wcd.hwndBuffer) )
-                MoveWindow(s_wcd.hwndBuffer, 5, 70, editWidth, editHeight, TRUE);
-            if ( IsWindow(s_wcd.hwndInputLine) )
-                MoveWindow(s_wcd.hwndInputLine, 5, clientHeight - 22, editWidth, 20, TRUE);
-            s_wcd.windowWidth = clientWidth;
-            s_wcd.windowHeight = clientHeight;
+            Sys_ConsoleLayout(hWnd);
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         }
         case WM_ACTIVATE:
@@ -664,6 +872,10 @@ char *__cdecl Sys_ConsoleInput()
     char v1; // dl
     char *returnedText; // [esp+8h] [ebp-8h]
     char *consoleText; // [esp+Ch] [ebp-4h]
+
+    // bo1_console_font_pt can also be changed from the console while the server is running.
+    if ( s_wcd.hWnd && Sys_ConsoleFontPointSize() != s_consoleFontPt )
+        Sys_ConsoleApplyFont(s_consoleDpi);
 
 #ifdef BO1_DEDICATED
     if ( Sys_ConsolePipeReadLine(s_wcd.returnedText, sizeof(s_wcd.returnedText)) )
