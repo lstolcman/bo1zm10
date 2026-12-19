@@ -42,41 +42,54 @@ production server never needs an X11/Xvfb display.
 
 ## Filesystem layout
 
-Use a run directory with symlinks so the game data and mods are only read,
-never copied:
+Each server is one self-contained directory with its own exe, DLLs, playlist
+files, mods, writable `home/` and Wine prefix. The original game data stays on
+the shared read-only mount and is never copied. Full details, per-file
+contents and the playlist files: `docs/server/wine/PATH-AND-FILE-STRUCTURE.md`.
 
 ```sh
-mkdir -p /opt/bo1zm-wine-server/run /opt/bo1zm-wine-server/home/main \
+mkdir -p /opt/bo1zm-wine-server/base/main /opt/bo1zm-wine-server/base/mods \
          /var/log/bo1zm-wine-server
-# copy the full 32-bit exe and the runtime DLLs into run/:
+cd /opt/bo1zm-wine-server
+mkdir -p home/main home/players
+# copy the full 32-bit exe and the runtime DLLs into base/:
 #   BO1Zombies.exe Steam.dll steam_api.dll steamclient.dll tier0_s.dll
 #   vstdlib_s.dll binkw32.dll d3dx9_43.dll xinput1_3.dll msvcp140.dll vcruntime140.dll
-cd /opt/bo1zm-wine-server/run
-ln -sfn /root/bo1zm/pluto_t5_full_game/main main
-ln -sfn /root/bo1zm/pluto_t5_full_game/localization.txt localization.txt
-ln -sfn /root/bo1zm/mods mods
-chmod 0644 ./*.exe ./*.dll ./*.txt
+cd /opt/bo1zm-wine-server/base
+ln -sfn /mnt/pluto_t5_full_game/localization.txt localization.txt
+# each server owns its own copies of the mods (never shared between instances):
+cp -a <repo>/mods/kbcoop <repo>/mods/task8shots <repo>/mods/_stack mods/
+# the two playlist files live directly in the real main/ directory
+cp <repo>/data/main/playlists_sp.info <repo>/data/main/playlists_mp.info main/
+chmod 0644 ./*.exe ./*.dll
 ```
 
 Deployment paths on the verified host:
 
-- `/opt/bo1zm-wine-server/run` — `BO1Zombies.exe`, runtime DLLs, symlinks
-  `main` and `mods`, `localization.txt`.
-- `/opt/bo1zm-wine-server/prefix` — the `win32` Wine prefix.
-- `/opt/bo1zm-wine-server/home` — writable `fs_homepath`; engine logs land in
-  `home/main/console_mp.log`.
-- `/root/bo1zm/pluto_t5_full_game` — game data (`main/`, `zone/`,
-  `localization.txt`).
-- `/root/bo1zm/mods` — mods (the deployment loads `kbcoop,task8shots`).
-- `/var/log/bo1zm-wine-server/server.log` — stdout/stderr of the service.
+- `/opt/bo1zm-wine-serverN/base/` — `fs_basepath`; `BO1Zombies.exe`, runtime DLLs,
+  `localization.txt` symlink, real `main/` with `playlists_sp.info` and
+  `playlists_mp.info`, per-server `mods/`.
+- `/opt/bo1zm-wine-serverN/` `home/` — `fs_homepath`; `players/config.cfg`,
+  `main/console_mp.log` and `main/games_mp.log`.
+- `/opt/bo1zm-wine-serverN/prefix/` — the per-server `win32` Wine prefix.
+- `/opt/bo1zm-wine-serverN/base/mods/` — per-server copies of the mod stack
+  (`kbcoop`, `task8shots`, `_stack`); the unit loads `kbcoop,task8shots`.
+- `/mnt/pluto_t5_full_game` — shared read-only `fs_cdpath` with the original
+  `main/*.iwd`, `zone/` and `localization.txt`.
+- `/var/log/bo1zm-wine-serverN/server.log` — stdout/stderr of the service.
 
-The engine is case-sensitive on Debian filesystems. If the game data has
-`zone/English` and `zone/Common`, add lowercase aliases in the game data's
+Each additional instance uses the next `/opt/bo1zm-wine-serverN` directory and
+its own `base/`, `home/`, `prefix/`, mods, port and log. There is no shared
+`/root/bo1zm/mods`, no `run/` directory, no `main_shared/` directory, and no
+`main` symlink. Do not share `prefix/` between two running Wine processes.
+
+The engine is case-sensitive on Debian filesystems. If the mounted game data
+has `zone/English` and `zone/Common`, add lowercase aliases in the game data's
 `zone/` directory:
 
 ```sh
-ln -s English /root/bo1zm/pluto_t5_full_game/zone/english
-ln -s Common  /root/bo1zm/pluto_t5_full_game/zone/common
+ln -s English /mnt/pluto_t5_full_game/zone/english
+ln -s Common  /mnt/pluto_t5_full_game/zone/common
 ```
 
 ## Exact server command
@@ -85,14 +98,14 @@ This is the command run by the service examples (the full exe, never the
 Linux ELF or `bo1zombies_dedicated.exe`):
 
 ```sh
-/usr/bin/wine /opt/bo1zm-wine-server/run/BO1Zombies.exe \
+/usr/bin/wine /opt/bo1zm-wine-server/base/BO1Zombies.exe \
   +set bo1_zombies 1 \
   +set dedicated 1 \
   +set sv_hostname "BO1 Zombies Server" \
   +set logfile 2 \
-  +set fs_basepath 'Z:\opt\bo1zm-wine-server\run' \
+  +set fs_basepath 'Z:\opt\bo1zm-wine-server\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server\home' \
-  +set fs_cdpath 'Z:\root\bo1zm\pluto_t5_full_game' \
+  +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \
   +set net_port 29000 \
@@ -121,6 +134,21 @@ Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
 while the map loads. Use the comma-separated `kbcoop,task8shots` form with no
 quotes around the whole `+set` clause (`docs/server/linux/README.md` has the
 same parsing caveat).
+
+The unit passes the canonical `fs_basepath` and `fs_homepath` names. The older
+retail names `fs_b` and `fs_h` are no longer read.
+
+`playlists_sp.info` is read once per server process on the first zombie map
+load (`BG_SetZombieExternalDvars`); it sets `scr_zm_extra_perk_all 1` and the
+per-map `scr_zm_extra_perk_*` values. If the file is missing, the log shows
+`Error: Unable to find file 'playlists_sp.info'` and the COD5 maps lose the
+Mule Kick machine (Nacht der Untoten, Verruckt, Shi No Numa, Der Riese). Keep
+the repo copy in every server's `main/playlists_sp.info`. The
+`+set scr_zm_extra_perk_all 1` argument in the units is a fallback for the
+Mule Kick machine. `playlists_mp.info` is the headed LAN-list definition and
+is not read by the dedicated server; it is kept in `main/` to match the
+Windows `dist\game\main\` layout. Both require a service restart to take
+effect.
 
 ## systemd unit
 
@@ -170,8 +198,8 @@ keeps running frames. This is the production baseline unit.
 Both work for one-shot command scripts:
 
 ```sh
-printf 'status\n' | wine /opt/bo1zm-wine-server/run/BO1Zombies.exe [same +set arguments]
-wine /opt/bo1zm-wine-server/run/BO1Zombies.exe [same +set arguments] < commands.txt
+printf 'status\n' | wine /opt/bo1zm-wine-server/base/BO1Zombies.exe [same +set arguments]
+wine /opt/bo1zm-wine-server/base/BO1Zombies.exe [same +set arguments] < commands.txt
 ```
 
 For a pipe/FIFO, a small background reader thread owns the blocking `ReadFile`;

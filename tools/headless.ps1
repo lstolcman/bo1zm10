@@ -3,7 +3,7 @@
   Run BO1Zombies windowless (bo1_headless) with caller-supplied + commands, wait, and report.
 
 .DESCRIPTION
-  Launches build\Release\BO1Zombies.exe with the working directory build\Release, fs_b/fs_h pinned there,
+  Launches build\Release\BO1Zombies.exe with the working directory build\Release, fs_basepath/fs_homepath pinned there,
   net_ip 127.0.0.1, logfile 2 and +set bo1_headless 1, followed by -Commands. The exe itself guarantees no
   windows in that mode (see src/win32/win_main.cpp); this script adds a second layer and checks it:
     - the process starts on a private desktop (WinSta0\bo1_headless) with SW_HIDE, and inherits an error
@@ -29,10 +29,10 @@
   made / refreshed on each run like the main session's build\Play: BO1Zombies.exe, .pdb and the root .dll/.txt/.bmp files
   copied from build\Release when missing or different (a rebuild reaches it), zone\, mods\ and main\video junctioned
   (the exe loads zone\ relative to its own folder, videos relative to its cwd), own main\ (logs, emergency / thread
-  logs, screenshots) and players\ (the build's players\*.cfg are copied in fresh each run). fs_b stays build\Release
-  (iwds, main\*.cfg), fs_h and the cwd are the run folder. Without -RunDir everything is as before (build\Release).
+  logs, screenshots) and players\ (the build's players\*.cfg are copied in fresh each run). fs_basepath stays build\Release
+  (iwds, main\*.cfg), fs_homepath and the cwd are the run folder. Without -RunDir everything is as before (build\Release).
   -BuildDir <dir> selects another build folder (relative to the worktree root or absolute), e.g. build-dist\Release,
-  for both fs_b and the exe/DLL source; it changes nothing else. -FsMods <list> adds '+set fs_mods <list>' in comma form (e.g.
+  for both fs_basepath and the exe/DLL source; it changes nothing else. -FsMods <list> adds '+set fs_mods <list>' in comma form (e.g.
   "kbcoop,task8shots") without passing a quoted list through -Commands. -NetIp <addr> sets the local bind address
   (default 127.0.0.1); use 0.0.0.0 when +connect goes to another host (a WSL server). -PureClient adds
   '+set bo1_pureclient 1' for a client-only run that joins a remote server (no local listen server); the exe then
@@ -93,7 +93,7 @@ param(
     [int]$ThreadDumpFrames = 14,
     # run from this run folder (see .DESCRIPTION); '' = the build folder
     [string]$RunDir = '',
-    # build folder that supplies the exe/DLLs and fs_b (default build\Release; the dist build is build-dist\Release)
+    # build folder that supplies the exe/DLLs and fs_basepath (default build\Release; the dist build is build-dist\Release)
     [string]$BuildDir = '',
     # +set fs_mods value in comma form, e.g. "kbcoop,task8shots" (empty = the exe's default). Set here so the
     # quoted list never has to travel through -Commands and a second command-line parser.
@@ -114,11 +114,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$R = Join-Path $repo 'build\Release'   # the build: fs_b, and the source of a run folder
+$R = Join-Path $repo 'build\Release'   # the build: fs_basepath, and the source of a run folder
 if ($BuildDir) {
     $R = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $repo $BuildDir })).TrimEnd('\')
 }
-$H = $R                                 # where the exe runs: cwd, fs_h, logs
+$H = $R                                 # where the exe runs: cwd, fs_homepath, logs
 if ($RunDir) {
     $H = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($RunDir)) { $RunDir } else { Join-Path $repo $RunDir })).TrimEnd('\')
     if ($H -ieq $R) { $H = $R }
@@ -365,7 +365,7 @@ public static class BO1Headless
 '@
 }
 
-$argLine = "+set fs_b `"$R`" +set fs_h `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip $NetIp +set logfile 2"
+$argLine = "+set fs_basepath `"$R`" +set fs_homepath `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip $NetIp +set logfile 2"
 if ($FsMods) { $argLine += ' +set fs_mods ' + (($FsMods -split '[\s,;]+' | Where-Object { $_ }) -join ',') }
 if ($Zombies) { $argLine += ' +set bo1_zombies 1' } else { $argLine += ' +set bo1_zombies 0' }   # the exe defaults to 1 (zombie); -Commands may still override this
 if ($AutoQuitMs -gt 0) { $argLine += " +set bo1_autoquit $AutoQuitMs" }

@@ -7,7 +7,7 @@
 
 .DESCRIPTION
   Launches build\Release\BO1Zombies.exe with the working directory build\Release
-  (fs_b / fs_h / fs_cdpath pinned there, net_ip 127.0.0.1), then -Commands (a
+  (fs_basepath / fs_homepath / fs_cdpath pinned there, net_ip 127.0.0.1), then -Commands (a
   .cfg with +exec is the clean way to pass a long command sequence). The window
   is created by the renderer on the user's desktop - that is the point of this
   script (headless.ps1 pins the window to a private desktop instead).
@@ -52,7 +52,7 @@ if ($running.Count) { Write-Output ("REFUSED: {0} (pid {1}) is already running" 
 $log = Join-Path $R 'main\console_mp.log'
 $t0 = Get-Date
 $werBefore = @(Get-Process -Name WerFault -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-$argLine = "+set fs_b `"$R`" +set fs_h `"$R`" +set fs_cdpath `"$steamGame`" +set logfile 2 +set net_ip 127.0.0.1 +set r_fullscreen 0 +set r_customMode $Mode +set com_maxfps $MaxFps $Commands"
+$argLine = "+set fs_basepath `"$R`" +set fs_homepath `"$R`" +set fs_cdpath `"$steamGame`" +set logfile 2 +set net_ip 127.0.0.1 +set r_fullscreen 0 +set r_customMode $Mode +set com_maxfps $MaxFps $Commands"
 Write-Output "launch: BO1Zombies.exe $argLine"
 Write-Output "cwd:    $R (windowed on the user's desktop)"
 

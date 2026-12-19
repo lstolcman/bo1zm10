@@ -2489,7 +2489,7 @@ void __cdecl FS_Startup(const char *gameName, bool allow_devraw)
         FS_AddLocalizedGameDirectory((char *)fs_basepath->current.integer, "players");
     // play-copy: SP FS_Startup adds "players" from fs_basepath only (SP 0x005C8346: push [fs_basepath+0x18],
     // edi = "players" 0x00A29054), same as MP. The shipped game runs with fs_homepath == fs_basepath; our Play
-    // launch (fs_h != fs_b) writes the config to fs_homepath\players (Com_WriteConfiguration -> FS_WriteFile),
+    // launch (fs_homepath != fs_basepath) writes the config to fs_homepath\players (Com_WriteConfiguration -> FS_WriteFile),
     // so also search fs_homepath\players, added last so it wins over the fs_basepath\players fallback.
     if ( *(_BYTE *)fs_basepath->current.integer
         && *(_BYTE *)fs_homepath->current.integer
@@ -2664,7 +2664,8 @@ void FS_RegisterDvars()
     v1 = (char *)Sys_DefaultCDPath();
     fs_cdpath = _Dvar_RegisterString("fs_cdpath", v1, 0x10u, "CD path");
     v2 = Sys_Cwd();
-    fs_basepath = _Dvar_RegisterString("fs_b", v2, 0x210u, "Base game path");
+    // ET-Legacy-style canonical names fs_basepath/fs_homepath.
+    fs_basepath = _Dvar_RegisterString("fs_basepath", v2, 0x210u, "Base game path");
     fs_basegame = _Dvar_RegisterString("fs_basegame", (char *)"", 0x10u, "Base game name");
     fs_gameDirVar = _Dvar_RegisterString(
                                         "fs_game",
@@ -2682,7 +2683,7 @@ void FS_RegisterDvars()
     homePath = (char *)RETURN_ZERO32();
     if ( !homePath || !*homePath )
         homePath = (char *)fs_basepath->reset.integer;
-    fs_homepath = _Dvar_RegisterString("fs_h", homePath, 0x210u, "Game home path");
+    fs_homepath = _Dvar_RegisterString("fs_homepath", homePath, 0x210u, "Game home path");
     FS_GetOsFolderPath(5, ospathPersonalDocuments);
     fs_userDocuments = _Dvar_RegisterString(
                                              "fs_userDocuments",
@@ -2800,8 +2801,8 @@ bool __cdecl FS_IsBasePathValid()
 void __cdecl FS_InitFilesystem(bool allow_devraw)
 {
     Com_StartupVariable("fs_cdpath");
-    Com_StartupVariable("fs_b");
-    Com_StartupVariable("fs_h");
+    Com_StartupVariable("fs_basepath");
+    Com_StartupVariable("fs_homepath");
     Com_StartupVariable("fs_game");
     Com_StartupVariable("fs_mods"); // mod: fs_mods
     Com_StartupVariable("fs_copyfiles");

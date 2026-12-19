@@ -44,8 +44,8 @@ stale window before the UDP master accepts it.
 ## How the two services differ
 
 - `bo1zm-nacht.service` despite its name runs the **all-ten-maps rotation** on
-  port **29000**. Its `WorkingDirectory` and `fs_b` point at the first run dir,
-  `fs_h` at `home`, and it ends with `+exec all10-maps-rotation.cfg`. `exec`
+  port **29000**. Its `WorkingDirectory` and `fs_basepath` point at the first run dir,
+  `fs_homepath` at `home`, and it ends with `+exec all10-maps-rotation.cfg`. `exec`
   calls `dedicated.cfg`, which starts the first map with
   `devmap zombie_cod5_prototype`.
 - `bo1zm-rotation.service` runs the **old four-map rotation** on port **29001**.

@@ -15,7 +15,7 @@
 // The CRT's lpCmdLine is the command line after argv[0] and its following spaces/
 // tabs, with the original quoting preserved. Rebuild it the same way from
 // GetCommandLineA(): skip argv[0] (quoted or not), then skip the separator. This
-// keeps '+set fs_b "C:/path with spaces"' byte-identical to the client's parsing.
+// keeps '+set fs_basepath "C:/path with spaces"' byte-identical to the client's parsing.
 static const char *Dedicated_CommandLineTail()
 {
     const char *p = GetCommandLineA();

@@ -173,7 +173,7 @@ pure client `-Client` on the private desktop with `+set bo1_pureclient 1 +wait 3
 +connect 127.0.0.1:3094` and its own `-RunDir`.
 
 Headed: the same map and mods, `+set r_fullscreen 0 +set r_customMode 800x600`, a listen host on
-3094 and a pure client on 3095 with separate `fs_h` folders; the client window was focused with
+3094 and a pure client on 3095 with separate `fs_homepath` folders; the client window was focused with
 `AttachThreadInput`+`SetForegroundWindow`, no user input.
 
 ### Results

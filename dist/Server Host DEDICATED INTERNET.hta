@@ -321,7 +321,7 @@
     if (!ip) ip = "<bind ip>";
     if (!port) port = "<port>";
     var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
-    var HOME = gameHomeDir() || GAME; // fs_h: Documents\BO1ZombiesServer, its own config/logs/saves
+    var HOME = gameHomeDir() || GAME; // fs_homepath: Documents\BO1ZombiesServer, its own config/logs/saves
     var master = cleanMaster(el("master").value);
     var extra = extraArgs();
 
@@ -330,8 +330,8 @@
     p.push("dedicated 1");
     p.push("sv_hostname \"" + cleanName(el("srvname").value) + "\""); // the name the server list shows
     p.push("logfile 2");
-    p.push("fs_b \"" + GAME + "\"");
-    p.push("fs_h \"" + HOME + "\"");
+    p.push("fs_basepath \"" + GAME + "\"");
+    p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
     p.push("fs_mods " + MODS);
     p.push("net_ip " + ip);
@@ -408,7 +408,7 @@
     return base;
   }
 
-  // fs_h for the host: its own folder, so a host and a client on one PC never share
+  // fs_homepath for the host: its own folder, so a host and a client on one PC never share
   // players\config.cfg, and the server's logs and saves never overwrite a player's.
   function gameHomeDir() {
     var base = documentsDir();
@@ -757,7 +757,7 @@
     if (bad) { say(bad + "\r\n\r\nFix the folder in Game and assets folders, or browse to the right one.", true); return; }
 
     var GAME = gameDir();
-    var HOME = gameHomeDir() || GAME; // fs_h: Documents\BO1ZombiesServer, its own config/logs/saves
+    var HOME = gameHomeDir() || GAME; // fs_homepath: Documents\BO1ZombiesServer, its own config/logs/saves
     try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
     var master = cleanMaster(el("master").value);

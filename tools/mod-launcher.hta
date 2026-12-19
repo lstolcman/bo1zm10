@@ -99,7 +99,7 @@ function refresh() {
 
 function args() {
   var m = MAPS[el("map").value];
-  var a = "+set fs_b \"" + R + "\" +set fs_h \"" + P + "\" +set fs_cdpath \"" + INSTALL + "\" +set logfile 2 +set net_ip 127.0.0.1 +set bo1_zombies 1" +
+  var a = "+set fs_basepath \"" + R + "\" +set fs_homepath \"" + P + "\" +set fs_cdpath \"" + INSTALL + "\" +set logfile 2 +set net_ip 127.0.0.1 +set bo1_zombies 1" +
           " +set r_fullscreen 0 +set r_borderless 1 +set vid_xpos 0 +set vid_ypos 0" +
           " +set bo1_mod_sharedconfig 1"; // one players\config.cfg (binds, sensitivity) for every mod
   if (el("fps").checked) a += " +set bo1_fpscounter 1";

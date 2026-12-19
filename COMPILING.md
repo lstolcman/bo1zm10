@@ -79,15 +79,15 @@ them:
 
 ```
 dist\game\bo1zombies_dedicated.exe ^
-  +set fs_b "C:/dev/projects/github/pluto_t5_full_game" ^
-  +set fs_h "%TEMP%\bo1-dedicated-home" ^
-  +set fs_cdpath "C:/dev/projects/github/pluto_t5_full_game" ^
+  +set fs_basepath "<game data folder>" ^
+  +set fs_homepath "%TEMP%\bo1-dedicated-home" ^
+  +set fs_cdpath "<game data folder>" ^
   +set net_port 29000 +set sv_maxclients 4 ^
   +set bo1_master1 "" +set bo1_master2 "" ^
   +exec dedicated.cfg +devmap zombie_theater
 ```
 
-`dedicated.cfg` is read from the game paths (`fs_h\main\dedicated.cfg` works), not
+`dedicated.cfg` is read from the game paths (`fs_homepath\main\dedicated.cfg` works), not
 from the exe's folder. When stdin is a pipe or a redirected file,
 `Sys_ConsoleInput` polls it and executes one line per frame, so an unattended run
 can write `status` and then `quit` without a console window or keyboard. The
@@ -193,7 +193,8 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
   selects the MP half (MP zones, `config_mp.cfg`, MP menus) and is required for MP
   runs; `tools\headless.ps1` pins it when `-Zombies` is not passed.
 - Straight to a map: append `+devmap zombie_pentagon` (see `Play.bat` for the base
-  `+set` line: `fs_b`/`fs_h`, `fs_cdpath`, ...)
+  `+set` line: `fs_basepath`/`fs_homepath`, `fs_cdpath`, ...). The old retail
+  names `fs_b`/`fs_h` are no longer read.
 - Client connect: `+connect <host-ip>` (default port 29000)
 - Headless/listen servers: `tools/headless.ps1` (private desktops, per-slot ports
   29060+100*slot; `-Client` = listen server + hidden local client, without it =

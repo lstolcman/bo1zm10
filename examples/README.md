@@ -35,7 +35,7 @@ Do not set `g_gametype` for zombies. The HTA leaves it at its default `tdm`;
 
 ## Old-map configs
 
-Copy **all** `examples/*.cfg` into `<fs_h>/main/`; the map configs `exec`
+Copy **all** `examples/*.cfg` into `<fs_homepath>/main/`; the map configs `exec`
 `dedicated.cfg` and then start their map, so do not also pass `+devmap`.
 
 | Config | Map | Internal name |
@@ -51,7 +51,7 @@ For example, to run Der Riese on Windows:
 
 ```powershell
 BO1Zombies.exe +set bo1_zombies 1 +set dedicated 1 ^
-  +set fs_b "<game folder>" +set fs_h "<server home>" +set fs_cdpath "<assets folder>" ^
+  +set fs_basepath "<game folder>" +set fs_homepath "<server home>" +set fs_cdpath "<assets folder>" ^
   +set fs_mods kbcoop,task8shots +set net_ip 0.0.0.0 +set net_port 29000 ^
   +set sv_maxclients 10 +set com_maxclients 10 ^
   +set bo1_roundminplayers 1 +set bo1_late_join_mode 1 ^
@@ -80,7 +80,7 @@ will suppress the rotation.
 BO1Zombies.exe ^
   +set bo1_zombies 1 +set dedicated 1 ^
   +set sv_hostname "BO1 Zombies Server" +set logfile 2 ^
-  +set fs_b "<game folder>" +set fs_h "<server home>" +set fs_cdpath "<assets folder>" ^
+  +set fs_basepath "<game folder>" +set fs_homepath "<server home>" +set fs_cdpath "<assets folder>" ^
   +set fs_mods kbcoop,task8shots ^
   +set net_ip 0.0.0.0 +set net_port 29000 ^
   +set sv_maxclients 10 +set com_maxclients 10 ^
@@ -107,8 +107,8 @@ more documented starting point; copy it to `~/.bo1zm10/main/dedicated.cfg`:
 cd ~/bo1-run
 ~/build/bo1zm10-linux/bo1zombies_dedicated \
   +set bo1_zombies 1 \
-  +set fs_b "$PWD" \
-  +set fs_h "$HOME/.bo1zm10" \
+  +set fs_basepath "$PWD" \
+  +set fs_homepath "$HOME/.bo1zm10" \
   +set fs_cdpath /mnt/c/dev/projects/github/pluto_t5_full_game \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 +set net_port 29000 \
@@ -123,3 +123,6 @@ cd ~/bo1-run
 script in `tools/wsl-run-dedicated.sh` leaves it out. Console commands
 (`status`, `map_restart`, `quit`) come from stdin; see `dist/linux/README.txt`
 and `COMPILING.md` for the full run setup.
+
+The examples pass the canonical `fs_basepath`/`fs_homepath` names. The older
+`fs_b`/`fs_h` names are no longer read.
