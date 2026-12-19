@@ -136,9 +136,7 @@ quotes around the whole `+set` clause (`docs/server/linux/README.md` has the
 same parsing caveat).
 
 The unit passes the canonical `fs_basepath` and `fs_homepath` names. The older
-retail names `fs_b` and `fs_h` still work as a deprecated fallback when the
-matching canonical name is absent (one warning is logged at startup); if both
-are given, the canonical name wins.
+retail names `fs_b` and `fs_h` are no longer read.
 
 `playlists_sp.info` is read once per server process on the first zombie map
 load (`BG_SetZombieExternalDvars`); it sets `scr_zm_extra_perk_all 1` and the

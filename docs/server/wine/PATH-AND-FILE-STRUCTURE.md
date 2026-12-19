@@ -17,9 +17,7 @@ The engine registers `fs_basepath` and `fs_homepath` with the canonical
 ET-Legacy-style names (`src/universal/com_files.cpp`), and the source variables
 use the same names. The command line and HTA launchers pass `fs_basepath` and
 `fs_homepath`; the server units do the same. The old retail names `fs_b` and
-`fs_h` are still accepted on the command line as a deprecated fallback when the
-matching canonical name is not supplied, with a one-time warning in the log;
-the canonical name wins if both are supplied.
+`fs_h` are no longer read.
 
 ## Base path - `fs_basepath`
 

@@ -125,5 +125,4 @@ script in `tools/wsl-run-dedicated.sh` leaves it out. Console commands
 and `COMPILING.md` for the full run setup.
 
 The examples pass the canonical `fs_basepath`/`fs_homepath` names. The older
-`fs_b`/`fs_h` names are still accepted as a deprecated command-line fallback
-with a startup warning; if both are supplied, the canonical name wins.
+`fs_b`/`fs_h` names are no longer read.
