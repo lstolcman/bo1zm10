@@ -532,6 +532,15 @@ void G_SP_GetAnimCommandUsage(int *referenced, int *protectedCommands, int *snap
     }
 }
 
+// zombies: clear a client slot's deferral table. The flags describe commands withheld from that
+// slot's snapshots; a freed, reused or not-yet-active slot must not retain another session's
+// deferred history and bypass the acknowledgement window later.
+void G_SP_ResetClientAnimCommands(int clientNum)
+{
+    if (clientNum >= 0 && clientNum < (int)ARRAY_COUNT(deferred))
+        memset(deferred[clientNum], 0, sizeof(deferred[clientNum]));
+}
+
 // zombies: G_SaveState's animation command sections. SP keeps the commands in a 1024-entry
 // pool with free/used lists of 6-byte nodes {self, prev, next} (SP 0x01C01908, heads 0x01A55FDC..E8)
 // and a uint16 reference count per command (SP 0x01BD9B58); the per-node references live in the
@@ -684,6 +693,12 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
     if (!Com_IsSPLevel())
         return;
     const int clientNum = client - svs.clients;
+    // issue #54: only an active client receives normal snapshots and may defer commands for
+    // entities outside its snapshot. Clear and leave the deferral table untouched for any
+    // other state (loading or dropped) so a freed/reused slot cannot replay stale history.
+    const bool active = client->header.state == CS_ACTIVE;
+    if (!active)
+        memset(deferred[clientNum], 0, sizeof(deferred[clientNum]));
     const clientSnapshot_t *frame = &client->frames[client->header.netchan.outgoingSequence & 31];
     bool sent[MAX_GENTITIES_SV] = {};
     for (int i = 0; i < frame->num_entities; ++i)
@@ -729,7 +744,8 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
                     tree ? XAnimGetAnimNodeName(XAnimGetAnims(tree), command.anim) : "?",
                     command.startTime, svsHeader.time, svsHeader.time - command.startTime);
             }
-            deferred[clientNum][i] = false;
+            if (active)
+                deferred[clientNum][i] = false;
             // Restored save records (and any record stored before the name hash existed) have no hash;
             // resolve it from the entity's tree now so the client can map the name onto its own tree.
             if (!commandAnimHashes[i])
@@ -742,7 +758,7 @@ void SV_SP_WriteAnimCommands(client_t *client, msg_t *msg)
             list[count].hash = commandAnimHashes[i];
             ++count;
         }
-        else
+        else if (active)
             deferred[clientNum][i] = true;
     }
     std::sort(list, list + count, [](const WireCommand &a, const WireCommand &b)
