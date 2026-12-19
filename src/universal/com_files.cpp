@@ -2489,7 +2489,7 @@ void __cdecl FS_Startup(const char *gameName, bool allow_devraw)
         FS_AddLocalizedGameDirectory((char *)fs_basepath->current.integer, "players");
     // play-copy: SP FS_Startup adds "players" from fs_basepath only (SP 0x005C8346: push [fs_basepath+0x18],
     // edi = "players" 0x00A29054), same as MP. The shipped game runs with fs_homepath == fs_basepath; our Play
-    // launch (fs_h != fs_b) writes the config to fs_homepath\players (Com_WriteConfiguration -> FS_WriteFile),
+    // launch (fs_homepath != fs_basepath) writes the config to fs_homepath\players (Com_WriteConfiguration -> FS_WriteFile),
     // so also search fs_homepath\players, added last so it wins over the fs_basepath\players fallback.
     if ( *(_BYTE *)fs_basepath->current.integer
         && *(_BYTE *)fs_homepath->current.integer
@@ -2658,13 +2658,24 @@ void FS_RegisterDvars()
     char *v2; // eax
     const dvar_s *result; // eax
     char *homePath; // [esp+0h] [ebp-4h]
+    const dvar_s *canonicalBaseArg; // command-line fs_basepath, if any (external dvar before registration)
+    const dvar_s *canonicalHomeArg; // command-line fs_homepath, if any
+    const dvar_s *legacyBaseArg; // command-line legacy fs_b, if any
+    const dvar_s *legacyHomeArg; // command-line legacy fs_h, if any
 
     fs_debug = _Dvar_RegisterInt("fs_debug", 0, 0, 2, 0, "Enable file system debugging information");
     fs_copyfiles = _Dvar_RegisterBool("fs_copyfiles", 0, 0x10u, "Copy all used files to another location");
     v1 = (char *)Sys_DefaultCDPath();
     fs_cdpath = _Dvar_RegisterString("fs_cdpath", v1, 0x10u, "CD path");
     v2 = Sys_Cwd();
-    fs_basepath = _Dvar_RegisterString("fs_b", v2, 0x210u, "Base game path");
+    // ET-Legacy-style canonical names fs_basepath/fs_homepath (retail registered fs_b/fs_h). Com_StartupVariable
+    // turns every command-line +set into an external dvar before dvars are registered, so a non-null lookup here
+    // means that name was supplied on the command line. Keep accepting the old fs_b/fs_h names via fallback below.
+    canonicalBaseArg = Dvar_FindVar("fs_basepath");
+    canonicalHomeArg = Dvar_FindVar("fs_homepath");
+    legacyBaseArg = Dvar_FindVar("fs_b");
+    legacyHomeArg = Dvar_FindVar("fs_h");
+    fs_basepath = _Dvar_RegisterString("fs_basepath", v2, 0x210u, "Base game path");
     fs_basegame = _Dvar_RegisterString("fs_basegame", (char *)"", 0x10u, "Base game name");
     fs_gameDirVar = _Dvar_RegisterString(
                                         "fs_game",
@@ -2682,7 +2693,11 @@ void FS_RegisterDvars()
     homePath = (char *)RETURN_ZERO32();
     if ( !homePath || !*homePath )
         homePath = (char *)fs_basepath->reset.integer;
-    fs_homepath = _Dvar_RegisterString("fs_h", homePath, 0x210u, "Game home path");
+    fs_homepath = _Dvar_RegisterString("fs_homepath", homePath, 0x210u, "Game home path");
+    if ( !canonicalBaseArg && legacyBaseArg )
+        Dvar_SetString((dvar_s *)fs_basepath, legacyBaseArg->current.string);
+    if ( !canonicalHomeArg && legacyHomeArg )
+        Dvar_SetString((dvar_s *)fs_homepath, legacyHomeArg->current.string);
     FS_GetOsFolderPath(5, ospathPersonalDocuments);
     fs_userDocuments = _Dvar_RegisterString(
                                              "fs_userDocuments",
@@ -2800,15 +2815,23 @@ bool __cdecl FS_IsBasePathValid()
 void __cdecl FS_InitFilesystem(bool allow_devraw)
 {
     Com_StartupVariable("fs_cdpath");
-    Com_StartupVariable("fs_b");
-    Com_StartupVariable("fs_h");
+    Com_StartupVariable("fs_basepath");
+    Com_StartupVariable("fs_homepath");
+    Com_StartupVariable("fs_b"); // deprecated legacy alias, applied as fallback in FS_RegisterDvars
+    Com_StartupVariable("fs_h"); // deprecated legacy alias
     Com_StartupVariable("fs_game");
     Com_StartupVariable("fs_mods"); // mod: fs_mods
     Com_StartupVariable("fs_copyfiles");
     Com_StartupVariable("fs_restrict");
     Com_StartupVariable("loc_language");
+    const bool legacyBaseUsed = !Dvar_FindVar("fs_basepath") && Dvar_FindVar("fs_b") != 0;
+    const bool legacyHomeUsed = !Dvar_FindVar("fs_homepath") && Dvar_FindVar("fs_h") != 0;
     SEH_InitLanguage();
     FS_Startup("main", allow_devraw);
+    if ( legacyBaseUsed )
+        Com_PrintWarning(10, "WARNING: fs_b is deprecated; use fs_basepath instead (using %s)\n", fs_basepath->current.string);
+    if ( legacyHomeUsed )
+        Com_PrintWarning(10, "WARNING: fs_h is deprecated; use fs_homepath instead (using %s)\n", fs_homepath->current.string);
     SEH_Init_StringEd();
     SEH_UpdateLanguageInfo();
     FS_SetRestrictions();

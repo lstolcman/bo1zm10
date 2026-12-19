@@ -66,10 +66,10 @@ chmod 0644 ./*.exe ./*.dll
 
 Deployment paths on the verified host:
 
-- `/opt/bo1zm-wine-serverN/base/` — `fs_b`; `BO1Zombies.exe`, runtime DLLs,
+- `/opt/bo1zm-wine-serverN/base/` — `fs_basepath`; `BO1Zombies.exe`, runtime DLLs,
   `localization.txt` symlink, real `main/` with `playlists_sp.info` and
   `playlists_mp.info`, per-server `mods/`.
-- `/opt/bo1zm-wine-serverN/` `home/` — `fs_h`; `players/config.cfg`,
+- `/opt/bo1zm-wine-serverN/` `home/` — `fs_homepath`; `players/config.cfg`,
   `main/console_mp.log` and `main/games_mp.log`.
 - `/opt/bo1zm-wine-serverN/prefix/` — the per-server `win32` Wine prefix.
 - `/opt/bo1zm-wine-serverN/base/mods/` — per-server copies of the mod stack
@@ -103,8 +103,8 @@ Linux ELF or `bo1zombies_dedicated.exe`):
   +set dedicated 1 \
   +set sv_hostname "BO1 Zombies Server" \
   +set logfile 2 \
-  +set fs_b 'Z:\opt\bo1zm-wine-server\base' \
-  +set fs_h 'Z:\opt\bo1zm-wine-server\home' \
+  +set fs_basepath 'Z:\opt\bo1zm-wine-server\base' \
+  +set fs_homepath 'Z:\opt\bo1zm-wine-server\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \
@@ -134,6 +134,11 @@ Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
 while the map loads. Use the comma-separated `kbcoop,task8shots` form with no
 quotes around the whole `+set` clause (`docs/server/linux/README.md` has the
 same parsing caveat).
+
+The unit passes the canonical `fs_basepath` and `fs_homepath` names. The older
+retail names `fs_b` and `fs_h` still work as a deprecated fallback when the
+matching canonical name is absent (one warning is logged at startup); if both
+are given, the canonical name wins.
 
 `playlists_sp.info` is read once per server process on the first zombie map
 load (`BG_SetZombieExternalDvars`); it sets `scr_zm_extra_perk_all 1` and the

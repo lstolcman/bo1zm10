@@ -19,8 +19,8 @@ ExecStart=/usr/bin/wine /opt/bo1zm-wine-server/base/BO1Zombies.exe \
   +set dedicated 1 \
   +set sv_hostname "BO1 Zombies Server" \
   +set logfile 2 \
-  +set fs_b Z:\\opt\\bo1zm-wine-server\\base \
-  +set fs_h Z:\\opt\\bo1zm-wine-server\\home \
+  +set fs_basepath Z:\\opt\\bo1zm-wine-server\\base \
+  +set fs_homepath Z:\\opt\\bo1zm-wine-server\\home \
   +set fs_cdpath Z:\\mnt\\pluto_t5_full_game \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \

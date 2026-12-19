@@ -20,7 +20,7 @@
 
   The server side reuses the task-72 method: Linux = tools\wsl-soak-server.sh through
   wsl.exe (stdin pipe for status/quit); Windows = the dedicated exe (or -ServerExe, e.g.
-  the stock BO1Zombies.exe +set dedicated 1) with fs_b/fs_h/fs_cdpath and a per-run home.
+  the stock BO1Zombies.exe +set dedicated 1) with fs_basepath/fs_homepath/fs_cdpath and a per-run home.
 
   Evidence per run (LogRoot):
     server-<utc>.log, harness.log, samples.txt, summary.txt
@@ -532,7 +532,7 @@ function Start-WindowsServer([hashtable]$run) {
     if (-not $extra -and (Split-Path -Leaf $exe) -match 'dedicated') { $extra = 'bo1_assert_nonfatal 1' }
     $argLine = ''
     if ($extra) { $argLine += $extra + ' ' }
-    $argLine += "+set fs_b `"$srvRun`" +set fs_h `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
+    $argLine += "+set fs_basepath `"$srvRun`" +set fs_homepath `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
         "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
         "+set task8_probe_ms 250 +set bo1_strict_wait 1 "
@@ -999,7 +999,7 @@ function Start-HeadedClient([string]$map, [int]$n, $status) {
     $clientPort = 29060 + 100 * ($n - 1)
     # nosnd: WinMain sets s_nosnd from the command line (src/win32/win_main.cpp); no sound device/SDK.
     # bo1_pureclient: no local listen server/front-end level; join the dedicated server.
-    $argLine = "nosnd +set fs_b `"$buildDir`" +set fs_h `"$dir`" +set fs_cdpath `"$gameDir`" " +
+    $argLine = "nosnd +set fs_basepath `"$buildDir`" +set fs_homepath `"$dir`" +set fs_cdpath `"$gameDir`" " +
         "+set logfile 2 +set net_ip 0.0.0.0 +set net_port $clientPort " +
         "+set bo1_zombies 1 +set bo1_pureclient 1 +set bo1_mod_scriptvars 2 +set bo1_assert_nonfatal 1 " +
         "+set fs_mods `"$mods`" +set r_fullscreen 0 +set r_customMode $ClientMode " +

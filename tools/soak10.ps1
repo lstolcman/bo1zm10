@@ -449,7 +449,7 @@ set task8_invuln 0
 }
 
 function Start-WindowsServer([hashtable]$run) {
-    # fs_b needs main\ + zone\ + mods\ in one root, exactly like the Linux run dir: the
+    # fs_basepath needs main\ + zone\ + mods\ in one root, exactly like the Linux run dir: the
     # dedicated build has no zone\ of its own, and the retail folder has no mods\.
     $srvRun = $run.srvRun
     if (-not (Test-Path -LiteralPath $srvRun)) { New-Item -ItemType Directory -Force -Path $srvRun | Out-Null }
@@ -464,7 +464,7 @@ function Start-WindowsServer([hashtable]$run) {
     # Com_ParseCommandLine keeps everything between '+' markers on one console line.
     $argLine = ''
     if ($ServerExtra) { $argLine += $ServerExtra + ' ' }
-    $argLine += "+set fs_b `"$srvRun`" +set fs_h `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
+    $argLine += "+set fs_basepath `"$srvRun`" +set fs_homepath `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
         "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
         "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
         # Task 72: level.zombie_total counts down to 0 in the first spawn burst; probe at
@@ -661,7 +661,7 @@ function Invoke-SoakRun([string]$map) {
     }
     $script:runLogPath = Join-Path $logDir 'harness.log'
     $script:serverLog = $serverLog
-    # Sys_EmergencyPath puts the assert/crash log next to the exe, not under fs_h
+    # Sys_EmergencyPath puts the assert/crash log next to the exe, not under fs_homepath
     $script:emergencyLog = Join-Path $buildDir 'main\bo1_emergency.log'
     if ($Platform -eq 'linux') { $script:emergencyLog = '' }
     $script:serverProcess = $null

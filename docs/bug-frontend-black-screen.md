@@ -3,7 +3,7 @@
 **Reported:** a hand-typed launch from `build\Release`
 
 ```
-BO1Zombies.exe +set fs_b "...\build\Release" +set fs_h "...\build\Release"
+BO1Zombies.exe +set fs_basepath "...\build\Release" +set fs_homepath "...\build\Release"
   +set fs_cdpath "...\pluto_t5_full_game" +set fs_mods "kbcoop task8shots task10lobby"
 ```
 

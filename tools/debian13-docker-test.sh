@@ -141,8 +141,8 @@ if [ "${1:-}" = "--inside" ]; then
         cd "$RUN"
         exec "$BIN" \
             bo1_assert_nonfatal \
-            +set fs_b "$RUN" \
-            +set fs_h "$RUN/home" \
+            +set fs_basepath "$RUN" \
+            +set fs_homepath "$RUN/home" \
             +set fs_cdpath /game \
             +set fs_mods kbcoop,task8shots \
             +set net_ip 0.0.0.0 \
@@ -226,7 +226,7 @@ if [ "${1:-}" = "--inside" ]; then
         pass "no Com_ERROR"
     fi
 
-    # Keep the engine log next to the console log; the engine writes it to fs_h.
+    # Keep the engine log next to the console log; the engine writes it to fs_homepath.
     if [ -f "$RUN/home/main/console_mp.log" ]; then
         cp "$RUN/home/main/console_mp.log" /logs/console_mp.log
     fi

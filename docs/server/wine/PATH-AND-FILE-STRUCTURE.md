@@ -9,23 +9,26 @@ The engine uses three roots:
 
 | Root | Dvar | Scope | Purpose |
 |---|---|---|---|
-| Base path | `fs_b` | Per server | exe, DLLs, `main/` playlist files, `mods/` |
-| Home path | `fs_h` | Per server | writable `players/` config and `main/` logs |
+| Base path | `fs_basepath` | Per server | exe, DLLs, `main/` playlist files, `mods/` |
+| Home path | `fs_homepath` | Per server | writable `players/` config and `main/` logs |
 | CD path | `fs_cdpath` | Shared, read-only | original IWDs, `zone/`, `localization.txt` |
 
-The source variables behind the legacy names `fs_basepath` and `fs_homepath`
-are `fs_b` and `fs_h` (`src/universal/com_files.cpp:2667,2685`). The command
-line and HTA launchers pass `fs_b` and `fs_h`; the server units must do the
-same.
+The engine registers `fs_basepath` and `fs_homepath` with the canonical
+ET-Legacy-style names (`src/universal/com_files.cpp`), and the source variables
+use the same names. The command line and HTA launchers pass `fs_basepath` and
+`fs_homepath`; the server units do the same. The old retail names `fs_b` and
+`fs_h` are still accepted on the command line as a deprecated fallback when the
+matching canonical name is not supplied, with a one-time warning in the log;
+the canonical name wins if both are supplied.
 
-## Base path - `fs_b`
+## Base path - `fs_basepath`
 
 Default on the deployed LXC: `/opt/bo1zm-wine-serverN/base`, where `N` is the
 instance number (`2` = `all maps`, `3` = `all maps 2`).
 
 ```
 /opt/bo1zm-wine-server2/
-  base/                         <- fs_b
+  base/                         <- fs_basepath
     BO1Zombies.exe
     Steam.dll
     steam_api.dll
@@ -45,7 +48,7 @@ instance number (`2` = `all maps`, `3` = `all maps 2`).
       kbcoop/
       task8shots/
       _stack/
-  home/                         <- fs_h
+  home/                         <- fs_homepath
     players/config.cfg
     main/console_mp.log
     main/games_mp.log
@@ -63,15 +66,15 @@ not be shared by two running Wine processes.
 copied. `main/` is a real directory, not a symlink to the read-only mount:
 that lets each server keep its own `playlists_*.info` directly in `main/`.
 
-Mods are installed per server in `fs_b/mods/` and loaded through
+Mods are installed per server in `fs_basepath/mods/` and loaded through
 `+set fs_mods kbcoop,task8shots` (comma-separated, unquoted). The engine
-resolves `fs_mods` only below `fs_b` (`src/universal/com_files.cpp:2536-2539`),
-so a `mods/` directory in `fs_h` is not searched. `_stack/` is the shared mod
+resolves `fs_mods` only below `fs_basepath` (`src/universal/com_files.cpp:2536-2539`),
+so a `mods/` directory in `fs_homepath` is not searched. `_stack/` is the shared mod
 hook directory and must be copied into each server's `mods/` too.
 
 `prefix/` is the per-server 32-bit Wine `WINEPREFIX`.
 
-## Home path - `fs_h`
+## Home path - `fs_homepath`
 
 Default on the deployed LXC: `/opt/bo1zm-wine-serverN/home`.
 
@@ -86,10 +89,10 @@ home/
     games_mp.log
 ```
 
-`fs_h` is where configuration, logs and saves go. The engine adds
-`fs_h/players` and `fs_h/main` to the search path, with the home copies taking
+`fs_homepath` is where configuration, logs and saves go. The engine adds
+`fs_homepath/players` and `fs_homepath/main` to the search path, with the home copies taking
 precedence over the base copies (`src/universal/com_files.cpp:2494-2510`).
-It does not add `fs_h/mods`.
+It does not add `fs_homepath/mods`.
 
 ## Read-only game data - `fs_cdpath`
 
@@ -127,11 +130,11 @@ mount if the data was copied from Windows with `English`/`Common`.
 `FS_Startup` (`src/universal/com_files.cpp:2474-2550`) adds, in order:
 
 1. `fs_cdpath/main` (localized and non-localized) - original assets.
-2. `fs_b/players`, then `fs_h/players` if different - config fallback/current.
-3. `fs_b/main_shared`, then `fs_b/main` - base files; `main_shared` is unused
-   in this layout because `fs_b/main` is a real directory.
-4. `fs_h/main` if `fs_h != fs_b` - writable home files.
-5. `fs_b/mods/<name>` for each `fs_mods` entry, then `fs_b/mods/_stack`.
+2. `fs_basepath/players`, then `fs_homepath/players` if different - config fallback/current.
+3. `fs_basepath/main_shared`, then `fs_basepath/main` - base files; `main_shared` is unused
+   in this layout because `fs_basepath/main` is a real directory.
+4. `fs_homepath/main` if `fs_homepath != fs_basepath` - writable home files.
+5. `fs_basepath/mods/<name>` for each `fs_mods` entry, then `fs_basepath/mods/_stack`.
 
 `fs_game` is left empty; setting it would redirect config and logs into
 `mods/<game>` instead of `main/`.
@@ -148,8 +151,8 @@ WINEPREFIX=/opt/bo1zm-wine-server2/prefix
   +set dedicated 1 \
   +set sv_hostname "all maps" \
   +set logfile 2 \
-  +set fs_b 'Z:\opt\bo1zm-wine-server2\base' \
-  +set fs_h 'Z:\opt\bo1zm-wine-server2\home' \
+  +set fs_basepath 'Z:\opt\bo1zm-wine-server2\base' \
+  +set fs_homepath 'Z:\opt\bo1zm-wine-server2\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \
@@ -173,7 +176,7 @@ at the same shared read-only mount.
 
 ## Playlist files
 
-The two files in `fs_b/main/` are the offline replacements for retail
+The two files in `fs_basepath/main/` are the offline replacements for retail
 DemonWare WAD entries. They are parsed by the game's playlist parser, not by
 the config system, so they stay as files rather than moving into config:
 
@@ -183,7 +186,7 @@ the config system, so they stay as files rather than moving into config:
   `scr_zm_extra_perk_*` dvars. If the file is missing, the log shows
   `Error: Unable to find file 'playlists_sp.info'` and the COD5 maps lose the
   Mule Kick machine. Every server needs the repo copy at
-  `fs_b/main/playlists_sp.info`. The `+set scr_zm_extra_perk_all 1` argument
+  `fs_basepath/main/playlists_sp.info`. The `+set scr_zm_extra_perk_all 1` argument
   in the units is a fallback for the Mule Kick machine but does not replace
   the file's per-map definitions or silence the missing-file error.
 - `playlists_mp.info` - the MP/LAN menu playlist definition (`Zombie LAN
@@ -198,9 +201,9 @@ The Windows layout uses the same three roots:
 
 | Root | Windows helper |
 |---|---|
-| `fs_b` | `dist\game` |
-| `fs_h` | `Documents\BO1Zombies` (client), `Documents\BO1ZombiesServer` (host) |
+| `fs_basepath` | `dist\game` |
+| `fs_homepath` | `Documents\BO1Zombies` (client), `Documents\BO1ZombiesServer` (host) |
 | `fs_cdpath` | `dist\pluto_t5_full_game` or the retail install |
 
-The HTAs and `run game.bat` pass `fs_b`, `fs_h`, `fs_cdpath` and `fs_mods`
+The HTAs and `run game.bat` pass `fs_basepath`, `fs_homepath`, `fs_cdpath` and `fs_mods`
 the same way as the Wine units.

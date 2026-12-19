@@ -100,8 +100,8 @@ WorkingDirectory=<run-dir>
 ExecStart=<server-root>/bo1zombies_dedicated \
   bo1_assert_nonfatal \
   +set bo1_zombies 1 \
-  +set fs_b <run-dir> \
-  +set fs_h <home> \
+  +set fs_basepath <run-dir> \
+  +set fs_homepath <home> \
   +set fs_cdpath <game> \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \

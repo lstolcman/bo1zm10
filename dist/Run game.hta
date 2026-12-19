@@ -356,7 +356,7 @@
     return out;
   }
 
-  // Game home path (fs_h) and settings folder: Documents\BO1Zombies. The settings JSON already lives
+  // Game home path (fs_homepath) and settings folder: Documents\BO1Zombies. The settings JSON already lives
   // there, so the game's config, logs and saves join it instead of writing into the program folder.
   function homeDir() {
     var base = "";
@@ -533,15 +533,15 @@
   function buildCommand() {
     var pname = cleanName(el("pname").value);
     var GAME = gameDir(), ASSETS = assetsDir(), EXE = exePath();
-    var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
+    var HOME = homeDir() || GAME; // fs_homepath: configs, logs and saves; falls back to the game folder
 
     var p = [];
     p.push("bo1_zombies 1");
     p.push("name \"" + pname + "\"");
     p.push("logfile 2");
     p.push("bo1_assert_nonfatal 1");
-    p.push("fs_b \"" + GAME + "\"");
-    p.push("fs_h \"" + HOME + "\"");
+    p.push("fs_basepath \"" + GAME + "\"");
+    p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
     p.push("fs_mods " + MODS);
     p.push("sv_maxclients 10");
@@ -578,7 +578,7 @@
     el("pname").value = pname;
 
     var GAME = gameDir();
-    var HOME = homeDir() || GAME; // fs_h: configs, logs and saves; falls back to the game folder
+    var HOME = homeDir() || GAME; // fs_homepath: configs, logs and saves; falls back to the game folder
     try { if (!FSO.FolderExists(HOME)) FSO.CreateFolder(HOME); } catch (e) { }
 
     var cmd = buildCommand();

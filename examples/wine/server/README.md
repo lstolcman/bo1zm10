@@ -13,12 +13,12 @@ ELF `bo1zombies_dedicated` (`examples/linux/server/`) and not for the Windows
 | `bo1zm-wine-server-console.socket` | `ListenFIFO=/opt/bo1zm-wine-server/home/server.in` for the console service | `/etc/systemd/system/bo1zm-wine-server-console.socket` |
 
 The paths in the units match the verified deployment layout
-(`/opt/bo1zm-wine-server/base` as `fs_b`, `/opt/bo1zm-wine-server/home` as
-`fs_h`, `/mnt/pluto_t5_full_game` as `fs_cdpath`,
+(`/opt/bo1zm-wine-server/base` as `fs_basepath`, `/opt/bo1zm-wine-server/home` as
+`fs_homepath`, `/mnt/pluto_t5_full_game` as `fs_cdpath`,
 `/var/log/bo1zm-wine-server/server.log`, port `29000`). Each server owns
 `base/`, `home/`, `prefix/` and its `base/mods/` copy; only the read-only game
 data mount is shared. If your host uses different paths or port, replace them
-in both the unit and the `+set fs_b` / `fs_h` / `fs_cdpath` / `net_port`
+in both the unit and the `+set fs_basepath` / `fs_homepath` / `fs_cdpath` / `net_port`
 arguments; keep the `Z:\...` form for paths passed to the Windows exe. Full
 layout and playlist-file notes: `docs/server/wine/PATH-AND-FILE-STRUCTURE.md`.
 

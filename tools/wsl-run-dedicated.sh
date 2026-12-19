@@ -2,7 +2,7 @@
 # Task 70: prepare the WSL run directory and start the Linux dedicated server.
 #
 # The run directory (~/bo1-run) contains only symlinks to the game data, the repo
-# mods and the executable. fs_h (~/.bo1zm10) holds the config and logs.
+# mods and the executable. fs_homepath (~/.bo1zm10) holds the config and logs.
 #
 # Foreground (default, stdin is the console/pipe):
 #   tools/wsl-run-dedicated.sh
@@ -50,8 +50,8 @@ cd "$RUN"
 # AI frame in a joined game would break into the headless assert handler.
 COMMON=(
     bo1_assert_nonfatal
-    +set fs_b "$RUN"
-    +set fs_h "$HOME_DIR"
+    +set fs_basepath "$RUN"
+    +set fs_homepath "$HOME_DIR"
     +set fs_cdpath "$GAME"
     +set fs_mods kbcoop,task8shots
     +set net_ip 0.0.0.0

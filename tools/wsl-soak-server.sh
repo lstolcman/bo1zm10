@@ -3,7 +3,7 @@
 #
 # The harness starts this through wsl.exe with stdin connected to a pipe, so the
 # server's Sys_ConsoleInput reads "status" / "quit" exactly as in
-# tools/wsl-run-dedicated.sh. Unlike that script, the run directory and fs_h are
+# tools/wsl-run-dedicated.sh. Unlike that script, the run directory and fs_homepath are
 # selectable, the map and port are arguments, and the pid file records the exec'd
 # server's pid so the Windows side can sample /proc and stop it.
 #
@@ -69,8 +69,8 @@ HEADLESS="${BO1_HEADLESS:-0}"
 exec "$BIN" bo1_assert_nonfatal \
     +set bo1_headless "$HEADLESS" \
     +set bo1_strict_wait 1 \
-    +set fs_b "$RUN" \
-    +set fs_h "$HOME_DIR" \
+    +set fs_basepath "$RUN" \
+    +set fs_homepath "$HOME_DIR" \
     +set fs_cdpath "$GAME" \
     +set fs_mods kbcoop,task8shots \
     +set bo1_mod_scriptvars 2 \
