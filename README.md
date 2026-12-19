@@ -96,6 +96,9 @@ build uses the debug CRT (`msvcp140d` etc.) and only runs on a machine with the 
 
 ## Debug overlay (FPS, pool budgets)
 
+Zombie animation stalls, frozen poses and animation command diagnostics:
+[`docs/anim-stall-debugging.md`](docs/anim-stall-debugging.md).
+
 Launch flags (put them before the `+devmap`/`+map` command):
 
 ```
