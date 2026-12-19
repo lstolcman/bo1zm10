@@ -7,20 +7,20 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/opt/bo1zm-wine-server/run
+WorkingDirectory=/opt/bo1zm-wine-server/base
 Environment=WINEPREFIX=/opt/bo1zm-wine-server/prefix
 Environment=WINEARCH=win32
 Environment=LANG=C.UTF-8
 Environment=WINEDEBUG=-all
 UnsetEnvironment=DISPLAY
-ExecStart=/usr/bin/wine /opt/bo1zm-wine-server/run/BO1Zombies.exe \
+ExecStart=/usr/bin/wine /opt/bo1zm-wine-server/base/BO1Zombies.exe \
   +set bo1_zombies 1 \
   +set dedicated 1 \
   +set sv_hostname "BO1 Zombies Server" \
   +set logfile 2 \
-  +set fs_basepath Z:\\opt\\bo1zm-wine-server\\run \
-  +set fs_homepath Z:\\opt\\bo1zm-wine-server\\home \
-  +set fs_cdpath Z:\\root\\bo1zm\\pluto_t5_full_game \
+  +set fs_b Z:\\opt\\bo1zm-wine-server\\base \
+  +set fs_h Z:\\opt\\bo1zm-wine-server\\home \
+  +set fs_cdpath Z:\\mnt\\pluto_t5_full_game \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \
   +set net_port 29000 \
@@ -31,6 +31,7 @@ ExecStart=/usr/bin/wine /opt/bo1zm-wine-server/run/BO1Zombies.exe \
   +set bo1_late_join_mode 1 \
   +set g_inactivity 0 \
   +set bo1_join_freeze_ms 120000 \
+  +set scr_zm_extra_perk_all 1 \
   +devmap zombie_cod5_prototype
 StandardInput=null
 StandardOutput=append:/var/log/bo1zm-wine-server/server.log
