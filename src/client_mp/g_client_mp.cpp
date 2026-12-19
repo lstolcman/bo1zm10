@@ -1,4 +1,5 @@
 #include "g_client_mp.h"
+#include <game_sp/g_anim_commands_sp.h>
 #include <game_sp/g_sp_client.h>
 #include <game_sp/g_sp_levelstart.h>
 #include <game_sp/g_sp_level_exit.h>
@@ -416,6 +417,7 @@ const char *__cdecl ClientConnect(unsigned int clientNum, unsigned int scriptPer
         Path_InitPaths();
     ent = &g_entities[clientNum];
     client = &level.clients[clientNum];
+    G_SP_ResetClientAnimCommands((int)clientNum);
     const bool zombies = G_SP_IsSPLevel();
     const bool newClient = !zombies || !ent->sentient;
     client->useHoldEntity.setEnt(0);
@@ -800,6 +802,7 @@ void __cdecl ClientDisconnect(unsigned int clientNum)
         __debugbreak();
     }
     G_SP_SetClientConnectPending(clientNum, false);
+    G_SP_ResetClientAnimCommands((int)clientNum);
     client = &level.clients[clientNum];
     ent = &g_entities[clientNum];
     if ( !ent->r.inuse

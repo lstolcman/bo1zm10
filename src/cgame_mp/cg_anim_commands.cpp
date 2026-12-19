@@ -44,6 +44,10 @@ namespace
     // (the only named unresolved hash on the Phase 2 cells is FNV-1a("root")). Keep a distinct
     // sentinel so index 0 can be applied.
     constexpr unsigned int kAnimHashNotFound = 0xFFFFFFFFu;
+    // issue #54: a pending command that cannot attach yet (no DObj/tree or a transient bad index)
+    // gets a short grace period; older deferred history must not retry forever or crowd out new
+    // commands. Count/log its drop once on the first retry, then expire it after this wait.
+    constexpr int kAnimCmdPendingRetryMs = 2000;
     struct SnapshotCommands
     {
         const snapshot_s *snapshot;
@@ -51,6 +55,7 @@ namespace
         AnimCommand commands[2048];
         unsigned int hashes[2048];
         bool done[2048];
+        int retrySince[2048];
     };
     struct ClientCommands
     {
@@ -92,6 +97,8 @@ namespace
         // were logged. Counted always (trivial), printed with bo1_animcmd_debug.
         int drops[ANIMCMD_DROP_COUNT];
         int dropLogs[ANIMCMD_DROP_COUNT];
+        // issue #54: bounded log count for pending commands that aged out after their retry grace.
+        int expireLogs;
         // Task 79: the last applied positive-weight pose command per entity (type 3/4/5). A
         // finished one-shot leaf is only a legitimate held end pose while this command's own
         // node is the visible leaf; a newer walk/sprint command that did not take over the
@@ -652,20 +659,25 @@ namespace
 
     // Task 79: one parsed command's resolve-and-apply, shared by the ordered snapshot replay and
     // the actor entity-reset replay (CG_ResetActorEntity).
-    AnimCmdApplyResult ApplyReplayCommand(int localClientNum, const AnimCommand &command, unsigned int hash)
+    // issue #54: countRetry is true only for the first failed attempt of a pending entry so a
+    // command retried each frame is not counted/logged millions of times.
+    AnimCmdApplyResult ApplyReplayCommand(int localClientNum, const AnimCommand &command, unsigned int hash,
+        bool countRetry = true)
     {
         ClientCommands &client = clients[localClientNum];
         cg_s *cg = CG_GetLocalClientGlobals(localClientNum);
         DObj *obj = Com_GetClientDObj(command.entnum, localClientNum);
         if (!obj)
         {
-            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_DOBJ, command, command.anim, nullptr);
+            if (countRetry)
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_DOBJ, command, command.anim, nullptr);
             return ANIMCMD_APPLY_RETRY;
         }
         XAnimTree_s *tree = DObjGetTree(obj);
         if (!tree || !tree->anims)
         {
-            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_TREE, command, command.anim, nullptr);
+            if (countRetry)
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_NO_TREE, command, command.anim, nullptr);
             return ANIMCMD_APPLY_RETRY;
         }
         unsigned int anim = command.anim;
@@ -689,7 +701,8 @@ namespace
         }
         if (anim >= tree->anims->size)
         {
-            ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_RANGE, command, anim, nullptr);
+            if (countRetry)
+                ProbeAnimCommandDrop(localClientNum, ANIMCMD_DROP_INDEX_RANGE, command, anim, nullptr);
             return ANIMCMD_APPLY_RETRY;
         }
         // Task 23: a KnobAll command that names its own root cannot be applied (XAnimSetGoalCompleteGoalWeight-
@@ -809,9 +822,29 @@ namespace
                 batch->done[i] = true;
                 continue;
             }
-            const AnimCmdApplyResult result = ApplyReplayCommand(localClientNum, command, batch->hashes[i]);
+            const int now = cg->time > 0 ? cg->time : 1;
+            const bool firstRetry = !batch->retrySince[i];
+            const AnimCmdApplyResult result = ApplyReplayCommand(localClientNum, command, batch->hashes[i], firstRetry);
             if (result == ANIMCMD_APPLY_RETRY)
+            {
+                // issue #54: age pending retries from their first failed attempt. A command that
+                // never gets its DObj/tree (old deferred history from before a client session)
+                // expires after a short grace instead of being retried forever.
+                if (firstRetry || now < batch->retrySince[i])
+                    batch->retrySince[i] = now;
+                else if (now - batch->retrySince[i] >= kAnimCmdPendingRetryMs)
+                {
+                    batch->done[i] = true;
+                    if (AnimCmdDebugOn() && client.expireLogs < 40)
+                    {
+                        ++client.expireLogs;
+                        Com_Printf(15, "bo1_animcmd_expire: t=%d ent=%d type=%d cmdtime=%d waited=%d\n",
+                            cg->time, command.entnum, command.type, command.startTime,
+                            now - batch->retrySince[i]);
+                    }
+                }
                 continue;
+            }
             batch->done[i] = true;
             if (result != ANIMCMD_APPLY_APPLIED)
                 continue;
@@ -943,6 +976,7 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
         batch->commands[i] = client.ring[(parsed.first + i) & 4095];
         batch->hashes[i] = client.ringHashes[(parsed.first + i) & 4095];
         batch->done[i] = false;
+        batch->retrySince[i] = 0;
     }
     // Task 79: append every command parsed since the previous read to the frame replay list,
     // including commands from intermediate snapshots (the client runs at 12 fps and the server
@@ -956,13 +990,42 @@ bool CL_SP_GetAnimCommands(int localClientNum, int messageNum, snapshot_s *snaps
     if (end < first)
         first = end;
     unsigned int count = end - first;
-    if (count > ARRAY_COUNT(client.pending.commands) - client.pending.count)
-        count = ARRAY_COUNT(client.pending.commands) - client.pending.count;
+    const unsigned int capacity = ARRAY_COUNT(client.pending.commands);
+    if (count > capacity)
+    {
+        // pathological burst: keep the newest commands, not the oldest
+        first += count - capacity;
+        count = capacity;
+    }
+    // issue #54: stale pending entries must not crowd out newly parsed commands. Drop the oldest
+    // pending entries when full so the newest commands always fit in the bounded pending list.
+    if (client.pending.count + (int)count > (int)capacity)
+    {
+        const int drop = client.pending.count + (int)count - (int)capacity;
+        if (drop >= client.pending.count)
+        {
+            client.pending.count = 0;
+        }
+        else
+        {
+            const int remaining = client.pending.count - drop;
+            memmove(client.pending.commands, client.pending.commands + drop,
+                remaining * sizeof(client.pending.commands[0]));
+            memmove(client.pending.hashes, client.pending.hashes + drop,
+                remaining * sizeof(client.pending.hashes[0]));
+            memmove(client.pending.done, client.pending.done + drop,
+                remaining * sizeof(client.pending.done[0]));
+            memmove(client.pending.retrySince, client.pending.retrySince + drop,
+                remaining * sizeof(client.pending.retrySince[0]));
+            client.pending.count = remaining;
+        }
+    }
     for (unsigned int i = 0; i < count; ++i)
     {
         client.pending.commands[client.pending.count + i] = client.ring[(first + i) & 4095];
         client.pending.hashes[client.pending.count + i] = client.ringHashes[(first + i) & 4095];
         client.pending.done[client.pending.count + i] = false;
+        client.pending.retrySince[client.pending.count + i] = 0;
     }
     client.pending.count += count;
     client.ringRead = first + count;
@@ -996,6 +1059,7 @@ void CG_SP_ReplayAnimCommands(int localClientNum)
         {
             client.pending.commands[keep] = client.pending.commands[i];
             client.pending.hashes[keep] = client.pending.hashes[i];
+            client.pending.retrySince[keep] = client.pending.retrySince[i];
         }
         client.pending.done[keep] = false;
         ++keep;
