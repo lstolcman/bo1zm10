@@ -1,6 +1,6 @@
 # Task 40 - headed private-match rename ("PRIVATE MATCH" -> "CREATE MATCH")
 
-Status: **IN PROGRESS** (plan recorded 2026-11-28; implementation started 2026-11-28).
+Status: **DONE** 2026-11-28 (plan recorded 2026-11-28; implementation started 2026-11-28).
 
 ## 1. Goal
 

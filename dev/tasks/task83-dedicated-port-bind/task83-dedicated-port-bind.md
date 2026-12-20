@@ -1,6 +1,6 @@
 # Task 83 - Dedicated server fails hard when net_port is already in use
 
-Status: TO BE STARTED 2026-12-16
+Status: DONE 2026-12-17
 
 Branch: `fix/dedicated-port-bind` (create from `main`; independent of Tasks
 81 and 82)

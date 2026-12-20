@@ -1,6 +1,6 @@
 # Task 56 - late-join mode: spectate until next round or spawn immediately
 
-Status: TO BE STARTED
+Status: DONE 2026-11-29
 
 ## Goal
 

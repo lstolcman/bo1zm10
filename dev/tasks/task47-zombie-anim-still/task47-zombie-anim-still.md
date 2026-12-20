@@ -1,6 +1,6 @@
 # Task 47 - rare "zombie anim is STILL" on host and joined client
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** 2026-11-28.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 47 during the doc-only task

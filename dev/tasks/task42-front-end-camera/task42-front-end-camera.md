@@ -1,6 +1,6 @@
 # Task 42 - restore the front-end seated-player camera
 
-Status: **TO BE STARTED** (2026-11-28).
+Status: **DONE** 2026-11-28.
 Repo: `C:\dev\projects\github\bo1zm10`
 
 Source: extracted from the `PLAN.md` entry 42 during the doc-only task

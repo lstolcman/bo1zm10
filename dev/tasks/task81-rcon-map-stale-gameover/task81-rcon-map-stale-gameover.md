@@ -1,6 +1,6 @@
 # Task 81 - RCON `map` leaves clients on a stale game-over scoreboard
 
-Status: TO BE STARTED 2026-12-16
+Status: DONE 2026-12-17
 
 Branch: `fix/gameover-map-state` (create from `main`; shared branch with Task 82)
 
