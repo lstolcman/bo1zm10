@@ -34,6 +34,7 @@
 #include <bgame/bg_fire.h>
 #include <flame/flame_class_stream.h>
 #include <cgame/cg_local.h>
+#include <cgame/cg_ammocounter.h>
 
 const char *WeaponStateNames[50] =
 {
@@ -430,7 +431,7 @@ void __cdecl CG_Draw2DInternal(int localClientNum)
         {
             drawHud = CG_ShouldDrawHud(localClientNum);
             ps = &cgameGlob->nextSnap->ps;
-            const bool hudDrawn = drawHud && !Dvar_GetBool("ammoCounterHide") && !Dvar_GetBool("hud_missionFailed");
+            const bool hudDrawn = drawHud && !CG_BO1AmmoCounterHideEffective(localClientNum) && !Dvar_GetBool("hud_missionFailed");
             if ( zombiemode && zombiemode->current.enabled && localClientNum == 0 )
             {
                 // Task 14b: latch the first in-game HUD frame; the waiting list stays up until then.
