@@ -61,24 +61,23 @@ Both extra settings are machine-specific and matter for a fresh build directory:
   instead of the June 2010 one.
 
 Output: `build\Release\BO1Zombies.exe` (+ `_profile.exe` for the Profile config).
+The same `BO1Zombies.exe` is the only game executable: there is no separate
+dedicated executable and no native Linux build.
 
-### Dedicated server executable (Task 69)
+### Dedicated server (`+set dedicated 1`)
 
-`build-dist\Release\bo1zombies_dedicated.exe` is built from the dedicated-only
-whitelist in `cmake/dedicated_files.cmake`; it has no renderer, DirectX, audio,
-input or UI, and links no `d3d9`/`d3dx9`/`dsound`/`xinput`/`binkw32`/`steam_api`/
-`nvapi` library. Build it with:
+Windows and Wine dedicated servers both run the same `BO1Zombies.exe` with
+`+set dedicated 1`. A non-Windows CMake configure stops with a clear error
+saying that only the Windows `BO1Zombies.exe` is built and that Linux servers
+run it under Wine.
 
-```
-cmake --build build-dist --config Release --target bo1zombies_dedicated
-```
-
-Run it like the client's dedicated mode. The empty `bo1_master1`/`bo1_master2`
-values disable the UDP master heartbeats so a LAN/offline server does not send
-them:
+For a Windows dedicated server, pass `+set dedicated 1` and the usual paths.
+The empty `bo1_master1`/`bo1_master2` values disable the UDP master heartbeats
+so a LAN/offline server does not send them:
 
 ```
-dist\game\bo1zombies_dedicated.exe ^
+build\Release\BO1Zombies.exe ^
+  +set dedicated 1 ^
   +set fs_basepath "<game data folder>" ^
   +set fs_homepath "%TEMP%\bo1-dedicated-home" ^
   +set fs_cdpath "<game data folder>" ^
@@ -88,87 +87,14 @@ dist\game\bo1zombies_dedicated.exe ^
 ```
 
 `dedicated.cfg` is read from the game paths (`fs_homepath\main\dedicated.cfg` works), not
-from the exe's folder. When stdin is a pipe or a redirected file,
-`Sys_ConsoleInput` polls it and executes one line per frame, so an unattended run
-can write `status` and then `quit` without a console window or keyboard. The
-task68 console window still works when stdin is a console.
-
-See `docs/task69-dedicated-exe.md` for the acceptance evidence.
-
-### Linux dedicated server (Task 70/71)
-
-The same server source set builds as a 32-bit Linux ELF under WSL2 with gcc.
-A blank Ubuntu 24.04 needs (one time):
-
-```
-sudo dpkg --add-architecture i386
-sudo apt-get update
-sudo apt-get install -y build-essential gcc-multilib g++-multilib \
-    libc6-dev-i386 libssl-dev:i386 zlib1g-dev:i386 \
-    cmake ninja-build ca-certificates rsync git file binutils pkg-config
-```
-
-Debian 13 (trixie) uses the same list plus `libstdc++6:i386`: Debian's
-`g++-multilib` installs the build-time `lib32stdc++`, not the i386 runtime
-library the server links at run time. Debian 13's `libssl3t64` also pulls
-`libzstd1:i386` through `libssl-dev:i386`; apt handles that dependency.
-
-The repo's curl submodule must be initialized in the Windows checkout
-(`git submodule update --init libs/curl`). Build from a WSL shell:
-
-```
-/mnt/c/dev/projects/github/bo1zm10/tools/wsl-build-dedicated.sh
-```
-
-It rsyncs the tree to `~/src/bo1zm10` (no `--delete`, `.git` linked), uses
-`cmake/linux-i386.cmake` (`-m32` before `project()`, so the curl/OpenSSL
-probes are 32-bit), builds with Ninja into `~/build/bo1zm10-linux` and installs
-the binary to `dist/linux/bo1zombies_dedicated`.
-
-The static libcurl is built with
-`CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` (the CMake equivalent of
-autotools `--with-ca-bundle`), and `src/qcommon/bo1_http.cpp` also sets
-`CURLOPT_CAINFO` to the same absolute path on non-Windows builds. The CA bundle
-is still needed for HTTPS crash uploads; the master heartbeat is UDP and needs
-no TLS or CA bundle. Windows keeps Schannel and no CA path.
-
-Run it with the symlink farm and FIFO console:
-
-```
-/mnt/c/dev/projects/github/bo1zm10/tools/wsl-run-dedicated.sh
-echo status > /tmp/bo1-server.in
-echo quit   > /tmp/bo1-server.in
-```
-
-The server reads `main/`, `zone/`, `binkw32.dll`, `localization.txt` and
-`mods/` from `~/bo1-run` symlinks; the game data under `/mnt/c` is never
-copied or written. It listens on `0.0.0.0:29000` and logs to
-`~/.bo1zm10/main/console_mp.log`.
-
-Debian 13 (trixie) is checked in Docker from the same WSL shell:
-
-```
-sudo /mnt/c/dev/projects/github/bo1zm10/tools/debian13-docker-test.sh
-```
-
-It starts or reuses dockerd and runs `debian:13` (`--rm`) with the repo at
-`/src`, the retail data read-only at `/game`, the mods read-only at `/mods`
-and the named volume `bo1zm10-deb13-build` at `/build`. The container adds
-i386, installs the packages above plus `libstdc++6:i386`, configures with
-`cmake/linux-i386.cmake`, builds `bo1zombies_dedicated`, asserts
-`file` = ELF 32-bit and no X11/GL in `ldd`, then runs a port-29100 pipe test
-on a symlink farm and checks the map load, the heartbeat and `quit`. It
-prints `PASS:`/`FAIL:` lines and exits non-zero on failure; logs go to
-`/tmp/bo1zm10-deb13-logs` (`BO1_DEB13_LOGS` overrides) and no game asset is
-copied. A second run reuses the build volume.
-
-The Windows client must be rebuilt from the same tree (the Huffman tie-break
-in `src/qcommon/huffman.cpp` is what makes gcc and MSVC agree) and started
-with `+set net_ip 0.0.0.0 +connect <WSL eth0 IP>:29000` (`hostname -I` in
-WSL). UDP localhost is not forwarded by WSL2 NAT. A headed Windows client
-joined this server, reached `CA_ACTIVE`, and stayed in the world for the
-60 s soak; the evidence and the non-fatal animation-assert caveat are in
-`docs/task70-linux-dedicated.md`.
+from the exe's folder. Interactive Windows dedicated launches create the Task 68
+console window; when there is no console window (Wine without X11/Xvfb, a service
+session, `+set bo1_headless 1`, or a redirected/pipe/FIFO stdin run),
+`Sys_ConsoleInput` reads one console line per frame, so an unattended run can
+write `status` and then `quit` without a keyboard. See
+`docs/server/wine/README.md` for the Linux dedicated deployment (same
+`BO1Zombies.exe` under Wine: packages, prefix, layout, systemd units, console
+input and verification).
 
 
 ## Running
@@ -215,7 +141,7 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
 - **DLL error on launch** — run `setup.ps1` (copies `binkw32.dll`, Steam DLLs next to the exe).
   `localization.txt`/`codlogo.bmp` are optional there: they are read from the game install when missing (Task 20).
 - **Can't connect to the server / `net_port` already in use** — check `net_ip`/`net_port`.
-  A dedicated server (`+set dedicated 1` or the dedicated executable) binds exactly `net_port`
+  A dedicated server (`+set dedicated 1`) binds exactly `net_port`
   and fails hard with `NET_OpenIP: Couldn't allocate dedicated server IP port <port>.`
   (non-zero exit, no `net_port + 1` fallback) when the port is busy. Non-dedicated clients
   and listen hosts still scan `net_port` through `net_port + 15` for a free port.
@@ -224,5 +150,8 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
   window with its close button (X) (keys, characters and mouse clicks inside the console
   are ignored); redirected/pipe/FIFO, headless, service-session and Wine runs print the
   error and exit 2 immediately.
+- **Non-Windows CMake configure fails** — expected: `BO1Zombies.exe` is a Windows-only
+  32-bit build. Linux dedicated servers run the same `BO1Zombies.exe` under Wine; see
+  `docs/server/wine/README.md`.
 - **Steam auth** — without a running Steam client the exe is ticketless
   (`g_steamInitialized` 0); server and clients must both run without Steam.

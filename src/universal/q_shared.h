@@ -641,22 +641,14 @@ inline bool IsFastFileLoad()
 extern const dvar_t *dedicated;
 inline bool IsDedicatedServer()
 {
-#ifdef BO1_DEDICATED
-    return true;
-#else
     return dedicated && dedicated->current.integer;
-#endif
 }
 
-#ifndef BO1_DEDICATED
     #ifdef BO1_SP
         #define DEFAULT_CFG "default.cfg"
     #else
         #define DEFAULT_CFG "default_mp.cfg"
     #endif
-#else
-    #define DEFAULT_CFG "default_dedicated.cfg"
-#endif
 
 template <typename T>
 inline void AssignToSmallerType(T *dest, int src)

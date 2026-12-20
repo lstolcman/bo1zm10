@@ -86,11 +86,7 @@ unsigned int __cdecl NET_IPSocket(const char *net_interface, int port)
         return 0;
     }
     else if (setsockopt(
-#ifdef BO1_LINUX
-                 newsocket, SOL_SOCKET, SO_BROADCAST, (const char *)&i, 4
-#else
                  newsocket, 0xFFFF, 32, (const char *)&i, 4
-#endif
                  ) == -1)
     {
         v5 = NET_ErrorString();
@@ -1168,11 +1164,7 @@ unsigned int __cdecl NET_TCPIPSocket(char *net_interface, int port, int type)
         if ( net_interface && *net_interface && I_stricmp(net_interface, "localhost") )
             Sys_StringToSockaddr(net_interface, (sockaddr *)&address);
         else
-#ifdef BO1_LINUX
-            address.sin_addr.s_addr = 0;
-#else
             address.sin_addr.S_un.S_addr = 0;
-#endif
         if ( port == -1 )
             address.sin_port = 0;
         else
@@ -1219,21 +1211,11 @@ int __cdecl NET_Select(unsigned int socket)
 
     time.tv_sec = 5;
     time.tv_usec = 0;
-#ifdef BO1_LINUX
-    // POSIX fd_set is a bitmask and select() needs the highest fd + 1; the
-    // Win32 fd_count/fd_array form is only compiled on Windows.
-    FD_ZERO(&readfds);
-    FD_ZERO(&writefds);
-    FD_SET((int)socket, &readfds);
-    FD_SET((int)socket, &writefds);
-    err = select((int)socket + 1, &readfds, &writefds, 0, &time);
-#else
     readfds.fd_count = 1;
     readfds.fd_array[0] = socket;
     writefds.fd_count = 1;
     writefds.fd_array[0] = socket;
     err = select(0, &readfds, &writefds, 0, &time);
-#endif
     if ( err )
     {
         if ( err == -1 )

@@ -820,7 +820,6 @@ void __cdecl SV_ConnectionlessPacket(netadr_t from, msg_t *msg)
         // Issue #33: the standard server-browser query the client verifier uses.
         BO1_ServerGetInfo(from);
     }
-#ifndef BO1_DEDICATED
     else if (!I_stricmp(c, "infoResponse"))
     {
         // Issue #33: a listen server owns the shared UDP socket while it runs, so a
@@ -834,7 +833,6 @@ void __cdecl SV_ConnectionlessPacket(netadr_t from, msg_t *msg)
         // responses on a listen host. Defer the raw packet to the local client.
         NET_DeferPacketToClient(&from, msg);
     }
-#endif
     else if (!I_stricmp(c, "getchallenge"))
     {
         SV_GetChallenge(from);

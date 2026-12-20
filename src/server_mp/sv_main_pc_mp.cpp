@@ -16,11 +16,7 @@
 #include <client/cl_console.h>
 #include <live/live_storage_win.h>
 #include <client_mp/cl_main_mp.h>
-#ifdef BO1_LINUX
-#include <stdio.h>
-#else
 #include <wincrypt.h>
-#endif
 
 int s_region = 1;
 int s_licensetype = -1;
@@ -785,20 +781,10 @@ static void BO1_MasterCopyField(char *dst, int cap, const char *src)
     dst[used] = 0;
 }
 
-// 16 random bytes -> 32 lowercase hex characters. CryptoAPI on Windows,
-// /dev/urandom on Linux; the mixed LCG is only a last-resort fallback.
+// 16 random bytes -> 32 lowercase hex characters via CryptoAPI; the mixed LCG
+// is only a last-resort fallback.
 static bool BO1_MasterRandomBytes(unsigned char *out, int len)
 {
-#ifdef BO1_LINUX
-    FILE *f = fopen("/dev/urandom", "rb");
-    size_t got;
-
-    if (!f)
-        return false;
-    got = fread(out, 1, (size_t)len, f);
-    fclose(f);
-    return got == (size_t)len;
-#else
     HCRYPTPROV prov = 0;
     BOOL ok;
 
@@ -807,7 +793,6 @@ static bool BO1_MasterRandomBytes(unsigned char *out, int len)
     ok = CryptGenRandom(prov, (DWORD)len, out);
     CryptReleaseContext(prov, 0);
     return ok != FALSE;
-#endif
 }
 
 static bool BO1_MasterKeyValid(const char *key)

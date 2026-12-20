@@ -4,9 +4,6 @@
 #include "sv_msg_write.h"
 
 #include <cstring>
-#ifdef BO1_LINUX
-#include <math.h>
-#endif
 
 // zombies: snapshot float quantization (SP 0x00536E90). The decompiler turned
 // FISTP into a truncating cast, shifting negative integer origins by one unit.
@@ -14,11 +11,6 @@
 int __cdecl MSG_RoundFloatToInt(float value)
 {
     const double bias = 9.313225746154785e-10;
-#ifdef BO1_LINUX
-    // Task 70: GCC has no MSVC inline asm. x87 fistp rounds with the current FPU
-    // control word (round-to-nearest by default); nearbyint is the same rounding.
-    return (int)nearbyint((double)value + bias);
-#else
     int result;
     __asm
     {
@@ -27,7 +19,6 @@ int __cdecl MSG_RoundFloatToInt(float value)
         fistp result
     }
     return result;
-#endif
 }
 
 int __cdecl MSG_ReadValueNoXor(msg_t *msg, int bits)
