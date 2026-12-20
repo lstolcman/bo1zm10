@@ -543,6 +543,8 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist)
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
     CG_BO1ResetGameOverState(localClientNum); // Task 48/81: a restart leaves the game-over screen and all game-over UI state
+    CG_SP_ResetScoreBarHud(); // Task 90: a restart starts with fresh score-bar HUD caches (not the previous session's score)
+    CG_SP_ResetZombietronHud(localClientNum); // Task 90: the zombietron HUD counters follow the same fresh-start rule
     CG_ClearGenericFilter(cgameGlob);
     destroy_client_gjkcc_info(localClientNum);
     if ( cg_showmiss->current.integer )

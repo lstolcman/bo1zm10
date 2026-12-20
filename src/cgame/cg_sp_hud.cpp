@@ -208,6 +208,16 @@ void CG_SP_ResetZombietronHud(int localClientNum)
     memset(&s_zombietronScoreBar[localClientNum], 0, sizeof(s_zombietronScoreBar[localClientNum]));
 }
 
+// Task 90: SP keeps the score-bar animation caches as process globals (cg+0x02ff830c / 0x02ff8324)
+// that a fresh process zero-initialises. A new level or a fast map restart inside one client process
+// must start from that same empty state, otherwise the first HUD draw animates from the previous
+// session's score instead of from the fresh grant.
+void CG_SP_ResetScoreBarHud()
+{
+    memset(s_scoreBarShown, 0, sizeof(s_scoreBarShown));
+    memset(s_scoreBarRows, 0, sizeof(s_scoreBarRows));
+}
+
 // SP's pulse when a zombietron counter goes up (inlined per column, e.g. SP 0x00892d37..0x00892db8): for a second
 // the text scale gains up to 0.25, peaking half way.
 static float CG_ZombietronPulse(zombietronScoreBarState_s *bar, int slot, int value, int time, float scaleDelta)

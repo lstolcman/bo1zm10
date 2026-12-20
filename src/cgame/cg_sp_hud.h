@@ -8,6 +8,8 @@ void CG_SP_SetupScoreboardDvars();
 bool CG_SP_OwnerDraw_MiniScoreboard(int localClientNum, const rectDef_s *rect);
 bool CG_SP_OwnerDraw_ZombietronScores(int localClientNum, const rectDef_s *rect); // ownerdraw 354
 void CG_SP_ResetZombietronHud(int localClientNum);
+// Task 90: clear the score-bar HUD animation caches (s_scoreBarShown / s_scoreBarRows) for all slots.
+void CG_SP_ResetScoreBarHud();
 void CG_SP_RegisterObjectiveIndicatorDvars();
 void CG_SP_DrawObjectiveIndicators(int localClientNum); // ownerdraw 322
 int CG_SP_DrawScoreboard(int localClientNum);
