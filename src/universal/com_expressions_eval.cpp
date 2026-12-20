@@ -1974,7 +1974,15 @@ void __cdecl GetDvarBoolValue(int localClientNum, itemDef_s *item, OperandStack 
     result.dataType = VAL_INT;
     if ( dvar )
     {
-        if ( dvar->type )
+        if ( !I_stricmp(dvar->name, "ammoCounterHide") )
+        {
+            // Task 86 follow-up: weaponinfo_zombie/dpad_zombie visibleExp gates on
+            // "ammoCounterHide" dvarbool 0 ==. Use the zombie cvar/state-aware effective value so a
+            // stuck late-join ammoCounterHide=1 does not hide the HUD (bo1_ammo_hud_always_visible 1)
+            // and 0 hides the HUD entirely; multiplayer returns the stock dvar.
+            result.internals.intVal = CG_BO1AmmoCounterHideEffective(localClientNum) ? 1 : 0;
+        }
+        else if ( dvar->type )
         {
             if ( dvar->type == DVAR_TYPE_FLOAT )
             {

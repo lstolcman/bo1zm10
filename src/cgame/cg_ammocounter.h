@@ -22,6 +22,7 @@ unsigned int __cdecl ClipCounterWeapIdx(const cg_s *cgameGlob, unsigned int weap
 unsigned int __cdecl GetWeaponAltIndex(const cg_s *cgameGlob, unsigned int weaponIndex);
 double __cdecl AmmoCounterFadeAlpha(int localClientNum, cg_s *cgameGlob);
 double __cdecl CG_AmmoHudFadeAlpha(int localClientNum, int displayStartTime);
+bool __cdecl CG_BO1AmmoCounterHideEffective(int localClientNum);
 void __cdecl CG_DrawFuelTankPercentage(
                 int localClientNum,
                 const rectDef_s *rect,

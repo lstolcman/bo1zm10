@@ -1,5 +1,6 @@
 #include "cg_ammocounter.h"
 #include <cgame_mp/cg_main_mp.h>
+#include <cgame_mp/cg_servercmds_mp.h>
 #include <bgame/bg_mantle.h>
 #include <client_mp/cl_cgame_mp.h>
 #include <bgame/bg_misc.h>
@@ -38,7 +39,7 @@ void __cdecl CG_AmmoCounterRegisterDvars()
             "bo1_ammo_hud_always_visible",
             1,
             0,
-            "Zombies: keep the weapon/ammo HUD visible while idle (1 = always visible, 0 = stock fade after hud_fade_ammodisplay)");
+            "Zombies: 1 = show the weapon/ammo HUD (ignores ammoCounterHide), 0 = hide it entirely");
     lowAmmoWarningColor1 = _Dvar_RegisterColor(
                                                      "lowAmmoWarningColor1",
                                                      0.89999998,
@@ -303,20 +304,50 @@ unsigned int __cdecl GetWeaponAltIndex(const cg_s *cgameGlob, unsigned int weapo
     }
 }
 
-// Task 86: the zombie weapon/ammo HUD (menu weaponinfo_zombie and dpad_zombie) is a persistent
-// gameplay HUD, not the MP/campaign weapon info that fades after hud_fade_ammodisplay. The port
-// kept the SP default 8 s fade timer (ammoFadeTime is only refreshed by input and the GSC
-// refreshhudammocounter server command), so standing idle for 8 s zeroed AmmoCounterFadeAlpha and
-// removed the magazine/reserve counter and its backdrop. In zombie mode keep the fade fully open
-// while hud_enable / CG_ShouldDrawHud still gate the HUD; MP maps keep the stock timer unchanged.
-// bo1_ammo_hud_always_visible (default 1) controls this behavior for zombie mode; a mod/config can
-// set it to 0 to restore the stock finite fade.
+// Task 86 follow-up: a remote/late-join server can leave ammoCounterHide=1 after the connect
+// dvar burst, while the normal spawn-time reset to 0 never arrives. Use
+// bo1_ammo_hud_always_visible as the zombie weapon/ammo HUD authority instead:
+//   1 (default) = show the HUD while the local player is actively playing, ignoring a stuck
+//                 ammoCounterHide=1
+//   0           = hide the weapon/ammo HUD entirely (no stock finite fade fallback)
+// Unspawned/spectator (pm_type 4 or POF_FOLLOW), last stand/revival (pm_type 6/7/8), dead
+// (pm_type >= 9) and game over/intermission (pm_type 5 or the game-over latch) stay hidden so
+// stale ammo/weapon elements do not draw over spectator, loading or game-over views. Other
+// modes (including multiplayer) return the stock ammoCounterHide dvar unchanged.
+static bool CG_BO1AmmoHudAlwaysVisible()
+{
+    return !s_ammoHudAlwaysVisible || s_ammoHudAlwaysVisible->current.enabled;
+}
+
+bool __cdecl CG_BO1AmmoCounterHideEffective(int localClientNum)
+{
+    if ( !zombiemode || !zombiemode->current.enabled )
+        return Dvar_GetBool("ammoCounterHide");
+    if ( !CG_BO1AmmoHudAlwaysVisible() )
+        return true;
+    const cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
+    if ( !cgameGlob || !cgameGlob->nextSnap )
+        return Dvar_GetBool("ammoCounterHide");
+    if ( CG_BO1IsGameOver(localClientNum) )
+        return true;
+    const playerState_s *ps = &cgameGlob->nextSnap->ps;
+    // pm_type: 0 normal, 1 linked/normal-linked; 4 unspawned/spectator, 5 intermission,
+    // 6/7 last stand/revival, 8 revive transition, >=9 dead. otherFlags bit 2 = POF_FOLLOW
+    // (spectator following someone), bit 4 = POF_PLAYER (the local client owns this player).
+    if ( ps->pm_type != 0 && ps->pm_type != 1 )
+        return true;
+    if ( (ps->otherFlags & 4) == 0 || (ps->otherFlags & 2) != 0 )
+        return true;
+    return false;
+}
+
 double __cdecl CG_AmmoHudFadeAlpha(int localClientNum, int displayStartTime)
 {
-    if ( zombiemode && zombiemode->current.enabled
-        && (!s_ammoHudAlwaysVisible || s_ammoHudAlwaysVisible->current.enabled) )
+    if ( zombiemode && zombiemode->current.enabled )
     {
         if ( !hud_enable->current.enabled || !CG_ShouldDrawHud(localClientNum) )
+            return 0.0;
+        if ( CG_BO1AmmoCounterHideEffective(localClientNum) )
             return 0.0;
         return 1.0;
     }
@@ -600,6 +631,10 @@ double __cdecl DpadFadeAlpha(int localClientNum, cg_s *cgameGlob)
         __debugbreak();
     }
     if ( (cgameGlob->predictedPlayerState.weapFlags & 0x80) != 0 )
+        return 0.0;
+    if ( zombiemode && zombiemode->current.enabled
+        && (!hud_enable->current.enabled || !CG_ShouldDrawHud(localClientNum)
+            || CG_BO1AmmoCounterHideEffective(localClientNum)) )
         return 0.0;
     for ( idx = 0; idx < 4; ++idx )
     {
