@@ -38,6 +38,7 @@ main_end()
 	level thread wrap_spawn_client();
 	level thread respawn_late_joiners();
 	level thread kbcoop_points_init();
+	level thread kbcoop_loadout_init();
 	// Task 56: arm the late-join mode evidence dvars. The first SetDvar of a new
 	// name is not logged, so without this the first connect's path would be
 	// invisible in the server log.
@@ -102,6 +103,7 @@ spawn_client()
 	// captured initial value (new player) or this session's saved value (returning player).
 	self thread kbcoop_apply_join_points();
 	self thread kbcoop_track_points();
+	self thread kbcoop_loadout_connect();
 
 	// Task 61: a connecting client must not exist as a playable body. The retail Callback_PlayerConnect defers this
 	// function to the first script frame after ClientBegin (CS_ACTIVE; measured: the wait line below logs active=1), but
@@ -534,7 +536,8 @@ kbcoop_apply_join_points()
 	key = kbcoop_player_key();
 	value = level.kbcoop_initial_points;
 	source = "initial";
-	if ( is_true( level.kbcoop_join_points_persist ) && IsDefined( level.kbcoop_has_record[ key ] )
+	if ( is_true( level.kbcoop_join_points_persist ) && kbcoop_reconnect_restore_on()
+		&& IsDefined( level.kbcoop_has_record[ key ] )
 		&& is_true( level.kbcoop_has_record[ key ] ) )
 	{
 		value = level.kbcoop_saved_points[ key ];
@@ -586,7 +589,7 @@ kbcoop_track_points()
 		wait 0.25;
 	for ( ;; )
 	{
-		if ( IsDefined( self.score ) && IsDefined( self.playername ) )
+		if ( IsDefined( self.score ) && IsDefined( self.playername ) && kbcoop_reconnect_restore_on() )
 		{
 			key = kbcoop_player_key();
 			level.kbcoop_saved_points[ key ] = self.score;
@@ -594,4 +597,445 @@ kbcoop_track_points()
 		}
 		wait 1;
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Task 89: reconnect loadout profile (session-only, in memory in level, keyed like the points record).
+// Server dvar bo1_reconnect_restore_profile (default 1): 1 = capture while playing+alive and restore guns/ammo/Pack-a-
+// Punch/perks/equipment on the reconnect's first real playing spawn; 0 = no capture/restore for this path (points fall
+// through to the fresh-player grant). Normal death/down/spectator clears the saved loadout (not points). The read-only
+// engine snapshot builtin kbcoop_loadout_snapshot returns flat 12-field rows: name, model, options.i, clip, stock,
+// isCurrent, inventoryType, offhandClass, offhandSlot, weapClass, clipOnly, altOwner (base primary for an altmode row,
+// else "none"), then a 5-field trailer: current offhand name, offhandPrimary, offhandSecondary, current weapon name,
+// user-cmd weapon name. Inventory types: 0 primary, 1 offhand, 2 item, 3 altmode, 4 melee. Offhand slots: 1 lethal,
+// 2 tactical, 3 equipment.
+// ---------------------------------------------------------------------------------------------------------------
+kbcoop_reconnect_restore_on()
+{
+	v = GetDvar( "bo1_reconnect_restore_profile" );
+	if ( !IsDefined( v ) || v == "" )
+		return true;
+	return ( GetDvarInt( "bo1_reconnect_restore_profile" ) != 0 );
+}
+
+kbcoop_loadout_init()
+{
+	level.kbcoop_loadout_has = [];
+	level.kbcoop_loadout_weapons = [];
+	level.kbcoop_loadout_perks = [];
+	level.kbcoop_loadout_sig = [];
+	SetDvar( "kbcoop_loadout", "arm t=" + GetTime() );
+}
+
+kbcoop_loadout_log( msg )
+{
+	SetDvar( "kbcoop_loadout", "t=" + GetTime() + " " + msg );
+}
+
+kbcoop_loadout_join( arr, sep )
+{
+	s = "";
+	i = 0;
+	while ( i < arr.size )
+	{
+		if ( i > 0 )
+			s = s + sep;
+		s = s + arr[i];
+		i = i + 1;
+	}
+	return s;
+}
+
+kbcoop_snap_find_inv( snap, name, inv )
+{
+	if ( !IsDefined( snap ) || snap.size < 5 )
+		return -1;
+	rows = ( snap.size - 5 ) / 12;
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		if ( snap[base + 0] == name && snap[base + 6] == inv )
+			return i;
+		i = i + 1;
+	}
+	return -1;
+}
+
+kbcoop_snap_find_offc( snap, offc )
+{
+	if ( !IsDefined( snap ) || snap.size < 5 )
+		return "";
+	rows = ( snap.size - 5 ) / 12;
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		if ( snap[base + 6] == 1 && snap[base + 7] == offc )
+			return snap[base + 0];
+		i = i + 1;
+	}
+	return "";
+}
+
+kbcoop_loadout_summary( snap, perks )
+{
+	rows = ( snap.size - 5 ) / 12;
+	s = "guns=[";
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		inv = snap[base + 6];
+		if ( inv == 0 || inv == 1 || inv == 3 )
+		{
+			if ( s != "guns=[" )
+				s = s + ",";
+			s = s + snap[base + 0] + "(" + snap[base + 3] + "/" + snap[base + 4] + ")";
+			if ( snap[base + 2] != 0 )
+				s = s + "o" + snap[base + 2];
+		}
+		i = i + 1;
+	}
+	s = s + "] perks=[" + kbcoop_loadout_join( perks, "," ) + "] off=" + snap[snap.size - 5]
+		+ " pc=" + snap[snap.size - 4] + " sc=" + snap[snap.size - 3]
+		+ " cur=" + snap[snap.size - 2];
+	if ( IsDefined( self.score ) )
+		s = s + " pts=" + self.score;
+	return s;
+}
+
+kbcoop_loadout_sig( snap, perks )
+{
+	rows = ( snap.size - 5 ) / 12;
+	s = "";
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		inv = snap[base + 6];
+		if ( inv != 4 )
+		{
+			s = s + snap[base + 0] + "/" + snap[base + 1] + "/" + snap[base + 2] + "/" + inv;
+			// equipment item counts matter; primary clip/stock intentionally do not log every shot
+			if ( inv == 1 )
+				s = s + "/" + snap[base + 3];
+			s = s + ",";
+		}
+		i = i + 1;
+	}
+	s = s + "p=" + kbcoop_loadout_join( perks, "," );
+	s = s + "|off=" + snap[snap.size - 5] + "|pc=" + snap[snap.size - 4] + "|sc=" + snap[snap.size - 3];
+	return s;
+}
+
+kbcoop_loadout_capture( key )
+{
+	snap = self kbcoop_loadout_snapshot();
+	perks = self GetPerks();
+	level.kbcoop_loadout_weapons[ key ] = snap;
+	level.kbcoop_loadout_perks[ key ] = perks;
+	level.kbcoop_loadout_has[ key ] = true;
+	sig = kbcoop_loadout_sig( snap, perks );
+	old = "";
+	if ( IsDefined( level.kbcoop_loadout_sig[ key ] ) )
+		old = level.kbcoop_loadout_sig[ key ];
+	if ( old != sig )
+	{
+		level.kbcoop_loadout_sig[ key ] = sig;
+		kbcoop_loadout_log( "capture player=" + self.playername + " key=" + key + " "
+			+ kbcoop_loadout_summary( snap, perks ) );
+	}
+}
+
+kbcoop_loadout_clear( key, reason )
+{
+	if ( !IsDefined( level.kbcoop_loadout_has[ key ] ) || !is_true( level.kbcoop_loadout_has[ key ] ) )
+		return;
+	level.kbcoop_loadout_has[ key ] = false;
+	level.kbcoop_loadout_weapons[ key ] = [];
+	level.kbcoop_loadout_perks[ key ] = [];
+	level.kbcoop_loadout_sig[ key ] = "";
+	kbcoop_loadout_log( "clear player=" + self.playername + " key=" + key + " reason=" + reason );
+}
+
+kbcoop_loadout_death_watch( key )
+{
+	self endon( "disconnect" );
+	for ( ;; )
+	{
+		self waittill_any( "player_downed", "death" );
+		kbcoop_loadout_clear( key, "death_notify" );
+	}
+}
+
+kbcoop_loadout_connect()
+{
+	self endon( "disconnect" );
+	// Wait for the first real playing spawn on this connection. A late-join spectator spawn (bo1_late_join_mode 0)
+	// must not consume the pending restore; intermission/game-over reconnect clients stay held and never spawn here.
+	for ( ;; )
+	{
+		self waittill( "spawned_player" );
+		// _zombiemode_load::onPlayerSpawned gives the starting m1911/knife after spawned_player; wait for it plus
+		// _zombiemode::onPlayerSpawned's offhand init and round-start assignment before touching the loadout.
+		wait 0.3;
+		ss = "";
+		if ( IsDefined( self.sessionstate ) )
+			ss = self.sessionstate;
+		alive = IsAlive( self );
+		h = 0;
+		if ( IsDefined( self.health ) )
+			h = self.health;
+		if ( ss == "playing" && alive == 1 && h > 0 && !IsDefined( self.revivetrigger ) )
+			break;
+	}
+	key = kbcoop_player_key();
+	self.kbcoop_loadout_key = key;
+	self thread kbcoop_loadout_death_watch( key );
+	if ( !kbcoop_reconnect_restore_on() )
+	{
+		kbcoop_loadout_log( "disabled player=" + self.playername + " key=" + key + " dvar=0" );
+	}
+	else if ( IsDefined( level.kbcoop_loadout_has[ key ] ) && is_true( level.kbcoop_loadout_has[ key ] ) )
+	{
+		kbcoop_loadout_restore( key );
+	}
+	valid_prev = true;
+	for ( ;; )
+	{
+		ss = "";
+		if ( IsDefined( self.sessionstate ) )
+			ss = self.sessionstate;
+		alive = IsAlive( self );
+		h = 0;
+		if ( IsDefined( self.health ) )
+			h = self.health;
+		downed = IsDefined( self.revivetrigger );
+		valid = ( ss == "playing" && alive == 1 && h > 0 && !downed );
+		if ( valid )
+		{
+			if ( kbcoop_reconnect_restore_on() )
+			{
+				kbcoop_loadout_capture( key );
+				// Keep the existing session points record fresh at the same short interval as ammo/equipment.
+				if ( is_true( level.kbcoop_points_enabled ) && IsDefined( self.kbcoop_points_ready )
+					&& is_true( self.kbcoop_points_ready ) && IsDefined( self.score ) )
+				{
+					level.kbcoop_saved_points[ key ] = self.score;
+					level.kbcoop_has_record[ key ] = true;
+				}
+			}
+			valid_prev = true;
+		}
+		else if ( valid_prev )
+		{
+			kbcoop_loadout_clear( key, "state_" + ss );
+			valid_prev = false;
+		}
+		wait 0.25;
+	}
+}
+
+kbcoop_loadout_restore( key )
+{
+	snap = level.kbcoop_loadout_weapons[ key ];
+	saved_perks = level.kbcoop_loadout_perks[ key ];
+	rows = ( snap.size - 5 ) / 12;
+
+	// 1. Perks first: Mule Kick must be active before the third primary is restored, and the stock give_perk path
+	// updates the SP perk storage, HUD, Juggernog maxhealth (level.zombie_vars), Deadshot flag and Quick Revive lives.
+	fresh_perks = self GetPerks();
+	i = 0;
+	while ( i < fresh_perks.size )
+	{
+		found = false;
+		j = 0;
+		while ( j < saved_perks.size )
+		{
+			if ( saved_perks[j] == fresh_perks[i] )
+				found = true;
+			j = j + 1;
+		}
+		if ( !found )
+			self UnsetPerk( fresh_perks[i] );
+		i = i + 1;
+	}
+	self.num_perks = 0;
+	i = 0;
+	while ( i < saved_perks.size )
+	{
+		if ( !self HasPerk( saved_perks[i] ) )
+		{
+			// Solo Quick Revive: the stock give_perk increments level.solo_lives_given and sets self.lives = 1.
+			// The disconnected purchase already counted in level (session state), so restore the counter first:
+			// the stock call then brings it back to the pre-disconnect value instead of granting an extra life.
+			if ( saved_perks[i] == "specialty_quickrevive" && getplayers().size == 1
+				&& IsDefined( level.solo_lives_given ) && level.solo_lives_given > 0 )
+			{
+				level.solo_lives_given = level.solo_lives_given - 1;
+			}
+			self maps\_zombiemode_perks::give_perk( saved_perks[i] );
+		}
+		i = i + 1;
+	}
+
+	// 2. Reconcile held guns against the fresh spawn. Remove extra fresh primaries first so the 2/3-primary limit in
+	// _zombiemode::player_too_many_weapons_monitor is never exceeded while the saved list is added.
+	fresh = self kbcoop_loadout_snapshot();
+	frows = ( fresh.size - 5 ) / 12;
+	i = 0;
+	while ( i < frows )
+	{
+		base = i * 12;
+		fname = fresh[base + 0];
+		finv = fresh[base + 6];
+		if ( finv == 0 && kbcoop_snap_find_inv( snap, fname, 0 ) < 0 )
+			self TakeWeapon( fname );
+		i = i + 1;
+	}
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		name = snap[base + 0];
+		inv = snap[base + 6];
+		if ( inv == 0 || inv == 3 )
+		{
+			if ( !self HasWeapon( name ) )
+				self GiveWeapon( name, snap[base + 1], snap[base + 2] );
+		}
+		i = i + 1;
+	}
+
+	// 3. Equipment/offhand: drop fresh offhand items not in the saved set, give saved ones and set the script-side
+	// lethal/tactical/placeable/equipment identity plus exact clip/stock counts.
+	i = 0;
+	while ( i < frows )
+	{
+		base = i * 12;
+		fname = fresh[base + 0];
+		finv = fresh[base + 6];
+		if ( finv == 1 && kbcoop_snap_find_inv( snap, fname, 1 ) < 0 )
+			self TakeWeapon( fname );
+		i = i + 1;
+	}
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		name = snap[base + 0];
+		inv = snap[base + 6];
+		if ( inv == 1 )
+		{
+			if ( name == "zombie_cymbal_monkey" )
+			{
+				if ( !self HasWeapon( name ) )
+					self maps\_zombiemode_weap_cymbal_monkey::player_give_cymbal_monkey();
+				else
+					self maps\_zombiemode_utility::set_player_tactical_grenade( name );
+			}
+			else
+			{
+				if ( !self HasWeapon( name ) )
+					self GiveWeapon( name, snap[base + 1], snap[base + 2] );
+				offs = snap[base + 8];
+				if ( offs == 1 )
+					self maps\_zombiemode_utility::set_player_lethal_grenade( name );
+				else if ( offs == 2 )
+					self maps\_zombiemode_utility::set_player_tactical_grenade( name );
+				else if ( offs == 3 )
+				{
+					if ( maps\_zombiemode_utility::is_placeable_mine( name ) )
+						self maps\_zombiemode_utility::set_player_placeable_mine( name );
+					else if ( maps\_zombiemode_utility::is_equipment( name ) )
+						self maps\_zombiemode_utility::set_player_equipment( name );
+				}
+			}
+			if ( self HasWeapon( name ) )
+			{
+				self SetWeaponAmmoClip( name, snap[base + 3] );
+				self SetWeaponAmmoStock( name, snap[base + 4] );
+			}
+		}
+		i = i + 1;
+	}
+
+	// 4. Exact ammo (clip + reserve/alt-mode) on every restored primary/alt-mode row.
+	i = 0;
+	while ( i < rows )
+	{
+		base = i * 12;
+		name = snap[base + 0];
+		inv = snap[base + 6];
+		if ( inv == 0 || inv == 3 )
+		{
+			if ( self HasWeapon( name ) )
+			{
+				self SetWeaponAmmoClip( name, snap[base + 3] );
+				self SetWeaponAmmoStock( name, snap[base + 4] );
+			}
+		}
+		i = i + 1;
+	}
+
+	// 5. Selected gun and selected offhand/class (offhand selection is a client usercmd round-trip).
+	// Selecting an altmode directly is rejected by the client unless the base primary was just selected first
+	// (cg_weapons.cpp CG_UpdateLastWeaponForAlt), so switch through altOwner from the snapshot row.
+	saved_cur = snap[snap.size - 2];
+	if ( saved_cur != "none" && self HasWeapon( saved_cur ) )
+	{
+		cur_inv = -1;
+		cur_owner = "none";
+		i = 0;
+		while ( i < rows )
+		{
+			base = i * 12;
+			if ( snap[base + 0] == saved_cur )
+			{
+				cur_inv = snap[base + 6];
+				cur_owner = snap[base + 11];
+			}
+			i = i + 1;
+		}
+		if ( cur_inv == 3 && cur_owner != "none" && self HasWeapon( cur_owner ) )
+		{
+			self SwitchToWeapon( cur_owner );
+			wait 0.3;
+		}
+		self SwitchToWeapon( saved_cur );
+		wait 0.25;
+	}
+	saved_off = snap[snap.size - 5];
+	if ( saved_off != "none" && self HasWeapon( saved_off ) )
+		self SwitchToOffhand( saved_off );
+	pc = snap[snap.size - 4];
+	sc = snap[snap.size - 3];
+	if ( pc == 0 )
+	{
+		w = kbcoop_snap_find_offc( snap, 1 );
+		if ( w != "" && self HasWeapon( w ) )
+			self SetOffHandPrimaryClass( w );
+	}
+	else if ( pc == 1 )
+	{
+		w = kbcoop_snap_find_offc( snap, 4 );
+		if ( w != "" && self HasWeapon( w ) )
+			self SetOffHandPrimaryClass( w );
+	}
+	if ( sc == 1 )
+	{
+		w = kbcoop_snap_find_offc( snap, 3 );
+		if ( w != "" && self HasWeapon( w ) )
+			self SetOffHandSecondaryClass( w );
+	}
+	else
+	{
+		w = kbcoop_snap_find_offc( snap, 2 );
+		if ( w != "" && self HasWeapon( w ) )
+			self SetOffHandSecondaryClass( w );
+	}
+	wait 0.3;
+	kbcoop_loadout_log( "restore player=" + self.playername + " key=" + key + " "
+		+ kbcoop_loadout_summary( snap, saved_perks ) );
 }

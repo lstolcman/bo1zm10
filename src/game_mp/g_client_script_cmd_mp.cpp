@@ -228,6 +228,7 @@ const BuiltinMethodDef methods[] =
   { "setactionslot", &PlayerCmd_SetActionSlot, 0 },
   { "getweaponslist", &PlayerCmd_GetWeaponsList, 0 },
   { "getweaponslistprimaries", &PlayerCmd_GetWeaponsListPrimaries, 0 },
+  { "kbcoop_loadout_snapshot", &PlayerCmd_KbcoopLoadoutSnapshot, 0 },
   { "setperk", &PlayerCmd_SetPerk, 0 },
   { "hasperk", &PlayerCmd_HasPerk, 0 },
   { "getperks", &PlayerCmd_GetPerks, 0 },
@@ -7451,6 +7452,115 @@ void __cdecl PlayerCmd_GetWeaponsListPrimaries(scr_entref_t entref)
             }
         }
     }
+}
+
+void __cdecl PlayerCmd_KbcoopLoadoutSnapshot(scr_entref_t entref)
+{
+    // Task 89: read-only snapshot of the player's held loadout for kbcoop reconnect restore. Returns a flat array:
+    // 12 fields per non-empty heldWeapons slot (primary/secondary/melee/offhand/altmode rows) in slot order:
+    //   name, model, options.i, clip, stock, isCurrent, inventoryType, offhandClass, offhandSlot, weapClass, clipOnly,
+    //   altOwner (base primary weapon that owns this altmode row, or "none")
+    //   (stock is the same clip-only / reserve rule as getweaponammostock; the full ammo pool is not duplicated);
+    // then a 5-field trailer:
+    //   current offhand name (offHandIndex), offhandPrimary, offhandSecondary, current weapon name, user-cmd weapon name.
+    // Every name is BG_WeaponName; an empty slot/offhand/current is "none". The mod filters real guns vs equipment.
+    gentity_s *pSelf;
+    if ( entref.classnum )
+    {
+        Scr_ObjectError("not an entity", SCRIPTINSTANCE_SERVER);
+        pSelf = 0;
+    }
+    else
+    {
+        if ( entref.entnum >= g_scrEntNumLimit
+            && !Assert_MyHandler(
+                        "C:\\projects_pc\\cod\\codsrc\\src\\game_mp\\g_client_script_cmd_mp.cpp",
+                        4090,
+                        0,
+                        "%s",
+                        "entref.entnum < MAX_GENTITIES") )
+        {
+            __debugbreak();
+        }
+        pSelf = &g_entities[entref.entnum];
+        if ( !pSelf->client )
+        {
+            const char *v1 = va("entity %i is not a player", entref.entnum);
+            Scr_ObjectError(v1, SCRIPTINSTANCE_SERVER);
+        }
+    }
+    playerState_s *ps = &pSelf->client->ps;
+    Scr_MakeArray(SCRIPTINSTANCE_SERVER);
+    for ( int slot = 0; slot < 15; ++slot )
+    {
+        unsigned int weaponIndex = ps->heldWeapons[slot].weapon;
+        if ( !weaponIndex )
+            continue;
+        const WeaponDef *weapDef = BG_GetWeaponDef(weaponIndex);
+        int clip = BG_GetAmmoInClip(ps, weaponIndex);
+        int clipOnly = BG_WeaponIsClipOnly(weaponIndex) ? 1 : 0;
+        int stock = clipOnly ? clip : BG_GetAmmoNotInClip(ps, weaponIndex);
+        Scr_AddString((char *)BG_WeaponName(weaponIndex), SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(ps->heldWeapons[slot].model, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(ps->heldWeapons[slot].options.i, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(clip, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(stock, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(ps->weapon == weaponIndex ? 1 : 0, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(weapDef->inventoryType, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(weapDef->offhandClass, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(weapDef->offhandSlot, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(weapDef->weapClass, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        Scr_AddInt(clipOnly, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+        const char *altOwner = "none";
+        if ( weapDef->inventoryType == WEAPINVENTORY_ALTMODE )
+        {
+            for ( int baseSlot = 0; baseSlot < 15; ++baseSlot )
+            {
+                unsigned int baseIndex = ps->heldWeapons[baseSlot].weapon;
+                if ( !baseIndex )
+                    continue;
+                unsigned int altIndex = BG_GetWeaponVariantDef(baseIndex)->altWeaponIndex;
+                for ( int chain = 0; altIndex && chain < 8; ++chain )
+                {
+                    if ( altIndex == weaponIndex )
+                    {
+                        altOwner = BG_WeaponName(baseIndex);
+                        break;
+                    }
+                    altIndex = BG_GetWeaponVariantDef(altIndex)->altWeaponIndex;
+                }
+                if ( I_stricmp(altOwner, "none") )
+                    break;
+            }
+        }
+        Scr_AddString((char *)altOwner, SCRIPTINSTANCE_SERVER);
+        Scr_AddArray(SCRIPTINSTANCE_SERVER);
+    }
+    Scr_AddString(ps->offHandIndex ? (char *)BG_WeaponName(ps->offHandIndex) : (char *)"none",
+        SCRIPTINSTANCE_SERVER);
+    Scr_AddArray(SCRIPTINSTANCE_SERVER);
+    Scr_AddInt(ps->offhandPrimary, SCRIPTINSTANCE_SERVER);
+    Scr_AddArray(SCRIPTINSTANCE_SERVER);
+    Scr_AddInt(ps->offhandSecondary, SCRIPTINSTANCE_SERVER);
+    Scr_AddArray(SCRIPTINSTANCE_SERVER);
+    Scr_AddString(ps->weapon ? (char *)BG_WeaponName(ps->weapon) : (char *)"none",
+        SCRIPTINSTANCE_SERVER);
+    Scr_AddArray(SCRIPTINSTANCE_SERVER);
+    Scr_AddString(pSelf->client->sess.cmd.weapon
+        ? (char *)BG_WeaponName(pSelf->client->sess.cmd.weapon) : (char *)"none",
+        SCRIPTINSTANCE_SERVER);
+    Scr_AddArray(SCRIPTINSTANCE_SERVER);
 }
 
 void __cdecl PlayerCmd_SetPerk(scr_entref_t entref)

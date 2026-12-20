@@ -118,7 +118,9 @@ Default launch line:
   | `bo1_persist_new_points` | 3200 when set | first-ever points for a late joiner with no record; 0 = use the captured initial |
   | `bo1_persist_points` | unset/0 | Task 18 interface: 1 = restore from the disk store by identity. The disk store is Task 18; until it lands the record lives in `level` for the current game only |
   | `kbcoop_join_points_disable` | 0 | 1 disables the whole grant/restore path |
+  | `bo1_reconnect_restore_profile` | 1 | Task 89: 1 restores the player's saved guns/ammo/Pack-a-Punch/perks/equipment on the reconnecting player's first real playing spawn (session-only in `level`, keyed like the points record; normal death/spectator clears the loadout, points keep the existing rules); 0 disables loadout capture/restore and uses the fresh-player initial points grant instead of the saved session record (`kbcoop_join_points_persist`/`kbcoop_join_points_disable` still apply) |
 
+- **Reconnect loadout (Task 89):** while a player is playing and alive, `kbcoop` captures the held guns (including Pack-a-Punch names/options, clip/stock ammo and alternate-mode ammo), perks, lethal/tactical equipment counts and selected weapon/offhand classes every ~0.25 s under the player key. The next connection's first real playing spawn restores that profile after the stock spawn assignment; a late-join spectator spawn does not consume it. `kbcoop_loadout` logs `arm`, `capture`, `clear` (death/spectator/intermission), `restore` and `disabled`.
 - **Log:** `kbcoop_join_mode t= n= mode= path=normal|spectator|immediate` on
   every connect, `kbcoop_join` for the immediate path
   (`immediate ... point= gap= tracker_guard=`, then

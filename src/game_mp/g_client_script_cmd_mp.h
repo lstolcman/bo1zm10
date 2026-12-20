@@ -165,6 +165,7 @@ void __cdecl PlayerCmd_EndLocationSelection(scr_entref_t entref);
 void __cdecl PlayerCmd_SetActionSlot(scr_entref_t entref);
 void __cdecl PlayerCmd_GetWeaponsList(scr_entref_t entref);
 void __cdecl PlayerCmd_GetWeaponsListPrimaries(scr_entref_t entref);
+void __cdecl PlayerCmd_KbcoopLoadoutSnapshot(scr_entref_t entref);
 void __cdecl PlayerCmd_SetPerk(scr_entref_t entref);
 void __cdecl BG_SetPerk(unsigned int *perks, unsigned int perkIndex);
 void __cdecl PlayerCmd_HasPerk(scr_entref_t entref);

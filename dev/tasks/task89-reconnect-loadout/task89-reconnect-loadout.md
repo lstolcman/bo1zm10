@@ -1,6 +1,6 @@
 # Task 89 - restore guns, ammo, perks, points and equipment when a disconnected or kicked player reconnects
 
-Status: IN PROGRESS
+Status: DONE 2026-12-20 (branch `task89-reconnect-loadout`)
 
 Branch: create from `main` when starting (for example
 `task89-reconnect-loadout`)
@@ -355,4 +355,27 @@ Test plan:
 
 ## Result / detailed summary
 
-TO BE FILLED after implementation.
+DONE 2026-12-20 on branch `task89-reconnect-loadout` (start commit `e7d2e1d`), commit subject `task89: restore reconnect loadout profile`. Full write-up: `docs/task89-reconnect-loadout.md`.
+
+What happened: on branch HEAD, a disconnected/kicked player reconnecting with the same name got a fresh spawn (starter M1911/knife, no perks/equipment, new health) with only the existing Task 8 session points restored. Baseline `%TEMP%\opencode\task89\baseline3\` 16 PASS / 0 FAIL confirmed it.
+
+Fix: new read-only engine GSC builtin `kbcoop_loadout_snapshot` in `src/game_mp/g_client_script_cmd_mp.cpp` (+ header declaration and function-table registration) returns flat 12-field held-slot rows (name, model, options, clip, stock, current, inventory type, offhand class/slot, weapon class, clip-only, alt-mode base owner) plus selected/current offhand/class/weapon trailer. `mods/kbcoop/maps/kbcoop/_kbcoop.gsc` adds session-only, `kbcoop_player_key()`-keyed capture every 0.25 s while playing/alive/not downed, clears on `player_downed`/`death` notify and state fallback (not points), and restores on the connect's first real playing spawn after stock gear assignment. Restore order: stock `give_perk` for saved perks first (Mule Kick before third primary; Juggernog health/HUD/Quick Revive script state), remove extra fresh primaries, give saved primaries/alt-mode rows, reconcile equipment/offhand items and script-side lethal/tactical/mine/equipment vars, set exact clip/stock on all saved rows, switch back to saved current weapon (switching through `altOwner` first for an alt mode because the client rejects direct alt selection), restore offhand/current offhand and offhand classes. `bo1_reconnect_restore_profile` (default 1) gates capture/restore; `0` logs `disabled`, skips loadout capture/restore, and makes `kbcoop_apply_join_points` use the fresh-player initial grant; `kbcoop_join_points_persist`/`kbcoop_join_points_disable` still apply. Spectator spawns and intermission/game-over reconnects do not consume the restore. `mods/README.md` documents the dvar/log.
+
+Build: `build-dist\Release\BO1Zombies.exe` rebuilt per COMPILING.md (`%TEMP%\opencode\task89\build2.log`, exit 0, no warnings), 11,856,384 bytes, SHA-256 `24F118E57FF0B1D220E01FAF64364BB0603C2625368450A357B0C4AB629EDA5E`, banner `BO1 e7d2e1d-dirty 2026-12-20T05:07:21Z Release Win32`.
+
+Validation (Windows native headed clients + dedicated `BO1Zombies.exe +set dedicated 1`, all slash-prefixed console commands, evidence under `%TEMP%\opencode\task89\`; all 14 runs had 0 server/client Com_ERROR, 0 script runtime/compile errors, 0 asserts):
+- `baseline3` 16/16 PASS: HEAD baseline starts fresh after `/disconnect`+`/connect`, points 4321 restored only from existing record, no loadout restore log.
+- `reconnect1-m1c` 21/21 PASS: mode 1 `/disconnect`: full `setup_a` profile restored exactly (PaP M1911 2/9, Ray Gun 7/13 options 5, Thompson 11/77, Monkey 1/1, frag 1/1, 4 perks, score 4321, 3 primaries, selected Ray Gun/Monkey, offhand vars/classes), intact after 4 s; `after-reconnect.png`.
+- `reconnect1-kick-m1c` 20/20 PASS: server `/rcon kick Player1` then fresh same-name client, same full restore.
+- `reconnect1-drop-m1b` 20/20 PASS: abrupt old client process kill + server `EXE_TIMEDOUT` drop, then same-name client, same full restore.
+- `reconnect0-m0d` 27/27 PASS: `bo1_late_join_mode 0`: spectator has starter loadout/no perks, no restore before round end, restore appears after `endround` respawn, all saved state/perks/score restored (stock round-start award raised frag 1/1 to 2/2); `after-mode0-respawn.png`.
+- `alttest4` 19/19 PASS: `zombie_theater` PaP M16 + alt-mode `gl_m16_upgraded_zm` (engine-clamped clip 1, stock 5), selected alt mode restored after base-primary step, `current=gl_m16_upgraded_zm`, alt owner/ammo exact; `after-alt-reconnect.png`.
+- `neg-dvar0` 16/16 PASS: `bo1_reconnect_restore_profile 0`: no loadout capture/restore, starter loadout, no perks, initial 500 points (`source=initial`), stable after 4 s.
+- `neg-persist0` 15/15 PASS: `kbcoop_join_points_persist 0`: loadout restored, points initial 500, no `source=restore`.
+- `neg-pointsdisable` 14/14 PASS: `kbcoop_join_points_disable 1`: no points apply, loadout restored with score 0.
+- `neg-differentname` 22/22 PASS: new joiner Player3 gets fresh starter/500/no restore; Player1 later reconnects and restores own full state; Player3 unaffected.
+- `neg-death2` 18/18 PASS: down/bleedout clears loadout (`death_notify`), round respawn is fresh starter/no perks/no saved gear, no restore log; stock 5% downed penalty took 3456->3276 and points stayed (not reset); `after-normal-death-respawn.png`.
+- `neg-diedisconnect` 19/19 PASS: death/spectator then `/disconnect`/reconnect starts fresh, no loadout restore, points 3276 restored from existing session record.
+- `neg-gameover2` 15/15 PASS: forced game over + disconnect/reconnect stays `ss=intermission` (no playing spawn), loadout cleared on `state_intermission`, no loadout restore/capture after reconnect.
+- `neg-twoplayer2` 30/30 PASS: two named players with distinct profiles restore only their own guns/perks/points, each restore once, no duplicates or cross-restore, intact after 4 s.
+Quick Revive co-op restore is covered in the mode 1/0 and two-player runs; Quick Revive solo logic is guarded (counter preserved before stock `give_perk`) but a dedicated solo `/disconnect` latches Task 82/85 game over before reconnect, so that branch was not reachable in normal solo flow. `bo1_empty_reset` / map changes clear the session as specified. No `bugs/`, `todos/` or multiplayer changes; temporary probe mod stays untracked under `build-dist\Release\mods\task89probe\`.
