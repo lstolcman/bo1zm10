@@ -21,11 +21,12 @@ use the same names. The command line and HTA launchers pass `fs_basepath` and
 
 ## Base path - `fs_basepath`
 
-Default on the deployed LXC: `/opt/bo1zm-wine-serverN/base`, where `N` is the
-instance number (`2` = `all maps`, `3` = `all maps 2`).
+Default on the deployed LXC: `/opt/bo1zm-wine-server-<name>/base`, where
+`<name>` is `allmaps` for the `all maps` server (UDP 29001) or `debug` for the
+`debug test` server (UDP 29002).
 
 ```
-/opt/bo1zm-wine-server2/
+/opt/bo1zm-wine-server-allmaps/
   base/                         <- fs_basepath
     BO1Zombies.exe
     Steam.dll
@@ -49,6 +50,7 @@ instance number (`2` = `all maps`, `3` = `all maps 2`).
   home/                         <- fs_homepath
     players/config.cfg
     main/console_mp.log
+    main/bo1_emergency.log
     main/games_mp.log
   prefix/                       <- Wine WINEPREFIX
 ```
@@ -74,7 +76,7 @@ hook directory and must be copied into each server's `mods/` too.
 
 ## Home path - `fs_homepath`
 
-Default on the deployed LXC: `/opt/bo1zm-wine-serverN/home`.
+Default on the deployed LXC: `/opt/bo1zm-wine-server-<name>/home`.
 
 Contains everything the server writes at run time:
 
@@ -84,10 +86,14 @@ home/
     config.cfg
   main/
     console_mp.log
+    bo1_emergency.log
     games_mp.log
 ```
 
-`fs_homepath` is where configuration, logs and saves go. The engine adds
+`fs_homepath` is where configuration, logs and saves go. Early startup and
+emergency logs (`console_mp.log`, `bo1_emergency.log`) also follow the
+command-line `fs_homepath` (`src/win32/win_main.cpp` `Sys_EmergencyPath`), so
+`fs_basepath/main` contains only the two playlist files. The engine adds
 `fs_homepath/players` and `fs_homepath/main` to the search path, with the home copies taking
 precedence over the base copies (`src/universal/com_files.cpp:2494-2510`).
 It does not add `fs_homepath/mods`.
@@ -142,15 +148,15 @@ mount if the data was copied from Windows with `English`/`Common`.
 A server starts with:
 
 ```sh
-WorkingDirectory=/opt/bo1zm-wine-server2/base
-WINEPREFIX=/opt/bo1zm-wine-server2/prefix
-/usr/bin/wine /opt/bo1zm-wine-server2/base/BO1Zombies.exe \
+WorkingDirectory=/opt/bo1zm-wine-server-allmaps/base
+WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
+/usr/bin/wine /opt/bo1zm-wine-server-allmaps/base/BO1Zombies.exe \
   +set bo1_zombies 1 \
   +set dedicated 1 \
   +set sv_hostname "all maps" \
   +set logfile 2 \
-  +set fs_basepath 'Z:\opt\bo1zm-wine-server2\base' \
-  +set fs_homepath 'Z:\opt\bo1zm-wine-server2\home' \
+  +set fs_basepath 'Z:\opt\bo1zm-wine-server-allmaps\base' \
+  +set fs_homepath 'Z:\opt\bo1zm-wine-server-allmaps\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
   +set fs_mods kbcoop,task8shots \
   +set net_ip 0.0.0.0 \
@@ -168,9 +174,13 @@ WINEPREFIX=/opt/bo1zm-wine-server2/prefix
   +devmap zombie_cod5_prototype
 ```
 
-Each additional instance uses its own `/opt/bo1zm-wine-serverN` directory,
-own `base/`, `home/`, `prefix/`, mods and `net_port`; only `fs_cdpath` points
-at the same shared read-only mount.
+Each additional instance uses its own `/opt/bo1zm-wine-server-<name>`
+directory, own `base/`, `home/`, `prefix/`, mods and `net_port`; only
+`fs_cdpath` points at the same shared read-only mount. The deployed rotation
+is `zombie_cod5_prototype`, `zombie_cod5_asylum`, `zombie_cod5_sumpf`,
+`zombie_cod5_factory`, `zombie_theater`, `zombie_pentagon`,
+`zombie_cosmodrome`, `zombie_temple`, `zombie_moon` (COD5 maps first; Call of
+the Dead `zombie_coast` and Dead Ops Arcade `zombietron` excluded).
 
 ## Playlist files
 

@@ -31,9 +31,8 @@ the evidence without guessing.
 - Windows server: `fs_h\main\console_mp.log` for the server home folder used by
   the launcher or by `+set fs_h`.
 - Wine server: the service stdout log, normally
-  `/var/log/bo1zm-wine-server/server.log`,
-  `/var/log/bo1zm-wine-server2/server.log` or
-  `/var/log/bo1zm-wine-server3/server.log` depending on the instance.
+  `/var/log/bo1zm-wine-server-allmaps/server.log` or
+  `/var/log/bo1zm-wine-server-debug/server.log` depending on the instance.
 - Linux dedicated: the redirected service log or the server console log.
 - Remote clients can join the public Wine servers; use the server log on the
   Wine host and the client log on the player machine. Do not restart the live

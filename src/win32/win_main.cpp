@@ -83,6 +83,8 @@ SysInfo sys_info;
 // screen (r_screenshot.cpp).
 static bool s_headless;
 static bool s_headlessClient;
+// x6c38: <fs_homepath>\main from the raw command line for early emergency logs; empty means fall back to the exe dir.
+static char s_emergencyMain[MAX_PATH];
 // zombies: the full exe can run as a dedicated server with '+set dedicated 1'. The 'dedicated' dvar does not exist
 // until Com_InitDvars (Sys_FindInfo runs before it), and a launch can be dedicated without bo1_headless, so the raw
 // command line is the only reliable early source. Set at the top of WinMain; Sys_IsDedicatedRuntime() combines it
@@ -125,6 +127,46 @@ static int Sys_CmdlineIntValue(const char *cmdline, const char *name)
     return value;
 }
 
+// value of '<name> <string>' in a raw command line ('+set name path' or '+set name "path"'); the last whole-word match
+// wins. Used for fs_homepath before the filesystem/dvars exist so early emergency logs land in home\main.
+static bool Sys_CmdlineStringValue(const char *cmdline, const char *name, char *out, size_t outSize)
+{
+    bool found = false;
+    size_t len = strlen(name);
+    if (outSize == 0)
+        return false;
+    for (const char *p = strstr(cmdline, name); p; p = strstr(p + len, name))
+    {
+        bool startsWord = p == cmdline || p[-1] == ' ' || p[-1] == '+' || p[-1] == '"';
+        const char *v = p + len;
+        if (!startsWord || (*v != ' ' && *v != '"'))
+            continue;
+        while (*v == ' ')
+            ++v;
+        const char *end;
+        if (*v == '"')
+        {
+            ++v;
+            end = strchr(v, '"');
+            if (!end)
+                end = v + strlen(v);
+        }
+        else
+        {
+            end = v;
+            while (*end && *end != ' ')
+                ++end;
+        }
+        size_t copy = (size_t)(end - v);
+        if (copy >= outSize)
+            copy = outSize - 1;
+        memcpy(out, v, copy);
+        out[copy] = 0;
+        found = true;
+    }
+    return found;
+}
+
 // Issue #11 follow-up: a map load blocks the main thread for ~13 s by design. Windows Vista+ then replaces the
 // window with a ghost copy titled "(Not responding)" and offers to close the process, although the load
 // finishes normally. Turn the host feature off once for this process; the window keeps showing the static
@@ -146,10 +188,16 @@ static bool Sys_DisableWindowsGhosting()
     return true;
 }
 
-// x6c38: <exe directory>\main\<name>. The emergency copy is found next to the exe in every run (a normal launch may
-// start in another working directory; headless runs start in the exe's directory, so nothing changes there).
+// x6c38: <fs_homepath>\main\<name> when the command line supplies fs_homepath (the launchers and units always do),
+// otherwise <exe directory>\main\<name>.
 static void Sys_EmergencyPath(const char *name, char *path, size_t size)
 {
+    if ( s_emergencyMain[0] )
+    {
+        _snprintf(path, size - 1, "%s\\%s", s_emergencyMain, name);
+        path[size - 1] = 0;
+        return;
+    }
     char exePath[MAX_PATH];
     DWORD len = GetModuleFileNameA(NULL, exePath, sizeof(exePath));
     char *slash = len && len < sizeof(exePath) ? strrchr(exePath, '\\') : NULL;
@@ -253,7 +301,9 @@ static void Sys_HeadlessThreadLog(const char *fmt, ...)
     _vsnprintf(msg, sizeof(msg) - 1, fmt, ap);
     va_end(ap);
     msg[sizeof(msg) - 1] = 0;
-    HANDLE f = CreateFileA("main\\bo1_threads.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    char threadsPath[MAX_PATH + 32];
+    Sys_EmergencyPath("bo1_threads.log", threadsPath, sizeof(threadsPath));
+    HANDLE f = CreateFileA(threadsPath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f != INVALID_HANDLE_VALUE)
     {
         DWORD written;
@@ -2661,6 +2711,24 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     char *v5; // eax
     //jpeg_decompress_struct *SCRIPT_DEBUGGER_SMOKE_TEST_SUCCESS_EXIT_CODE; // [esp+0h] [ebp-4h]
 
+    // x6c38: early emergency logs go to <fs_homepath>\main when the command line supplies fs_homepath; fall back to
+    // the exe directory otherwise. Set before any logging or crash filter can use Sys_EmergencyPath.
+    {
+        char homePath[MAX_PATH];
+        if ( Sys_CmdlineStringValue(lpCmdLine, "fs_homepath", homePath, sizeof(homePath)) && homePath[0] )
+        {
+            size_t n = strlen(homePath);
+            while ( n > 0 && (homePath[n - 1] == '\\' || homePath[n - 1] == '/') )
+                homePath[--n] = 0;
+            if ( n > 0 )
+            {
+                _snprintf(s_emergencyMain, sizeof(s_emergencyMain) - 1, "%s\\main", homePath);
+                s_emergencyMain[sizeof(s_emergencyMain) - 1] = 0;
+                CreateDirectoryA(homePath, NULL);
+                CreateDirectoryA(s_emergencyMain, NULL);
+            }
+        }
+    }
     // zombies: decide headless first, before anything can open a window
     s_headless = Sys_CmdlineIntValue(lpCmdLine, "bo1_headless") != 0;
     s_headlessClient = s_headless && Sys_CmdlineIntValue(lpCmdLine, "bo1_headless_client") != 0;
@@ -2715,7 +2783,9 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     s_threadDumpMs = s_headless ? (unsigned int)Sys_CmdlineIntValue(lpCmdLine, "bo1_threaddump") : 0;
     if ( s_threadDumpMs ) // zombies: headless hang evidence (Sys_HeadlessDumpThreads)
     {
-        DeleteFileA("main\\bo1_threads.log");
+        char threadsPath[MAX_PATH + 32];
+        Sys_EmergencyPath("bo1_threads.log", threadsPath, sizeof(threadsPath));
+        DeleteFileA(threadsPath);
         CloseHandle(CreateThread(NULL, 0, Sys_HeadlessThreadDumpThread, NULL, 0, NULL));
     }
     // L43: also in a real window (tools\realtest.ps1 reads its BO1_FRAMEPERF lines); off unless on the command line
@@ -2723,7 +2793,9 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     s_hitchWatchMs = s_headless && !s_threadDumpMs ? (unsigned int)Sys_CmdlineIntValue(lpCmdLine, "bo1_hitchwatch") : 0;
     if ( s_hitchWatchMs ) // k1: headless client hitch evidence (Sys_HitchWatchThread)
     {
-        DeleteFileA("main\\bo1_threads.log");
+        char threadsPath[MAX_PATH + 32];
+        Sys_EmergencyPath("bo1_threads.log", threadsPath, sizeof(threadsPath));
+        DeleteFileA(threadsPath);
         CloseHandle(CreateThread(NULL, 0, Sys_HitchWatchThread, NULL, 0, NULL));
     }
     Sys_InitializeCriticalSections();
