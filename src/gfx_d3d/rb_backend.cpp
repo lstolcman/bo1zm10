@@ -31,6 +31,7 @@
 #include <win32/win_common.h>
 #include <win32/win_main.h>
 #include <win32/win_wndproc.h> // borderless: g_wv for bo1_testfocusloss
+#include <win32/win_input.h> // Task 92: loading-pump cursor visibility guard
 #include <client/cl_compositing.h>
 #include "r_pixelcost_load_obj.h"
 #include "r_setstate_d3d.h"
@@ -5327,9 +5328,17 @@ void RB_SwapBuffers()
     {
         PROF_SCOPED("Win32 Msg Pump"); // ADD
 
-        desiredShow = g_showCursor - 1;
-        for (actualShow = ShowCursor(g_showCursor); actualShow != desiredShow; actualShow = ShowCursor(actualShow < desiredShow))
-            ;
+        // Task 92: never suppress/hide the cursor while the loading pump owns it; show it instead.
+        if ( Sys_IsLoadingPumpActive() || Sys_IsLoadingCursorReleased() )
+        {
+            IN_ShowSystemCursor(1);
+        }
+        else
+        {
+            desiredShow = g_showCursor - 1;
+            for (actualShow = ShowCursor(g_showCursor); actualShow != desiredShow; actualShow = ShowCursor(actualShow < desiredShow))
+                ;
+        }
         Sys_PumpWin32Messages(); // Task 92: shared pump (also called by the loading remote-update loop)
     }
 

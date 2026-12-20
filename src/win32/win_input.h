@@ -34,3 +34,10 @@ void __cdecl IN_Frame();
 void IN_GamepadsMove();
 void IN_MouseMove();
 void __cdecl IN_ClampMouseMove(tagPOINT *curPos);
+// Task 92: loading-pump cursor state - while the render-thread loading pump is active the normal
+// Windows cursor is shown and freely movable (no capture/clip, no recenter/hide). The hold spans
+// all remote-update segments of a load and is cleared from the main thread once the load ends.
+bool __cdecl Sys_IsLoadingCursorReleased();
+void __cdecl IN_LoadingPumpBegan();
+void __cdecl IN_LoadingPumpTick();
+void __cdecl IN_LoadingPumpFinished();

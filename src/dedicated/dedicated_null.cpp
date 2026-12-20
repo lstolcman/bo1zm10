@@ -344,6 +344,24 @@ void __cdecl IN_RecenterMouse()
 {
 }
 
+// Task 92: dedicated has no cursor or mouse ownership; the loading-pump hooks are no-ops.
+bool __cdecl Sys_IsLoadingCursorReleased()
+{
+    return false;
+}
+
+void __cdecl IN_LoadingPumpBegan()
+{
+}
+
+void __cdecl IN_LoadingPumpTick()
+{
+}
+
+void __cdecl IN_LoadingPumpFinished()
+{
+}
+
 void __cdecl Key_ClearStates(int localClientNum)
 {
     (void)localClientNum;

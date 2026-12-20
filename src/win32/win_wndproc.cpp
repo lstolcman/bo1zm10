@@ -273,6 +273,7 @@ static int s_bo1LoadingPumpSnapH;
 static bool s_bo1LoadingPumpSnapValid;
 static int s_bo1LoadingPumpSnapLastMs;
 static int s_bo1LoadingPumpLastEndMs;
+static bool s_bo1LoadingPumpLogActive;
 
 static void Sys_LoadingPumpFreeSnapshot()
 {
@@ -378,8 +379,15 @@ void __cdecl Sys_LoadingPumpBegin()
         // previous frame across short segment gaps; drop it only after a long normal-render gap.
         if ( !s_bo1LoadingPumpLastEndMs || now - s_bo1LoadingPumpLastEndMs > 750 )
             s_bo1LoadingPumpSnapValid = false;
-        Com_Printf(8, "bo1_loadingpump: active (render-thread Win32 message pump during static map load; no Present)\n");
+        if ( !s_bo1LoadingPumpLogActive )
+        {
+            s_bo1LoadingPumpLogActive = true;
+            Com_Printf(8, "bo1_loadingpump: active (render-thread Win32 message pump during static map load; no Present)\n");
+        }
     }
+    // Task 92: release capture/clip, stop recentering and show the normal Windows cursor; the hold
+    // spans all segments of the load and is rested by IN_LoadingPumpFinished on the main thread.
+    IN_LoadingPumpBegan();
 }
 
 void __cdecl Sys_LoadingPumpEnd()
@@ -388,7 +396,6 @@ void __cdecl Sys_LoadingPumpEnd()
     {
         const int now = Sys_Milliseconds();
         s_bo1LoadingPumpLastEndMs = now ? now : 1;
-        Com_Printf(8, "bo1_loadingpump: inactive (loading remote update ended)\n");
     }
 }
 
@@ -409,6 +416,7 @@ void __cdecl Sys_PumpWin32Messages()
 void __cdecl Sys_LoadingPumpTick()
 {
     const int now = Sys_Milliseconds();
+    IN_LoadingPumpTick();
     if ( !s_bo1LoadingPumpSnapValid || now - s_bo1LoadingPumpSnapLastMs >= 500 )
         Sys_LoadingPumpCaptureSnapshot();
     Sys_PumpWin32Messages();
@@ -426,6 +434,15 @@ void __cdecl Sys_LoadingPumpDeferredWork()
 
     if ( Sys_IsLoadingPumpActive() )
         return;
+    if ( s_bo1LoadingPumpLogActive )
+    {
+        s_bo1LoadingPumpLogActive = false;
+        Com_Printf(8, "bo1_loadingpump: inactive (load ended; main thread frame loop running)\n");
+    }
+    // Task 92: main thread is running normal frames again. Restore mouse capture only when the window
+    // is active and focused; if the load ended minimized/inactive keep it released/visible until the
+    // normal later activation path recaptures.
+    IN_LoadingPumpFinished();
     hwnd = s_bo1LoadingPumpDeferredSizeHwnd;
     sizeType = s_bo1LoadingPumpDeferredSizeType;
     exitSizeMove = s_bo1LoadingPumpDeferredExitSizeMove != 0;
