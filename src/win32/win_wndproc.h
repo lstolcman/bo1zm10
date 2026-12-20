@@ -23,6 +23,13 @@ void __cdecl Sys_SetBlockSystemHotkeys(int block);
 LRESULT __stdcall LowLevelKeyboardProc(int nCode, WPARAM wParam, unsigned int *lParam);
 bool __cdecl Sys_AllowVidRestart();
 void __cdecl Sys_UpdateHotkeyBlock();
+// Task 92: loading-pump state and the shared Win32 message pump (RB_SwapBuffers and the render thread's
+// loading remote-update loop both call Sys_PumpWin32Messages; MainWndProc checks the state).
+bool __cdecl Sys_IsLoadingPumpActive();
+void __cdecl Sys_LoadingPumpBegin();
+void __cdecl Sys_LoadingPumpEnd();
+void __cdecl Sys_LoadingPumpTick();
+void __cdecl Sys_PumpWin32Messages();
 int __stdcall MainWndProc(HWND__ *hWnd, UINT uMsg, signed int wParam, LPARAM lParam);
 void __cdecl VID_AppActivate(unsigned int activeState, int minimize);
 unsigned __int8 __cdecl MapKey(int key, unsigned int wParam);

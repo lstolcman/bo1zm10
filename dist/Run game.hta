@@ -60,7 +60,8 @@
   // target. It starts at the front end (Zombies > Solo), so there is no +connect and no
   // bo1_pureclient: a pure client skips the local listen server and the boot front end
   // (common.cpp:3490), which a solo run needs.
-  // First run (no saved settings) opens fullscreen at medium quality; from then on the saved values win,
+  // First run (no saved settings) opens borderless fullscreen at the mode's native monitor resolution and
+  // medium quality; from then on the saved values win,
   // so a quality picked once - in the launcher or in the game's own players\config.cfg with High - stays.
   var FSO = new ActiveXObject("Scripting.FileSystemObject");
   var HERE = FSO.GetParentFolderName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
@@ -238,9 +239,12 @@
     if (res === "native") res = nativeRes();
     var p = [];
     if (radioVal("win") === "fullscreen") {
-      p.push("r_fullscreen 1");
-      p.push("r_mode \"" + res + "\"");
-      p.push("r_displayRefresh \"60 Hz\"");
+      // Task 92: desktop borderless full-screen on the windowed D3D device at the monitor's native
+      // resolution; r_mode/r_displayRefresh are not used (the resolution list is windowed-only).
+      p.push("r_fullscreen 0");
+      p.push("r_borderless 1");
+      p.push("vid_xpos 0");
+      p.push("vid_ypos 0");
     } else {
       p.push("r_fullscreen 0");
       p.push("r_borderless 0");
@@ -560,11 +564,18 @@
 
   function update() {
     var res = radioVal("res");
+    var full = radioVal("win") === "fullscreen";
     el("nativeLabel").innerText = "(" + nativeRes() + ")";
+    var resInputs = document.getElementsByName("res");
+    for (var i = 0; i < resInputs.length; i++) resInputs[i].disabled = full;
+    var resNote = el("resNote");
+    if (resNote) resNote.innerText = full
+      ? "Fullscreen is desktop borderless at the monitor's native resolution (" + nativeRes() + "); the resolution choices apply to Windowed only."
+      : "Windowed renders at the selected resolution (r_customMode); Native uses the desktop size (" + nativeRes() + ").";
     var parts = [];
     parts.push(el("pname").value === "" ? "Player" : el("pname").value);
-    parts.push(radioVal("win") === "fullscreen" ? "fullscreen" : "windowed");
-    parts.push(res === "native" ? "native " + nativeRes() : res);
+    parts.push(full ? "borderless fullscreen" : "windowed");
+    parts.push(full ? "native " + nativeRes() : (res === "native" ? "native " + nativeRes() : res));
     parts.push("quality " + radioVal("quality"));
     el("summary").innerText = "Next run: " + parts.join("  |  ");
     el("preview").innerText = "Next command:\r\n" + buildCommand();
@@ -595,9 +606,8 @@
     }
 
     var res = radioVal("res");
-    say("Started the game as " + pname + " (" +
-        (radioVal("win") === "fullscreen" ? "fullscreen " + (res === "native" ? nativeRes() : res) : "windowed " + (res === "native" ? nativeRes() : res)) +
-        ", quality " + radioVal("quality") + ").\r\n\r\nThe game opens at its own front end: Zombies, Solo, then pick a map.\r\n\r\n" + cmd);
+    var winText = radioVal("win") === "fullscreen" ? "borderless fullscreen at native " + nativeRes() : "windowed " + (res === "native" ? nativeRes() : res);
+    say("Started the game as " + pname + " (" + winText + ", quality " + radioVal("quality") + ").\r\n\r\nThe game opens at its own front end: Zombies, Solo, then pick a map.\r\n\r\n" + cmd);
   }
 
   function init() {
@@ -661,7 +671,7 @@
       <fieldset>
         <legend>Window</legend>
         <label class="opt"><input type="radio" name="win" value="windowed" onclick="update()"> Windowed</label>
-        <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Not windowed (fullscreen)</label>
+        <label class="opt"><input type="radio" name="win" value="fullscreen" checked onclick="update()"> Fullscreen (borderless desktop)</label>
       </fieldset>
 
       <fieldset>
@@ -680,6 +690,7 @@
         <label class="opt"><input type="radio" name="res" value="1366x768" onclick="update()"> 1366 x 768</label>
         <label class="opt"><input type="radio" name="res" value="1920x1080" onclick="update()"> 1920 x 1080</label>
         <label class="opt"><input type="radio" name="res" value="native" checked onclick="update()"> Native (desktop) <span id="nativeLabel" class="noteInline"></span></label>
+        <div id="resNote" class="note"></div>
       </fieldset>
     </td>
   </tr></table>

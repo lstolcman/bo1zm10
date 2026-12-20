@@ -3825,6 +3825,7 @@ unsigned int Com_Frame_Try_Block_Function()
         TaskManager2_ProcessTasks(localControllerIndex);
 
     Cbuf_Execute(0, Com_LocalClient_GetControllerIndex(0));
+    Sys_LoadingPumpDeferredWork(); // Task 92: apply a resize / vid_restart deferred while loading pumped messages
     ProcessStringEdCmds();
     ProcessGDTCmds();
 

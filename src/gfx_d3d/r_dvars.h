@@ -105,6 +105,7 @@ extern const dvar_s *r_aaSamples;
 extern const dvar_s *bo1_testlostdevice;
 extern const dvar_s *bo1_testlostdevice_close;
 extern const dvar_s *bo1_testfocusloss;
+extern const dvar_s *bo1_exclusive_fullscreen; // Task 92: developer/test-only old exclusive r_fullscreen 1 path (unsupported)
 extern const dvar_s *r_borderless;
 extern const dvar_s *r_vsync;
 extern const dvar_s *r_clear;

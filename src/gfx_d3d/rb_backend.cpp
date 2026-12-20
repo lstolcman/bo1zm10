@@ -5234,7 +5234,6 @@ void RB_SwapBuffers()
     int semaphore; // [esp+30h] [ebp-2Ch]
     int actualShow; // [esp+34h] [ebp-28h]
     HRESULT hr; // [esp+38h] [ebp-24h]
-    tagMSG msg; // [esp+3Ch] [ebp-20h] BYREF
     int desiredShow; // [esp+58h] [ebp-4h]
 
     PROF_SCOPED("RB_SwapBuffers"); // ADD
@@ -5331,14 +5330,7 @@ void RB_SwapBuffers()
         desiredShow = g_showCursor - 1;
         for (actualShow = ShowCursor(g_showCursor); actualShow != desiredShow; actualShow = ShowCursor(actualShow < desiredShow))
             ;
-        while (PeekMessageA(&msg, 0, 0, 0, 0))
-        {
-            if (!GetMessageA(&msg, 0, 0, 0))
-                Sys_SetWin32QuitEvent();
-            g_msgTime = msg.time;
-            TranslateMessage(&msg);
-            DispatchMessageA(&msg);
-        }
+        Sys_PumpWin32Messages(); // Task 92: shared pump (also called by the loading remote-update loop)
     }
 
     dx.nvStereoActivated = 0;
@@ -5395,14 +5387,7 @@ void RB_SwapBuffers()
 
             PROF_SCOPED("(#2) Win32 Msg Pump"); // ADD
 
-            while ( PeekMessageA(&msg, 0, 0, 0, 0) )
-            {
-                if ( !GetMessageA(&msg, 0, 0, 0) )
-                    Sys_SetWin32QuitEvent();
-                g_msgTime = msg.time;
-                TranslateMessage(&msg);
-                DispatchMessageA(&msg);
-            }
+            Sys_PumpWin32Messages(); // Task 92: shared pump
 
             // zombies L5 (BO1Zombies's own; SP 0x006EB3A8 waits here forever too): a quit or window close while the
             // device stays lost cannot finish - every quit path waits for this thread, and a full-screen exclusive
@@ -5929,6 +5914,15 @@ void     RB_RenderThread(unsigned int threadContext)
                 __debugbreak();
             }
             r_glob.isRenderingRemoteUpdate = 1;
+            // Task 92: with the default bo1_remote_render 0 this is the static loading screen: the
+            // render thread must not draw or Present (issue #11), but it still pumps the game window's
+            // Win32 messages at the loop's ~60 Hz pace so minimize/restore, taskbar, Alt+Tab and close
+            // work during the load. Sys_LoadingPumpBegin marks the explicit loading state checked by
+            // MainWndProc; Sys_LoadingPumpTick only pumps messages (no SCR_UpdateScreen / Present / GPU work).
+            const bool bo1RemoteRenderOn = !bo1_remote_render || bo1_remote_render->current.enabled;
+            const bool bo1StaticLoadingPump = !bo1RemoteRenderOn;
+            if ( bo1StaticLoadingPump )
+                Sys_LoadingPumpBegin();
             do
             {
                 const int bo1FrameStart = Sys_Milliseconds();
@@ -5941,7 +5935,7 @@ void     RB_RenderThread(unsigned int threadContext)
                     // issue #6 test switch: bo1_remote_render 0 stops the render thread from drawing/presenting the
                     // loading screen for the length of the load, so it cannot block in the driver while the loading
                     // thread creates device resources. The last frame stays on screen.
-                    if ( !bo1_remote_render || bo1_remote_render->current.enabled )
+                    if ( bo1RemoteRenderOn )
                     {
                         s_bo1RemoteUpdateHoldsDbHash = true;
                         SCR_UpdateScreen();
@@ -5951,6 +5945,8 @@ void     RB_RenderThread(unsigned int threadContext)
                     if ( Sys_IsDatabaseReady() )
                         NET_Sleep(5u);
                 }
+                if ( bo1StaticLoadingPump )
+                    Sys_LoadingPumpTick();
                 // Issue #6: this loop used to run at roughly 1 ms per iteration, so it presented the loading screen
                 // up to ~1000 times a second. MEASURED (headed client, t6h8): the D3D9Ex present fence occasionally
                 // never retired inside the driver (d3d9!Flush -> nvd3dum waiting on a semaphore with count 0), and
@@ -5962,6 +5958,8 @@ void     RB_RenderThread(unsigned int threadContext)
                 }
             }
             while ( r_glob.remoteScreenUpdateNesting );
+            if ( bo1StaticLoadingPump )
+                Sys_LoadingPumpEnd();
             if ( !r_glob.isRenderingRemoteUpdate
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\rb_backend.cpp",

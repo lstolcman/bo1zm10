@@ -56,6 +56,8 @@ void __cdecl Sys_HitchWatchEnd();
 void __cdecl Sys_SetQuitRequested(); // L5: a quit / window close was asked for (Com_Quit_f, WM_CLOSE)
 bool __cdecl Sys_IsQuitRequested();
 void __cdecl Sys_QuitWithLostDevice(int lostMs); // L5: render thread, device lost and a quit pending - ends the process
+void __cdecl Sys_LoadingPumpCloseNow(HWND hwnd); // Task 92: render thread, close during a map load - hide window and end process
+void __cdecl Sys_LoadingPumpDeferredWork(); // Task 92: main thread, apply a window resize/restart deferred from a load
 unsigned int __cdecl Sys_FramePerfHitchMs(); // p1: '+set bo1_frameperf <ms>' (headless) - whole-frame timing and zone profile
 
 extern const dvar_t *sys_configureGHz;
