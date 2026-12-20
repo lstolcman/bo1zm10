@@ -4,6 +4,7 @@
 #include "r_warn.h"
 #include "r_dvars.h"
 #include "r_material_load_obj.h"
+#include <cgame/cg_sp_client_ext.h>
 
 volatile int g_processCodeMesh;
 volatile int g_processMarkMesh;
@@ -917,6 +918,15 @@ void __cdecl R_AddMarkMeshDrawSurf(
     }
 }
 
+static void R_SP_TraceCloudAdd(Material *material, unsigned int cloudIndex, char accepted)
+{
+    if (CG_SP_VisualsEnabled())
+    {
+        Com_Printf(14, "BO1_VISUAL cloud_add cloud=%u mat=%s accepted=%d\n",
+            cloudIndex, material ? material->info.name : "?", accepted != 0);
+    }
+}
+
 char __cdecl R_AddParticleCloudDrawSurf(volatile unsigned int cloudIndex, Material *material)
 {
     int packed_high; // ecx
@@ -977,16 +987,19 @@ char __cdecl R_AddParticleCloudDrawSurf(volatile unsigned int cloudIndex, Materi
             {
                 __debugbreak();
             }
+            R_SP_TraceCloudAdd(material, cloudIndex, 1);
             return 1;
         }
         else
         {
+            R_SP_TraceCloudAdd(material, cloudIndex, 0);
             return 0;
         }
     }
     else
     {
         R_WarnOncePerFrame(R_WARN_NONEMISSIVE_FX_MATERIAL, material->info.name, "UNKNOWN-FX");
+        R_SP_TraceCloudAdd(material, cloudIndex, 0);
         return 0;
     }
 }

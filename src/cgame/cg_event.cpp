@@ -1223,7 +1223,17 @@ void __cdecl CG_EntityEvent(int localClientNum, centity_s *cent, int event)
                     nanassertvec3(position);
                     CG_ImpactEffectForWeapon(weaponIdx, p_nextState->surfType, 0, &v84, &v83);
                     if (v84)
-                        FX_PlayOrientedEffect(localClientNum, v84, cgameGlob->time, position, axis);
+                    {
+                        unsigned int impactHandle = FX_PlayOrientedEffect(localClientNum, v84, cgameGlob->time, position, axis);
+                        if (CG_SP_VisualsEnabled())
+                        {
+                            Com_Printf(14, "BO1_VISUAL explode_event time=%d client=%d ent=%d event=%d weapon=%s fx=%s origin=%.2f,%.2f,%.2f handle=%u\n",
+                                cgameGlob->time, localClientNum, p_nextState->number, event,
+                                weaponVariantDef ? weaponVariantDef->szInternalName : "?", v84->name,
+                                position[0], position[1], position[2], impactHandle);
+                            CG_SP_VisualShot(localClientNum, v84->name);
+                        }
+                    }
                     CG_PlaySound(localClientNum, 1022, position, 0, 0, 1.0, v83);
                     if (weaponDef->projExplosionEffect)
                     {
@@ -1252,12 +1262,22 @@ void __cdecl CG_EntityEvent(int localClientNum, centity_s *cent, int event)
                             expFx = weaponDef->projExplosionEffect;
                             break;
                         }
-                        FX_PlayOrientedEffect(
+                        unsigned int expHandle = FX_PlayOrientedEffect(
                             localClientNum,
                             expFx,
                             p_nextState->lerp.u.actor.actorNum,
                             p_nextState->lerp.pos.trBase,
                             axis);
+                        if (CG_SP_VisualsEnabled())
+                        {
+                            Com_Printf(14, "BO1_VISUAL explode_fx time=%d client=%d ent=%d event=%d weapon=%s fx=%s origin=%.2f,%.2f,%.2f handle=%u\n",
+                                cgameGlob->time, localClientNum, p_nextState->number, event,
+                                weaponVariantDef ? weaponVariantDef->szInternalName : "?",
+                                expFx ? expFx->name : "null", p_nextState->lerp.pos.trBase[0],
+                                p_nextState->lerp.pos.trBase[1], p_nextState->lerp.pos.trBase[2], expHandle);
+                            if (expFx)
+                                CG_SP_VisualShot(localClientNum, expFx->name);
+                        }
                     }
                     if (weaponDef->projExplosionSound)
                     {
@@ -2354,13 +2374,13 @@ void __cdecl CG_PlayFx(int localClientNum, centity_s *cent, const float *angles)
             __debugbreak();
         AnglesToAxis(angles, axis);
         LocalClientGlobals = CG_GetLocalClientGlobals(localClientNum);
-        FX_PlayOrientedEffect(localClientNum, fxDef, LocalClientGlobals->time, cent->pose.origin, axis);
+        unsigned int playHandle = FX_PlayOrientedEffect(localClientNum, fxDef, LocalClientGlobals->time, cent->pose.origin, axis);
         // zombies: opt-in diagnostics for server playfx events; not an SP behavior change.
         if (CG_SP_VisualsEnabled())
         {
-            Com_Printf(14, "BO1_VISUAL event_fx time=%d client=%d ent=%d fx=%s origin=%.1f,%.1f,%.1f\n",
-                LocalClientGlobals->time, localClientNum, cent->nextState.number, fxDef ? fxDef->name : "?",
-                cent->pose.origin[0], cent->pose.origin[1], cent->pose.origin[2]);
+            Com_Printf(14, "BO1_VISUAL event_fx time=%d client=%d ent=%d fxid=%d fx=%s origin=%.1f,%.1f,%.1f handle=%u\n",
+                LocalClientGlobals->time, localClientNum, cent->nextState.number, fxId, fxDef ? fxDef->name : "?",
+                cent->pose.origin[0], cent->pose.origin[1], cent->pose.origin[2], playHandle);
             CG_SP_VisualShot(localClientNum, fxDef ? fxDef->name : 0);
         }
     }

@@ -659,6 +659,52 @@ void __cdecl FX_SpawnOneShotElems(
     }
 }
 
+// zombies: opt-in evidence (bo1_visuals) for explosion FX element spawns.
+static bool FX_SP_TraceExplosionDef(const FxEffectDef *def)
+{
+    if (!CG_SP_VisualsEnabled() || !def || !def->name)
+        return false;
+    const char *name = def->name;
+    return strstr(name, "fx_exp") != 0 || strstr(name, "barrel") != 0
+        || strstr(name, "explo") != 0 || strstr(name, "raygun") != 0;
+}
+
+static void FX_SP_TraceExplosionElems(FxSystem *system, const FxEffect *effect)
+{
+    if (!effect || !FX_SP_TraceExplosionDef(effect->def))
+        return;
+    const FxEffectDef *def = effect->def;
+    int counts[16];
+    memset(counts, 0, sizeof(counts));
+    int total = def->elemDefCountLooping + def->elemDefCountOneShot + def->elemDefCountEmission;
+    for (int i = 0; i < total; ++i)
+    {
+        const FxElemDef *elemDef = &def->elemDefsEA[i];
+        int type = elemDef->elemType;
+        if (type < 0 || type >= 16)
+            type = 15;
+        int spawned = 0;
+        if (i < def->elemDefCountLooping)
+        {
+            if (elemDef->elemType != 5)
+                spawned = 1;
+        }
+        else if (i < def->elemDefCountLooping + def->elemDefCountOneShot)
+        {
+            spawned = elemDef->spawn.looping.intervalMsec;
+            if (elemDef->spawn.looping.count)
+                spawned += ((elemDef->spawn.looping.count + 1) * LOWORD(fx_randomTable[effect->randomSeed + 19])) >> 16;
+        }
+        counts[type] += spawned;
+    }
+    Com_Printf(14, "BO1_VISUAL fx_elems time=%d client=%d fx=%s seed=%u msecBegin=%d msecNow=%d loop=%d oneshot=%d emission=%d counts=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+        system->msecNow, system->localClientNum, def->name, effect->randomSeed,
+        effect->msecBegin, system->msecNow,
+        def->elemDefCountLooping, def->elemDefCountOneShot, def->elemDefCountEmission,
+        counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], counts[7],
+        counts[8], counts[9], counts[10], counts[11], counts[12], counts[13], counts[14], counts[15]);
+}
+
 void __cdecl FX_StartNewEffect(FxSystem *system, FxEffect *effect, FxEffectContainer *remoteEffect)
 {
     const FxEffectDef *def; // [esp+0h] [ebp-4h]
@@ -688,6 +734,7 @@ void __cdecl FX_StartNewEffect(FxSystem *system, FxEffect *effect, FxEffectConta
         &effect->frameAtSpawn,
         effect->msecBegin);
     FX_SortNewElemsInEffect(system, effect);
+    FX_SP_TraceExplosionElems(system, effect);
 }
 
 void __cdecl FX_PlayElementSpawnSound(int localClientNum, const FxElemDef *elemDef, const float *origin)

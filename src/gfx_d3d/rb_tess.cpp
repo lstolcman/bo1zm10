@@ -19,6 +19,7 @@
 #include "rb_draw3d.h"
 #include "r_mapkit_render.h"
 #include <qcommon/cm_mapkit.h>
+#include <cgame/cg_sp_client_ext.h>
 
 GfxScaledPlacement s_manualObjectPlacement;
 
@@ -849,6 +850,12 @@ unsigned int __cdecl R_TessParticleCloudList(const GfxDrawSurfListArgs *listArgs
     }
     if (data->clouds[LOWORD(drawSurf.packed)].gaussian)
         offset += 1024;
+    if (CG_SP_VisualsEnabled())
+    {
+        Com_Printf(14, "BO1_VISUAL cloud_tess mat=%s cloud=%u gaussian=%d offset=%u count=%u\n",
+            context.state->material ? context.state->material->info.name : "?", LOWORD(drawSurf.packed),
+            data->clouds[LOWORD(drawSurf.packed)].gaussian, offset, count);
+    }
     if (context.state->prim.indexBuffer != gfxBuf.particleCloudIndexBuffer)
         R_ChangeIndices(&context.state->prim, gfxBuf.particleCloudIndexBuffer);
     R_SetStreamSource(&context.state->prim, gfxBuf.particleCloudVertexBuffer, 0, 8u);
@@ -860,12 +867,18 @@ unsigned int __cdecl R_TessParticleCloudList(const GfxDrawSurfListArgs *listArgs
     R_SetupPassPerObjectArgs(context);
     R_SetupPassPerPrimArgs(context);
     args.baseIndex = 6 * offset;
-    args.vertexCount = 4 * count;
     if (data->clouds[LOWORD(drawSurf.packed)].gaussian)
-        args.vertexCount += 4096;
+        args.vertexCount = 4 * (offset + count); // Task 88: gaussian indices start at 4096 + 4*offset
     else
         args.vertexCount = 4096;
     args.triCount = 2 * count;
+    if (CG_SP_VisualsEnabled())
+    {
+        Com_Printf(14, "BO1_VISUAL cloud_draw mat=%s cloud=%u gaussian=%d offset=%u count=%u baseIndex=%d vertexCount=%d triCount=%d\n",
+            context.state->material ? context.state->material->info.name : "?", LOWORD(drawSurf.packed),
+            data->clouds[LOWORD(drawSurf.packed)].gaussian, offset, count,
+            args.baseIndex, args.vertexCount, args.triCount);
+    }
     context.state->prim.frameStats.fxIndexCount += 6 * count;
     RB_TrackImmediatePrims(&context.state->prim, GFX_PRIM_STATS_FX);
     if (!context.state->prim.primStats

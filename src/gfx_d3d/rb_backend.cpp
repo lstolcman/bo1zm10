@@ -718,6 +718,8 @@ void R_ResolveIntZ_PC()
     NvAPI_Status status; // [esp+10h] [ebp-4h]
 
     iassert(dx.supportsIntZ);
+    if (gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].surface.depthStencil)
+        return; // Task 88: the INTZ texture is the live scene depth-stencil; no resolve draw needed.
 
 #ifdef BO1_NVAPI_INTZ
     if (dx.nvInitialized)

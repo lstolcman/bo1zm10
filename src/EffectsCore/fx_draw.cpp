@@ -1189,6 +1189,15 @@ void __cdecl FX_DrawElem_Cloud_Main(FxDrawState *draw)
             cloud->endpos[1] = draw->posWorld[1] - draw->velDirWorld[1];
             cloud->endpos[2] = draw->posWorld[2] - draw->velDirWorld[2];
         }
+        if (CG_SP_VisualsEnabled())
+        {
+            const char *fxName = draw->effect && draw->effect->def ? draw->effect->def->name : "?";
+            Com_Printf(14, "BO1_VISUAL cloud_elem time=%d client=%d fx=%s mat=%s gaussian=%d offset=%u count=%u accepted=%d origin=%.1f,%.1f,%.1f\n",
+                draw->system->msecNow, draw->system->localClientNum, fxName,
+                visuals.material ? visuals.material->info.name : "?",
+                (draw->elemDef->flags & 0x400000) != 0, offset, v1, cloud != 0,
+                draw->posWorld[0], draw->posWorld[1], draw->posWorld[2]);
+        }
     }
 }
 
