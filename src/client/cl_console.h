@@ -435,6 +435,8 @@ void __cdecl Con_PageUp();
 void __cdecl Con_PageDown();
 void __cdecl Con_Top();
 void __cdecl Con_Bottom();
+void __cdecl Con_MouseWheelUp();
+void __cdecl Con_MouseWheelDown();
 void __cdecl Con_Close(int localClientNum);
 bool __cdecl Con_IsActive(int localClientNum);
 void __cdecl CL_PlayTextFXPulseSounds(

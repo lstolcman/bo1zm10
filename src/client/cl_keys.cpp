@@ -618,34 +618,26 @@ void __cdecl Console_Key(int localClientNum, int key)
                 switch ( key )
                 {
                     case 164:
+                    case 184:
                         Con_PageUp();
                         return;
                     case 163:
+                    case 190:
                         Con_PageDown();
                         return;
                     case 206:
-                        Con_PageUp();
-                        if ( isCtrlDown )
-                        {
-                            Con_PageUp();
-                            Con_PageUp();
-                        }
-                        break;
+                        Con_MouseWheelUp();
+                        return;
                     case 205:
-                        Con_PageDown();
-                        if ( isCtrlDown )
-                        {
-                            Con_PageDown();
-                            Con_PageDown();
-                        }
-                        break;
+                        Con_MouseWheelDown();
+                        return;
                     default:
-                        if ( key == 165 && isCtrlDown )
+                        if ( key == 165 || key == 182 )
                         {
                             Con_Top();
                             return;
                         }
-                        if ( key == 166 && isCtrlDown )
+                        if ( key == 166 || key == 188 )
                         {
                             Con_Bottom();
                             return;
