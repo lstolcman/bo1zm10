@@ -1,0 +1,53 @@
+[Unit]
+Description=BO1 Zombies headless Wine server (debug, full BO1Zombies.exe)
+Documentation=file:/opt/bo1zm-wine-server-debug/docs/server/wine/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/bo1zm-wine-server-debug/base
+Environment=WINEPREFIX=/opt/bo1zm-wine-server-debug/prefix
+Environment=WINEARCH=win32
+Environment=LANG=C.UTF-8
+Environment=WINEDEBUG=-all
+UnsetEnvironment=DISPLAY
+ExecStart=/usr/bin/wine /opt/bo1zm-wine-server-debug/base/BO1Zombies.exe \
+  +set bo1_zombies 1 \
+  +set dedicated 1 \
+  +set rcon_password kamien \
+  +set sv_hostname "debug test" \
+  +set logfile 2 \
+  +set fs_basepath Z:\\opt\\bo1zm-wine-server-debug\\base \
+  +set fs_homepath Z:\\opt\\bo1zm-wine-server-debug\\home \
+  +set fs_cdpath Z:\\mnt\\pluto_t5_full_game \
+  +set fs_mods kbcoop,task8shots \
+  +set net_ip 0.0.0.0 \
+  +set net_port 29002 \
+  +set sv_maxclients 10 \
+  +set com_maxclients 10 \
+  +set bo1_roundminplayers 1 \
+  +set bo1_master1 "master.bo1zm.one.pl" \
+  +set bo1_late_join_mode 1 \
+  +set g_inactivity 0 \
+  +set sv_timeout 600 \
+  +set sv_connectTimeout 120 \
+  +set bo1_join_freeze_ms 120000 \
+  +set sv_mapRotation "map zombie_cod5_prototype map zombie_cod5_asylum map zombie_cod5_sumpf map zombie_cod5_factory map zombie_theater map zombie_pentagon map zombie_cosmodrome map zombie_temple map zombie_moon" \
+  +set sv_mapRotationCurrent "map zombie_cod5_asylum map zombie_cod5_sumpf map zombie_cod5_factory map zombie_theater map zombie_pentagon map zombie_cosmodrome map zombie_temple map zombie_moon map zombie_cod5_prototype" \
+  +set bo1_animcmd_debug 1 \
+  +set bo1_animstall_ms 500 \
+  +set bo1_animstall_hold_ms 2000 \
+  +set scr_zm_extra_perk_all 1 \
+  +devmap zombie_cod5_prototype
+StandardInput=null
+StandardOutput=append:/var/log/bo1zm-wine-server-debug/server.log
+StandardError=append:/var/log/bo1zm-wine-server-debug/server.log
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -152,34 +152,38 @@ effect.
 
 ## systemd unit
 
-Copy the baseline unit from `examples/wine/server/bo1zm-wine-server.service`
-to `/etc/systemd/system/bo1zm-wine-server.service`. It uses
-`StandardInput=null`, appends stdout and stderr to
-`/var/log/bo1zm-wine-server/server.log`, and restarts only on failure:
+The repository keeps two deployed units in `examples/wine/server/`:
+`bo1zm-wine-server-allmaps.service` (`all maps`, UDP 29001) and
+`bo1zm-wine-server-debug.service` (`debug test`, UDP 29002, animation stall
+diagnostics on). Copy the one you need to `/etc/systemd/system/`. Both use
+`StandardInput=null`, append stdout and stderr to
+`/var/log/bo1zm-wine-server-<name>/server.log`, and restart only on failure.
 
 ```sh
 sudo systemctl daemon-reload
-sudo systemctl enable --now bo1zm-wine-server.service
-systemctl status bo1zm-wine-server.service
-ss -lunp | grep 29000
-tail -40 /var/log/bo1zm-wine-server/server.log
+sudo systemctl enable --now bo1zm-wine-server-allmaps.service
+systemctl status bo1zm-wine-server-allmaps.service
+ss -lunp | grep 29001
+tail -40 /var/log/bo1zm-wine-server-allmaps/server.log
 ```
 
 A healthy windowless start logs:
 
 - `sys_gpu "Dedicated server (no renderer)"` (no Direct3D/X11 needed),
 - `Sys_ShowConsole: dedicated server has no usable console window; continuing without one (log only)`,
-- `bo1_windowtitle: "BO1Zombies Build ... Dedicated Server - 0.0.0.0:29000"`,
+- `bo1_windowtitle: "BO1Zombies Build ... Dedicated Server - 0.0.0.0:29001"`,
 - `Server: zombie_cod5_prototype`,
 - `fs_mods: hooks of mods/kbcoop` and `fs_mods: hooks of mods/task8shots`
   with no `skipped` line,
-- `UNCONN ... 0.0.0.0:29000` in `ss`.
+- `UNCONN ... 0.0.0.0:29001` in `ss`.
 
 While the dedicated server is windowless, `Sys_Print` mirrors every engine
 line to stdout, so `server.log` receives the same lines as the engine log
-(`home/main/console_mp.log` with `logfile 2`). The mirror stops for a
-dedicated server whose Task 68 console window exists, and always stays off for
-a headed client.
+(`home/main/console_mp.log` with `logfile 2`). The early emergency logs
+(`console_mp.log`, `bo1_emergency.log`) also follow the command-line
+`fs_homepath`, so `base/main/` contains only the playlist files. The mirror
+stops for a dedicated server whose Task 68 console window exists, and always
+stays off for a headed client.
 
 ## Console input: null, pipe, file, FIFO
 
@@ -212,20 +216,18 @@ read during a map load are preserved and run after the load finishes.
 
 ### FIFO console (optional)
 
-The recommended pattern is a systemd socket unit with `ListenFIFO=`; copy
-`examples/wine/server/bo1zm-wine-server-console.socket` and
-`examples/wine/server/bo1zm-wine-server-console.service` to
-`/etc/systemd/system/`. The socket creates and owns
-`/opt/bo1zm-wine-server/home/server.in`; the service uses
-`StandardInput=socket` and the same full-exe command:
+For a FIFO console, add a systemd socket unit with `ListenFIFO=` pointing at
+`<server-root>` `home/server.in` and start the service with `StandardInput=socket`
+and the same full-exe command:
 
 ```sh
 sudo systemctl daemon-reload
-sudo systemctl enable --now bo1zm-wine-server-console.socket
+sudo systemctl enable --now <console-socket>.socket
 # after the server has loaded:
-printf 'status\n' > /opt/bo1zm-wine-server/home/server.in
-printf 'map_rotate\n' > /opt/bo1zm-wine-server/home/server.in
-printf 'quit\n' > /opt/bo1zm-wine-server/home/server.in
+cd /opt/bo1zm-wine-server-<name>
+printf 'status\n' > home/server.in
+printf 'map_rotate\n' > home/server.in
+printf 'quit\n' > home/server.in
 ```
 
 `status` logs the map and player table (`map: zombie_cod5_prototype`,
@@ -243,6 +245,6 @@ these short-lived writers. If you instead use `StandardInput=file:<fifo>` with
 a FIFO created by `mkfifo`, opening the FIFO for reading can block service
 startup until the first writer opens it; the working pattern is to send one
 command right after `systemctl start`, for example
-`printf 'status\n' > /opt/bo1zm-wine-server/home/server.in`, or keep a holder
+`printf 'status\n' > home/server.in` after `cd /opt/bo1zm-wine-server-<name>`, or keep a holder
 writer open. Do not replace the FIFO with a regular file while the service is
 running: a regular file is read once to EOF and is not a command channel.
