@@ -1,6 +1,6 @@
 # Task 92 - responsive window, free cursor and usable console during map loading
 
-Status: IN PROGRESS
+Status: DONE (2026-12-20)
 
 Branch: create from `main` when starting (for example
 `task92-loading-window-responsive`), with all three commits stacked on that one
@@ -355,4 +355,74 @@ Test plan:
 
 ## Result / detailed summary
 
-TO BE FILLED after implementation.
+DONE on branch `task92-loading-window-responsive` (from `main` `c3071f7`),
+four commits, not pushed: `e2501fd` spec/queue entry, `39d6340` responsive
+window + safe close + borderless full-screen, `149c691` visible free Windows
+cursor during load, and the final commit adding the `~` loading console
+overlay plus this Result, `docs/task92-loading-window-responsive.md`,
+`dev/tasks/README.md` DONE row and `handoff.md` state. Full write-up (what
+happened, conditions, root cause, per-commit fix/validation, files/evidence,
+limitations) is in `docs/task92-loading-window-responsive.md`.
+
+What happened: baseline on `main`+`e2501fd` showed `CL_InitCGame` froze the
+window thread on solo and dedicated-join loads; a minimize posted 0.2 s in
+was serviced only at load end (4118 ms wait on solo windowed; still not iconic
+after 8 s on full-screen join), process not responding, `r_fullscreen 1`
+created the exclusive `WS_EX_TOPMOST` window, and the restored full-screen
+join client was black. The exact transient black-topmost-covering-Task-Manager
+incident was not deterministically reproduced; structural baseline evidence
+is recorded instead (`%TEMP%\opencode\task92\baseline-repro\`).
+
+Fix: commit 1 extracts the Win32 pump from `RB_SwapBuffers` and runs it at
+~60 Hz from the render-thread loading remote-update loop with `bo1_remote_render
+0` (no `SCR_UpdateScreen`/`Present`/D3D), adds `MainWndProcLoading` for safe
+window management + deferred resize/`vid_restart` + GDI loading-art
+snapshot/repaint and emergency `Sys_LoadingPumpCloseNow` close, removes ghosting
+disabling, maps `r_fullscreen 1` (and both HTAs' fullscreen option) to the
+existing desktop borderless windowed path with `bo1_exclusive_fullscreen` as
+unsupported dev/test gate. Commit 2 holds the loading cursor released/visible/
+un-recentered across all pump segments and restores capture only after load
+when active/focused. Commit 3 adds a GDI-only `BO1LoadingConsoleOverlay`
+child (`src/win32/win_loading_console.cpp/.h`) reading/writing existing console
+state under `CRITSECT_CONSOLE`, with typing/cursor/backspace/delete/history/
+paging/wheel/paste/Esc/`~`, immediate `]command` echo, main-thread FIFO flush to
+`Con_Restricted_AddBuf` after load, immediate quit via the commit 1 close path,
+and open-overlay handoff to the normal console (`Key_AddCatcher(0,1)` +
+render-thread child destroy before the next Present).
+
+Validation (native Windows full `BO1Zombies.exe`, `zombie_coast` only, all
+evidence under `%TEMP%\opencode\task92\`):
+- Builds exit 0, no warnings (`build-commit1d.log`, `build-commit2b.log`,
+  `build-commit3f.log`). Final commit 3 exe 11,866,112 B SHA-256
+  `61A27F8A9F4C44AD72028C29C67AD4943F3FEF8AE041845936B29014522E71FD`, banner
+  `BO1 149c691-dirty 2026-12-20T09:47:44Z Release Win32`; dedicated exe
+  `1AFC3C75B0F01660836832833692FF893646F26D39203FDA13A16E8AA47F8935`.
+- Commit 1 `c1-validate3`: 202 PASS / 0 FAIL (minimize 18-45 ms, restore 9-28
+  ms, Responding/IsHung false, restored loading art non-black, borderless
+  style `0x94000000` exstyle 0, no `WS_EX_TOPMOST`/mode switch, close in 23-234
+  ms, solo load ~10.3 s / join ~18.6 s); `c1-regress-101429`: 16 PASS / 0 FAIL.
+- Commit 2 `c2-validate`: 81 PASS / 0 FAIL (cursor `CURSOR_SHOWING 0x1`,
+  handle `0x10003`, free movement at desktop speed with no snap-back, stays
+  visible minimized/inactive, normal capture/hide returns after active/focused
+  load; desktop cursor consistent after repeated cycles).
+- Commit 3 `c3-validate`: 98 PASS / 0 FAIL across solo windowed, solo
+  borderless, join-quit, join borderless, handoff-open and solo `/quit` runs
+  (open latency 16-42 ms, live echo updates state, full editing/history/
+  paging/wheel/Esc/`~`, queued `/clientinfo` + `/cmdlist` execute in order
+  after load, `quit`/`/quit` exit in 43-45 ms via commit 1 path, open overlay
+  hands off to normal console with draft preserved and no duplicate output or
+  stuck key catchers, exit 0, no errors); `c1-regress-105146`: 16 PASS / 0
+  FAIL; headless client/server smokes exit 0.
+- Honest notes: the early dedicated `+devmap` startup-load `WM_CLOSE` stays
+  queued in this harness (pre-existing `win_syscon`/`Sys_LoadingKeepAlive`
+  path, untouched by Task 92); dedicated console close after map ready exits
+  code 0 in ~301-304 ms. The exact black-topmost incident was not
+  deterministically reproduced.
+
+Limitations: only native Windows full exe / zombie_coast was exercised (no
+Wine/LXC, native Linux, separate dedicated exe, bots or full rounds); overlay
+is GDI-only over the static loading frame (no video/animation, no Tab
+autocomplete during load, max 64 pending commands); loading-art restore uses a
+GDI snapshot taken only while the client is visible/foreground at pump start;
+`bo1_exclusive_fullscreen 1` remains unsupported; dedicated/headless behavior
+unchanged.

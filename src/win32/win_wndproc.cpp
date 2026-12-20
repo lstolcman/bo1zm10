@@ -3,6 +3,7 @@
 #include <gfx_d3d/r_init.h>
 #include "win_main.h"
 #include "win_input.h"
+#include "win_loading_console.h" // Task 92: loading console overlay
 #include <gfx_d3d/r_dvars.h>
 #include <client/cl_keys.h>
 #include <universal/com_memory.h>
@@ -417,6 +418,9 @@ void __cdecl Sys_LoadingPumpTick()
 {
     const int now = Sys_Milliseconds();
     IN_LoadingPumpTick();
+#ifndef BO1_DEDICATED
+    Sys_LoadingConsoleTick();
+#endif
     if ( !s_bo1LoadingPumpSnapValid || now - s_bo1LoadingPumpSnapLastMs >= 500 )
         Sys_LoadingPumpCaptureSnapshot();
     Sys_PumpWin32Messages();
@@ -443,6 +447,10 @@ void __cdecl Sys_LoadingPumpDeferredWork()
     // is active and focused; if the load ended minimized/inactive keep it released/visible until the
     // normal later activation path recaptures.
     IN_LoadingPumpFinished();
+#ifndef BO1_DEDICATED
+    // Flush loading-console commands to Cbuf and hand off an open overlay to the normal console.
+    Sys_LoadingConsoleOnMainFrame();
+#endif
     hwnd = s_bo1LoadingPumpDeferredSizeHwnd;
     sizeType = s_bo1LoadingPumpDeferredSizeType;
     exitSizeMove = s_bo1LoadingPumpDeferredExitSizeMove != 0;
@@ -515,14 +523,28 @@ static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam,
                 return DefWindowProcA(hWnd, uMsg, wParam, lParam);
             return 0;
         case 0x100u: // WM_KEYDOWN
+        {
+#ifndef BO1_DEDICATED
+            const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+            const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
+            const bool repeat = (lParam & (1 << 30)) != 0;
+            Sys_LoadingConsoleKeyDown(wParam, shift, ctrl, alt, repeat);
+#endif
+            return 0; // gameplay input discarded; loading console handles ~/editing when open
+        }
         case 0x101u: // WM_KEYUP
-        case 0x102u: // WM_CHAR
         case 0x103u: // WM_DEADCHAR
         case 0x105u: // WM_SYSKEYUP
         case 0x106u: // WM_SYSCHAR
         case 0x107u: // WM_SYSDEADCHAR
         case 0x109u: // WM_UNICHAR
-            return 0; // gameplay input discarded while loading (no stale held keys after the load)
+            return 0;
+        case 0x102u: // WM_CHAR
+#ifndef BO1_DEDICATED
+            Sys_LoadingConsoleChar((int)wParam);
+#endif
+            return 0;
         case 5u: // WM_SIZE
             if ( wParam == 1u ) // SIZE_MINIMIZED
             {
@@ -539,6 +561,9 @@ static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam,
                     Sys_LoadingPumpInvalidateIfRestored(hWnd); // repaint the static loading frame after restore
                 }
             }
+#ifndef BO1_DEDICATED
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+#endif
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         case 0x231u: // WM_ENTERSIZEMOVE
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
@@ -554,6 +579,9 @@ static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam,
             g_wv.activeApp = active && !minimized;
             if ( g_wv.activeApp )
                 Sys_LoadingPumpInvalidateIfRestored(hWnd);
+#ifndef BO1_DEDICATED
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+#endif
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         }
         case 0x1Cu: // WM_ACTIVATEAPP
@@ -561,21 +589,41 @@ static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam,
                 g_wv.activeApp = 0;
             else
                 g_wv.activeApp = (!g_wv.isMinimized && !IsIconic(hWnd)) ? 1 : 0;
+#ifndef BO1_DEDICATED
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+#endif
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         case 3u: // WM_MOVE
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         case 7u: // WM_SETFOCUS
         case 8u: // WM_KILLFOCUS
         case 0x18u: // WM_SHOWWINDOW
+#ifndef BO1_DEDICATED
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+#endif
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         case 0x20u: // WM_SETCURSOR
         case 0x24u: // WM_GETMINMAXINFO
         case 0x46u: // WM_WINDOWPOSCHANGING
         case 0x47u: // WM_WINDOWPOSCHANGED
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 0x20Au: // WM_MOUSEWHEEL
+#ifndef BO1_DEDICATED
+            Sys_LoadingConsoleWheel((short)HIWORD(wParam));
+#endif
+            return 0;
         default:
             break;
     }
-    // Client mouse, wheel and the registered wheel message: discard while loading.
-    if ( uMsg == MSH_MOUSEWHEEL || (uMsg >= 0x200u && uMsg <= 0x20Eu) )
+    // Registered wheel message and other client mouse messages: only the loading console can use the wheel.
+    if ( uMsg == MSH_MOUSEWHEEL )
+    {
+#ifndef BO1_DEDICATED
+        Sys_LoadingConsoleWheel((short)wParam);
+#endif
+        return 0;
+    }
+    if ( uMsg >= 0x200u && uMsg <= 0x20Eu )
         return 0;
     return DefWindowProcA(hWnd, uMsg, wParam, lParam);
 }
