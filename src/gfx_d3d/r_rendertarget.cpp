@@ -1062,6 +1062,16 @@ void R_InitIntZRenderTarget_PC()
         return;
     }
 
+    // Task 88: with multisample anti-aliasing the scene color is MSAA, but INTZ is a single-sample
+    // texture and cannot be bound as its depth-stencil; the generic point-draw resolve does not fill it
+    // on modern drivers, so soft-particle ("zfeather") FX sampled zero depth and vanished. Use the
+    // R32F float-Z fallback when MSAA is active; single-sample runs still use INTZ as the live depth.
+    if ( dx.multiSampleType != D3DMULTISAMPLE_NONE )
+    {
+        Com_Printf(8, "bo1_intz: disabled because %dx MSAA is enabled; using the R32F float-Z fallback\n", (int)dx.multiSampleType);
+        return;
+    }
+
     // BO1TODO: fix this INTZ thing, see if we can enable it on modern gpu's without nvapi (I believe the below code fails)
     // Update: this library works now along with the other fixes, seems to add about 10%~ performance
 #ifdef BO1_NVAPI_INTZ
@@ -1135,6 +1145,38 @@ LABEL_22:
             gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].width = width;
             gfxRenderTargets[R_RENDERTARGET_FLOAT_Z].height = height;
             Com_Printf(8, "INTZ format supported\n");
+            // Task 88: the INTZ texture must also be the scene depth-stencil surface. The generic
+            // R_ResolveIntZ_PC point-size draws do not copy the D24S8 depth into this texture on modern
+            // drivers, so float-Z samplers (soft-particle "zfeather" smoke/fire FX, INTZ DOF) read zero
+            // depth and fade the effects out. Rendering into the INTZ surface directly keeps live depth.
+            IDirect3DSurface9 *intzSurface = Image_GetSurface(image);
+            if (intzSurface)
+            {
+                GfxRenderTarget *floatzRT = &gfxRenderTargets[R_RENDERTARGET_FLOAT_Z];
+                IDirect3DSurface9 *oldDepth = gfxRenderTargets[R_RENDERTARGET_FRAME_BUFFER].surface.depthStencil;
+                int replaced = 0;
+                floatzRT->surface.depthStencil = intzSurface;
+                if (oldDepth)
+                {
+                    for (int rtIndex = 0; rtIndex < 44; ++rtIndex)
+                    {
+                        GfxRenderTarget *rt = &gfxRenderTargets[rtIndex];
+                        if (rt == floatzRT)
+                            continue;
+                        if (rt->surface.depthStencil == oldDepth)
+                        {
+                            rt->surface.depthStencil = intzSurface;
+                            intzSurface->AddRef();
+                            ++replaced;
+                        }
+                    }
+                    if (dx.singleSampleDepthStencilSurface == oldDepth)
+                        dx.singleSampleDepthStencilSurface = intzSurface;
+                    for (int n = 0; n < replaced; ++n)
+                        oldDepth->Release();
+                }
+                Com_Printf(8, "bo1_intz: INTZ surface installed as scene depth-stencil (replaced %d targets)\n", replaced);
+            }
         }
     }
     // permanent one-line support record: which step fails on an unsupported GPU (0x00000000 = D3D_OK)

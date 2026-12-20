@@ -1,6 +1,6 @@
 # Task 88 - Ray Gun impact and explosive barrel explosion effects are missing
 
-Status: IN PROGRESS
+Status: DONE 2026-12-20
 
 Branch: create from `main` when starting (for example
 `task88-missing-explosion-fx`)
@@ -150,4 +150,51 @@ Test plan:
 
 ## Result / detailed summary
 
-TO BE FILLED after implementation.
+DONE 2026-12-20 on branch `task88-missing-explosion-fx` from `main` `c3071f7`
+(start commit `428fcda`). Full write-up: `docs/task88-missing-explosion-fx.md`.
+
+- Reproduced on headed Windows solo `zombie_cod5_prototype` (800x600, RTX 3090
+  driver 32.0.16.1088). `EV_CUSTOM_EXPLODE` for `ray_gun_zm` reached the client and
+  spawned `misc/fx_exp_raygun_impact` (`EV_CUSTOM_EXPLODE`/`NOMARKS` handler,
+  `projExplosionEffect`, `FX_PlayOrientedEffect` with valid handle), but only the
+  non-soft-particle sparks/light/trail drew. The barrel path was confirmed with an
+  actual `explodable_barrel` (`global_explosive_barrel_japanese`) on
+  `zombie_cod5_prototype`: `playfx` event `fxid=106`, `destructibles/fx_barrelexp`,
+  `CG_PlayFx` -> `FX_PlayOrientedEffect` valid handle; its smoke/fire/flash art was
+  invisible while debris/sparks drew. Culling A/B (`fx_cull_elem_spawn 0`,
+  `fx_cull_elem_draw 0`, `fx_cull_effect_spawn 0`) did not fix the missing visuals.
+- Root cause 1: soft-particle `effect_zfeather*` shaders for both explosions sample
+  `FLOATZ` (the single-sample INTZ texture). With `dx.supportsIntZ=1` the generic
+  `R_ResolveIntZ_PC` point draws never filled the INTZ texture on the modern driver
+  (and 4x MSAA scene depth is a separate D24S8 surface), so zero depth made the
+  feather/alpha factor zero and the sprites invisible. Fix in
+  `src/gfx_d3d/r_rendertarget.cpp`: disable INTZ when MSAA is active (R32F float-Z
+  fallback), and for single-sample runs install the INTZ texture surface as the live
+  scene depth-stencil for the framebuffer/scene/shared targets; skip the old resolve
+  in `src/gfx_d3d/rb_backend.cpp` `R_ResolveIntZ_PC`. No change to non-zfeather
+  materials.
+- Root cause 2 (latent, confirmed in logs): Gaussian particle-cloud range in
+  `R_TessParticleCloudList` (`src/gfx_d3d/rb_tess.cpp`) declared
+  `vertexCount=4*count+4096` while Gaussian indices reach `4096+4*(offset+count)`.
+  Fixed to `4*(offset+count)` for Gaussian clouds; non-Gaussian clouds stay `4096`
+  (confirmed `vertexCount=4096` on ambient clouds).
+- Opt-in `bo1_visuals` diagnostics added: `explode_event`/`explode_fx` weapon, FX,
+  origin, handle; `event_fx` fxid and handle; `fx_elems` spawn counts by element
+  type; `cloud_elem`/`cloud_add`/`cloud_tess`/`cloud_draw` material, gaussian,
+  offset, count, accepted, draw args.
+- Validation: Release build `build-dist\Release\BO1Zombies.exe` 11,856,384 B,
+  SHA-256 `F4049DC3AE800663C23B7C5D7938F36D653905CC37A461DBF14DFD9ECA76EA64`,
+  banner `BO1 428fcda-dirty 2026-12-20T03:40:07Z Release Win32`, 0 warnings.
+  Headed after runs all PASS, 0 `Com_ERROR`: Ray Gun impact visible with default
+  4x AA (float-Z fallback) and `r_aaSamples 1` (INTZ live depth); actual barrel
+  explosion flash/fireball/smoke visible in both modes; Gaussian cloud draw
+  `offset=1025 count=250 baseIndex=6150 vertexCount=5100` covers max index 5099;
+  non-Gaussian ambient clouds still `vertexCount=4096`; quick full-exe
+  `+set dedicated 1` smoke on port 29288 loaded `zombie_cod5_prototype`,
+  `sv_running 1`, `bo1_autoquit` exit 0, 0 `Com_ERROR`.
+- Evidence `%TEMP%\opencode\task88\` and `docs/shots/task88-*.jpg` (before/after
+  Ray Gun and barrel); harness `run88.ps1`; temporary barrel-teleport mod stayed in
+  the run's temp `client1\mods`, not in the repo. Limitation: INTZ is now only used
+  for single-sample output (`r_aaSamples 1`, used by HTA presets); MSAA runs use the
+  R32F float-Z fallback and lose the Task 51 INTZ FPS gain. No Wine/LXC or MP run
+  was needed (no server/shared behavior change).
