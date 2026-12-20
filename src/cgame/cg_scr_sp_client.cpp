@@ -222,6 +222,12 @@ static void __cdecl CScr_CreateDynEntAndLaunch()
 }
 
 // zombies: forcegamemodemappings (SP 0x00498c80).
+// Task 91: the stock zombie client script calls this from on_player_spawn for every player entity
+// spawn, including remote players joining. With gpad_enabled 0 there is no controller mapping to
+// apply, so it must be a no-op and must not clear the local player's held keyboard keys. With a
+// gamepad enabled, apply the mapping config and clear keys only when the mode is first applied or
+// actually changes for that local client; repeated spawns of the same mode keep held keys.
+static int s_forceGameModeMappingApplied[MAX_LOCAL_CLIENTS]; // 0 = none, 1 = default, 2 = zombietron
 static void __cdecl CScr_ForceGameModeMappings()
 {
     if (Scr_GetNumParam(SCRIPTINSTANCE_CLIENT) != 2)
@@ -232,25 +238,31 @@ static void __cdecl CScr_ForceGameModeMappings()
     }
     int localClientNum = Scr_GetInt(0, SCRIPTINSTANCE_CLIENT);
     const char *mode = Scr_GetString(1, SCRIPTINSTANCE_CLIENT);
+    if (!Dvar_GetBool("gpad_enabled"))
+        return;
+    int mappingMode;
     if (!I_stricmp(mode, "default"))
-    {
-        if (Dvar_GetBool("gpad_enabled"))
-        {
-            // SP 0x0066a9b0 is GamerProfile_ExecControllerBindings, not a game-mode setter.
-            GamerProfile_ExecControllerBindings(Com_LocalClient_GetControllerIndex(localClientNum));
-            CL_ClearKeys(localClientNum);
-            return;
-        }
-    }
+        mappingMode = 1;
     else if (!I_stricmp(mode, "zombietron"))
+        mappingMode = 2;
+    else
+        return;
+    if (localClientNum < 0 || localClientNum >= MAX_LOCAL_CLIENTS)
+        return;
+    if (s_forceGameModeMappingApplied[localClientNum] == mappingMode)
+        return;
+    s_forceGameModeMappingApplied[localClientNum] = mappingMode;
+    if (mappingMode == 1)
     {
-        if (Dvar_GetBool("gpad_enabled"))
-        {
-            int controllerIndex = Com_LocalClient_GetControllerIndex(localClientNum);
-            Cmd_ExecuteSingleCommand(localClientNum, controllerIndex, (char *)"exec thumbstick_default.cfg\n");
-            Cmd_ExecuteSingleCommand(localClientNum, controllerIndex, (char *)"exec buttons_default.cfg\n");
-            Cmd_ExecuteSingleCommand(localClientNum, controllerIndex, (char *)"exec buttons_zombietron\n");
-        }
+        // SP 0x0066a9b0 is GamerProfile_ExecControllerBindings, not a game-mode setter.
+        GamerProfile_ExecControllerBindings(Com_LocalClient_GetControllerIndex(localClientNum));
+    }
+    else
+    {
+        int controllerIndex = Com_LocalClient_GetControllerIndex(localClientNum);
+        Cmd_ExecuteSingleCommand(localClientNum, controllerIndex, (char *)"exec thumbstick_default.cfg\n");
+        Cmd_ExecuteSingleCommand(localClientNum, controllerIndex, (char *)"exec buttons_default.cfg\n");
+        Cmd_ExecuteSingleCommand(localClientNum, controllerIndex, (char *)"exec buttons_zombietron\n");
     }
     // SP 0x005d9410 clears 42 kbutton_t entries (0x3f0 bytes); KB owns 47.
     CL_ClearKeys(localClientNum);
