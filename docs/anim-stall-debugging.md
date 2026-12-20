@@ -10,7 +10,7 @@ the evidence without guessing.
 1. Record the build (`bo1_version`, the release `version.txt`, or the server and
    client log banners). Both sides must run the same build and mods.
 2. Ask which map, player count, server type (listen host, Windows dedicated,
-   Wine dedicated, Linux dedicated), and what happened before the freeze
+   Wine dedicated on Linux), and what happened before the freeze
    (join, reconnect, map change, minimize or lost device, window/traverse,
    round transition, dog round).
 3. Collect the server log and the affected client log, then enable diagnostics
@@ -33,7 +33,6 @@ the evidence without guessing.
 - Wine server: the service stdout log, normally
   `/var/log/bo1zm-wine-server-allmaps/server.log` or
   `/var/log/bo1zm-wine-server-debug/server.log` depending on the instance.
-- Linux dedicated: the redirected service log or the server console log.
 - Remote clients can join the public Wine servers; use the server log on the
   Wine host and the client log on the player machine. Do not restart the live
   servers unless the owner asks. Runtime rcon diagnostics are enough for the
@@ -337,7 +336,7 @@ Provide these facts in one message:
 
 - Build hash and banner for server and client, and whether they match.
 - Map, number of players, server type (listen, Windows dedicated, Wine
-  dedicated, Linux dedicated), and whether this was a fresh join, reconnect or
+  dedicated on Linux), and whether this was a fresh join, reconnect or
   map change.
 - The last 100 lines around the failure from server and client logs, including
   any `bo1_animcmd_*`, `bo1_animstall`, `bo1_traversestall`,

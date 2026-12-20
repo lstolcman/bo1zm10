@@ -1,12 +1,12 @@
 # Wine dedicated server on Debian 13 (full BO1Zombies.exe)
 
-This is the deployment note for the **full 32-bit Windows `BO1Zombies.exe`**
-running as a dedicated server under Wine. It is **not** the Linux ELF
-`bo1zombies_dedicated` (see `docs/server/linux/README.md`) and **not** the
-Windows server-only `bo1zombies_dedicated.exe` target (see
-`docs/task69-dedicated-exe.md`). The full game executable is used with
-`+set dedicated 1`; the runtime dedicated path skips rendering, the console
-window fallback and the UI message boxes when no desktop is available.
+This is the canonical Linux dedicated server guide. It covers the **full
+32-bit Windows `BO1Zombies.exe`** running as a dedicated server under Wine.
+It is the only server executable: the same `BO1Zombies.exe` also runs the
+Windows client and the Windows dedicated server (`+set dedicated 1` on
+Windows or under Wine). The runtime dedicated path skips rendering, the
+console window fallback and the UI message boxes when no desktop is
+available.
 
 Validated stack: Debian 13 (trixie) x86_64, Wine 10.0 (Debian `wine` +
 `wine32:i386`), a 32-bit prefix (`WINEARCH=win32`), no X server and no Xvfb,
@@ -94,8 +94,7 @@ ln -s Common  /mnt/pluto_t5_full_game/zone/common
 
 ## Exact server command
 
-This is the command run by the service examples (the full exe, never the
-Linux ELF or `bo1zombies_dedicated.exe`):
+This is the command run by the service examples:
 
 ```sh
 /usr/bin/wine /opt/bo1zm-wine-server/base/BO1Zombies.exe \
@@ -132,8 +131,8 @@ unset DISPLAY
 Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
 `bo1_join_freeze_ms`) and `fs_mods` as `+set` arguments: the mod reads them
 while the map loads. Use the comma-separated `kbcoop,task8shots` form with no
-quotes around the whole `+set` clause (`docs/server/linux/README.md` has the
-same parsing caveat).
+quotes around the whole `+set` clause (the same `fs_mods` parsing caveat
+applies to Windows launches).
 
 The unit passes the canonical `fs_basepath` and `fs_homepath` names. The older
 retail names `fs_b` and `fs_h` are no longer read.
@@ -158,6 +157,8 @@ The repository keeps two deployed units in `examples/wine/server/`:
 diagnostics on). Copy the one you need to `/etc/systemd/system/`. Both use
 `StandardInput=null`, append stdout and stderr to
 `/var/log/bo1zm-wine-server-<name>/server.log`, and restart only on failure.
+`examples/wine/server/logrotate-bo1zm` is the logrotate template for both
+logs (`server.log` and `home/main/console_mp.log`).
 
 ```sh
 sudo systemctl daemon-reload
@@ -187,9 +188,9 @@ stays off for a headed client.
 
 ## Console input: null, pipe, file, FIFO
 
-The windowless dedicated full exe reads console commands from stdin exactly
-like the Windows dedicated target (Task 69 / iteration 2). No new dvar or
-command-line flag is required.
+The windowless dedicated full exe reads console commands from stdin through
+its runtime dedicated path (the same path a windowless Windows dedicated
+server uses). No new dvar or command-line flag is required.
 
 ### `StandardInput=null` (baseline)
 

@@ -1,6 +1,6 @@
 # Task 87 - remove the Linux ELF and separate dedicated executable; keep one BO1Zombies.exe
 
-Status: IN PROGRESS
+Status: DONE
 
 Branch: create from `main` when starting (for example `task87-single-exe-target`)
 
@@ -322,6 +322,52 @@ Acceptance:
 
 ## Result / detailed summary
 
-TO BE STARTED. The implementing agent fills this section after the run with
-what happened, conditions, root cause, changes, validation, files/evidence and
-limitations.
+DONE 2026-12-20 on branch `task87-single-exe-target` (start commit `fdbceaa`).
+
+- What happened: the unsupported Windows server-only `bo1zombies_dedicated.exe`
+  target (Task 69) and native Linux ELF `bo1zombies_dedicated` target
+  (Task 70/71) were removed, leaving one Windows target/output,
+  `BO1Zombies.exe`, for the Windows client, Windows dedicated (`+set dedicated
+  1`) and Wine dedicated. No replacement launcher or Linux build was added.
+- Root cause / scope: the Task 69 second target, Task 70/71 Linux target and
+  their compile-time guards (`BO1_DEDICATED`, `BO1_LINUX`) were build-only
+  extras; the full exe already has the runtime dedicated/headless/Wine paths.
+- Changes: `CMakeLists.txt` restored the single Windows target and adds a
+  clear non-Windows configure `FATAL_ERROR` pointing at
+  `docs/server/wine/README.md`; `cmake_files.cmake` target creation is
+  unconditional; deleted `cmake/{dedicated_files,linux-i386,linux_dedicated,linux_files}.cmake`,
+  `src/dedicated/*`, `src/linux/**`,
+  `tools/{wsl-build-dedicated.sh,wsl-run-dedicated.sh,wsl-soak-server.sh,debian13-docker-test.sh}`,
+  `examples/linux/server/*` (logrotate moved to `examples/wine/server/`).
+  Removed only inactive `BO1_DEDICATED`/`BO1_LINUX` branches from the 38
+  listed shared files, keeping the exact `BO1Zombies` compiled path, all
+  runtime dedicated/Wine behavior (headless-Wine `b9bef96`/`ea0de8f`, Tasks
+  17/75/78/79/83) and later shared fixes (Huffman, parser/VM, `com_bsp`) intact.
+  The runtime emergency-log marker `BO1_DEDICATED` in `win_main.cpp` is kept.
+  Updated `COMPILING.md`, `docs/server/wine/README.md`,
+  `docs/server/linux/README.md` (pointer), `docs/anim-stall-debugging.md`,
+  `examples/README.md`, `tools/soak10-headed.ps1`, `tools/soak10.ps1`,
+  `tools/soak10-matrix.ps1`; historical task docs/specs/PROGRESS/handoff
+  history untouched.
+- Validation: fresh Windows configure (exit 0) shows only `BO1Zombies` as
+  application target with no `bo1zombies_dedicated` project; Release build in
+  existing `build-dist` reconfigured/built exit 0 with 0 warnings/errors,
+  `BO1Zombies.exe` 11,853,312 B SHA-256
+  `419C815DB5C5D303AB8080F7CD38A405CE622D5DF21C595859D96526DBAD3B25`
+  (`BO1Zombies.pdb` produced); generated project confirms Profile maps to
+  `BO1Zombies_profile`; WSL Ubuntu 24.04 CMake configure exits 1 with the
+  explicit Windows-only/Wine message; active grep audit leaves only
+  `win_main.cpp:331` `BO1_DEDICATED` log string; normal client smoke loaded
+  `zombie_cod5_prototype` and exited 0 with 0 `Com_ERROR`/asserts; Windows
+  dedicated smoke (port 29487, `+set dedicated 1 +set bo1_headless 1` runtime
+  stdin console) bound UDP 127.0.0.1:29487, answered `status`, quit cleanly
+  (exit 0, `ShutdownGame (1)`, 0 `Com_ERROR`/asserts). Wine runtime was not
+  available locally (no `wine`/`wine64` on Windows or in WSL) and was not run;
+  no production server/LXC/UDP 29000/PID 88 was touched. Full write-up and
+  evidence paths: `docs/task87-single-exe-target.md`,
+  `%TEMP%\opencode\task87\`.
+- Limitations: Wine runtime not re-executed here; Profile mapping verified
+  from the generated project, not built; soak scripts updated and
+  PowerShell-parsed but not re-run as full 10-player soaks; old untracked
+  build artifacts were left in place per deletion rules/task scope. See
+  `docs/task87-single-exe-target.md`.

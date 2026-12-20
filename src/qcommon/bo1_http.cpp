@@ -10,18 +10,7 @@
 #include "bo1_http.h"
 
 #include <Windows.h>
-#ifdef BO1_LINUX
-// Task 70: the engine compiles with WIN32/_WIN32 defined for the Win32 source
-// paths, but libcurl's Linux headers must see a POSIX host or curl.h pulls in
-// ws2tcpip.h. Hide the Windows macros only around the curl header.
-#undef WIN32
-#undef _WIN32
 #include <curl/curl.h>
-#define WIN32 1
-#define _WIN32 1
-#else
-#include <curl/curl.h>
-#endif
 
 #include <qcommon/common.h>
 #include <qcommon/cmd.h>
@@ -167,11 +156,6 @@ static void Bo1_Http_Perform(CURL *easy, struct curl_slist *postHeaders, bo1Http
     BO1_CURL_SET(CURLOPT_FOLLOWLOCATION, 0L);
     BO1_CURL_SET(CURLOPT_SSL_VERIFYPEER, 1L);
     BO1_CURL_SET(CURLOPT_SSL_VERIFYHOST, 2L);
-#ifdef BO1_LINUX
-    // Task 71: belt and braces next to the baked-in CURL_CA_BUNDLE, so a libcurl
-    // built without it still verifies. Windows keeps Schannel's system store.
-    BO1_CURL_SET(CURLOPT_CAINFO, "/etc/ssl/certs/ca-certificates.crt");
-#endif
     BO1_CURL_SET(CURLOPT_USERAGENT, "BO1Zombies/1.0 (+https://github.com/lstolcman/bo1zm)");
     BO1_CURL_SET(CURLOPT_PROTOCOLS_STR, "http,https");
     BO1_CURL_SET(CURLOPT_ACCEPT_ENCODING, "identity");

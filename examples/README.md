@@ -15,8 +15,11 @@ Both run the full `BO1Zombies.exe` under Wine with the per-server
 `/mnt/pluto_t5_full_game` (`fs_cdpath`) layout. See
 `docs/server/wine/PATH-AND-FILE-STRUCTURE.md` and
 `docs/server/wine/README.md` for the layout, launch arguments, logs and
-playlist files. The old single-map, old-map, console and Linux ELF example
-configs were removed.
+playlist files. `examples/wine/server/logrotate-bo1zm` is the logrotate
+template for those servers' `server.log` and `main/console_mp.log` files.
+The old single-map, old-map, console and native Linux example configs were
+removed; there is no native Linux build (Linux servers use Wine and the same
+`BO1Zombies.exe`).
 
 The launchers and units pass the canonical `fs_basepath`/`fs_homepath` names.
 The older `fs_b`/`fs_h` names are no longer read.

@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Task 72: 10-player dedicated-server soak, one map at a time, Windows or Linux server.
+  Task 72: 10-player dedicated-server soak, one map at a time, Windows server.
 
 .DESCRIPTION
-  Starts one dedicated server (Windows: build-dist\Release\bo1zombies_dedicated.exe through
-  cmd.exe with stdout redirected; Linux: dist/linux binary through WSL with the symlinked run
-  directory), then 10 headless BO1Zombies clients through tools\headless.ps1 -Client. Server
+  Starts one Windows dedicated server (build-dist\Release\BO1Zombies.exe with
+  '+set dedicated 1 +set bo1_headless 1' through cmd.exe with stdout redirected),
+  then 10 headless BO1Zombies clients through tools\headless.ps1 -Client. Server
   stdin is a pipe, so "status" and "quit" work exactly as from the console.
 
   The lobby uses the task8shots strict expected-player gate:
@@ -34,7 +34,8 @@
   read only.
 
 .PARAMETER Platform
-  windows = Windows dedicated exe, 127.0.0.1; linux = WSL ELF server, WSL eth0 address.
+  Kept for compatibility; only 'windows' is supported. The server is
+  BO1Zombies.exe with '+set dedicated 1' and clients connect to 127.0.0.1.
 
 .PARAMETER Maps
   Comma-separated list. Default: zombie_theater (the validation map).
@@ -51,15 +52,15 @@
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10.ps1 `
-    -Platform windows -Maps zombie_theater -Minutes 2 -Players 10
+    -Maps zombie_theater -Minutes 2 -Players 10
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\soak10.ps1 `
-    -Platform linux -Maps zombie_cod5_prototype,zombie_theater -Minutes 20 -Resume
+    -Maps zombie_cod5_prototype,zombie_theater -Minutes 20 -Resume
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('windows', 'linux')][string]$Platform = 'windows',
+    [ValidateSet('windows')][string]$Platform = 'windows',
     [string]$Maps = 'zombie_theater',
     [ValidateRange(1, 600)][int]$Minutes = 20,
     [ValidateRange(1, 16)][int]$Players = 10,
@@ -91,9 +92,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $buildDir = Join-Path $repo 'build-dist\Release'
-$winDedicated = Join-Path $buildDir 'bo1zombies_dedicated.exe'
+$winServer = Join-Path $buildDir 'BO1Zombies.exe'
 $headless = Join-Path $PSScriptRoot 'headless.ps1'
-$linuxServerScript = Join-Path $PSScriptRoot 'wsl-soak-server.sh'
 $gameDir = (Get-Content (Join-Path $repo 'gamedir.txt') -TotalCount 1).Trim()
 $mods = 'kbcoop task8shots'
 $allMaps = @(
@@ -104,11 +104,11 @@ $allMaps = @(
 
 if ($ServerSlots -le 0) { $ServerSlots = $Players }
 if ($Minutes * 60 -lt $SampleSec) { $SampleSec = $Minutes * 60 }
-# The Windows dedicated build aborts on the first pre-existing physics/animation NaN
+# The dedicated server aborts on the first pre-existing physics/animation NaN
 # assert (docs/task72, phys_gjk_collision_detection / dobj_skel). Non-fatal mode logs it
-# and continues, exactly like the retail NDEBUG build; the Linux script always passes it.
-# Asserts are still counted per site, so this is not a silent pass.
-if ($Platform -eq 'windows' -and $ServerExtra -notmatch 'bo1_assert_nonfatal') {
+# and continues, exactly like the retail NDEBUG build. Asserts are still counted per
+# site, so this is not a silent pass.
+if ($ServerExtra -notmatch 'bo1_assert_nonfatal') {
     $ServerExtra = ('bo1_assert_nonfatal 1 ' + $ServerExtra).Trim()
 }
 if (-not $ResultFile) { $ResultFile = Join-Path $repo 'build\run\soak\results.txt' }
@@ -130,12 +130,6 @@ function Write-RunLog([string]$msg) {
 
 function Format-Mb([long]$bytes) { return [math]::Round($bytes / 1MB, 1) }
 
-function ConvertTo-WslPath([string]$p) {
-    $full = [IO.Path]::GetFullPath($p)
-    $drive = $full.Substring(0, 1).ToLowerInvariant()
-    return ('/mnt/{0}/{1}' -f $drive, ($full.Substring(3) -replace '\\', '/'))
-}
-
 function Get-MapIndex([string]$map) {
     $i = [Array]::IndexOf($allMaps, $map)
     if ($i -lt 0) { return 0 }
@@ -145,8 +139,7 @@ function Get-MapIndex([string]$map) {
 function Get-ServerPort([string]$map) {
     $idx = Get-MapIndex $map
     if ($idx -le 0) { $idx = 1 }
-    if ($Platform -eq 'windows') { return 29200 + $idx }
-    return 29300 + $idx
+    return 29200 + $idx
 }
 
 # Read only the bytes appended since the last call. The server log is appended while we read,
@@ -296,7 +289,7 @@ function Pump-ServerText {
     # Windows asserts and crash notes go to main\bo1_emergency.log (Sys_HeadlessLogAssert).
     # WinMain deletes and recreates that file at start: when the file is newer than the
     # server start, its content belongs to this run, so read it from 0.
-    if ($Platform -eq 'windows' -and $script:emergencyLog -and (Test-Path -LiteralPath $script:emergencyLog)) {
+    if ($script:emergencyLog -and (Test-Path -LiteralPath $script:emergencyLog)) {
         $item = Get-Item -LiteralPath $script:emergencyLog
         if (-not $script:emergencyReset -and $item.CreationTime -ge $script:serverStartTime.AddSeconds(-5)) {
             $script:fileOffsets[$script:emergencyLog] = [long]0
@@ -309,16 +302,9 @@ function Pump-ServerText {
 }
 
 function Send-Server([string]$line) {
-    if ($Platform -eq 'linux') {
-        if (-not $script:wslProcess -or $script:wslProcess.HasExited) { throw 'the WSL server process is not running' }
-        $script:wslProcess.StandardInput.WriteLine($line)
-        $script:wslProcess.StandardInput.Flush()
-    }
-    else {
-        if (-not $script:serverProcess -or $script:serverProcess.HasExited) { throw 'the Windows server process is not running' }
-        $script:serverProcess.StandardInput.WriteLine($line)
-        $script:serverProcess.StandardInput.Flush()
-    }
+    if (-not $script:serverProcess -or $script:serverProcess.HasExited) { throw 'the Windows server process is not running' }
+    $script:serverProcess.StandardInput.WriteLine($line)
+    $script:serverProcess.StandardInput.Flush()
 }
 
 function Request-Status([int]$timeoutSec = 10) {
@@ -341,33 +327,24 @@ function Request-Status([int]$timeoutSec = 10) {
 }
 
 function Get-ServerRssMb {
-    if ($Platform -eq 'linux') {
-        if (-not $script:linuxPid) { return 0 }
-        try {
-            $raw = @(& wsl.exe -e cat "/proc/$($script:linuxPid)/status" 2>$null)
-            foreach ($line in $raw) {
-                if ("$line" -match '^VmRSS:\s+(\d+)\s+kB') {
-                    return [math]::Round([int]$Matches[1] / 1024, 1)
-                }
-            }
-        }
-        catch { }
-        return 0
-    }
     try {
-        $procs = @(Get-Process -Name bo1zombies_dedicated -ErrorAction SilentlyContinue |
-            Where-Object { $_.StartTime -ge $script:serverStartTime.AddSeconds(-2) })
-        if ($procs.Count -gt 0) { $procs[0].Refresh(); return (Format-Mb $procs[0].WorkingSet64) }
+        # The cmd wrapper's RSS is not the engine's; use the engine child pid.
+        if ($script:serverExePid) {
+            $proc = Get-Process -Id $script:serverExePid -ErrorAction SilentlyContinue
+            if ($proc) { $proc.Refresh(); return (Format-Mb $proc.WorkingSet64) }
+        }
     }
     catch { }
     return 0
 }
 
 function Get-ServerAlive {
-    if ($Platform -eq 'linux') {
-        return ($script:wslProcess -and -not $script:wslProcess.HasExited)
+    if (-not $script:serverProcess -or $script:serverProcess.HasExited) { return $false }
+    if ($script:serverExePid) {
+        $ep = Get-Process -Id $script:serverExePid -ErrorAction SilentlyContinue
+        if (-not $ep) { return $false }
     }
-    return ($script:serverProcess -and -not $script:serverProcess.HasExited)
+    return $true
 }
 
 function Get-ClientGameProcess([string]$runDir) {
@@ -394,34 +371,16 @@ function Stop-Client([hashtable]$c) {
 }
 
 function Stop-Server {
-    if ($Platform -eq 'windows') {
-        if (-not $script:serverProcess) { return }
-        try {
-            if (-not $script:serverProcess.HasExited) {
-                try { Send-Server 'quit' } catch { }
-                if (-not $script:serverProcess.WaitForExit(30000)) {
-                    & taskkill.exe /PID $script:serverProcess.Id /T /F 2>$null | Out-Null
-                    [void]$script:serverProcess.WaitForExit(10000)
-                }
-            }
-            $script:serverExitCode = $script:serverProcess.ExitCode
-        }
-        catch { }
-        return
-    }
-    if (-not $script:wslProcess) { return }
+    if (-not $script:serverProcess) { return }
     try {
-        if (-not $script:wslProcess.HasExited) {
+        if (-not $script:serverProcess.HasExited) {
             try { Send-Server 'quit' } catch { }
-            if (-not $script:wslProcess.WaitForExit(30000)) {
-                if ($script:linuxPid) {
-                    & wsl.exe -e bash -lc "kill -TERM $($script:linuxPid) 2>/dev/null; sleep 2; kill -KILL $($script:linuxPid) 2>/dev/null" 2>$null | Out-Null
-                }
-                Stop-Process -Id $script:wslProcess.Id -Force -ErrorAction SilentlyContinue
-                [void]$script:wslProcess.WaitForExit(10000)
+            if (-not $script:serverProcess.WaitForExit(30000)) {
+                & taskkill.exe /PID $script:serverProcess.Id /T /F 2>$null | Out-Null
+                [void]$script:serverProcess.WaitForExit(10000)
             }
         }
-        $script:serverExitCode = $script:wslProcess.ExitCode
+        $script:serverExitCode = $script:serverProcess.ExitCode
     }
     catch { }
 }
@@ -449,8 +408,8 @@ set task8_invuln 0
 }
 
 function Start-WindowsServer([hashtable]$run) {
-    # fs_basepath needs main\ + zone\ + mods\ in one root, exactly like the Linux run dir: the
-    # dedicated build has no zone\ of its own, and the retail folder has no mods\.
+    # fs_basepath needs main\ + zone\ + mods\ in one root: the exe has no zone\ of its own,
+    # and the retail folder has no mods\.
     $srvRun = $run.srvRun
     if (-not (Test-Path -LiteralPath $srvRun)) { New-Item -ItemType Directory -Force -Path $srvRun | Out-Null }
     $links = @{ 'zone' = (Join-Path $gameDir 'zone'); 'main' = (Join-Path $gameDir 'main'); 'mods' = (Join-Path $buildDir 'mods') }
@@ -464,15 +423,18 @@ function Start-WindowsServer([hashtable]$run) {
     # Com_ParseCommandLine keeps everything between '+' markers on one console line.
     $argLine = ''
     if ($ServerExtra) { $argLine += $ServerExtra + ' ' }
-    $argLine += "+set fs_basepath `"$srvRun`" +set fs_homepath `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
-        "+set net_ip 0.0.0.0 +set net_port $($run.port) +set logfile 2 " +
+    # Full BO1Zombies.exe in headless dedicated mode: no console window, stdout mirrors
+    # every engine line, and stdin is the runtime pipe/FIFO console.
+    $argLine += "+set dedicated 1 +set bo1_headless 1 " +
+        "+set fs_basepath `"$srvRun`" +set fs_homepath `"$($run.home)`" +set fs_cdpath `"$gameDir`" " +
+        "+set net_port $($run.port) +set logfile 2 " +
         "+set sv_maxclients $ServerSlots +set fs_mods `"$mods`" +set bo1_mod_scriptvars 2 " +
         # Task 72: level.zombie_total counts down to 0 in the first spawn burst; probe at
         # 250 ms so the harness's dvardump sees a non-zero zt. Report cadence only.
         "+set task8_probe_ms 250 "
     $argLine += "+exec dedicated.cfg +devmap $($run.map)"
     $bat = Join-Path $run.logDir 'server.bat'
-    $batText = "@echo off`r`ncd /d `"$srvRun`"`r`n`"$winDedicated`" $argLine > `"$($run.serverLog)`" 2>&1`r`nexit /b %errorlevel%`r`n"
+    $batText = "@echo off`r`ncd /d `"$srvRun`"`r`n`"$winServer`" $argLine > `"$($run.serverLog)`" 2>&1`r`nexit /b %errorlevel%`r`n"
     Set-Content -LiteralPath $bat -Value $batText -Encoding ASCII
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
@@ -487,53 +449,21 @@ function Start-WindowsServer([hashtable]$run) {
     $p.StandardInput.AutoFlush = $true
     $script:serverProcess = $p
     $script:serverStartTime = Get-Date
-}
-
-function Start-LinuxServer([hashtable]$run) {
-    $linuxHome = (& wsl.exe -e bash -lc 'echo $HOME' 2>$null | Out-String).Trim()
-    if (-not $linuxHome) { throw 'cannot read the WSL home directory (wsl echo $HOME)' }
-    $linuxBinWsl = "$linuxHome/build/bo1zm10-linux/bo1zombies_dedicated"
-    $linuxRunWsl = "$linuxHome/bo1-run-t72"
-    if (-not (Test-Path -LiteralPath (Join-Path $repo 'dist\linux\bo1zombies_dedicated'))) {
-        Write-RunLog 'WARNING: dist\linux\bo1zombies_dedicated is missing; using the WSL build directory'
-    }
-    $homeWsl = ConvertTo-WslPath $run.home
-    $logWsl = ConvertTo-WslPath $run.serverLog
-    $pidWsl = ConvertTo-WslPath $run.pidFile
-    $scriptWsl = ConvertTo-WslPath $linuxServerScript
-    $bash = "export BO1_RUN_DIR='$linuxRunWsl'; export BO1_HOME_DIR='$homeWsl'; export BO1_RUN_LOG='$logWsl'; " +
-        "export BO1_PID_FILE='$pidWsl'; export BO1_BIN='$linuxBinWsl'; " +
-        "exec '$scriptWsl' $($run.map) $($run.port) $ServerSlots"
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'wsl.exe'
-    $psi.Arguments = '-e bash -lc "' + $bash + '"'
-    $psi.WorkingDirectory = $repo
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardInput = $true
-    $psi.CreateNoWindow = $true
-    $p = New-Object System.Diagnostics.Process
-    $p.StartInfo = $psi
-    [void]$p.Start()
-    $p.StandardInput.AutoFlush = $true
-    $script:wslProcess = $p
-    $script:serverStartTime = Get-Date
-    # the bash script writes its own pid before exec
-    $deadline = (Get-Date).AddSeconds(30)
-    $script:linuxPid = 0
+    $script:serverExePid = 0
+    $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $deadline) {
-        if (Test-Path -LiteralPath $run.pidFile) {
-            $txt = (Get-Content -LiteralPath $run.pidFile -TotalCount 1).Trim()
-            $n = 0
-            if ([int]::TryParse($txt, [ref]$n) -and $n -gt 0) { $script:linuxPid = $n; break }
-        }
+        $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like 'BO1Zombies*' } | Select-Object -First 1
+        if ($child) { $script:serverExePid = [int]$child.ProcessId; break }
         if ($p.HasExited) { break }
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 200
     }
+    if (-not $script:serverExePid) { throw 'the server engine process did not start under the cmd wrapper' }
 }
 
 function Start-Server([hashtable]$run) {
     Write-ServerConfig $run.home $run.map
-    if ($Platform -eq 'windows') { Start-WindowsServer $run } else { Start-LinuxServer $run }
+    Start-WindowsServer $run
 }
 
 function Wait-MapReady([hashtable]$run, [int]$timeoutSec = 180) {
@@ -644,11 +574,6 @@ function Invoke-SoakRun([string]$map) {
     $serverLog = Join-Path $logDir ("server-{0}.log" -f [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
 
     $connectAddress = '127.0.0.1'
-    if ($Platform -eq 'linux') {
-        $wslIp = (& wsl.exe -e bash -lc 'hostname -I' 2>$null | Out-String).Trim().Split(' ')[0]
-        if (-not $wslIp) { throw 'cannot read the WSL eth0 address (wsl hostname -I)' }
-        $connectAddress = $wslIp
-    }
 
     $srvRun = Join-Path $repo ("build\run\soak\$map\server-$Platform")
     if (-not (Test-Path -LiteralPath $srvRun)) { New-Item -ItemType Directory -Force -Path $srvRun | Out-Null }
@@ -663,10 +588,8 @@ function Invoke-SoakRun([string]$map) {
     $script:serverLog = $serverLog
     # Sys_EmergencyPath puts the assert/crash log next to the exe, not under fs_homepath
     $script:emergencyLog = Join-Path $buildDir 'main\bo1_emergency.log'
-    if ($Platform -eq 'linux') { $script:emergencyLog = '' }
     $script:serverProcess = $null
-    $script:wslProcess = $null
-    $script:linuxPid = 0
+    $script:serverExePid = 0
     $script:serverStartTime = Get-Date
     $script:serverExitCode = $null
     $script:fileOffsets = @{}

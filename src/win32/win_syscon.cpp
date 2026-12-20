@@ -561,7 +561,7 @@ static void Sys_ForceConsoleForeground()
 
 // Ad-hoc task 17: the shared title refresh needs a way to update the Win32 caption after
 // the socket has been bound (the window can be created before net_ip/net_port exist).
-// No-op when there is no console window (headless) and on the Linux dedicated build.
+// No-op when there is no console window (headless, Wine without a display, a service session).
 void __cdecl Sys_SetConsoleTitle(const char *title)
 {
     if ( s_wcd.hWnd && title )
@@ -607,16 +607,15 @@ void __cdecl Sys_ShowConsole()
     SendMessageA(s_wcd.hwndBuffer, 0xB6u, 0, 0xFFFF);
 }
 
-// Task 69: the console window fills s_wcd.consoleText from WM_CHAR (InputLineWndProc),
+// The console window fills s_wcd.consoleText from WM_CHAR (InputLineWndProc),
 // which needs someone at the keyboard. A server started by a script has no one to type,
 // so when stdin is a pipe or a redirected file, read it here and return one line at a
 // time. Task68's window behaviour is unchanged when stdin is a console.
 //
 // Iteration 2: the full exe run as a dedicated server without a console window
-// ('+set dedicated 1' under Wine with no X11/Xvfb, a service session) compiles and calls
-// this same reader at runtime (Sys_ConsoleInput gates it on Sys_IsDedicatedRuntime() &&
-// !s_wcd.hWnd); the BO1_DEDICATED target keeps calling it unconditionally. A redirected
-// stdin can be:
+// ('+set dedicated 1' under Wine with no X11/Xvfb, a service session) calls this same
+// reader at runtime (Sys_ConsoleInput gates it on Sys_IsDedicatedRuntime() &&
+// !s_wcd.hWnd). A redirected stdin can be:
 //   - a regular file (FILE_TYPE_DISK): ReadFile never waits for a writer, so the frame
 //     thread reads it directly to EOF, as before;
 //   - an anonymous pipe or a POSIX FIFO (both FILE_TYPE_PIPE under Windows and Wine;
@@ -630,7 +629,7 @@ void __cdecl Sys_ShowConsole()
 //     ignored, no thread and no polling, a quiet no-op.
 // Lines are bounded to the 511-byte s_wcd.returnedText capacity, split on '\n' with one
 // trailing '\r' stripped (CRLF/LF), and an overlong line without a newline is returned as
-// one line, matching the Task 69 reader. A final partial line at EOF is returned too.
+// one line. A final partial line at EOF is returned too.
 #define CONSOLE_STREAM_QUEUE_LINES 32
 #define CONSOLE_LINE_MAX 511
 
@@ -877,16 +876,11 @@ char *__cdecl Sys_ConsoleInput()
     if ( s_wcd.hWnd && Sys_ConsoleFontPointSize() != s_consoleFontPt )
         Sys_ConsoleApplyFont(s_consoleDpi);
 
-#ifdef BO1_DEDICATED
-    if ( Sys_ConsolePipeReadLine(s_wcd.returnedText, sizeof(s_wcd.returnedText)) )
-        return s_wcd.returnedText;
-#else
     // Iteration 2: full exe run as a windowless dedicated server. Runtime-gated so a headed
     // client never touches stdin (the console edit-control path below stays byte-identical)
     // and a dedicated server whose Task 68 console window exists keeps using that window.
     if ( Sys_IsDedicatedRuntime() && !s_wcd.hWnd && Sys_ConsolePipeReadLine(s_wcd.returnedText, sizeof(s_wcd.returnedText)) )
         return s_wcd.returnedText;
-#endif
     if ( !s_wcd.consoleText[0] )
         return 0;
     consoleText = s_wcd.consoleText;

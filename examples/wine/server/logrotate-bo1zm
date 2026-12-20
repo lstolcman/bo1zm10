@@ -1,0 +1,20 @@
+# BO1 dedicated-server logs (Wine layout): systemd StandardOutput=append keeps
+# the /var/log/bo1zm-wine-server-<name>/server.log fd open and the engine keeps
+# <home>/main/console_mp.log open, so rotation must copytruncate in place.
+# Archives are gzip-compressed and retained for 30 days. Adjust the paths to
+# your server name(s) and home directory.
+/var/log/bo1zm-wine-server-allmaps/server.log
+/opt/bo1zm-wine-server-allmaps/home/main/console_mp.log
+/var/log/bo1zm-wine-server-debug/server.log
+/opt/bo1zm-wine-server-debug/home/main/console_mp.log
+{
+    daily
+    rotate 30
+    compress
+    copytruncate
+    missingok
+    notifempty
+    dateext
+    dateformat -%Y%m%d-%s
+    su root root
+}

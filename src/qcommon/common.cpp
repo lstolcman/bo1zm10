@@ -24,15 +24,6 @@
 #include <stringed/stringed_hooks.h>
 #include <universal/com_tasks.h>
 #include <csetjmp>
-#ifdef BO1_LINUX
-// Task 70: <csetjmp> undefines the setjmp/longjmp macros installed by
-// bo1_compat.h. The engine stores an MSVC int[16] jmp_buf, so restore the
-// mapping to a full glibc buffer for the rest of this file.
-#undef setjmp
-#undef longjmp
-#define setjmp(buf) __sigsetjmp(bo1_jmpbuf_for((int *)(buf)), 0)
-#define longjmp(buf, val) longjmp(bo1_jmpbuf_for((int *)(buf)), (val))
-#endif
 #include <win32/win_splash.h>
 #include <clientscript/cscr_stringlist.h>
 #include <universal/com_memory.h>
@@ -1676,7 +1667,6 @@ void __cdecl Com_ExecStartupConfigs(int localClientNum, const char *configFile)
     }
     Cbuf_AddText(localClientNum, "exec language.cfg\n");
 
-#ifndef BO1_DEDICATED
     if (IsDedicatedServer())
     {
         Cbuf_AddText(localClientNum, "exec init_dvars_pc_dedicated_mp.cfg\n");
@@ -1685,7 +1675,6 @@ void __cdecl Com_ExecStartupConfigs(int localClientNum, const char *configFile)
     {
         Cbuf_AddText(localClientNum, "exec init_dvars_pc_mp.cfg\n");
     }
-#endif
 
     if ( configFile )
     {
@@ -1793,7 +1782,6 @@ void __cdecl Com_Init(char *commandLine)
     if ( com_errorEntered )
         Com_ErrorCleanup();
 
-#ifndef BO1_DEDICATED
     if (!com_sv_running->current.enabled && !IsDedicatedServer())
     {
         if (_setjmp((int *)Sys_GetValue(2)))
@@ -1810,7 +1798,6 @@ void __cdecl Com_Init(char *commandLine)
         CL_StartHunkUsers();
         R_EndRemoteScreenUpdate(NULL);
     }
-#endif
 
     if ( !com_sv_running->current.enabled )
     {
@@ -1845,10 +1832,8 @@ void Com_ErrorCleanup()
     LargeLocalReset();
     R_PopRemoteScreenUpdate();
     Com_SyncThreads();
-#ifndef BO1_DEDICATED
     if (!IsDedicatedServer())
         R_ComErrorCleanup();
-#endif
     Cmd_ComErrorCleanup();
     Dvar_SetInAutoExec(0);
     if ( useFastFile->current.enabled )
@@ -2177,9 +2162,7 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     NET_Init();
     RMsg_Init();
 
-#ifndef BO1_DEDICATED
     Dvar_ClearModified((dvar_s *)dedicated);
-#endif
 
     if (!IsDedicatedServer())
     {
@@ -2203,7 +2186,6 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
     // test-only timer (if any) can be started.
     Sys_CrashDump_AfterStartupVariables();
 
-#ifndef BO1_DEDICATED
     if (IsDedicatedServer())
     {
         R_InitWorkerThreads();
@@ -2230,9 +2212,6 @@ void __cdecl Com_Init_Try_Block_Function(char *commandLine)
         Voice_Init();
         R_Cinematic_Init();
     }
-#else
-    R_InitWorkerThreads();
-#endif
 
     // zombies: SP Com_Init registers two front-end dvars here (SP 0x0082d25f..0x0082d28b, flags 0x4000). The SP
     // front end's main.menu onOpen tests ui_skipMainLockout (openMenuOnDvar ... "main_lockout" / "main_text");
@@ -2384,11 +2363,9 @@ void Com_InitDvars()
                                                 1u,
                                                 "non zero if the profile has never run the game before (only accurate after the iis)");
     // BO1TODO: cg_playerState (#2)
-#ifndef BO1_DEDICATED
     dedicated = _Dvar_RegisterEnum("dedicated", g_dedicatedEnumNames, 0, 32, "Dedicated Server");
     if (dedicated->current.integer)
         _Dvar_RegisterEnum("dedicated", g_dedicatedEnumNames, 0, 64, "Dedicated Server");
-#endif
     com_maxfps = _Dvar_RegisterInt("com_maxfps", 85, 20, 500, 1u, "Cap frames per second");
     arcademode = _Dvar_RegisterBool("arcademode", 0, 0x100u, "Current game is an arcade mode game");
     zombiemode = _Dvar_RegisterBool("zombiemode", 0, 0x40u, "Current game is an zombie game");
@@ -2521,13 +2498,6 @@ void Com_InitDvars()
         "Forces no random character when following the end game credits");
     blackopsmode = _Dvar_RegisterBool("blackopsmode", 0, 0x100u, "Current game is a blackops game");
     spmode = _Dvar_RegisterBool("spmode", 0, 0x100u, "Current game is a sp game");
-#ifdef BO1_DEDICATED
-    onlinegame = _Dvar_RegisterBool(
-                                 "onlinegame",
-                                 1,
-                                 0x40u,
-                                 "Current game is an online game with stats, custom classes, unlocks");
-#else
     if (IsDedicatedServer())
     {
         onlinegame = _Dvar_RegisterBool(
@@ -2546,7 +2516,6 @@ void Com_InitDvars()
             0,
             "Current game is an online game with stats, custom classes, unlocks");
     }
-#endif
     xblive_rankedmatch = _Dvar_RegisterBool("xblive_rankedmatch", 0, 4u, "Current game is a ranked match");
     xblive_privatematch = _Dvar_RegisterBool("xblive_privatematch", 0, 4u, "Current game is a private match");
     // zombies: the stock private-match menus set these party dvars (menu_xboxlive's Private Match
@@ -2863,16 +2832,12 @@ void __cdecl Com_WriteConfigToFile(int localClientNum, char *filename)
     if ( f )
     {
         FS_Printf(f, (char*)"// generated by Call of Duty, do not modify\n");
-#ifndef BO1_DEDICATED
         if (!IsDedicatedServer())
         {
             FS_Printf(f, (char*)"unbindall\n");
             Key_WriteBindings(localClientNum, f);
             Gamepad_WriteBindings(localClientNum, f);
         }
-#else
-        Gamepad_WriteBindings(localClientNum, f);
-#endif
         Dvar_WriteVariables(f);
         Con_WriteFilterConfigString(f);
         FS_FCloseFile(f);
@@ -2915,14 +2880,12 @@ void __cdecl Com_WriteKeyConfigToFile(int localClientNum, char *filename)
     {
         FS_Printf(f, (char *)"// generated by Call of Duty, do not modify\n");
 
-#ifndef BO1_DEDICATED
         if (!IsDedicatedServer())
         {
             FS_Printf(f, (char*)"unbindall\n");
             FS_Printf(f, (char*)"unbindallaxis\n");
             Key_WriteBindings(localClientNum, f);
         }
-#endif
         dvars[0] = "sensitivity";
         dvars[1] = "cl_freelook";
         dvars[2] = "ui_mousePitch";
@@ -3011,12 +2974,6 @@ void Com_LoadUiFastFile()
         ScrPlace_SetupUI3DForFullscreen(scrPlace, &scrPlaceFull);
 
         zone = 0;
-#ifdef BO1_DEDICATED
-        zoneInfo[zone].name = "ui_mp";
-        zoneInfo[zone].allocFlags = 0x4000000;
-        zoneInfo[zone].freeFlags = 0;
-        zone++;
-#else
         //zoneInfo[zone].name = "patch_ui_mp";
         //zoneInfo[zone].allocFlags = 0x4000000;
         //zoneInfo[zone].freeFlags = 0;
@@ -3029,16 +2986,11 @@ void Com_LoadUiFastFile()
         zone++;
 
         DB_LoadXAssets(zoneInfo, zone, 0);
-#endif
 
         zone = 0;
 
         zoneInfo[zone].name = "ui_viewer_mp";
-#ifdef BO1_DEDICATED
-        zoneInfo[zone].allocFlags = 0x2000000;
-#else
         zoneInfo[zone].allocFlags = 2048;
-#endif
         zoneInfo[zone].freeFlags = 0;
         zone++;
 

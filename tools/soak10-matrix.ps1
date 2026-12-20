@@ -4,11 +4,12 @@
 
 .DESCRIPTION
   Wraps tools\soak10.ps1 so a hung server or a hung harness can never block the
-  remaining maps: each map/platform gets its own soak10.ps1 process. If it does
-  not exit within -PerMapTimeoutMin, the whole process tree and the map's
-  build\run\soak\<map> game processes are killed, and a FAIL RESULT line is
-  appended to build\run\soak\results.txt (only when the harness did not already
-  write a result for that run).
+  remaining maps: each map gets its own soak10.ps1 process (Windows server only).
+  If it does not exit within -PerMapTimeoutMin, the whole process tree, the
+  map's build\run\soak\<map> clients and that map's BO1Zombies.exe server
+  (command line under build\run\soak\<map>\server-windows) are killed, and a
+  FAIL RESULT line is appended to build\run\soak\results.txt (only when the
+  harness did not already write a result for that run).
 
   A map that already has a PASS with >= -Minutes and >= -Players in the results
   file is skipped, so the script can be stopped and restarted at any time. The
@@ -74,7 +75,7 @@ function Add-MatrixFail([string]$platform, [string]$map, [string]$why) {
 $mapList = @($Maps.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $started = Get-Date
 Write-Host ("MATRIX START {0} maps={1} timeout={2} min" -f $started.ToString('yyyy-MM-dd HH:mm:ss'), $mapList.Count, $PerMapTimeoutMin)
-foreach ($platform in @('windows', 'linux')) {
+foreach ($platform in @('windows')) {
     foreach ($map in $mapList) {
         $existing = Get-ResultLine $platform $map
         if ($existing -and $existing['verdict'] -eq 'PASS') {
@@ -102,8 +103,11 @@ foreach ($platform in @('windows', 'linux')) {
                         Where-Object { $_.Path -and ($_.Path -like "$runRoot\*") })) {
                 try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
             }
-            foreach ($p in @(Get-Process -Name bo1zombies_dedicated -ErrorAction SilentlyContinue)) {
-                try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
+            # the server is BO1Zombies.exe under this map's server-<platform> run dir
+            $srvPattern = "build\\run\\soak\\$map\\server-$platform"
+            foreach ($wp in @(Get-CimInstance Win32_Process -Filter "Name='BO1Zombies.exe'" -ErrorAction SilentlyContinue |
+                        Where-Object { $_.CommandLine -and $_.CommandLine -match $srvPattern })) {
+                try { Stop-Process -Id ([int]$wp.ProcessId) -Force -ErrorAction SilentlyContinue } catch { }
             }
             Start-Sleep -Seconds 3
             Add-MatrixFail $platform $map ("watchdog timeout after {0} min (server or harness hung)" -f $PerMapTimeoutMin)
