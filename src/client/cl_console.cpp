@@ -4004,46 +4004,66 @@ char *__cdecl Con_GetVersionString()
     return va("Build %d %s", BuildNumber, "win-x86");
 }
 
+// Console output displays rows [displayLineOffset - visibleLineCount, displayLineOffset), so the
+// valid offset range is [min(activeLineCount, visibleLineCount), activeLineCount].
+static int Con_GetMinDisplayLineOffset()
+{
+    if ( con.consoleWindow.activeLineCount < con.visibleLineCount )
+        return con.consoleWindow.activeLineCount;
+    return con.visibleLineCount;
+}
+
+static void Con_SetDisplayLineOffset(int displayLineOffset)
+{
+    int minDisplayLineOffset = Con_GetMinDisplayLineOffset();
+    int maxDisplayLineOffset = con.consoleWindow.activeLineCount;
+
+    if ( displayLineOffset < minDisplayLineOffset )
+        displayLineOffset = minDisplayLineOffset;
+    else if ( displayLineOffset > maxDisplayLineOffset )
+        displayLineOffset = maxDisplayLineOffset;
+    con.displayLineOffset = displayLineOffset;
+}
+
+static void Con_ScrollDisplayLines(int lineDelta)
+{
+    Con_SetDisplayLineOffset(con.displayLineOffset + lineDelta);
+}
+
 void __cdecl Con_PageUp()
 {
-    int activeLineCount; // [esp+0h] [ebp-4h]
+    int pageHeight = con.visibleLineCount > 0 ? con.visibleLineCount : 1;
 
-    con.displayLineOffset -= 2;
-    if ( con.displayLineOffset < con.visibleLineCount )
-    {
-        if ( con.consoleWindow.activeLineCount < con.visibleLineCount )
-            activeLineCount = con.consoleWindow.activeLineCount;
-        else
-            activeLineCount = con.visibleLineCount;
-        con.displayLineOffset = activeLineCount;
-    }
+    Con_ScrollDisplayLines(-pageHeight);
 }
 
 void __cdecl Con_PageDown()
 {
-    int activeLineCount; // [esp+0h] [ebp-8h]
+    int pageHeight = con.visibleLineCount > 0 ? con.visibleLineCount : 1;
 
-    if ( con.displayLineOffset + 2 < con.consoleWindow.activeLineCount )
-        activeLineCount = con.displayLineOffset + 2;
-    else
-        activeLineCount = con.consoleWindow.activeLineCount;
-    con.displayLineOffset = activeLineCount;
+    Con_ScrollDisplayLines(pageHeight);
 }
 
 void __cdecl Con_Top()
 {
-    int activeLineCount; // [esp+0h] [ebp-4h]
-
-    if ( con.consoleWindow.activeLineCount < con.visibleLineCount )
-        activeLineCount = con.consoleWindow.activeLineCount;
-    else
-        activeLineCount = con.visibleLineCount;
-    con.displayLineOffset = activeLineCount;
+    Con_SetDisplayLineOffset(Con_GetMinDisplayLineOffset());
 }
 
 void __cdecl Con_Bottom()
 {
-    con.displayLineOffset = con.consoleWindow.activeLineCount;
+    Con_SetDisplayLineOffset(con.consoleWindow.activeLineCount);
+}
+
+static const int CON_MOUSE_WHEEL_SCROLL_LINES = 3;
+
+void __cdecl Con_MouseWheelUp()
+{
+    Con_ScrollDisplayLines(-CON_MOUSE_WHEEL_SCROLL_LINES);
+}
+
+void __cdecl Con_MouseWheelDown()
+{
+    Con_ScrollDisplayLines(CON_MOUSE_WHEEL_SCROLL_LINES);
 }
 
 void __cdecl Con_Close(int localClientNum)

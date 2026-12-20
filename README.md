@@ -126,6 +126,22 @@ cg_drawBudgets 0; cg_drawFPS 0
   `R_SumOfUsedImages` and trips the pre-existing `r_image.cpp(225)` counter bug (see
   `docs/task36-rawfile-pool-2048.md`). `cg_drawFPS 1` plus `cg_drawBudgets 2` is enough.
 
+## In-game console scrolling
+
+Open the in-game console with the grave key (`` ` ``, above Tab). Plain `~` opens or closes
+the input bar; `Shift`+`~` shows or hides the scrollable output window:
+
+| Input | Action |
+|---|---|
+| `Home` / `End` | Jump to the top / bottom of the console output |
+| `Page Up` / `Page Down` | Scroll one full page (the visible output height) |
+| Mouse wheel up / down | Scroll 3 lines per notch |
+
+The keypad `Home`, `End`, `PgUp` and `PgDn` keys do the same. Scrolling stops at the top and
+bottom of the output. Because `Home` and `End` now always scroll the output, use `Ctrl+A` /
+`Ctrl+E` to move the command-input caret to the start / end; `Shift`+mouse wheel still cycles
+command history.
+
 ## Do not edit
 
 - `C:\dev\projects\github\Call of Duty - Black Ops PC Server` — PDB files
