@@ -1,6 +1,6 @@
 # Task 91 - held movement keys must not be cleared by player-spawn callbacks
 
-Status: IN PROGRESS
+Status: DONE 2026-12-20
 
 Branch: create from `main` when starting (for example
 `task91-spawn-key-clear`)
@@ -169,4 +169,103 @@ Test plan:
 
 ## Result / detailed summary
 
-TO BE FILLED after implementation.
+**DONE 2026-12-20** on branch `task91-spawn-key-clear` from `main` `c3071f7`
+(start commit `task91: add task spec and queue entry`, implementation commit
+`task91: stop spawn callback clearing held keyboard keys`, not pushed). Details
+and evidence: `docs/task91-spawn-key-clear.md`; evidence root
+`%TEMP%\opencode\task91\`.
+
+**Root cause confirmed with baseline repro first.** Stock zombie client script
+`on_player_spawn` calls `ForceGameModeMappings(localClientNum, "default")` on
+every player entity spawn; `CScr_ForceGameModeMappings()` in
+`src/cgame/cg_scr_sp_client.cpp` called `CL_ClearKeys(localClientNum)`
+unconditionally even with `gpad_enabled 0`. `CL_ClearKeys()` memsets
+`playersKb`, wiping the held `+forward` state, so `CL_KeyMove()` produced
+`forwardmove = 0` until a new `+forward` down arrived. On baseline
+`zombie_coast` (`%TEMP%\opencode\task91\baseline-join4\`, 8/8 PASS), headed
+`Player1` held `W` and moved 360.45 units, then `Player2` joined mid-round;
+with `W` still held `Player1` dropped to `minFm=0 maxFm=0 dist=0.00` over 1.8 s
+and only moved again after re-pressing `W` (89.30 units). Own mode 0
+spectator/rejoin (`baseline-spectator3\`, 9/9 PASS): `Player2` held `W` as
+spectator, respawned playing at round end, and stayed at `fm=0 maxFm=0
+dist=6.61` until re-pressing `W` (103.74 units); `Player3` not holding `W`
+stayed still (`dist=2.09`).
+
+**Fix.** `src/cgame/cg_scr_sp_client.cpp` only: `CScr_ForceGameModeMappings()`
+returns immediately after parameter validation when `gpad_enabled` is false
+(no controller work, no `CL_ClearKeys()`). With `gpad_enabled` true, a per-local-
+client static `s_forceGameModeMappingApplied[MAX_LOCAL_CLIENTS]` tracks the
+applied mode (`default`/`zombietron`); first application or an actual mode
+change runs the same controller binding code as before and calls
+`CL_ClearKeys()` once, while repeated same-mode calls return before any mapping
+or key-clear work. Unknown modes/out-of-range client numbers return. Stock
+scripts, menus, callbacks, network, pmove, late-join timing, round logic,
+points/game-over/reconnect and unrelated key-clear callers are unchanged; no
+synthetic movement state added.
+
+**Builds.** Baseline `build-dist\Release\BO1Zombies.exe`: 11,853,312 B, SHA-256
+`04A75C6AE18680F03044E399F758824CF2C12616F870245CDED1B8450A8B143D`, banner
+`BO1 ec4dc25 2026-12-20T07:31:59Z Release Win32` (`build-baseline.log`, exit
+0). Fixed: 11,853,312 B, SHA-256
+`49BCFEACC9A4B382A272BAE6DC6BC92B5B6E606955D73AB2C6106016A86627F1`, banner
+`BO1 ec4dc25-dirty 2026-12-20T08:07:46Z Release Win32` (`build-fix.log`, exit
+0, no warnings). `copy_mods` refreshed `build-dist\Release\mods` from this
+branch's repo; existing untracked `task89probe`/`task90probe` left alone; new
+temporary test mod `build-dist\Release\mods\task91probe` is untracked build
+output only (never staged).
+
+**After-fix validation (all PASS; native Windows full `BO1Zombies.exe`,
+zombie maps only, `zombie_coast`, dedicated server `+set dedicated 1`, own
+run dirs/ports, slash-prefixed console commands, no Wine/LXC/production server
+touched, no `bo1_testclient_*`/`bo1_clientCommands`):**
+
+- `fixed-join` (5/5 PASS, `%TEMP%\opencode\task91\fixed-join\`): A holds `W`;
+  full clients `Player2` and `Player3` join mid-round; 15 moving probes across
+  both joins `minFm=1 maxFm=1 dist=599.87 zeroProbes=0` (no key re-press);
+  release `fm=0`. Screenshots `A-holding-W-before-joins.png`,
+  `A-moving-after-B-join.png`, `A-moving-after-C-join.png`,
+  `A-released-W-stopped.png`.
+- `fixed-spectator` (8/8 PASS, `%TEMP%\opencode\task91\fixed-spectator\`):
+  mode 0 B holds `W` through round-end respawn, respawn probe `Player2
+  ss=playing fm=1`, next 1.8 s `minFm=1 maxFm=1 dist=141.00` with no re-press;
+  C not holding `W` stays still (`minFm=0 maxFm=0 dist=1.21`); release B
+  `fm=0 dist=0`. Screenshots `B-spectator-holding-W.png`,
+  `B-spawned-moving-with-W.png`, `B-released-W-stopped.png`.
+- `fixed-paths3` (6/6 PASS, `%TEMP%\opencode\task91\fixed-paths3\`): normal
+  round 1 start; mode 1 immediate mid-round join; scripted down logged
+  `bo1_death: time 58300 enter last stand client 2 mod 0 damage 354 health
+  -254` + `player2downs 1`, `killplayer_done h=2`, then recovered/respawned
+  `Player2 ss=playing al=1 h=100`; round 2 starts with `n=2 rn=2` both
+  playing; same-process `/disconnect` -> frontend ready -> `/connect
+  127.0.0.1:29740` -> `CL_InitCGame map='zombie_coast'` and `Player2
+  ss=playing al=1 h=100`.
+- `gpad-join` (5/5 PASS, `%TEMP%\opencode\task91\gpad-join\`): headed A with
+  `+set gpad_enabled 1` (client log confirms `gpad_enabled "1"`) holds `W`
+  across mid-round `Player2` spawn in repeated `default` mode: 17 moving probes
+  `minFm=1 maxFm=1 dist=647.78 zeroProbes=0`; release `fm=0`. Mode-change
+  behavior (`default` <-> `zombietron` applying mapping config and clearing
+  keys once) is verified by source review plus the fixed build; no physical
+  gamepad was available, so no controller/menu switch was runtime-driven.
+- Negative checks: no baseline/fixed join/spectator/gpad `Com_ERROR`, no
+  script compile error, 0 asserts, no crash dumps/crash folders; matching
+  baseline vs fixed runs have identical stock script runtime-error counts
+  (`baseline-join4` 2 vs `fixed-join` 2; `baseline-spectator3` 23 vs
+  `fixed-spectator` 23, all stock `_zombiemode.gsc`/`zombie_coast_amb.gsc`/
+  `animscripts/utility.gsc`). The one `Com_ERROR:
+  PLATFORM_DISCONNECTED_FROM_SERVER` in `fixed-paths3` is the expected engine
+  message from the intentional `/disconnect`; its 104 script-runtime mentions
+  are stock `zombie_coast_amb.gsc`/`_gameskill.gsc`/`_utility.gsc`/
+  `animscripts/utility.gsc` only, no `task91probe`/engine errors.
+  `bo1_emergency.log` in every run contains only the 64-byte build banner
+  header. Releasing `W` always gave `fm=0`; coast runs showed normal velocity
+  decay after input zero (`fixed-join` 8.57 units over 0.9 s, `gpad-join`
+  6.19). Multiplayer untouched (only SP client builtin table file changed).
+
+**Limitations:** no physical gamepad/menu mode switch runtime test;
+death/respawn used scripted last-stand damage and normal respawn/heal plus
+round transition rather than natural zombie bleedout; joiners/no-input negative
+client were full normal `BO1Zombies.exe` pure clients on a private desktop
+(headless-client flags for D3D9Ex off the user's desktop) so a newly launched
+join window could not steal foreground focus from the headed client under
+test; `zombie_coast` emits pre-existing stock script runtime errors with equal
+counts baseline vs fixed in matching runs.
