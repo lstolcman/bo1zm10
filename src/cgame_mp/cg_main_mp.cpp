@@ -3052,6 +3052,7 @@ void __cdecl CG_Init(int localClientNum, int serverMessageNum, int serverCommand
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
     CG_BO1ResetHudDrawn(); // zombies (Task 14b): a new level starts without a drawn HUD
     CG_BO1ResetGameOverState(localClientNum); // zombies (Task 81): a new level starts without the previous game-over UI
+    CG_SP_ResetScoreBarHud(); // zombies (Task 90): a new level starts with fresh score-bar HUD caches
     CL_GetLocalClientConnection(localClientNum);
     destroy_client_gjkcc_info(localClientNum);
 

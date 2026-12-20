@@ -151,4 +151,32 @@ Test plan:
 
 ## Result / detailed summary
 
-TO BE FILLED after implementation.
+DONE 2026-12-20 on branch `task90-restart-points-leak` (start commit `5b9cd10`,
+implementation commit `task90: reset score-bar HUD caches on map restart and CG
+init`, not pushed).
+
+- Reproduced first on `main` with two headed Windows clients and a stock
+  dedicated `BO1Zombies.exe`: after game-over R fast restart, RCON `map_restart`,
+  RCON `map zombie_cod5_sumpf`, and `/disconnect` -> new match `/connect`, the
+  server always logged `kbcoop_points initial captured ... points=500 players=2`
+  and `task8_headshots ... s=500 | ... s=500` (Tab scoreboard 500 / 500), while
+  the client HUD score-bar cache (`s_scoreBarShown`) kept the previous 1234 /
+  500 values and animated from them (visible stale HUD numbers 633/476, 653/410,
+  893/421 etc. with throttled frames; screenshots and memory samples under
+  `%TEMP%\opencode\task90\baseline-paths2\` and `baseline-r-slow1\`).
+- Root cause: client-only process statics `s_scoreBarShown[32]` and
+  `s_scoreBarRows[32]` (`src/cgame/cg_sp_hud.cpp`) were never reset in
+  `CG_Init()` or `CG_MapRestart()`; `CG_MapRestart()` also missed
+  `CG_SP_ResetZombietronHud(localClientNum)`. Server points grant/restore was
+  correct and unchanged.
+- Fix: new `CG_SP_ResetScoreBarHud()` clears both arrays for all slots; called
+  from `CG_Init()` (`src/cgame_mp/cg_main_mp.cpp`) and `CG_MapRestart()`
+  (`src/cgame_mp/cg_servercmds_mp.cpp`), with `CG_SP_ResetZombietronHud()`
+  added to `CG_MapRestart()`. Normal 0 -> actual animation is preserved.
+- Validation: fixed build (11,853,824 B, SHA-256 `43FBDC65...8081875D`) ran the
+  same 4 paths headed with throttled frames: 52 PASS / 0 FAIL (`fixed-paths`),
+  every path animated only from fresh 0 toward 500 (never > 500), settled
+  500 / 500 on server, Tab and HUD, fresh start and gain (+123 -> 623) /
+  spend (-200 -> 423) HUD updates PASS, 0 unexpected `Com_ERROR`, 0 script
+  errors, 0 crash/assert files. Full write-up, evidence paths and limitations:
+  `docs/task90-restart-points-leak.md`.
