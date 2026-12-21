@@ -249,6 +249,29 @@ void __cdecl Sys_UpdateHotkeyBlock()
     Sys_SetBlockSystemHotkeys(block);
 }
 
+// Task 92 follow-up: ET:Legacy (SDL fullscreen) minimizes its fullscreen window when it loses focus
+// (Alt+Tab, the Windows key, clicking another app). A desktop borderless WS_POPUP window is not
+// exclusive fullscreen, so Windows leaves it visible behind the Start menu/taskbar; minimize it
+// ourselves so the game disappears to the taskbar like ET:Legacy fullscreen. Normal windowed mode
+// keeps its existing focus-loss behavior (release mouse/keys, stay on screen).
+static bool s_bo1FocusLossMinimizing;
+
+static bool Sys_BorderlessMinimizesOnFocusLoss(HWND hWnd)
+{
+    if ( !hWnd || !R_IsBorderlessWindow() || !IsWindowVisible(hWnd) || IsIconic(hWnd) )
+        return false;
+    return (GetWindowLongA(hWnd, GWL_STYLE) & WS_POPUP) != 0;
+}
+
+static void Sys_MinimizeBorderlessOnFocusLoss(HWND hWnd)
+{
+    if ( s_bo1FocusLossMinimizing || !Sys_BorderlessMinimizesOnFocusLoss(hWnd) )
+        return;
+    s_bo1FocusLossMinimizing = true;
+    ShowWindow(hWnd, SW_MINIMIZE);
+    s_bo1FocusLossMinimizing = false;
+}
+
 // Task 92: explicit loading-pump state. The render thread's remote-update loop sets this while it runs
 // the static loading pump (bo1_remote_render 0, no Present). MainWndProc then only services safe
 // window-management messages; gameplay input is discarded (or handled by the loading console in the
@@ -554,6 +577,8 @@ static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam,
             g_wv.activeApp = active && !minimized;
             if ( g_wv.activeApp )
                 Sys_LoadingPumpInvalidateIfRestored(hWnd);
+            else if ( !active )
+                Sys_MinimizeBorderlessOnFocusLoss(hWnd); // ET:Legacy fullscreen focus-loss minimize
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         }
         case 0x1Cu: // WM_ACTIVATEAPP
@@ -562,9 +587,11 @@ static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam,
             else
                 g_wv.activeApp = (!g_wv.isMinimized && !IsIconic(hWnd)) ? 1 : 0;
             return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 8u: // WM_KILLFOCUS
+            Sys_MinimizeBorderlessOnFocusLoss(hWnd); // ET:Legacy fullscreen focus-loss minimize
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
         case 3u: // WM_MOVE
         case 7u: // WM_SETFOCUS
-        case 8u: // WM_KILLFOCUS
         case 0x18u: // WM_SHOWWINDOW
         case 0x20u: // WM_SETCURSOR
         case 0x24u: // WM_GETMINMAXINFO
@@ -820,6 +847,8 @@ LABEL_60:
             }
             case 6u:
                 VID_AppActivate((unsigned __int16)wParam, HIWORD(wParam));
+                if ( LOWORD(wParam) == 0 )
+                    Sys_MinimizeBorderlessOnFocusLoss(hWnd); // ET:Legacy fullscreen focus-loss minimize
                 return DefWindowProcA(hWnd, uMsg, wParam, lParam);
             case 7u:
                 if ( !r_autopriority->current.enabled )
@@ -829,6 +858,7 @@ LABEL_60:
                 result = 0;
                 break;
             case 8u:
+                Sys_MinimizeBorderlessOnFocusLoss(hWnd); // ET:Legacy fullscreen focus-loss minimize
                 if ( !r_autopriority->current.enabled )
                     return DefWindowProcA(hWnd, uMsg, wParam, lParam);
                 v5 = GetCurrentProcess();

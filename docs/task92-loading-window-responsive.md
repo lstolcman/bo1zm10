@@ -115,6 +115,36 @@ solo `+devmap` and dedicated `+connect`, 800x600 windowed and HTA-style
   at native monitor size; resolution choices are disabled with a note while
   fullscreen is selected and stay meaningful for Windowed.
 
+### Follow-up on `main` - borderless fullscreen minimizes on focus loss (ET:Legacy style)
+
+Owner report after the merge: pressing the Windows key or Alt+Tab in the
+borderless full-screen client showed the Start menu / taskbar and opened
+windows, but the game stayed visible behind them instead of disappearing to
+the taskbar. ET:Legacy (SDL fullscreen, `sdl_input.c` `IN_WindowFocusLost`)
+minimizes its fullscreen window when it loses focus (`minimize` ->
+`SDL_MinimizeWindow`), while normal windowed mode stays on screen.
+
+`src/win32/win_wndproc.cpp` now mirrors that behavior for the desktop
+borderless full-screen window only (`R_IsBorderlessWindow()` and `WS_POPUP`;
+both the HTA `r_fullscreen 0 r_borderless 1` path and the mapped
+`r_fullscreen 1` path): `WM_ACTIVATE` with `WA_INACTIVE` and `WM_KILLFOCUS`
+call `ShowWindow(hWnd, SW_MINIMIZE)` in both the normal and the loading-pump
+message paths. A reentrancy guard covers the nested messages sent by
+`ShowWindow`. Normal windowed mode keeps its existing focus-loss behavior
+(release mouse/keys, stay on screen). No other borderless/window behavior was
+changed.
+
+Validated on native Windows `BO1Zombies.exe` (`zombie_coast`, evidence
+`%TEMP%\opencode\borderless-focus\run3\PASS-FAIL.txt`, 35 PASS / 0 FAIL):
+HTA borderless during load (helper focus loss minimizes in 1 ms, not hung,
+restore + load completes to `CA_ACTIVE`), in-game real `SendInput` Win key
+minimizes in 141-299 ms with Start menu open, real Alt+Tab minimizes in 0 ms,
+restore recovers the foreground and remains responsive, mapped
+`r_fullscreen 1` minimizes in 45-63 ms, normal windowed does not minimize on
+focus loss, all runs exit 0 with 0 `Com_ERROR`/asserts. Build
+`build-dist\Release\BO1Zombies.exe` 11,863,552 B SHA-256
+`9611EE5FCD426E3973405200778AACF32C9C76638D292F03305E60747272172B`.
+
 ### Commit 2 - visible free Windows cursor during load (`149c691`)
 
 - `src/win32/win_input.cpp/.h`: loading cursor hold
