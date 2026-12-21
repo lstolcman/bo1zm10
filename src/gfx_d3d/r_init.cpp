@@ -566,8 +566,9 @@ int __cdecl R_GetDeviceType()
 // borderless: BO1Zombies's own full-screen borderless mode (L11; neither BO1 exe has one). r_fullscreen 0 +
 // r_borderless 1: a WS_POPUP window without a frame over the whole monitor at vid_xpos/vid_ypos (else the primary), the
 // back buffer at the monitor's size (r_mode / r_customMode ignored), D3D windowed. A windowed device is not lost when
-// the window loses focus (Alt+Tab, a click on another monitor) and the display mode never changes. r_fullscreen 1 is
-// still exclusive full screen; r_fullscreen 0 + r_borderless 0 the normal window.
+// the window loses focus (Alt+Tab, a click on another monitor) and the display mode never changes. Task 92:
+// r_fullscreen 1 uses this same desktop borderless full-screen path (unsupported bo1_exclusive_fullscreen 1 keeps the
+// old exclusive display-mode path for historical tests); r_fullscreen 0 + r_borderless 0 is the normal window.
 static bool s_borderlessWindow; // borderless: the game window is the borderless one now
 static int s_borderlessDpiAware = -1; // borderless: -1 not tried, else the result of R_BorderlessMakeDpiAware
 
@@ -579,9 +580,15 @@ bool __cdecl R_IsBorderlessWindow()
 // borderless: what R_SetWndParms will pick (the headless client never goes exclusive, see there)
 static bool R_BorderlessWanted()
 {
+    // Task 92: r_fullscreen 1 maps to the same desktop borderless path unless the unsupported
+    // developer/test dvar bo1_exclusive_fullscreen asks for the old exclusive display-mode path.
+    const bool fullscreen = Dvar_GetBool("r_fullscreen");
+    if ( fullscreen && !Sys_IsHeadlessClient()
+        && !(bo1_exclusive_fullscreen && bo1_exclusive_fullscreen->current.enabled) )
+        return true;
     if ( !r_borderless || !r_borderless->current.enabled )
         return false;
-    return !Dvar_GetBool("r_fullscreen") || Sys_IsHeadlessClient();
+    return !fullscreen || Sys_IsHeadlessClient();
 }
 
 // borderless: 4K monitors often run at 200% scaling. A DPI-unaware process sees each one as 1920x1080 and the DWM
@@ -1111,6 +1118,20 @@ void __cdecl R_SetWndParms(GfxWindowParms *wndParms)
     wndParms->fullscreen = Dvar_GetBool("r_fullscreen");
     if ( Sys_IsHeadlessClient() ) // zombies: a headless client never goes fullscreen (that changes the display mode)
         wndParms->fullscreen = 0;
+    else if ( wndParms->fullscreen
+        && !(bo1_exclusive_fullscreen && bo1_exclusive_fullscreen->current.enabled) )
+    {
+        // Task 92: r_fullscreen 1 is desktop borderless full-screen at the monitor's native resolution on
+        // the windowed D3D device (no exclusive display-mode ownership, no WS_EX_TOPMOST). The old
+        // exclusive path is only reachable through the unsupported developer/test dvar.
+        wndParms->fullscreen = 0;
+        wndParms->borderless = true;
+        Com_Printf(
+            8,
+            "borderless: r_fullscreen 1 mapped to desktop borderless full-screen (windowed D3D device, no display-mode switch)\n");
+        R_BorderlessSetWndParms(wndParms);
+        return;
+    }
     // borderless: r_fullscreen 0 + r_borderless 1 - the monitor's rect; r_mode, r_customMode and the clamp below are unused
     wndParms->borderless = !wndParms->fullscreen && r_borderless && r_borderless->current.enabled;
     if ( wndParms->borderless )

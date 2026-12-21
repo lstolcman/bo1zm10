@@ -3,11 +3,14 @@
 #include <gfx_d3d/r_init.h>
 #include "win_main.h"
 #include "win_input.h"
+#include "win_loading_console.h" // Task 92: loading console overlay
 #include <gfx_d3d/r_dvars.h>
 #include <client/cl_keys.h>
 #include <universal/com_memory.h>
 #include <cgame_mp/cg_newDraw_mp.h>
 #include <gfx_d3d/rb_backend.h>
+#include <qcommon/threads.h>
+#include <win32/win_shared.h>
 
 // Task 27: true between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE, i.e. while the user drags the frame or
 // the title bar of the normal windowed frame. WM_SIZE is then ignored and the client rect is applied
@@ -247,6 +250,364 @@ void __cdecl Sys_UpdateHotkeyBlock()
     Sys_SetBlockSystemHotkeys(block);
 }
 
+// Task 92: explicit loading-pump state. The render thread's remote-update loop sets this while it runs
+// the static loading pump (bo1_remote_render 0, no Present). MainWndProc then only services safe
+// window-management messages; gameplay input is discarded (or handled by the loading console in the
+// later step), resize/vid_restart work is deferred to the main thread, and WM_CLOSE exits immediately.
+// A normal window resize / maximize or WM_EXITSIZEMOVE during the load records the request here and
+// Sys_LoadingPumpDeferredWork (main thread, next frame) applies it and queues vid_restart safely.
+static volatile LONG s_bo1LoadingPumpActive;
+static HWND s_bo1LoadingPumpDeferredSizeHwnd;
+static int s_bo1LoadingPumpDeferredSizeType = -1;
+static volatile LONG s_bo1LoadingPumpDeferredExitSizeMove;
+// Task 92: the static loading frame lives only in the D3D9 presentation surface; minimizing the
+// window discards it, and with bo1_remote_render 0 no Present runs while the load continues, so a
+// restored window would be black (or show the desktop for the borderless WS_POPUP window). At the
+// start of the loading pump (while the loading art is on screen and the window is foreground) a GDI
+// screen copy of the client area is kept and painted back in WM_PAINT while loading is active. This
+// is GDI only: no D3D device / Present / SCR_UpdateScreen work is added to the loading path.
+static HBITMAP s_bo1LoadingPumpSnapBitmap;
+static HGDIOBJ s_bo1LoadingPumpSnapOldBitmap;
+static HDC s_bo1LoadingPumpSnapDC;
+static int s_bo1LoadingPumpSnapW;
+static int s_bo1LoadingPumpSnapH;
+static bool s_bo1LoadingPumpSnapValid;
+static int s_bo1LoadingPumpSnapLastMs;
+static int s_bo1LoadingPumpLastEndMs;
+static bool s_bo1LoadingPumpLogActive;
+
+static void Sys_LoadingPumpFreeSnapshot()
+{
+    if ( s_bo1LoadingPumpSnapDC )
+    {
+        if ( s_bo1LoadingPumpSnapOldBitmap )
+            SelectObject(s_bo1LoadingPumpSnapDC, s_bo1LoadingPumpSnapOldBitmap);
+        DeleteDC(s_bo1LoadingPumpSnapDC);
+        s_bo1LoadingPumpSnapDC = NULL;
+    }
+    if ( s_bo1LoadingPumpSnapBitmap )
+    {
+        DeleteObject(s_bo1LoadingPumpSnapBitmap);
+        s_bo1LoadingPumpSnapBitmap = NULL;
+    }
+    s_bo1LoadingPumpSnapOldBitmap = NULL;
+    s_bo1LoadingPumpSnapW = 0;
+    s_bo1LoadingPumpSnapH = 0;
+    s_bo1LoadingPumpSnapValid = false;
+}
+
+static void Sys_LoadingPumpCaptureSnapshot()
+{
+    HWND hwnd = g_wv.hWnd;
+    RECT client;
+    POINT origin;
+    HDC screen;
+    HDC mem;
+    int w;
+    int h;
+
+    if ( !hwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd) )
+        return;
+    if ( GetForegroundWindow() != hwnd )
+        return; // only copy our own visible frame, never another application's window
+    if ( !GetClientRect(hwnd, &client) )
+        return;
+    w = client.right - client.left;
+    h = client.bottom - client.top;
+    if ( w < 16 || h < 16 )
+        return;
+    origin.x = 0;
+    origin.y = 0;
+    ClientToScreen(hwnd, &origin);
+    screen = GetDC(NULL);
+    if ( !screen )
+        return;
+    if ( !s_bo1LoadingPumpSnapBitmap || s_bo1LoadingPumpSnapW != w || s_bo1LoadingPumpSnapH != h )
+    {
+        HBITMAP bitmap;
+        Sys_LoadingPumpFreeSnapshot();
+        bitmap = CreateCompatibleBitmap(screen, w, h);
+        if ( !bitmap )
+        {
+            ReleaseDC(NULL, screen);
+            return;
+        }
+        mem = CreateCompatibleDC(screen);
+        if ( !mem )
+        {
+            DeleteObject(bitmap);
+            ReleaseDC(NULL, screen);
+            return;
+        }
+        s_bo1LoadingPumpSnapBitmap = bitmap;
+        s_bo1LoadingPumpSnapDC = mem;
+        s_bo1LoadingPumpSnapW = w;
+        s_bo1LoadingPumpSnapH = h;
+        s_bo1LoadingPumpSnapOldBitmap = SelectObject(mem, bitmap);
+    }
+    {
+        const bool wasValid = s_bo1LoadingPumpSnapValid;
+        BitBlt(s_bo1LoadingPumpSnapDC, 0, 0, w, h, screen, origin.x, origin.y, SRCCOPY);
+        s_bo1LoadingPumpSnapValid = true;
+        if ( !wasValid )
+            Com_Printf(8, "bo1_loadingpump: captured GDI loading-frame snapshot %ix%i for restore repaint\n", w, h);
+    }
+    s_bo1LoadingPumpSnapLastMs = Sys_Milliseconds();
+    ReleaseDC(NULL, screen);
+}
+
+static void Sys_LoadingPumpInvalidateIfRestored(HWND hwnd)
+{
+    if ( hwnd && !IsIconic(hwnd) && s_bo1LoadingPumpSnapValid )
+    {
+        InvalidateRect(hwnd, NULL, FALSE);
+        UpdateWindow(hwnd);
+    }
+}
+
+bool __cdecl Sys_IsLoadingPumpActive()
+{
+    return s_bo1LoadingPumpActive != 0;
+}
+
+void __cdecl Sys_LoadingPumpBegin()
+{
+    if ( InterlockedExchange(&s_bo1LoadingPumpActive, 1) == 0 )
+    {
+        const int now = Sys_Milliseconds();
+        // A new map load starts after the normal frame loop ran for a while; segments of the same load
+        // follow each other closely (and must keep the snapshot captured before a minimize). Keep the
+        // previous frame across short segment gaps; drop it only after a long normal-render gap.
+        if ( !s_bo1LoadingPumpLastEndMs || now - s_bo1LoadingPumpLastEndMs > 750 )
+            s_bo1LoadingPumpSnapValid = false;
+        if ( !s_bo1LoadingPumpLogActive )
+        {
+            s_bo1LoadingPumpLogActive = true;
+            Com_Printf(8, "bo1_loadingpump: active (render-thread Win32 message pump during static map load; no Present)\n");
+        }
+    }
+    // Task 92: release capture/clip, stop recentering and show the normal Windows cursor; the hold
+    // spans all segments of the load and is rested by IN_LoadingPumpFinished on the main thread.
+    IN_LoadingPumpBegan();
+}
+
+void __cdecl Sys_LoadingPumpEnd()
+{
+    if ( InterlockedExchange(&s_bo1LoadingPumpActive, 0) != 0 )
+    {
+        const int now = Sys_Milliseconds();
+        s_bo1LoadingPumpLastEndMs = now ? now : 1;
+    }
+}
+
+void __cdecl Sys_PumpWin32Messages()
+{
+    tagMSG msg;
+
+    while ( PeekMessageA(&msg, 0, 0, 0, 0) )
+    {
+        if ( !GetMessageA(&msg, 0, 0, 0) )
+            Sys_SetWin32QuitEvent();
+        g_msgTime = msg.time;
+        TranslateMessage(&msg);
+        DispatchMessageA(&msg);
+    }
+}
+
+void __cdecl Sys_LoadingPumpTick()
+{
+    const int now = Sys_Milliseconds();
+    IN_LoadingPumpTick();
+    Sys_LoadingConsoleTick();
+    if ( !s_bo1LoadingPumpSnapValid || now - s_bo1LoadingPumpSnapLastMs >= 500 )
+        Sys_LoadingPumpCaptureSnapshot();
+    Sys_PumpWin32Messages();
+}
+
+// Task 92: called from the main loop once the loading pump is no longer active. Applies a resize /
+// maximize / WM_EXITSIZEMOVE the user performed during the load and queues vid_restart from the
+// proper main thread (never from the render thread during the load).
+void __cdecl Sys_LoadingPumpDeferredWork()
+{
+    HWND hwnd;
+    int sizeType;
+    bool exitSizeMove;
+    bool restart;
+
+    if ( Sys_IsLoadingPumpActive() )
+        return;
+    if ( s_bo1LoadingPumpLogActive )
+    {
+        s_bo1LoadingPumpLogActive = false;
+        Com_Printf(8, "bo1_loadingpump: inactive (load ended; main thread frame loop running)\n");
+    }
+    // Task 92: main thread is running normal frames again. Restore mouse capture only when the window
+    // is active and focused; if the load ended minimized/inactive keep it released/visible until the
+    // normal later activation path recaptures.
+    IN_LoadingPumpFinished();
+    // Flush loading-console commands to Cbuf and hand off an open overlay to the normal console.
+    Sys_LoadingConsoleOnMainFrame();
+    hwnd = s_bo1LoadingPumpDeferredSizeHwnd;
+    sizeType = s_bo1LoadingPumpDeferredSizeType;
+    exitSizeMove = s_bo1LoadingPumpDeferredExitSizeMove != 0;
+    if ( !hwnd || (sizeType < 0 && !exitSizeMove) )
+        return;
+    s_bo1LoadingPumpDeferredSizeHwnd = 0;
+    s_bo1LoadingPumpDeferredSizeType = -1;
+    InterlockedExchange(&s_bo1LoadingPumpDeferredExitSizeMove, 0);
+    restart = exitSizeMove ? R_WindowOnSizeEnd(hwnd) : R_WindowOnSize(hwnd, sizeType);
+    if ( restart )
+        Cbuf_AddText(0, "vid_restart\n");
+}
+
+static LRESULT __stdcall MainWndProcLoading(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    switch ( uMsg )
+    {
+        case 0x0Fu: // WM_PAINT: repaint the captured loading frame (GDI) so a restored window is not black
+        {
+            PAINTSTRUCT ps;
+            HDC hdc = BeginPaint(hWnd, &ps);
+            RECT cr;
+            GetClientRect(hWnd, &cr);
+            if ( s_bo1LoadingPumpSnapValid && s_bo1LoadingPumpSnapDC )
+            {
+                if ( cr.right == s_bo1LoadingPumpSnapW && cr.bottom == s_bo1LoadingPumpSnapH )
+                {
+                    BitBlt(hdc, 0, 0, cr.right, cr.bottom, s_bo1LoadingPumpSnapDC, 0, 0, SRCCOPY);
+                }
+                else if ( cr.right > 0 && cr.bottom > 0 )
+                {
+                    SetStretchBltMode(hdc, HALFTONE);
+                    StretchBlt(hdc, 0, 0, cr.right, cr.bottom, s_bo1LoadingPumpSnapDC, 0, 0,
+                        s_bo1LoadingPumpSnapW, s_bo1LoadingPumpSnapH, SRCCOPY);
+                }
+            }
+            else
+            {
+                HBRUSH brush = CreateSolidBrush(RGB(24, 24, 24));
+                FillRect(hdc, &cr, brush);
+                DeleteObject(brush);
+            }
+            EndPaint(hWnd, &ps);
+            return 0;
+        }
+        case 0x10u: // WM_CLOSE
+        case 0x16u: // WM_ENDSESSION
+            if ( uMsg == 0x16u && lParam != 1 )
+                return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+            Sys_LoadingPumpCloseNow(hWnd);
+            return 0;
+        case 0x11u: // WM_QUERYENDSESSION
+            return 1;
+        case 0x14u: // WM_ERASEBKGND: class brush is black; never erase the loading art
+            return 1;
+        case 0x112u: // WM_SYSCOMMAND
+        {
+            const int sc = (int)(wParam & 0xFFF0);
+            if ( sc == 0xF060 ) // SC_CLOSE: close button / Alt+F4
+            {
+                Sys_LoadingPumpCloseNow(hWnd);
+                return 0;
+            }
+            if ( sc == 0xF100 ) // SC_KEYMENU: no blocking system menu during a load
+                return 0;
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        }
+        case 0x104u: // WM_SYSKEYDOWN: only let DefWindowProc turn Alt+F4 into SC_CLOSE
+            if ( wParam == 0x73 && (lParam & (1 << 29)) != 0 )
+                return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+            return 0;
+        case 0x100u: // WM_KEYDOWN
+        {
+            const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+            const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
+            const bool repeat = (lParam & (1 << 30)) != 0;
+            Sys_LoadingConsoleKeyDown(wParam, shift, ctrl, alt, repeat);
+            return 0; // gameplay input discarded; loading console handles ~/editing when open
+        }
+        case 0x101u: // WM_KEYUP
+        case 0x103u: // WM_DEADCHAR
+        case 0x105u: // WM_SYSKEYUP
+        case 0x106u: // WM_SYSCHAR
+        case 0x107u: // WM_SYSDEADCHAR
+        case 0x109u: // WM_UNICHAR
+            return 0;
+        case 0x102u: // WM_CHAR
+            Sys_LoadingConsoleChar((int)wParam);
+            return 0;
+        case 5u: // WM_SIZE
+            if ( wParam == 1u ) // SIZE_MINIMIZED
+            {
+                g_wv.isMinimized = 1;
+                g_wv.activeApp = 0;
+            }
+            else
+            {
+                g_wv.isMinimized = 0;
+                if ( !IsIconic(hWnd) )
+                {
+                    s_bo1LoadingPumpDeferredSizeHwnd = hWnd;
+                    s_bo1LoadingPumpDeferredSizeType = (int)wParam;
+                    Sys_LoadingPumpInvalidateIfRestored(hWnd); // repaint the static loading frame after restore
+                }
+            }
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 0x231u: // WM_ENTERSIZEMOVE
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 0x232u: // WM_EXITSIZEMOVE: defer vid_restart to the main thread
+            s_bo1LoadingPumpDeferredSizeHwnd = hWnd;
+            InterlockedExchange(&s_bo1LoadingPumpDeferredExitSizeMove, 1);
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 0x6u: // WM_ACTIVATE: update minimized/active state without input, capture or recenter
+        {
+            const int active = LOWORD(wParam) != 0;
+            const int minimized = (HIWORD(wParam) != 0 || IsIconic(hWnd)) ? 1 : 0;
+            g_wv.isMinimized = minimized;
+            g_wv.activeApp = active && !minimized;
+            if ( g_wv.activeApp )
+                Sys_LoadingPumpInvalidateIfRestored(hWnd);
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        }
+        case 0x1Cu: // WM_ACTIVATEAPP
+            if ( wParam == 0 )
+                g_wv.activeApp = 0;
+            else
+                g_wv.activeApp = (!g_wv.isMinimized && !IsIconic(hWnd)) ? 1 : 0;
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 3u: // WM_MOVE
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 7u: // WM_SETFOCUS
+        case 8u: // WM_KILLFOCUS
+        case 0x18u: // WM_SHOWWINDOW
+            Sys_LoadingConsoleOwnerMessage(hWnd, uMsg, wParam, lParam);
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 0x20u: // WM_SETCURSOR
+        case 0x24u: // WM_GETMINMAXINFO
+        case 0x46u: // WM_WINDOWPOSCHANGING
+        case 0x47u: // WM_WINDOWPOSCHANGED
+            return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+        case 0x20Au: // WM_MOUSEWHEEL
+            Sys_LoadingConsoleWheel((short)HIWORD(wParam));
+            return 0;
+        default:
+            break;
+    }
+    // Registered wheel message and other client mouse messages: only the loading console can use the wheel.
+    if ( uMsg == MSH_MOUSEWHEEL )
+    {
+        Sys_LoadingConsoleWheel((short)wParam);
+        return 0;
+    }
+    if ( uMsg >= 0x200u && uMsg <= 0x20Eu )
+        return 0;
+    return DefWindowProcA(hWnd, uMsg, wParam, lParam);
+}
+
 int __stdcall MainWndProc(HWND__ *hWnd, UINT uMsg, signed int wParam, LPARAM lParam)
 {
     int result; // eax
@@ -264,6 +625,10 @@ int __stdcall MainWndProc(HWND__ *hWnd, UINT uMsg, signed int wParam, LPARAM lPa
 
     if ( !Sys_IsHeadless() ) // zombies: a headless client never keeps the user's display awake (ES_DISPLAY_REQUIRED)
         SetThreadExecutionState(2u);
+    // Task 92: while the render thread runs the static loading pump, only the safe window-management
+    // path runs (WM_CREATE still goes through the normal handler so the window's globals are set up).
+    if ( Sys_IsLoadingPumpActive() && uMsg != 1u )
+        return MainWndProcLoading(hWnd, uMsg, wParam, lParam);
     if ( uMsg == MSH_MOUSEWHEEL )
     {
         if ( wParam <= 0 )

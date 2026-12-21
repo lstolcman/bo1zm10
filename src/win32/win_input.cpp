@@ -57,7 +57,73 @@ const dvar_t *in_mouse;
 //const dvar_s *gpad_present;
 int in_appactive;
 
+// Task 92: set while a map load's loading pump owns the desktop cursor. It stays set across the
+// many short R_Begin/R_EndRemoteScreenUpdate segments of one load and is cleared by
+// IN_LoadingPumpFinished() from the main thread on the first normal frame after the load ends.
+static bool s_bo1LoadingCursorHeld;
 
+bool __cdecl Sys_IsLoadingCursorReleased()
+{
+    // Headless clients never read the user's mouse or move the cursor; leave their state untouched.
+    if ( Sys_IsHeadless() )
+        return false;
+    return s_bo1LoadingCursorHeld || Sys_IsLoadingPumpActive();
+}
+
+void __cdecl IN_LoadingPumpBegan()
+{
+    if ( Sys_IsHeadless() )
+        return;
+    if ( !s_bo1LoadingCursorHeld )
+    {
+        s_bo1LoadingCursorHeld = true;
+        if ( g_wv.hWnd )
+            ReleaseCapture();
+        ClipCursor(NULL);
+    }
+    s_wmv.mouseActive = 0;
+    in_appactive = 0;
+    IN_ShowSystemCursor(1);
+}
+
+void __cdecl IN_LoadingPumpTick()
+{
+    if ( Sys_IsHeadless() || !s_bo1LoadingCursorHeld )
+        return;
+    if ( s_wmv.mouseActive )
+    {
+        s_wmv.mouseActive = 0;
+        if ( g_wv.hWnd )
+            ReleaseCapture();
+        ClipCursor(NULL);
+    }
+    IN_ShowSystemCursor(1);
+}
+
+void __cdecl IN_LoadingPumpFinished()
+{
+    bool active;
+
+    if ( Sys_IsHeadless() || !s_bo1LoadingCursorHeld )
+        return;
+    s_bo1LoadingCursorHeld = false;
+    // Restore normal game mouse ownership only when the window is active and focused now. If the
+    // load ended minimized/inactive, stay released and visible; the later WM_ACTIVATE ->
+    // VID_AppActivate -> IN_Activate path recaptures when the window is focused again.
+    active = g_wv.activeApp && !g_wv.isMinimized && IN_IsForegroundWindow()
+        && IsWindowVisible(g_wv.hWnd) && !IsIconic(g_wv.hWnd);
+    if ( s_wmv.mouseInitialized && active )
+    {
+        in_appactive = 1;
+        IN_ActivateMouse(1);
+    }
+    else
+    {
+        in_appactive = 0;
+        s_wmv.mouseActive = 0;
+        IN_ShowSystemCursor(1);
+    }
+}
 
 void __cdecl IN_StartupGamepads()
 {
@@ -68,6 +134,8 @@ void __cdecl IN_RecenterMouse()
 {
     tagRECT window_rect; // [esp+0h] [ebp-10h] BYREF
 
+    if ( Sys_IsLoadingCursorReleased() ) // Task 92: never recenter/hide the free loading cursor
+        return;
     GetWindowRect(g_wv.hWnd, &window_rect);
     window_center_x = (window_rect.left + window_rect.right) / 2;
     window_center_y = (window_rect.bottom + window_rect.top) / 2;
@@ -82,6 +150,12 @@ bool __cdecl IN_IsForegroundWindow()
 
 void __cdecl IN_ActivateMouse(int force)
 {
+    if ( Sys_IsLoadingCursorReleased() ) // Task 92: stay released/shown while loading
+    {
+        s_wmv.mouseActive = 0;
+        IN_ShowSystemCursor(1);
+        return;
+    }
     if ( s_wmv.mouseInitialized )
     {
         if ( !r_fullscreen
@@ -103,6 +177,12 @@ void __cdecl IN_ActivateMouse(int force)
 
 void __cdecl IN_DeactivateMouse()
 {
+    if ( Sys_IsLoadingCursorReleased() ) // Task 92: keep the free loading cursor visible
+    {
+        s_wmv.mouseActive = 0;
+        IN_ShowSystemCursor(1);
+        return;
+    }
     if ( s_wmv.mouseInitialized && s_wmv.mouseActive )
     {
         s_wmv.mouseActive = 0;
@@ -168,6 +248,8 @@ void __cdecl IN_ShowSystemCursor(bool show)
     int actualShow; // [esp+0h] [ebp-8h]
     int desiredShow; // [esp+4h] [ebp-4h]
 
+    if ( Sys_IsLoadingCursorReleased() ) // Task 92: game code cannot hide the loading cursor
+        show = true;
     g_showCursor = show;
     desiredShow = show - 1;
     for ( actualShow = ShowCursor(show); actualShow != desiredShow; actualShow = ShowCursor(actualShow < desiredShow) )
@@ -286,6 +368,8 @@ void IN_MouseMove()
     tagPOINT curPos; // [esp+4h] [ebp-Ch] BYREF
     int dy; // [esp+Ch] [ebp-4h]
 
+    if ( Sys_IsLoadingCursorReleased() ) // Task 92: free cursor during load, no clamp/recenter
+        return;
     if ( !s_wmv.mouseInitialized
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\win32\\win_input.cpp",

@@ -164,26 +164,10 @@ static bool Sys_CmdlineStringValue(const char *cmdline, const char *name, char *
     return found;
 }
 
-// Issue #11 follow-up: a map load blocks the main thread for ~13 s by design. Windows Vista+ then replaces the
-// window with a ghost copy titled "(Not responding)" and offers to close the process, although the load
-// finishes normally. Turn the host feature off once for this process; the window keeps showing the static
-// loading art and repaints when the load ends. Resolved dynamically because the entry point does not exist
-// before Vista.
-static bool Sys_DisableWindowsGhosting()
-{
-    HMODULE user32 = GetModuleHandleA("user32.dll");
-    if ( !user32 )
-        user32 = LoadLibraryA("user32.dll");
-    if ( !user32 )
-        return false;
-    typedef VOID (WINAPI *DisableProcessWindowsGhosting_t)(VOID);
-    DisableProcessWindowsGhosting_t disable =
-        (DisableProcessWindowsGhosting_t)(void *)GetProcAddress(user32, "DisableProcessWindowsGhosting");
-    if ( !disable )
-        return false;
-    disable();
-    return true;
-}
+// Task 92: Windows' own ghosting and "Not responding" handling stays enabled. The loading pump in the
+// render thread services the game window during a map load (rb_backend.cpp -> Sys_LoadingPumpTick), so
+// a healthy load no longer looks hung, while a genuine hang still gets the Windows ghost / End-now
+// rescue. Issue #11's old DisableProcessWindowsGhosting call is retired.
 
 // x6c38: <fs_homepath>\main\<name> when the command line supplies fs_homepath (the launchers and units always do),
 // otherwise <exe directory>\main\<name>.
@@ -284,6 +268,33 @@ void __cdecl Sys_QuitWithLostDevice(int lostMs)
     }
     // the desktop display mode is already back (D3D9 restores it when the exclusive window loses focus). No exit():
     // its atexit handlers and DLL detach would run while the blocked main thread holds engine locks.
+    timeEndPeriod(1u);
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+
+// Task 92: a WM_CLOSE / Alt+F4 during a map load cannot wait for the main thread to run Com_Quit_f (it
+// is blocked in CL_InitCGame/DB_LoadXAssets and only returns after the load). The loading pump calls
+// this from the render thread: hide the game window (so nothing topmost/black stays over the desktop)
+// and end the process immediately, like the lost-device close path above.
+void __cdecl Sys_LoadingPumpCloseNow(HWND hwnd)
+{
+    // no Com_Printf here: the main thread may hold the console / file locks while it loads
+    char msg[256];
+    _snprintf(msg, sizeof(msg) - 1,
+        "Task 92: close requested during a map load (WM_CLOSE / Alt+F4): hiding the window and exiting now.\n");
+    msg[sizeof(msg) - 1] = 0;
+    OutputDebugStringA(msg);
+    char consolePath[MAX_PATH + 32];
+    Sys_EmergencyPath("console_mp.log", consolePath, sizeof(consolePath));
+    HANDLE f = CreateFileA(consolePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if ( f != INVALID_HANDLE_VALUE )
+    {
+        DWORD written;
+        WriteFile(f, msg, (DWORD)strlen(msg), &written, NULL);
+        CloseHandle(f);
+    }
+    if ( hwnd )
+        ShowWindow(hwnd, SW_HIDE);
     timeEndPeriod(1u);
     TerminateProcess(GetCurrentProcess(), 0);
 }
@@ -2720,9 +2731,8 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
     }
     if ( !StartingDedicatedServer(lpCmdLine) && !s_headless && CheckRemoteSession() )
         return 0;
-    // Issue #11 follow-up: the headed client blocks its window thread during a map load, and Windows would
-    // show the "not responding" ghost window during that (healthy) load. See Sys_DisableWindowsGhosting.
-    const bool windowsGhostingDisabled = !s_headless && Sys_DisableWindowsGhosting();
+    // Task 92: Windows ghosting is deliberately left enabled now that the loading pump keeps the window
+    // responsive; a genuine future hang can still get the ghost window / "End now" rescue.
     g_allowMature = 1;
     if ( I_stristr(lpCmdLine, "minidump") || !I_stristr(lpCmdLine, "nodump") )
         Sys_StartMiniDump(1);
@@ -2861,8 +2871,7 @@ int __stdcall WinMain(HINSTANCE__ *hInstance, HINSTANCE__ *hPrevInstance, char *
             Com_Init(sys_cmdline);
             Steam_PrintInitStatus(); // zombies: Steam_Init ran before the console existed
             if ( !s_headless )
-                Com_Printf(16, "bo1_ghosting: DisableProcessWindowsGhosting %s (a map load keeps the window instead of the ghost 'not responding' copy)\n",
-                    windowsGhostingDisabled ? "ok" : "unavailable");
+                Com_Printf(16, "bo1_ghosting: enabled (Windows ghosting left on; the loading pump keeps the window responsive)\n");
 
             if (!IsDedicatedServer())
             {

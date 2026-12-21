@@ -108,6 +108,7 @@ const dvar_s *r_aaSamples;
 const dvar_s *bo1_testlostdevice; // zombies L5: see R_RegisterDvars
 const dvar_s *bo1_testlostdevice_close;
 const dvar_s *bo1_testfocusloss; // borderless: see R_RegisterDvars
+const dvar_s *bo1_exclusive_fullscreen; // Task 92: see R_RegisterDvars
 const dvar_s *r_borderless; // borderless: BO1Zombies's own (not in the exe), see R_RegisterDvars
 const dvar_s *r_vsync;
 const dvar_s *r_clear;
@@ -2910,6 +2911,14 @@ void __cdecl R_RegisterDvars()
         0x7FFFFFFF,
         0,
         "borderless: test - simulate a focus loss of the game window for this many ms and log device / window state");
+    // Task 92: r_fullscreen 1 now selects the desktop borderless full-screen path (windowed D3D device, no
+    // display-mode ownership, no WS_EX_TOPMOST). This developer/test-only switch restores the old exclusive
+    // D3D9 full-screen path for historical tests; it is unsupported for seamless minimize/desktop use.
+    bo1_exclusive_fullscreen = _Dvar_RegisterBool(
+        "bo1_exclusive_fullscreen",
+        0,
+        0,
+        "UNSUPPORTED developer/test only: with r_fullscreen 1 use the old exclusive D3D9 full-screen path instead of desktop borderless full-screen");
 }
 
 const dvar_s *__cdecl R_RegisterWorkerThreadDvar(char *name, unsigned int workerIndex)
