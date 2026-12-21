@@ -96,7 +96,7 @@ build uses the debug CRT (`msvcp140d` etc.) and only runs on a machine with the 
 
 ## Cheats and debug commands
 
-Cheats are server-side and are meant for local testing/debugging only. `sv_cheats` defaults to `1` on this server; if a command answers `GAME_CHEATSNOTENABLED` or `/sv_cheats 1` does not stick mid-game, launch with `+set sv_cheats 1` before `+devmap`. Open the in-game console with the grave key (`` ` ``, above Tab), type the command and press Enter. Most cheat commands require you to be alive/spawned; unknown `/give` names are silently ignored. `/cmdlist` lists registered console commands and `/dvarlist` lists dvars.
+Cheats are server-side and are meant for local testing/debugging only. `sv_cheats` defaults to `1` on this server; if a command answers `GAME_CHEATSNOTENABLED` or `/sv_cheats 1` does not stick mid-game, launch with `+set sv_cheats 1` before `+devmap`. Open the in-game console with the grave key (`` ` ``, above Tab), type the command and press Enter. Most cheat commands require you to be alive/spawned; unknown or not-loaded `/give` names are ignored and logged as `bo1_cheat: give <name> ignored (weapon not loaded)` instead of giving an invalid weapon index (for example `ray_gun_upgraded_zm` on `zombie_cod5_prototype`, where that weapon is not in the map's loaded weapon table). `/cmdlist` lists registered console commands and `/dvarlist` lists dvars.
 
 ### Cheat commands (stock and debug additions)
 
@@ -113,7 +113,7 @@ Cheats are server-side and are meant for local testing/debugging only. `sv_cheat
 | `/give ammo [amount]` | No amount refills all held weapons; `amount` adds that much ammo to the current weapon. |
 | `/give allammo <amount>` | Add `amount` ammo to every held weapon (an amount is required). |
 | `/give all` | Give all weapons, ammo and full health. |
-| `/give <weapon/item>` | Give one weapon or item by asset name. Confirmed names in this port include `ray_gun_zm` (Ray Gun), `thundergun_zm`, `claymore_zm`, `zombie_cymbal_monkey`, `zombie_thompson`, `m14_zm`, `m1911_upgraded_zm`, `m16_gl_upgraded_zm`, `gl_m16_upgraded_zm`. Use `/give all` if unsure of an asset name. |
+| `/give <weapon/item>` | Give one weapon or item by asset name, but only if it is already loaded for the current map; not-loaded names are rejected with `bo1_cheat: give ... ignored (weapon not loaded)` (this stops a missing client weapon definition from crashing the game). Confirmed names in this port include `ray_gun_zm` (Ray Gun), `thundergun_zm`, `claymore_zm`, `zombie_cymbal_monkey`, `zombie_thompson`, `m14_zm`, `m1911_upgraded_zm`, `m16_gl_upgraded_zm`, `gl_m16_upgraded_zm` (availability depends on the map). Use `/give all` if unsure of an asset name. |
 | `/take health/weapons/ammo/all [amount]` | Remove the matching health, weapons or ammo (the chat-command equivalent of the script-only `takeallweapons` builtin). |
 | `/player_sustainAmmo 1` | Firing does not decrease clip ammo; `0` restores normal ammo use. |
 | `/give points <amount>` | **Zombie debug:** add `<amount>` points (money). `/give money <amount>` is an alias; `points`, `money`, `cash` and `score` default to 1000 when no amount is given. Calls the stock `maps/_zombiemode_score::add_to_player_score`, so the HUD, scoreboard and end stats update normally. Logs `bo1_cheat: give points ...` to `console_mp.log`. |

@@ -7,6 +7,7 @@
 #include <bgame/bg_misc.h>
 #include "g_utils_mp.h"
 #include <bgame/bg_weapons_ammo.h>
+#include <bgame/bg_weapons_def.h>
 #include "g_client_script_cmd_mp.h"
 #include "g_combat_mp.h"
 #include <client_mp/g_client_mp.h>
@@ -325,12 +326,35 @@ LABEL_35:
 LABEL_50:
                                 if ( !give_all )
                                 {
-                                    level.initializing = 1;
+                                    // Look up only weapons already loaded for this map. Do not register a new
+                                    // weapon here: the client cannot be assumed to have a WeaponVariantDef for
+                                    // that new index (e.g. ray_gun_upgraded_zm on Nacht), and CG_SelectWeaponIndex
+                                    // dereferences the missing slot when the server sends "a <index>".
+                                    const int prevInitializing = level.initializing;
+                                    level.initializing = 0;
                                     weapVariantDef = 0;
                                     weapIndexa = 0;
                                     it = G_FindItem(name);
                                     if ( it )
                                     {
+                                        const int itemIndex = ((const char *)it - (const char *)bg_itemlist) >> 2;
+                                        if ( itemIndex <= 0
+                                            || itemIndex > (int)bg_lastParsedWeaponIndex
+                                            || !bg_weaponVariantDefs[itemIndex]
+                                            || !bg_weaponVariantDefs[itemIndex]->weapDef
+                                            || it->giType != IT_WEAPON )
+                                        {
+                                            it = 0;
+                                        }
+                                    }
+                                    if ( !it )
+                                    {
+                                        level.initializing = prevInitializing;
+                                        Com_Printf(16, "bo1_cheat: give %.64s ignored (weapon not loaded)\n", name);
+                                    }
+                                    else
+                                    {
+                                        level.initializing = 1;
                                         it_ent = G_Spawn();
                                         it_ent->r.currentOrigin[0] = ent->r.currentOrigin[0];
                                         it_ent->r.currentOrigin[1] = ent->r.currentOrigin[1];
@@ -365,11 +389,7 @@ LABEL_50:
                                             v3 = BG_AmmoForWeapon(weapIndexa);
                                             BG_SetAmmoInPool(&ent->client->ps, v3, v5);
                                         }
-                                        level.initializing = 0;
-                                    }
-                                    else
-                                    {
-                                        level.initializing = 0;
+                                        level.initializing = prevInitializing;
                                     }
                                 }
                             }
