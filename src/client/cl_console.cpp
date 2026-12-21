@@ -935,8 +935,6 @@ void __cdecl Con_InitMessageBuffer()
     MessageBuffer *msgBuf; // [esp+40h] [ebp-Ch]
     unsigned int gameWindowIndex; // [esp+48h] [ebp-4h]
 
-    // Task 92: serialize the message-buffer reset with loading-console prints from the render thread.
-    Sys_EnterCriticalSection(CRITSECT_CONSOLE);
     for ( localClientNum = 0; localClientNum < 1; ++localClientNum )
     {
         msgBuf = &con.messageBuffer[localClientNum];
@@ -975,7 +973,6 @@ void __cdecl Con_InitMessageBuffer()
             1,
             1);
     }
-    Sys_LeaveCriticalSection(CRITSECT_CONSOLE);
 }
 
 void __cdecl CL_ConsolePrint(int localClientNum, int channel, const char *txt, int duration, int pixelWidth, int flags)
@@ -4073,8 +4070,6 @@ void __cdecl Con_Close(int localClientNum)
 {
     int client; // [esp+0h] [ebp-4h]
 
-    // Task 92: serialize with the loading console overlay (render thread) and Com_Printf writes.
-    Sys_EnterCriticalSection(CRITSECT_CONSOLE);
     if (CL_LocalClient_IsCUIFlagSet(localClientNum, 2))
     {
         Field_Clear(&g_consoleField);
@@ -4085,7 +4080,6 @@ void __cdecl Con_Close(int localClientNum)
         for (client = 0; client < 1; ++client)
             clientUIActives[client].keyCatchers &= ~1u;
     }
-    Sys_LeaveCriticalSection(CRITSECT_CONSOLE);
 }
 
 bool __cdecl Con_IsActive(int localClientNum)

@@ -1,6 +1,6 @@
 # Task 92 - responsive window, free cursor and usable console during map loading
 
-Status: DONE (2026-12-20)
+Status: DONE (2026-12-20); commit 3 loading console overlay reverted on `main` (2026-12-21)
 
 Branch: create from `main` when starting (for example
 `task92-loading-window-responsive`), with all three commits stacked on that one
@@ -382,13 +382,20 @@ disabling, maps `r_fullscreen 1` (and both HTAs' fullscreen option) to the
 existing desktop borderless windowed path with `bo1_exclusive_fullscreen` as
 unsupported dev/test gate. Commit 2 holds the loading cursor released/visible/
 un-recentered across all pump segments and restores capture only after load
-when active/focused. Commit 3 adds a GDI-only `BO1LoadingConsoleOverlay`
+when active/focused. Commit 3 added a GDI-only `BO1LoadingConsoleOverlay`
 child (`src/win32/win_loading_console.cpp/.h`) reading/writing existing console
 state under `CRITSECT_CONSOLE`, with typing/cursor/backspace/delete/history/
 paging/wheel/paste/Esc/`~`, immediate `]command` echo, main-thread FIFO flush to
 `Con_Restricted_AddBuf` after load, immediate quit via the commit 1 close path,
 and open-overlay handoff to the normal console (`Key_AddCatcher(0,1)` +
 render-thread child destroy before the next Present).
+
+Revert (2026-12-21): the owner confirmed no console is needed during the
+loading screen, and commit `ea75718` (commit 3) was reverted on `main` with
+`git revert ea75718`. The loading console overlay sources, cmake entries,
+window-proc/console/render hooks and loading-console-only docs were removed;
+commit 1 window/borderless/close and commit 2 cursor fixes remain. No build or
+tests were run for the revert per owner instruction.
 
 Validation (native Windows full `BO1Zombies.exe`, `zombie_coast` only, all
 evidence under `%TEMP%\opencode\task92\`):
@@ -420,9 +427,10 @@ evidence under `%TEMP%\opencode\task92\`):
   deterministically reproduced.
 
 Limitations: only native Windows full exe / zombie_coast was exercised (no
-Wine/LXC, native Linux, separate dedicated exe, bots or full rounds); overlay
-is GDI-only over the static loading frame (no video/animation, no Tab
-autocomplete during load, max 64 pending commands); loading-art restore uses a
+Wine/LXC, native Linux, separate dedicated exe, bots or full rounds); commit 3
+overlay (reverted on `main`) was GDI-only over the static loading frame (no
+video/animation, no Tab autocomplete during load, max 64 pending commands);
+loading-art restore uses a
 GDI snapshot taken only while the client is visible/foreground at pump start;
 `bo1_exclusive_fullscreen 1` remains unsupported; dedicated/headless behavior
 unchanged.

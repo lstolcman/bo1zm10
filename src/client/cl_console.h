@@ -496,7 +496,6 @@ extern const dvar_t *con_restricted;
 extern const dvar_t *con_restricted_access;
 extern const dvar_t *con_matchPrefixOnly;
 
-extern Console con; // Task 92: shared console state read by the loading console overlay under CRITSECT_CONSOLE
 extern field_t g_consoleField;
 extern field_t historyEditLines[32];
 

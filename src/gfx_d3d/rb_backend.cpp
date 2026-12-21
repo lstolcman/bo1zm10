@@ -42,7 +42,6 @@
 #include <client_mp/cl_scrn_mp.h>
 #include "rb_compositing.h"
 #include <ui/ui_main_pc.h>
-#include <win32/win_loading_console.h> // Task 92: loading console overlay cleanup/handoff frame
 
 int g_msgTime;
 bool assets_released;
@@ -5241,10 +5240,6 @@ void RB_SwapBuffers()
     int desiredShow; // [esp+58h] [ebp-4h]
 
     PROF_SCOPED("RB_SwapBuffers"); // ADD
-
-    // Task 92: if a loading console overlay was still open when the load ended, destroy its GDI
-    // child window before this normal Present (the normal in-game console takes over).
-    Sys_LoadingConsoleRenderThreadFrame();
 
     iassert(dx.targetWindowIndex >= 0 && dx.targetWindowIndex < dx.windowCount);
 

@@ -1,15 +1,17 @@
-# Task 92 - responsive loading window, free cursor and usable console
+# Task 92 - responsive loading window and free cursor
 
-Status: DONE (2026-12-20)
+Status: DONE (2026-12-20); loading console overlay reverted on `main` (2026-12-21)
 
 Branch: `task92-loading-window-responsive`, created from `main` `c3071f7`.
 Four commits on the branch (spec/queue, then one commit per stacked step with
-the final docs included in commit 3); not pushed.
+the final docs included in commit 3); not pushed. Commit 3 (loading console
+overlay) was reverted on `main` per the owner: no console is needed during the
+loading screen. The window and cursor fixes from commits 1 and 2 remain.
 
 - `e2501fd` `task92: add task spec and queue entry` (spec + README queue row)
 - `39d6340` `task92: responsive loading window, safe close and borderless fullscreen` (commit 1)
 - `149c691` `task92: show normal free Windows cursor during map load` (commit 2)
-- commit 3 `task92: usable loading console overlay without D3D Present` (loading console overlay, this write-up, filled spec Result, README DONE row, `handoff.md` top state)
+- `ea75718` `task92: usable loading console overlay without D3D Present` (commit 3; reverted on `main`)
 
 ## What happened
 
@@ -65,10 +67,10 @@ solo `+devmap` and dedicated `+connect`, 800x600 windowed and HTA-style
    full-screen window (`WS_POPUP` + `WS_EX_TOPMOST`, display-mode switch). A
    topmost window owned by a stalled message thread could stay above the
    desktop/Task Manager.
-3. **No cursor release or loading console.** Normal frames hide/re-center the
-   system cursor (`IN_*` capture paths, `RB_SwapBuffers` ShowCursor loop); none
-   of that runs during the synchronous load, and no render-side input path
-   existed to release the cursor or accept console input.
+3. **No cursor release.** Normal frames hide/re-center the system cursor
+   (`IN_*` capture paths, `RB_SwapBuffers` ShowCursor loop); none of that runs
+   during the synchronous load, and no render-side input path existed to
+   release the cursor.
 4. **Restored loading art was discarded.** Minimizing during load discarded the
    D3D9 surface; because no `Present` runs during the static load, restoring
    the window showed a black client or the desktop behind the borderless
@@ -91,7 +93,7 @@ solo `+devmap` and dedicated `+connect`, 800x600 windowed and HTA-style
   focus, non-client messages and `WM_CLOSE`/`SC_CLOSE`/`WM_ENDSESSION` are
   handled promptly (`DefWindowProc` for window management, loading-state
   updates without capture/recenter/key-clear); gameplay key/char/mouse/wheel
-  events are discarded while the console is closed. Resize/`WM_EXITSIZEMOVE`
+  events are discarded while loading. Resize/`WM_EXITSIZEMOVE`
   `vid_restart` requests are deferred to `Sys_LoadingPumpDeferredWork` on the
   main thread after the load ends. `WM_CLOSE` during load calls
   `Sys_LoadingPumpCloseNow` (hide window + `TerminateProcess(0)`, logged).
@@ -134,48 +136,16 @@ solo `+devmap` and dedicated `+connect`, 800x600 windowed and HTA-style
 - `src/dedicated/dedicated_null.cpp`: no-op stubs so the dedicated target
   links.
 
-### Commit 3 - usable loading console overlay without `Present`
+### Commit 3 - loading console overlay (reverted on `main`)
 
-- `src/win32/win_loading_console.cpp/.h` (new; added to `SRC_WIN32` in
-  `cmake_files.cmake`): GDI-only `BO1LoadingConsoleOverlay` `WS_CHILD` window
-  over the game client. It renders the existing console output buffer
-  (`con.consoleWindow`, lines with `^` color codes), input line and caret in a
-  double-buffered GDI backbuffer; it never calls `SCR_UpdateScreen`,
-  `SCR_UpdateFrame`, D3D or `Present`.
-- Input while loading: `~`/Shift+`~` (VK_OEM_3) toggles the overlay, Esc
-  closes it, and gameplay input stays discarded while it is closed. When open
-  it supports typing, Left/Right (and Ctrl word movement), Delete, Backspace,
-  Home/End cursor, Ctrl+A/Ctrl+E, Enter, Up/Down history, Page Up/Down,
-  Home/End output top/bottom, mouse wheel, Ctrl+V clipboard paste off the
-  normal clipboard helper, and ignores Tab (no render-thread autocomplete).
-  Output/input/scroll state is read and written under `CRITSECT_CONSOLE`.
-  The backtick/tilde composed character is dropped so keyboard layouts where
-  it arrives late as a dead-key char cannot type `~` into the field.
-- Commands: Enter echoes `]command` immediately to console output/log
-  (`Com_Printf(0, "]%s\n", raw)`), strips a leading `/` or `\` for the queued
-  command, and stores normal commands in a loading-side FIFO. `quit`/`/quit`
-  immediately calls the commit 1 `Sys_LoadingPumpCloseNow` close path. Queued
-  commands are flushed to `Con_Restricted_AddBuf` on the main thread in
-  `Sys_LoadingConsoleOnMainFrame()` from `Sys_LoadingPumpDeferredWork()` after
-  the load ends, preserving order.
-- Overlay/window lifecycle: the child follows the owner client size; it is
-  hidden on owner minimize/focus loss/inactivation and shown again with the
-  same state when restored/refocused. If the overlay is still open when the
-  load ends, the main thread sets console key catcher 1 (`Key_AddCatcher(0,1)`)
-  and the render thread destroys the GDI child in `RB_SwapBuffers` before the
-  next normal Present (`Sys_LoadingConsoleRenderThreadFrame`); the field,
-  output and scroll state already hold the shared console state, so the normal
-  in-game console opens with the draft preserved and no duplicate output or
-  stuck key catcher.
-- `src/win32/win_wndproc.cpp`: loading `WndProc` routes `WM_KEYDOWN`, `WM_CHAR`,
-  `WM_MOUSEWHEEL`/`MSH_MOUSEWHEEL` and owner size/activation/focus messages to
-  the overlay while keeping all gameplay handling discarded.
-- `src/gfx_d3d/rb_backend.cpp`: calls `Sys_LoadingConsoleRenderThreadFrame()`
-  at the top of `RB_SwapBuffers` (normal Present path only).
-- `src/client/cl_console.cpp/.h`: `Con_Close` and `Con_InitMessageBuffer` take
-  `CRITSECT_CONSOLE`; `extern Console con;` exposed for the overlay snapshot.
-  The dedicated build keeps the new calls behind `#ifndef BO1_DEDICATED`; no
-  dedicated behavior change.
+`ea75718` added a GDI-only `~` loading console overlay (`win_loading_console.cpp/.h`,
+`MainWndProcLoading` key/char/wheel routing, `Sys_LoadingConsoleRenderThreadFrame`
+in `RB_SwapBuffers`, `CRITSECT_CONSOLE` around `Con_Close`/`Con_InitMessageBuffer`
+and `extern Console con`). On 2026-12-21 the owner confirmed no console is needed
+during the loading screen, and commit `ea75718` was reverted on `main`
+(`git revert ea75718`). The overlay sources, cmake entries, hooks and
+loading-console-only docs were removed; the commit 1 window/borderless/close
+fixes and commit 2 cursor fixes remain.
 
 ## Validation
 
@@ -250,56 +220,14 @@ owner rule.
 - Headless client `headless-c2-client` and server `headless-c2-server` smokes
   exit 0.
 
-### Commit 3 (`c3-validate\`, `c1-regress-105146\`, `headless-c3-*`)
+### Commit 3 (`c3-validate\`, `c1-regress-105146\`, `headless-c3-*`) - reverted
 
-- `c3-validate\PASS-FAIL.txt`: **98 PASS / 0 FAIL** (six headed runs:
-  `c3-solo-windowed`, `c3-solo-borderless`, `c3-join-quit`,
-  `c3-join-borderless`, `c3-handoff-open`, `c3-solo-quit-slash`; logs,
-  console logs, harness log and 16 PNGs in the same directory).
-  - Solo windowed: `~` opened the GDI child in 26-42 ms; overlay state showed
-    `rows=33 scroll=591 visible=33 active=591 hash=...`; typing advanced the
-    caret, Left/Right/Delete/Backspace/Ctrl+A/Ctrl+E worked, Enter echoed
-    `/clientinfo` immediately (active 591 -> 592, hash changed) and executed
-    queued `/clientinfo` then `/cmdlist` after load in order
-    (`echoClient=7258 echoCmd=7259 loadLine=7264 execClient=7276
-    execCmd=7948`); Up/Down history, Page Up/Down (593 -> 560 -> 593), Home
-    (scroll=33), End (bottom), mouse wheel up/down, Esc close, Shift+`~`
-    reopen (16 ms) and `~` close all passed; normal in-game console opened,
-    accepted a typed command and executed it; overlay log markers present
-    without spam; client closed exit 0 with no `Com_ERROR`/assert/crash.
-  - Solo borderless full-screen: style `0x94000000 ex=0x00000000`, client
-    1920x1080 preserved with overlay; Shift+`~` opened in 16 ms, overlay
-    showed live loading output (`rows=62 active=564`), typed `/clientinfo`
-    echoed and cleared; Page Up/End scrolled; focus loss hid the overlay while
-    the cursor stayed `CURSOR_SHOWING` and it returned with draft `keepme`;
-    minimize hid it (26 ms) and restore brought it back; Esc closed and the
-    loading art returned; queued `/clientinfo` executed after load
-    (`loadLine=7265 execClient=7277`), exit 0.
-  - Join borderless during a dedicated server load: overlay opened in 16 ms,
-    showed output (`rows=62 active=269`), echoed `/clientinfo` (active 269 ->
-    270), mouse wheel scrolled (270 -> 267 -> 270), focus loss/minimize hid it
-    and restore returned it with draft `draftjoin`, `~` closed it, queued
-    `/clientinfo` executed after the join load (`loadLine=9338
-    execClient=9362`), exit 0, no server/client errors.
-  - Handoff-open: typed draft `/clientinfo` left in the overlay through load
-    end; load reached `CA_ACTIVE`, GDI child was destroyed on handoff, the
-    normal in-game console opened with the draft and submitted it after load
-    (`loadLine=7262 draftSubmit=8018 execClient=8019`), queued `/cmdlist` from
-    load executed (`execCmd=7931`), no duplicate output, normal console
-    closes/reopens without stuck key catchers, process responsive, exit 0.
-  - Quit during load: `quit` on dedicated join exited via the commit 1 close
-    path in 43 ms (`c3-join-quit`), `/quit` on solo exited in 45 ms
-    (`c3-solo-quit-slash`), both code 0, echo/close marker logged, desktop
-    usable (deskMean=29.35, no ghost), server clean.
-- Regressions `c1-regress-105146\` **16 PASS / 0 FAIL** against the commit 3
-  exe (lost-device close exit 0, dedicated console close after map ready exit
-  0 in 304 ms, two-client loaded/closed exit 0); headless client
-  `headless-c3-client` and server `headless-c3-server` exit 0 with banner
-  `BO1 149c691-dirty 2026-12-20T09:47:44Z Release Win32` and no Steam files
-  written.
-- No `SCR_UpdateScreen`/`Present`/D3D call is made from the loading pump or
-  overlay; the solo-windowed run logged default `bo1_remote_render 0` and the
-  `bo1_loadingpump` markers.
+Commit 3's overlay validation (98 PASS / 0 FAIL) and the follow-up regression
+run against its exe are kept under `%TEMP%\opencode\task92\` as historical
+evidence only; the overlay feature itself was reverted on `main` per the owner
+and is no longer part of the build. No `SCR_UpdateScreen`/`Present`/D3D call is
+made from the loading pump; the solo-windowed run logged default
+`bo1_remote_render 0` and the `bo1_loadingpump` markers.
 
 ### Honest notes on dedicated close and the black-screen incident
 
@@ -315,12 +243,13 @@ owner rule.
 
 ## Files/evidence
 
-- Code: `src/win32/win_loading_console.cpp/.h` (new), `cmake_files.cmake`,
-  `src/win32/win_wndproc.cpp`, `src/win32/win_input.cpp/.h`,
-  `src/win32/win_main.cpp/.h`, `src/gfx_d3d/rb_backend.cpp`,
-  `src/gfx_d3d/r_init.cpp`, `src/gfx_d3d/r_dvars.cpp/.h`,
-  `src/client/cl_console.cpp/.h`, `src/dedicated/dedicated_null.cpp`,
-  `dist/Run game.hta`, `dist/Server Join via IP.hta`, `dist/README.md`.
+- Code (remaining on `main`): `src/win32/win_wndproc.cpp`,
+  `src/win32/win_input.cpp/.h`, `src/win32/win_main.cpp/.h`,
+  `src/gfx_d3d/rb_backend.cpp`, `src/gfx_d3d/r_init.cpp`,
+  `src/gfx_d3d/r_dvars.cpp/.h`, `dist/Run game.hta`,
+  `dist/Server Join via IP.hta`, `dist/README.md`. Commit 3's overlay files
+  (`src/win32/win_loading_console.cpp/.h`, `cmake_files.cmake` entries,
+  `src/client/cl_console.cpp/.h` changes) were removed by the revert.
 - Docs/registry: this file,
   `dev/tasks/task92-loading-window-responsive/task92-loading-window-responsive.md`
   (Result filled), `dev/tasks/README.md` Task 92 DONE, `handoff.md` top
@@ -342,11 +271,8 @@ owner rule.
 - Only native Windows full `BO1Zombies.exe` on `zombie_coast` was exercised;
   no Wine/LXC, native Linux, separate dedicated exe, bots or full round
   gameplay. Multiplayer maps are out of scope.
-- The loading console overlay is a GDI-only child over the static loading
-  frame; it does not render video/animated loading art, adds no autocomplete
-  during load, and ignores Tab. Commands typed during load execute only after
-  the load finishes (only `quit`/`/quit` acts immediately); commands are
-  capped at 64 pending entries x 255 chars.
+- The loading console overlay (commit 3) was reverted on `main`; there is no
+  console input/output path during the loading screen.
 - The loading-art restore snapshot is a GDI capture taken when the game client
   is visible/foreground at pump start; a load that starts fully behind another
   application has no captured frame to repaint (fallback painted fill).

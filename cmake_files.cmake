@@ -2827,8 +2827,6 @@ set(SRC_WIN32
 	"${SRC_DIR}/win32/win_gamerprofile.h"
 	"${SRC_DIR}/win32/win_input.cpp"
 	"${SRC_DIR}/win32/win_input.h"
-	"${SRC_DIR}/win32/win_loading_console.cpp"
-	"${SRC_DIR}/win32/win_loading_console.h"
 	"${SRC_DIR}/win32/win_libspeex_misc.cpp"
 	"${SRC_DIR}/win32/win_libspeex_misc.h"
 	"${SRC_DIR}/win32/win_local.h"
