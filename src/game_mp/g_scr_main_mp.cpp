@@ -325,6 +325,7 @@ void __cdecl    GScr_LoadScripts(scriptInstance_t inst)
     }
     Scr_PostCompileScripts(inst);
     GScr_PostLoadScripts(inst);
+    Cmd_CheatsResolveScriptHandles(inst);
 
     Scr_EndLoadScripts(inst);
 }

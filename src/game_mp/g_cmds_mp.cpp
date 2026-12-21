@@ -19,6 +19,7 @@
 #include <client_mp/sv_client_mp.h>
 #include "g_misc_mp.h"
 #include <clientscript/cscr_vm.h>
+#include <clientscript/cscr_main.h>
 #include <game/actor_fields.h>
 #include <game_sp/g_sp_levelstart.h>
 #include <game_sp/g_sp_loadgame.h>
@@ -136,6 +137,98 @@ void __cdecl G_setfog(char *fogstring)
     }
 }
 
+// Debug cheat: add zombie points (money) through the stock score script so score_total, old_score and
+// the HUD/scoreboard updates stay in sync. Scr_EndLoadScripts frees scriptsPos, so the function handle
+// must be resolved during the script load (Cmd_CheatsResolveScriptHandles below).
+static int s_bo1AddToPlayerScoreFunc;
+
+void Cmd_CheatsResolveScriptHandles(scriptInstance_t inst)
+{
+    if ( inst != SCRIPTINSTANCE_SERVER )
+        return;
+    s_bo1AddToPlayerScoreFunc = Scr_GetFunctionHandle(inst, "maps/_zombiemode_score", "add_to_player_score");
+}
+
+static void Cmd_GiveZombiePoints(gentity_s *ent, int amount)
+{
+    if ( !ent || !ent->client )
+        return;
+
+    const int before = ent->client->sess.cs.score.score;
+    const int handle = s_bo1AddToPlayerScoreFunc;
+    if ( handle )
+    {
+        Scr_AddInt(amount, SCRIPTINSTANCE_SERVER);
+        const unsigned int thread = Scr_ExecEntThread(ent, handle, 1);
+        Scr_FreeThread(thread, SCRIPTINSTANCE_SERVER);
+    }
+    else
+    {
+        ent->client->sess.cs.score.score = before + amount;
+        CalculateRanks();
+    }
+    const int after = ent->client->sess.cs.score.score;
+    Com_Printf(
+        16,
+        "bo1_cheat: give points %d player %d score %d -> %d (%s)\n",
+        amount,
+        ent - g_entities,
+        before,
+        after,
+        handle ? "script" : "direct");
+    SV_GameSendServerCommand(
+        ent - g_entities,
+        SV_CMD_CAN_IGNORE,
+        va("%c \"bo1_cheat: points %d -> %d\"", 101, before, after));
+}
+
+// Debug cheat: kill every live hostile AI actor (zombies, zombie dogs, and the round enemy if one
+// is active). Uses the normal lethal G_Damage path credited to the caller, so death, round counting
+// and score callbacks run exactly as for a real kill.
+void __cdecl Cmd_KillAllZombies_f(gentity_s *ent)
+{
+    if ( !ent || !ent->client || !CheatsOk(ent) )
+        return;
+
+    int killed = 0;
+    const unsigned int weapon = ent->client->ps.weapon ? ent->client->ps.weapon : 0xFFFFFFFFu;
+    bgs_t *const savedBgs = bgs;
+    bgs = &level_bgs;
+    for ( int i = 0; i < level.num_entities; ++i )
+    {
+        gentity_s *target = &g_entities[i];
+        if ( !target->r.inuse || !target->actor || !target->takedamage || target->health <= 0 )
+            continue;
+        if ( !target->sentient || target->sentient->eTeam != TEAM_AXIS )
+            continue;
+        if ( !target->actor->Physics.bIsAlive || target->actor->delayedDeath )
+            continue;
+        G_Damage(
+            target,
+            ent,
+            ent,
+            nullptr,
+            target->r.currentOrigin,
+            target->health + 1000,
+            0,
+            MOD_RIFLE_BULLET,
+            weapon,
+            HITLOC_NONE,
+            0,
+            0,
+            0);
+        if ( !target->actor || !target->actor->Physics.bIsAlive || target->health <= 0 )
+            ++killed;
+    }
+    bgs = savedBgs;
+
+    Com_Printf(16, "bo1_cheat: killallzombies killed %d zombies\n", killed);
+    SV_GameSendServerCommand(
+        ent - g_entities,
+        SV_CMD_CAN_IGNORE,
+        va("%c \"bo1_cheat: killed %d zombies\"", 101, killed));
+}
+
 void __cdecl Cmd_Give_f(gentity_s *ent)
 {
     unsigned __int8 PlayerWeaponModel; // al
@@ -165,6 +258,28 @@ void __cdecl Cmd_Give_f(gentity_s *ent)
         {
             if ( strlen(name) )
             {
+                // Task follow-up debug cheats: zombie points/money and kill-all. Check the first
+                // argument through SV_Cmd_Argv because ConcatArgs(1) includes the amount ("points 500").
+                if ( G_SP_IsZombieMode() )
+                {
+                    const char *cheatName = SV_Cmd_Argv(1);
+                    if ( !I_stricmp(cheatName, "points") || !I_stricmp(cheatName, "money")
+                        || !I_stricmp(cheatName, "cash") || !I_stricmp(cheatName, "score") )
+                    {
+                        // ConcatArgs reuses one static buffer and `name` was built after `amt`, so
+                        // read the value straight from SV_Cmd_Argv(2) (or use the earlier amount).
+                        const char *amountArg = SV_Cmd_Argv(2);
+                        const int points = (amountArg && *amountArg) ? atoi(amountArg) : 1000;
+                        Cmd_GiveZombiePoints(ent, points);
+                        return;
+                    }
+                    if ( !I_stricmp(cheatName, "killallzombies") || !I_stricmp(cheatName, "killzombies")
+                        || !I_stricmp(cheatName, "killall") )
+                    {
+                        Cmd_KillAllZombies_f(ent);
+                        return;
+                    }
+                }
                 if ( !(give_all = I_stricmp(name, "all") == 0) && I_strnicmp(name, "health", 6)
                     || (!amount ? (ent->health = ent->client->ps.stats[2]) : (ent->health += amount), give_all) )
                 {
@@ -1273,6 +1388,12 @@ void __cdecl ClientCommand(int clientNum)
         if ( Com_IsSPLevel() && !I_stricmp(cmd, "sl") )
         {
             G_SP_Cmd_SoundLength_f();
+            return;
+        }
+        // Task follow-up debug cheat: clear the current zombie wave (also reachable as /give killallzombies).
+        if ( G_SP_IsZombieMode() && (!I_stricmp(cmd, "killallzombies") || !I_stricmp(cmd, "killzombies")) )
+        {
+            Cmd_KillAllZombies_f(ent);
             return;
         }
         if ( I_stricmp(cmd, "say") )

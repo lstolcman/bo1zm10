@@ -1,11 +1,14 @@
 #pragma once
 #include <bgame/bg_public.h>
+#include <clientscript/cscr_main.h>
 
 int __cdecl CheatsOk(gentity_s *ent);
 char *__cdecl ConcatArgs(int start);
 int __cdecl SV_Cmd_Argc();
 void __cdecl G_setfog(char *fogstring);
+void Cmd_CheatsResolveScriptHandles(scriptInstance_t inst);
 void __cdecl Cmd_Give_f(gentity_s *ent);
+void __cdecl Cmd_KillAllZombies_f(gentity_s *ent);
 void __cdecl Cmd_Take_f(gentity_s *ent);
 void __cdecl Cmd_God_f(gentity_s *ent);
 void __cdecl Cmd_DemiGod_f(gentity_s *ent);

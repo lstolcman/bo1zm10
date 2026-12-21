@@ -94,6 +94,63 @@ Also required:
 Not required to run: `BO1Zombies.pdb`, `.iobj`, `.ipdb` (crash symbolication only). A Debug
 build uses the debug CRT (`msvcp140d` etc.) and only runs on a machine with the toolset.
 
+## Cheats and debug commands
+
+Cheats are server-side and are meant for local testing/debugging only. `sv_cheats` defaults to `1` on this server; if a command answers `GAME_CHEATSNOTENABLED` or `/sv_cheats 1` does not stick mid-game, launch with `+set sv_cheats 1` before `+devmap`. Open the in-game console with the grave key (`` ` ``, above Tab), type the command and press Enter. Most cheat commands require you to be alive/spawned; unknown `/give` names are silently ignored. `/cmdlist` lists registered console commands and `/dvarlist` lists dvars.
+
+### Cheat commands (stock and debug additions)
+
+| Command | Effect |
+|---|---|
+| `/god` | Toggle invincibility (`FL_GODMODE`); also accepted before the first spawn for a connected client. |
+| `/demigod` | Toggle demi-god mode. |
+| `/notarget` | Toggle: zombies and AI ignore you. |
+| `/noclip` | Toggle: fly through geometry. |
+| `/ufo` | Toggle: UFO/free-fly movement. |
+| `/kill` | Kill yourself (useful to test death/restart after `/god`). |
+| `/give health [amount]` | No amount restores full max health; `amount` adds health. |
+| `/give weapons` | Give all weapons the player can carry. |
+| `/give ammo [amount]` | No amount refills all held weapons; `amount` adds that much ammo to the current weapon. |
+| `/give allammo <amount>` | Add `amount` ammo to every held weapon (an amount is required). |
+| `/give all` | Give all weapons, ammo and full health. |
+| `/give <weapon/item>` | Give one weapon or item by asset name. Confirmed names in this port include `ray_gun_zm` (Ray Gun), `thundergun_zm`, `claymore_zm`, `zombie_cymbal_monkey`, `zombie_thompson`, `m14_zm`, `m1911_upgraded_zm`, `m16_gl_upgraded_zm`, `gl_m16_upgraded_zm`. Use `/give all` if unsure of an asset name. |
+| `/take health/weapons/ammo/all [amount]` | Remove the matching health, weapons or ammo (the chat-command equivalent of the script-only `takeallweapons` builtin). |
+| `/player_sustainAmmo 1` | Firing does not decrease clip ammo; `0` restores normal ammo use. |
+| `/give points <amount>` | **Zombie debug:** add `<amount>` points (money). `/give money <amount>` is an alias; `points`, `money`, `cash` and `score` default to 1000 when no amount is given. Calls the stock `maps/_zombiemode_score::add_to_player_score`, so the HUD, scoreboard and end stats update normally. Logs `bo1_cheat: give points ...` to `console_mp.log`. |
+| `/killallzombies` | **Zombie debug:** kill every live hostile AI actor in the current wave (zombies and zombie dogs; the round enemy if present). Uses normal lethal damage credited to you, so round counting and score callbacks run. Logs `bo1_cheat: killallzombies killed N zombies`. Aliases: `/killzombies`, `/give killallzombies`. |
+
+Example debug launch addition:
+
+```
++set sv_cheats 1 +devmap zombie_coast
+```
+
+Then in the console:
+
+```
+/give points 5000
+/give money 250
+/killallzombies
+/give ray_gun_zm
+```
+
+`/give points` and `/killallzombies` log `bo1_cheat:` lines in `console_mp.log`; they are the quickest way to confirm the command was handled.
+
+### Other debug commands
+
+| Command | Effect |
+|---|---|
+| `/where` | Print your current position. |
+| `/setviewpos x y z yaw [pitch]` | Teleport to a position and view angle (cheat protected). |
+| `/entitycount` | Print the server entity count (with `sv_cheats 1`). |
+| `/printentities` | Dump server entities to the console/log. |
+| `/ai ...` | AI debugging command (cheat protected). |
+| `/visionsetnaked <name> <duration>` / `/visionsetnight <name> <duration>` | Test vision sets. |
+| `/follownext` / `/followprev` | Cycle spectator targets. |
+| `/bo1_quickrestart` | Server restart shortcut (the same path as R after game over). |
+| `/cmdlist`, `/dvarlist` | List registered commands / dvars. |
+| `cg_drawFPS 1; cg_drawBudgets 2` | FPS and asset pool overlay; see "Debug overlay" below. |
+
 ## Debug overlay (FPS, pool budgets)
 
 Zombie animation stalls, frozen poses and animation command diagnostics:
