@@ -113,7 +113,7 @@ Cheats are server-side and are meant for local testing/debugging only. `sv_cheat
 | `/give ammo [amount]` | No amount refills all held weapons; `amount` adds that much ammo to the current weapon. |
 | `/give allammo <amount>` | Add `amount` ammo to every held weapon (an amount is required). |
 | `/give all` | Give all weapons, ammo and full health. |
-| `/give <weapon/item>` | Give one weapon or item by asset name, but only if it is already loaded for the current map; not-loaded names are rejected with `bo1_cheat: give ... ignored (weapon not loaded)` (this stops a missing client weapon definition from crashing the game). Confirmed names in this port include `ray_gun_zm` (Ray Gun), `thundergun_zm`, `claymore_zm`, `zombie_cymbal_monkey`, `zombie_thompson`, `m14_zm`, `m1911_upgraded_zm`, `m16_gl_upgraded_zm`, `gl_m16_upgraded_zm` (availability depends on the map). Use `/give all` if unsure of an asset name. |
+| `/give <weapon/item>` | Give one weapon or item by asset name, but only if it is already loaded for the current map; not-loaded names are rejected with `bo1_cheat: give ... ignored (weapon not loaded)` (this stops a missing client weapon definition from crashing the game). Confirmed names in this port include `ray_gun_zm` (Ray Gun), `thundergun_zm`, `claymore_zm`, `zombie_cymbal_monkey`, `zombie_thompson`, `m14_zm`, `m1911_upgraded_zm`, `m16_gl_upgraded_zm`, `gl_m16_upgraded_zm` (availability depends on the map). See "Gun names by map" below for the complete per-map model and display names. Use `/give all` if unsure of an asset name. |
 | `/take health/weapons/ammo/all [amount]` | Remove the matching health, weapons or ammo (the chat-command equivalent of the script-only `takeallweapons` builtin). |
 | `/player_sustainAmmo 1` | Firing does not decrease clip ammo; `0` restores normal ammo use. |
 | `/give points <amount>` | **Zombie debug:** add `<amount>` points (money). `/give money <amount>` is an alias; `points`, `money`, `cash` and `score` default to 1000 when no amount is given. Calls the stock `maps/_zombiemode_score::add_to_player_score`, so the HUD, scoreboard and end stats update normally. Logs `bo1_cheat: give points ...` to `console_mp.log`. |
@@ -135,6 +135,700 @@ Then in the console:
 ```
 
 `/give points` and `/killallzombies` log `bo1_cheat:` lines in `console_mp.log`; they are the quickest way to confirm the command was handled.
+
+### Gun names by map
+
+Each map below lists every **gun** weapon definition that map loads: these are the gun names `/give <model>` accepts there. **Model name** is the asset/model name to type (for example `/give m14_zm`); **Gun name** is the display name in the map (the Pack-a-Punch name for upgraded weapons). Enemy-only and utility guns are included where the map loads them; melee weapons, grenades, mines, equipment, perk bottles and internal effect weapons are omitted. Verified from each map's `/configstrings` weapon list.
+
+#### Nacht der Untoten (`zombie_cod5_prototype`)
+
+| Model name | Gun name |
+|---|---|
+| `ak47_zm` | AK47 |
+| `aug_acog_zm` | AUG |
+| `china_lake_zm` | China Lake |
+| `commando_zm` | Commando |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_zm` | CZ75 |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_zm` | Dragunov |
+| `famas_zm` | Famas |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_zm` | G11 |
+| `galil_zm` | Galil |
+| `hk21_zm` | HK21 |
+| `hs10_zm` | HS10 |
+| `kar98k_scoped_zombie` | Scoped Kar98k |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_zm` | L96A1 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_zm` | M72 LAW |
+| `python_zm` | Python |
+| `ray_gun_zm` | Ray Gun |
+| `rpk_zm` | RPK |
+| `spas_zm` | SPAS-12 |
+| `spectre_zm` | Spectre |
+| `thundergun_zm` | Thundergun |
+| `zombie_bar` | BAR |
+| `zombie_doublebarrel` | Double-Barreled Shotgun |
+| `zombie_doublebarrel_sawed` | Sawed-Off Double-Barreled Shotgun w/ Grip |
+| `zombie_kar98k` | Kar98k |
+| `zombie_m1carbine` | M1 Carbine |
+| `zombie_shotgun` | M1897 Trench Gun |
+| `zombie_thompson` | Thompson |
+
+#### Verrückt (`zombie_cod5_asylum`)
+
+| Model name | Gun name |
+|---|---|
+| `ak47_zm` | AK47 |
+| `aug_acog_zm` | AUG |
+| `china_lake_zm` | China Lake |
+| `commando_zm` | Commando |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_zm` | CZ75 |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_zm` | Dragunov |
+| `famas_zm` | Famas |
+| `fnfal_zm` | FN FAL |
+| `freezegun_zm` | Winter's Howl |
+| `g11_lps_zm` | G11 |
+| `galil_zm` | Galil |
+| `hk21_zm` | HK21 |
+| `hs10_zm` | HS10 |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_zm` | L96A1 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_zm` | M72 LAW |
+| `mp40_zm` | MP40 |
+| `python_zm` | Python |
+| `ray_gun_zm` | Ray Gun |
+| `rpk_zm` | RPK |
+| `spas_zm` | SPAS-12 |
+| `spectre_zm` | Spectre |
+| `zombie_bar_bipod` | Deployable BAR |
+| `zombie_doublebarrel` | Double-Barreled Shotgun |
+| `zombie_doublebarrel_sawed` | Sawed-Off Double-Barreled Shotgun w/ Grip |
+| `zombie_gewehr43` | Gewehr 43 |
+| `zombie_kar98k` | Kar98k |
+| `zombie_m1garand` | M1 Garand |
+| `zombie_shotgun` | M1897 Trench Gun |
+| `zombie_stg44` | STG-44 |
+| `zombie_thompson` | Thompson |
+
+#### Shi No Numa (`zombie_cod5_sumpf`)
+
+| Model name | Gun name |
+|---|---|
+| `aug_acog_zm` | AUG |
+| `china_lake_zm` | China Lake |
+| `commando_zm` | Commando |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_zm` | CZ75 |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_zm` | Dragunov |
+| `famas_zm` | Famas |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_zm` | G11 |
+| `galil_zm` | Galil |
+| `hk21_zm` | HK21 |
+| `hs10_zm` | HS10 |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_zm` | L96A1 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_zm` | M72 LAW |
+| `mp40_zm` | MP40 |
+| `python_zm` | Python |
+| `ray_gun_zm` | Ray Gun |
+| `rpk_zm` | RPK |
+| `spas_zm` | SPAS-12 |
+| `spectre_zm` | Spectre |
+| `tesla_gun_zm` | Wunderwaffe DG-2 |
+| `zombie_bar` | BAR |
+| `zombie_gewehr43` | Gewehr 43 |
+| `zombie_m1carbine` | M1 Carbine |
+| `zombie_m1garand` | M1 Garand |
+| `zombie_shotgun` | M1897 Trench Gun |
+| `zombie_stg44` | STG-44 |
+| `zombie_thompson` | Thompson |
+| `zombie_type100_smg` | Type 100 |
+| `zombie_type99_rifle` | Arisaka |
+
+#### Der Riese (`zombie_cod5_factory`)
+
+| Model name | Gun name |
+|---|---|
+| `ak47_zm` | AK47 |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `crossbow_explosive_upgraded_zm` | Awful Lawton |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `knife_ballistic_bowie_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_bowie_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp40_upgraded_zm` | The Afterburner |
+| `mp40_zm` | MP40 |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+| `tesla_gun_upgraded_zm` | Wunderwaffe DG-3 JZ |
+| `tesla_gun_zm` | Wunderwaffe DG-2 |
+| `zombie_doublebarrel` | Double-Barreled Shotgun |
+| `zombie_doublebarrel_upgraded` | 24 Bore long range |
+| `zombie_fg42` | FG42 |
+| `zombie_fg42_upgraded` | 420 Impeller |
+| `zombie_gewehr43` | Gewehr 43 |
+| `zombie_gewehr43_upgraded` | G115 Compressor |
+| `zombie_kar98k` | Kar98k |
+| `zombie_kar98k_upgraded` | Armageddon |
+| `zombie_m1carbine` | M1 Carbine |
+| `zombie_m1carbine_upgraded` | Widdershins RC-1 |
+| `zombie_shotgun` | M1897 Trench Gun |
+| `zombie_shotgun_upgraded` | Gut Shot |
+| `zombie_stg44` | STG-44 |
+| `zombie_stg44_upgraded` | Spatz-447 + |
+| `zombie_thompson` | Thompson |
+| `zombie_thompson_upgraded` | Gibs-o-matic |
+| `zombie_type100_smg` | Type 100 |
+| `zombie_type100_smg_upgraded` | 1001 Samurais |
+
+#### Kino der Toten (`zombie_theater`)
+
+| Model name | Gun name |
+|---|---|
+| `ak47_zm` | AK47 |
+| `ak74u_upgraded_zm` | AK74fu2 |
+| `ak74u_zm` | AK74u |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `crossbow_explosive_upgraded_zm` | Awful Lawton |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `gl_m16_upgraded_zm` | Skullcrusher |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `ithaca_upgraded_zm` | Raid |
+| `ithaca_zm` | Stakeout |
+| `knife_ballistic_bowie_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_bowie_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m14_upgraded_zm` | Mnesia |
+| `m14_zm` | M14 |
+| `m16_gl_upgraded_zm` | Skullcrusher |
+| `m16_zm` | M16 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp40_upgraded_zm` | The Afterburner |
+| `mp40_zm` | MP40 |
+| `mp5k_upgraded_zm` | MP115 Kollider |
+| `mp5k_zm` | MP5K |
+| `mpl_upgraded_zm` | MPL-LF |
+| `mpl_zm` | MPL |
+| `pm63_upgraded_zm` | Tokyo & Rose |
+| `pm63_zm` | PM63 |
+| `pm63lh_upgraded_zm` | Tokyo & Rose |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rottweil72_upgraded_zm` | Hades |
+| `rottweil72_zm` | Olympia |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+| `thundergun_upgraded_zm` | ZeusCannon |
+| `thundergun_zm` | Thundergun |
+
+#### Five (`zombie_pentagon`)
+
+| Model name | Gun name |
+|---|---|
+| `ak47_zm` | AK47 |
+| `ak74u_upgraded_zm` | AK74fu2 |
+| `ak74u_zm` | AK74u |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `crossbow_explosive_upgraded_zm` | Awful Lawton |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `freezegun_upgraded_zm` | Winter's Fury |
+| `freezegun_zm` | Winter's Howl |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `gl_m16_upgraded_zm` | Skullcrusher |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `ithaca_upgraded_zm` | Raid |
+| `ithaca_zm` | Stakeout |
+| `knife_ballistic_bowie_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_bowie_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m14_upgraded_zm` | Mnesia |
+| `m14_zm` | M14 |
+| `m16_gl_upgraded_zm` | Skullcrusher |
+| `m16_zm` | M16 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `minigun_zm` | Death Machine |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp5k_upgraded_zm` | MP115 Kollider |
+| `mp5k_zm` | MP5K |
+| `mpl_upgraded_zm` | MPL-LF |
+| `mpl_zm` | MPL |
+| `pm63_upgraded_zm` | Tokyo & Rose |
+| `pm63_zm` | PM63 |
+| `pm63lh_upgraded_zm` | Tokyo & Rose |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rottweil72_upgraded_zm` | Hades |
+| `rottweil72_zm` | Olympia |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+
+#### Ascension (`zombie_cosmodrome`)
+
+| Model name | Gun name |
+|---|---|
+| `ak74u_upgraded_zm` | AK74fu2 |
+| `ak74u_zm` | AK74u |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `crossbow_explosive_upgraded_zm` | Awful Lawton |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `gl_m16_upgraded_zm` | Skullcrusher |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `ithaca_upgraded_zm` | Raid |
+| `ithaca_zm` | Stakeout |
+| `knife_ballistic_sickle_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_sickle_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m14_upgraded_zm` | Mnesia |
+| `m14_zm` | M14 |
+| `m16_gl_upgraded_zm` | Skullcrusher |
+| `m16_zm` | M16 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `minigun_zm` | Death Machine |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp5k_upgraded_zm` | MP115 Kollider |
+| `mp5k_zm` | MP5K |
+| `mpl_upgraded_zm` | MPL-LF |
+| `mpl_zm` | MPL |
+| `pm63_upgraded_zm` | Tokyo & Rose |
+| `pm63_zm` | PM63 |
+| `pm63lh_upgraded_zm` | Tokyo & Rose |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rottweil72_upgraded_zm` | Hades |
+| `rottweil72_zm` | Olympia |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+| `thundergun_upgraded_zm` | ZeusCannon |
+| `thundergun_zm` | Thundergun |
+
+#### Call of the Dead (`zombie_coast`)
+
+| Model name | Gun name |
+|---|---|
+| `ak74u_upgraded_zm` | AK74fu2 |
+| `ak74u_zm` | AK74u |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `crossbow_explosive_upgraded_zm` | Awful Lawton |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `gl_m16_upgraded_zm` | Skullcrusher |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `humangun_upgraded_zm` | V-R11 Lazarus |
+| `humangun_zm` | V-R11 |
+| `ithaca_upgraded_zm` | Raid |
+| `ithaca_zm` | Stakeout |
+| `knife_ballistic_sickle_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_sickle_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m14_upgraded_zm` | Mnesia |
+| `m14_zm` | M14 |
+| `m16_gl_upgraded_zm` | Skullcrusher |
+| `m16_zm` | M16 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `minigun_zm` | Death Machine |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp40_upgraded_zm` | The Afterburner |
+| `mp40_zm` | MP40 |
+| `mp5k_upgraded_zm` | MP115 Kollider |
+| `mp5k_zm` | MP5K |
+| `mpl_upgraded_zm` | MPL-LF |
+| `mpl_zm` | MPL |
+| `pm63_upgraded_zm` | Tokyo & Rose |
+| `pm63_zm` | PM63 |
+| `pm63lh_upgraded_zm` | Tokyo & Rose |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rottweil72_upgraded_zm` | Hades |
+| `rottweil72_zm` | Olympia |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `sniper_explosive_upgraded_zm` | Hyena Infra-dead |
+| `sniper_explosive_zm` | Scavenger |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+| `tesla_gun_zm` | Wunderwaffe DG-2 |
+
+#### Shangri-La (`zombie_temple`)
+
+| Model name | Gun name |
+|---|---|
+| `ak74u_upgraded_zm` | AK74fu2 |
+| `ak74u_zm` | AK74u |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `crossbow_explosive_upgraded_zm` | Awful Lawton |
+| `crossbow_explosive_zm` | Crossbow Explosive Tip |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `gl_m16_upgraded_zm` | Skullcrusher |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `ithaca_upgraded_zm` | Raid |
+| `ithaca_zm` | Stakeout |
+| `knife_ballistic_bowie_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_bowie_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m14_upgraded_zm` | Mnesia |
+| `m14_zm` | M14 |
+| `m16_gl_upgraded_zm` | Skullcrusher |
+| `m16_zm` | M16 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp5k_upgraded_zm` | MP115 Kollider |
+| `mp5k_zm` | MP5K |
+| `mpl_upgraded_zm` | MPL-LF |
+| `mpl_zm` | MPL |
+| `pm63_upgraded_zm` | Tokyo & Rose |
+| `pm63_zm` | PM63 |
+| `pm63lh_upgraded_zm` | Tokyo & Rose |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rottweil72_upgraded_zm` | Hades |
+| `rottweil72_zm` | Olympia |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `shrink_ray_upgraded_zm` | The Fractalizer |
+| `shrink_ray_zm` | 31-79 JGb215 |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+| `spikemore_zm` | Spikemore |
+
+#### Moon (`zombie_moon`)
+
+| Model name | Gun name |
+|---|---|
+| `ak74u_upgraded_zm` | AK74fu2 |
+| `ak74u_zm` | AK74u |
+| `aug_acog_mk_upgraded_zm` | AUG-50M3 |
+| `aug_acog_zm` | AUG |
+| `china_lake_upgraded_zm` | China Beach |
+| `china_lake_zm` | China Lake |
+| `commando_upgraded_zm` | Predator |
+| `commando_zm` | Commando |
+| `cz75_upgraded_zm` | Calamity |
+| `cz75_zm` | CZ75 |
+| `cz75dw_upgraded_zm` | Calamity & Jane |
+| `cz75dw_zm` | CZ75 Dual Wield |
+| `cz75lh_upgraded_zm` | Calamity & Jane |
+| `cz75lh_zm` | CZ75 Dual Wield |
+| `dragunov_upgraded_zm` | D115 Disassembler |
+| `dragunov_zm` | Dragunov |
+| `famas_upgraded_zm` | G16-GL35 |
+| `famas_zm` | Famas |
+| `fnfal_upgraded_zm` | EPC WN |
+| `fnfal_zm` | FN FAL |
+| `g11_lps_upgraded_zm` | G115 Generator |
+| `g11_lps_zm` | G11 |
+| `galil_upgraded_zm` | Lamentation |
+| `galil_zm` | Galil |
+| `gl_m16_upgraded_zm` | Skullcrusher |
+| `hk21_upgraded_zm` | H115 Oscillator |
+| `hk21_zm` | HK21 |
+| `hs10_upgraded_zm` | Typhoid & Mary |
+| `hs10_zm` | HS10 |
+| `hs10lh_upgraded_zm` | Typhoid & Mary |
+| `ithaca_upgraded_zm` | Raid |
+| `ithaca_zm` | Stakeout |
+| `knife_ballistic_bowie_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_bowie_zm` | Ballistic Knife |
+| `knife_ballistic_upgraded_zm` | The Krauss Refibrillator |
+| `knife_ballistic_zm` | Ballistic Knife |
+| `l96a1_upgraded_zm` | L115 Isolator |
+| `l96a1_zm` | L96A1 |
+| `m14_upgraded_zm` | Mnesia |
+| `m14_zm` | M14 |
+| `m16_gl_upgraded_zm` | Skullcrusher |
+| `m16_zm` | M16 |
+| `m1911_upgraded_zm` | Mustang & Sally |
+| `m1911_zm` | M1911 |
+| `m1911lh_upgraded_zm` | Mustang & Sally |
+| `m72_law_upgraded_zm` | M72 Anarchy |
+| `m72_law_zm` | M72 LAW |
+| `microwavegun_upgraded_zm` | Max Wave Gun |
+| `microwavegun_zm` | Wave Gun |
+| `microwavegundw_upgraded_zm` | Porter's X2 Zap Gun Dual Wield |
+| `microwavegundw_zm` | Zap Gun Dual Wield |
+| `microwavegunlh_upgraded_zm` | Porter's X2 Zap Gun Dual Wield |
+| `microwavegunlh_zm` | Zap Gun Dual Wield |
+| `minigun_zm` | Death Machine |
+| `mk_aug_upgraded_zm` | AUG-50M3 |
+| `mp40_upgraded_zm` | The Afterburner |
+| `mp40_zm` | MP40 |
+| `mp5k_upgraded_zm` | MP115 Kollider |
+| `mp5k_zm` | MP5K |
+| `mpl_upgraded_zm` | MPL-LF |
+| `mpl_zm` | MPL |
+| `pm63_upgraded_zm` | Tokyo & Rose |
+| `pm63_zm` | PM63 |
+| `pm63lh_upgraded_zm` | Tokyo & Rose |
+| `python_upgraded_zm` | Cobra |
+| `python_zm` | Python |
+| `ray_gun_upgraded_zm` | Porter's X2 Ray Gun |
+| `ray_gun_zm` | Ray Gun |
+| `rottweil72_upgraded_zm` | Hades |
+| `rottweil72_zm` | Olympia |
+| `rpk_upgraded_zm` | R115 Resonator |
+| `rpk_zm` | RPK |
+| `spas_upgraded_zm` | SPAZ-24 |
+| `spas_zm` | SPAS-12 |
+| `spectre_upgraded_zm` | Phantom |
+| `spectre_zm` | Spectre |
+
+#### Zombietron (`zombietron`)
+
+| Model name | Gun name |
+|---|---|
+| `ak47_zm` | AK47 |
+| `china_lake_zt` | China Lake |
+| `m1911_zm` | M1911 |
+| `m2_flamethrower_zt` | Flamethrower |
+| `m60_zt` | M60 |
+| `minigun_zt` | Death Machine |
+| `ray_gun_zt` | Ray Gun |
+| `rpg_zt` | RPG |
+| `spas_zt` | SPAS-12 |
 
 ### Other debug commands
 
