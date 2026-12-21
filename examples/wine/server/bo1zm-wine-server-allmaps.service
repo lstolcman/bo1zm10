@@ -33,7 +33,7 @@ ExecStart=/usr/bin/wine /opt/bo1zm-wine-server-allmaps/base/BO1Zombies.exe \
   +set bo1_late_join_mode 1 \
   +set g_inactivity 0 \
   +set sv_timeout 600 \
-  +set sv_connectTimeout 120 \
+  +set sv_connectTimeout 300 \
   +set bo1_join_freeze_ms 120000 \
   +set sv_mapRotation "map zombie_cod5_prototype map zombie_cod5_asylum map zombie_cod5_sumpf map zombie_cod5_factory map zombie_theater map zombie_pentagon map zombie_cosmodrome map zombie_temple map zombie_moon" \
   +set sv_mapRotationCurrent "map zombie_cod5_asylum map zombie_cod5_sumpf map zombie_cod5_factory map zombie_theater map zombie_pentagon map zombie_cosmodrome map zombie_temple map zombie_moon map zombie_cod5_prototype" \

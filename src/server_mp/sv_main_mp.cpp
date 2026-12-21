@@ -1093,12 +1093,22 @@ void __cdecl SV_CheckTimeouts()
             dwCloseConnection(&drop->header.netchan.remoteAddress);
 #endif
         }
-        else if ( drop->header.state == CS_ACTIVE && drop->lastPacketTime < droppoint )
+        // CS_ACTIVE clients must only use sv_timeout. The old condition chain let a silent active
+        // client fall through to the connect-timeout branch when sv_timeout > sv_connectTimeout,
+        // so it was dropped with "state was 5" after sv_connectTimeout instead of waiting sv_timeout.
+        else if ( drop->header.state == CS_ACTIVE )
         {
-            if ( ++drop->timeoutCount > 5 )
+            if ( drop->lastPacketTime < droppoint )
             {
-                Com_Printf(15, "Timing out ACTIVE client #%i(%s)\n", clientNum, drop->name);
-                SV_DropClient(drop, "EXE_TIMEDOUT", 1, 1);
+                if ( ++drop->timeoutCount > 5 )
+                {
+                    Com_Printf(15, "Timing out ACTIVE client #%i(%s)\n", clientNum, drop->name);
+                    SV_DropClient(drop, "EXE_TIMEDOUT", 1, 1);
+                }
+            }
+            else
+            {
+                drop->timeoutCount = 0;
             }
         }
         else if ( drop->header.state <= CS_ZOMBIE || drop->lastPacketTime >= connectdroppoint )

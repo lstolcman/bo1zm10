@@ -116,6 +116,8 @@ This is the command run by the service examples:
   +set bo1_master1 "master.bo1zm.one.pl" \
   +set bo1_late_join_mode 1 \
   +set g_inactivity 0 \
+  +set sv_timeout 600 \
+  +set sv_connectTimeout 300 \
   +set bo1_join_freeze_ms 120000 \
   +devmap zombie_cod5_prototype
 ```
@@ -139,6 +141,13 @@ must be copied into each server's `base/mods/` alongside `kbcoop` and
 `task8shots`. `+set sv_cheats 1` is passed explicitly; the final `+devmap` also
 forces cheats on, so this stays consistent if the map command ever changes to
 `+map`.
+
+`sv_timeout 600` (10 minutes) is the idle limit for an active client: a player
+who minimizes the game or otherwise stops sending packets is dropped only after
+that window. `sv_connectTimeout 300` (5 minutes) applies only to clients that
+are still connecting or loading. `SV_CheckTimeouts`
+(`src/server_mp/sv_main_mp.cpp`) handles `CS_ACTIVE` separately, so a silent
+active client is never cut short by the shorter connect timeout.
 
 The unit passes the canonical `fs_basepath` and `fs_homepath` names. The older
 retail names `fs_b` and `fs_h` are no longer read.

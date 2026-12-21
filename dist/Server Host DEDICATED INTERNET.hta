@@ -343,6 +343,8 @@
     p.push("bo1_master1 \"" + master + "\""); // the UDP master this server announces to
     p.push("bo1_late_join_mode " + (radioVal("latejoin") === "0" ? 0 : 1)); // 1 = spawn into the running round, 0 = spectate until it ends
     p.push("g_inactivity 0");  // important - dont kick for inactivity
+    p.push("sv_timeout 600");  // seconds without a client message before a drop
+    p.push("sv_connectTimeout 300"); // seconds without a message while a client loads
     p.push("rcon_password \"" + RCON_PASSWORD + "\""); // remote console password
     p.push("bo1_join_freeze_ms 120000"); // two minutes to join, as the old dedicated script did
 

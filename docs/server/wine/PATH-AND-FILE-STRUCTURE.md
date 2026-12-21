@@ -169,7 +169,7 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +set bo1_late_join_mode 1 \
   +set g_inactivity 0 \
   +set sv_timeout 600 \
-  +set sv_connectTimeout 120 \
+  +set sv_connectTimeout 300 \
   +set bo1_join_freeze_ms 120000 \
   +set scr_zm_extra_perk_all 1 \
   +devmap zombie_cod5_prototype
