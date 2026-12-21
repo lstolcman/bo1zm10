@@ -73,7 +73,8 @@ Deployment paths on the verified host:
   `main/console_mp.log` and `main/games_mp.log`.
 - `/opt/bo1zm-wine-serverN/prefix/` — the per-server `win32` Wine prefix.
 - `/opt/bo1zm-wine-serverN/base/mods/` — per-server copies of the mod stack
-  (`kbcoop`, `task8shots`, `_stack`); the unit loads `kbcoop,task8shots`.
+  (`kbcoop`, `task8shots`, `_stack`, `zinfo`, and the other repo mods); the unit
+  loads `kbcoop,task8shots,zinfo`.
 - `/mnt/pluto_t5_full_game` — shared read-only `fs_cdpath` with the original
   `main/*.iwd`, `zone/` and `localization.txt`.
 - `/var/log/bo1zm-wine-serverN/server.log` — stdout/stderr of the service.
@@ -100,12 +101,13 @@ This is the command run by the service examples:
 /usr/bin/wine /opt/bo1zm-wine-server/base/BO1Zombies.exe \
   +set bo1_zombies 1 \
   +set dedicated 1 \
+  +set sv_cheats 1 \
   +set sv_hostname "BO1 Zombies Server" \
   +set logfile 2 \
   +set fs_basepath 'Z:\opt\bo1zm-wine-server\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
-  +set fs_mods kbcoop,task8shots \
+  +set fs_mods kbcoop,task8shots,zinfo \
   +set net_ip 0.0.0.0 \
   +set net_port 29000 \
   +set sv_maxclients 10 \
@@ -130,9 +132,13 @@ unset DISPLAY
 
 Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
 `bo1_join_freeze_ms`) and `fs_mods` as `+set` arguments: the mod reads them
-while the map loads. Use the comma-separated `kbcoop,task8shots` form with no
-quotes around the whole `+set` clause (the same `fs_mods` parsing caveat
-applies to Windows launches).
+while the map loads. Use the comma-separated `kbcoop,task8shots,zinfo` form with
+no quotes around the whole `+set` clause (the same `fs_mods` parsing caveat
+applies to Windows launches). `zinfo` is the optional Tab zombie counter and
+must be copied into each server's `base/mods/` alongside `kbcoop` and
+`task8shots`. `+set sv_cheats 1` is passed explicitly; the final `+devmap` also
+forces cheats on, so this stays consistent if the map command ever changes to
+`+map`.
 
 The unit passes the canonical `fs_basepath` and `fs_homepath` names. The older
 retail names `fs_b` and `fs_h` are no longer read.

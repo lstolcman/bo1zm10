@@ -8,7 +8,10 @@ The repository keeps only the two deployed full-exe Wine server configs:
 | `bo1zm-wine-server-debug.service` | `debug test` | 29002 | `/opt/bo1zm-wine-server-debug` | same rotation as `all maps`, animation stall diagnostics on (`bo1_animcmd_debug 1`, `bo1_animstall_ms 500`, `bo1_animstall_hold_ms 2000`) |
 
 Both units run the full 32-bit `BO1Zombies.exe` under Wine on Debian 13 with
-`+set dedicated 1`. Each instance owns its own `base/` (`fs_basepath`),
+`+set dedicated 1`. Both pass `+set sv_cheats 1` and load
+`fs_mods kbcoop,task8shots,zinfo` (the Tab zombie counter `zinfo` is added on
+top of the base stack and must be present in each server's `base/mods/`).
+Each instance owns its own `base/` (`fs_basepath`),
 `home/` (`fs_homepath`), `prefix/` and `base/mods/` copy; only the read-only
 `/mnt/pluto_t5_full_game` mount is shared as `fs_cdpath`.
 

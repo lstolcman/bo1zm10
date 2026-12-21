@@ -67,7 +67,7 @@ copied. `main/` is a real directory, not a symlink to the read-only mount:
 that lets each server keep its own `playlists_*.info` directly in `main/`.
 
 Mods are installed per server in `fs_basepath/mods/` and loaded through
-`+set fs_mods kbcoop,task8shots` (comma-separated, unquoted). The engine
+`+set fs_mods kbcoop,task8shots,zinfo` (comma-separated, unquoted). The engine
 resolves `fs_mods` only below `fs_basepath` (`src/universal/com_files.cpp:2536-2539`),
 so a `mods/` directory in `fs_homepath` is not searched. `_stack/` is the shared mod
 hook directory and must be copied into each server's `mods/` too.
@@ -153,12 +153,13 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
 /usr/bin/wine /opt/bo1zm-wine-server-allmaps/base/BO1Zombies.exe \
   +set bo1_zombies 1 \
   +set dedicated 1 \
+  +set sv_cheats 1 \
   +set sv_hostname "all maps" \
   +set logfile 2 \
   +set fs_basepath 'Z:\opt\bo1zm-wine-server-allmaps\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server-allmaps\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
-  +set fs_mods kbcoop,task8shots \
+  +set fs_mods kbcoop,task8shots,zinfo \
   +set net_ip 0.0.0.0 \
   +set net_port 29001 \
   +set sv_maxclients 10 \

@@ -16,13 +16,14 @@ UnsetEnvironment=DISPLAY
 ExecStart=/usr/bin/wine /opt/bo1zm-wine-server-allmaps/base/BO1Zombies.exe \
   +set bo1_zombies 1 \
   +set dedicated 1 \
+  +set sv_cheats 1 \
   +set rcon_password kamien \
   +set sv_hostname "all maps" \
   +set logfile 2 \
   +set fs_basepath Z:\\opt\\bo1zm-wine-server-allmaps\\base \
   +set fs_homepath Z:\\opt\\bo1zm-wine-server-allmaps\\home \
   +set fs_cdpath Z:\\mnt\\pluto_t5_full_game \
-  +set fs_mods kbcoop,task8shots \
+  +set fs_mods kbcoop,task8shots,zinfo \
   +set net_ip 0.0.0.0 \
   +set net_port 29001 \
   +set sv_maxclients 10 \
