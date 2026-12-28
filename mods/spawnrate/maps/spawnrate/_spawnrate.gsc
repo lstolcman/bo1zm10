@@ -22,7 +22,7 @@
 //   spawnrate_rush         1 (default): a zombie sprints from its spawn to its barrier (window), then goes back to the speed its
 //                          round gave it. 0 = retail (it walks / runs at the round's speed all the way). 2 = also log each one.
 //   spawnrate_max_zombies  zombies alive at once (level.zombie_ai_limit, retail 24), -1 (default) = retail. Clamped to the
-//                          engine's actor limit (bo1_mod_maxactors, 32 unless set on the command line). With mods/horde, use
+//                          engine's actor limit (bo1_mod_maxactors, default 84, retail 32; set on the command line). With mods/horde, use
 //                          horde_max_zombies instead (it sets the same limit).
 // The two times are inside retail's round_think (maps\_zombiemode), which waits for chalk_one_up() before it starts the round's spawning
 // and for chalk_round_over() after it. This mod runs level.round_think_func = spawnrate_round_think: retail's loop, line for line,

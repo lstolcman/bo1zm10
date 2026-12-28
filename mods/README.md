@@ -288,7 +288,7 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   zombies still alive carry over. Everything else is retail round logic (chalk,
   music, health/speed scaling, power-ups, thief round).
 - `horde_max_zombies` (24, read every 0.5 s; clamped to `bo1_mod_maxactors`,
-  default 32), `horde_hud 0/1`, `horde_start_round 0` (0 = round 1).
+  default 84), `horde_hud 0/1`, `horde_start_round 0` (0 = round 1).
 - Test aids in the script (off by default): `horde_tough`, `horde_open_doors`,
   `horde_power_on`, `horde_spawn_all`, `horde_perk_drop`, …; see the comments in
   `_horde.gsc`.

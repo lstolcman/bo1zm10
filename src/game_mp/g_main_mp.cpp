@@ -357,8 +357,8 @@ actor_s g_actors[MAX_ACTORS_CAP]; // mod: retail 32; only the first g_maxActors 
 int g_entNumBits = 10; // mod (L25): networked entity number bits (q_shared.h)
 int g_entNumCscEnd = ENTNUM_CSC_END; // mod (L55): q_shared.h; 1280 with bo1_mod_netents 2
 int g_scrEntNumLimit = MAX_GENTITIES; // mod (L25): q_shared.h
-int g_maxActors = MAX_ACTORS_RETAIL; // mod: bo1_mod_maxactors, set once per map in G_InitGame
-int g_maxSentients = MAX_SENTIENTS_RETAIL;
+int g_maxActors = MAX_ACTORS_DEFAULT; // mod: bo1_mod_maxactors, set once per map in G_InitGame (and at CL_Init on clients)
+int g_maxSentients = MAX_SENTIENTS_RETAIL + MAX_ACTORS_DEFAULT - MAX_ACTORS_RETAIL;
 static const dvar_t *g_modMaxActors;
 gclient_s g_clients[32];
 
@@ -755,11 +755,12 @@ void __cdecl    G_InitGame(int levelTime, int randomSeed, int restart, int regis
     Com_Printf(15, "gamedate: %s\n", "Nov    5 2010");
     Rope_InitRopes();
     Swap_Init();
-    // mod: bo1_mod_maxactors (default 32 = retail) raises the actor and sentient counts for the whole map (read before
-    // EntHandle::Init: the handle pool grows with it, L25)
+    // mod: bo1_mod_maxactors (default 84, retail was 32) sets the actor and sentient counts for the whole map (read
+    // before EntHandle::Init: the handle pool grows with it, L25). Also registered early in Com_InitDvars so a pure
+    // client (which never runs G_InitGame) sees the same value and wire widths; CL_Init reads it there.
     if (!g_modMaxActors)
-        g_modMaxActors = _Dvar_RegisterInt("bo1_mod_maxactors", MAX_ACTORS_RETAIL, MAX_ACTORS_RETAIL, MAX_ACTORS_CAP, 0,
-            "mod: AI actor slots (retail 32); read when a map starts");
+        g_modMaxActors = _Dvar_RegisterInt("bo1_mod_maxactors", MAX_ACTORS_DEFAULT, MAX_ACTORS_RETAIL, MAX_ACTORS_CAP, 0,
+            "mod: AI actor slots (retail 32, default 84); read when a map starts");
     g_maxActors = g_modMaxActors->current.integer;
     g_maxSentients = MAX_SENTIENTS_RETAIL + g_maxActors - MAX_ACTORS_RETAIL;
     // mod (L25): bo1_mod_netents 1 (with bo1_mod_maxactors > 32) networks game entities 1537..2046 in 11-bit

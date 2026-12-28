@@ -13,7 +13,7 @@
 //   horde_max_zombies  live zombie limit (level.zombie_ai_limit, retail 24), read every half second
 //   horde_hud          0 (default) hides the live-zombie count, 1 shows it
 //   zinfo              1 (default) Tab zombie counter: mods/zinfo, loaded beside horde (fs_mods "horde zinfo"), 0 off
-// The engine allows bo1_mod_maxactors actors (default 32, set it on the command line); the limit is clamped to it.
+// The engine allows bo1_mod_maxactors actors (default 84, retail 32; set it on the command line); the limit is clamped to it.
 
 main_start()
 {
