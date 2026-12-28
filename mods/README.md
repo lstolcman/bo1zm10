@@ -80,6 +80,7 @@ Default launch line:
 | `hitmarker` | hit marker at the crosshair | optional |
 | `zinfo` | Tab counter: zombies alive / left this round | optional |
 | `horde` | next round when the current round's spawns are spent; live-zombie cap | optional |
+| `zcap` | live zombie cap scaled by player count (24 at 1-4, +6 per extra player) | optional |
 | `spawnrate` | faster spawns, shorter round pauses, optional rush | optional |
 | `unlimitedpap` | Pack-a-Punch the same gun repeatedly | optional |
 | `noperks` | no perk machines | optional |
@@ -294,6 +295,22 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   `_horde.gsc`.
 - Pairs with `zinfo` (`fs_mods horde,zinfo`); with `nightmare` it shares the
   `_stack` enemy modules.
+
+### `zcap`
+
+- `maps/zcap/_hooks.gsc` + `maps/zcap/_zcap.gsc`, hooks Five's
+  `zombie_pentagon_ffotd::main_end` and the shared `_zombiemode_ffotd::main_end`
+  (all maps); guarded with `level.zcap_started`, and the shared hook skips
+  `zombie_pentagon`.
+- Live zombie cap = `max(24, connected_players * 6)`: 24 at 1-4 players,
+  30/36/42/48/54/60 at 5/6/7/8/9/10. Read every 0.5 s with `getplayers().size`
+  and applied to `level.zombie_ai_limit` + `SetAILimit`. Above 24 the retail
+  30 s stuck-zombie failsafe is turned off (mirrors `horde`).
+- `zcap 0/1` (default 1 when loaded; `zcap 0` keeps retail 24). Needs
+  `+set bo1_mod_maxactors 84` on the command line (the launchers' value);
+  the scaled limit is clamped to `bo1_mod_maxactors - 8` (floored at 24),
+  76 with 84, so 10 players (60) fits.
+- **Do not stack with `horde`:** both write the live limit.
 
 ### `spawnrate`
 
