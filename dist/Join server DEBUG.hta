@@ -83,10 +83,11 @@
     "res",
     "extraargs",
     // "game",
-    "assets"
+    "assets",
+    "extended"
   ];
 
-  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
+  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used; extended zombies appends ,zcap
   var COLS = 4;                   // 4 per row: ten clients are 4 + 4 + 2, the last row has two
   var DECOR_W = 16, DECOR_H = 39; // real window borders / title bar at 640x480 (measured)
   var MARGIN_PX = 5;              // visible gap cap in screen pixels
@@ -376,7 +377,8 @@
       res: radioVal("res"),
       extraargs: el("extraargs").value,
       game: el("game").value,
-      assets: el("assets").value
+      assets: el("assets").value,
+      extended: el("extended").checked
     };
   }
 
@@ -458,6 +460,7 @@
     else if (st.extraargs !== undefined) all = false;
     if (st.quality !== undefined && !setRadio("quality", st.quality)) all = false;
     if (st.res !== undefined && !setRadio("res", st.res)) all = false;
+    if (st.extended !== undefined) el("extended").checked = !!st.extended;
     return all;
   }
 
@@ -499,7 +502,12 @@
     p.push("fs_basepath \"" + GAME + "\"");
     p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods " + MODS);
+    var extended = el("extended").checked;
+    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS));
+    if (extended) {
+      p.push("bo1_mod_maxactors 84");
+      p.push("zcap 1");
+    }
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
     p.push("com_maxfps 60"); // HTA default cap; ultra low still overrides it to 30 below
@@ -523,6 +531,7 @@
     parts.push(el("hostip").value === "" ? "?" : el("hostip").value + ":" + el("port").value);
     parts.push(r[0] + "x" + r[1] + " windowed");
     parts.push(q === "ultralow" ? "ultra low" : "high (config.cfg)");
+    parts.push(el("extended").checked ? "extended zombies on (max 84 actors)" : "extended zombies off (retail 24)");
     el("summary").innerText = "Next click: " + parts.join("  |  ") +
       "\r\nGrid: " + Math.min(n, COLS) + " x " + rowCount(n) + ", step " + s[0] + " x " + s[1] + " (" + Math.round(MARGIN * SCALE) + " px gap, decorations " + DECOR_W + " x " + DECOR_H + ")";
     el("go").innerText = "Start " + n + (n === 1 ? " client" : " clients");
@@ -644,6 +653,12 @@
           <label class="cnt" title="10 clients"><input type="radio" name="players" value="10" onclick="update()"> 10</label>
         </div>
         <div class="note">The number is the player name (Player 1 .. Player 10), positions: 5 per row, each window 640x480 or 800x600 plus a 25 px gap.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Zombies</legend>
+        <label class="opt"><input type="checkbox" id="extended" checked onclick="update()" onchange="update()"> Extended zombies (24 to 60 live, scaling to 10 players)</label>
+        <div class="note">Enabled by default. On: loads the zcap mod and sets bo1_mod_maxactors 84; the live zombie cap scales from 24 up to 60 at 10 players, with a 6-per-player ramp above 4 players. Off: retail 24 live-zombie cap (no zcap scaling) and no explicit bo1_mod_maxactors/zcap overrides. Every player and the host must use the same setting and actor cap.</div>
       </fieldset>
     </td>
     <td class="colB">

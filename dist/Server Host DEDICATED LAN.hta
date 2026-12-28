@@ -90,11 +90,12 @@
     "latejoin",
     "extraargs",
     // "game",
-    "assets"
+    "assets",
+    "extended"
   ];
 
   var MAPDIR = HERE + "\\maps";
-  var MODS = "kbcoop,task8shots,zinfo"; // base batch-launcher stack plus zinfo (Tab zombie counter)
+  var MODS = "kbcoop,task8shots,zinfo"; // base batch-launcher stack plus zinfo (Tab zombie counter); extended zombies appends ,zcap
   var RCON_PASSWORD = "test"; // remote console password (rcon login test)
   var BASE_W = 1540, BASE_H = 1240; // initial size; fitHeight() then shrinks to the content
   var HEIGHT_SLACK = 40; // spare bottom room (CSS px) for preview lines that grow when options change
@@ -310,7 +311,12 @@
     p.push("fs_basepath \"" + GAME + "\"");
     p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods " + MODS);
+    var extended = el("extended").checked;
+    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS));
+    if (extended) {
+      p.push("bo1_mod_maxactors 84");
+      p.push("zcap 1");
+    }
     p.push("net_ip " + ip);
     p.push("net_port " + port);
     p.push("sv_maxclients " + maxPlayers);
@@ -338,6 +344,7 @@
     parts.push("min players " + readMin());
     parts.push("max players " + readMax());
     parts.push(radioVal("latejoin") === "0" ? "late joiners spectate" : "late joiners spawn now");
+    parts.push(el("extended").checked ? "extended zombies on (max 84 actors)" : "extended zombies off (retail 24)");
     parts.push("master none (LAN only)");
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
@@ -442,7 +449,8 @@
       minplayers: readMin(),
       maxplayers: readMax(),
       extraargs: el("extraargs").value,
-      latejoin: radioVal("latejoin") === "0" ? 0 : 1
+      latejoin: radioVal("latejoin") === "0" ? 0 : 1,
+      extended: el("extended").checked
     };
   }
 
@@ -533,6 +541,7 @@
       var lj = String(st.latejoin);
       if ((lj !== "0" && lj !== "1") || !setRadio("latejoin", lj)) all = false;
     }
+    if (st.extended !== undefined) el("extended").checked = !!st.extended;
     return all;
   }
 
@@ -795,6 +804,12 @@
           <label class="opt"><input type="radio" name="latejoin" value="1" checked onclick="update()"> Join immediately (bo1_late_join_mode 1)</label>
           <label class="opt"><input type="radio" name="latejoin" value="0" onclick="update()"> Spectator until the round ends (bo1_late_join_mode 0)</label>
           <div class="note">A player who connects after the round has started. Immediately = spawned into the running round; spectator = the mod's own default, waits for the next end of round.</div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Zombies</legend>
+          <label class="opt"><input type="checkbox" id="extended" checked onclick="update()" onchange="update()"> Extended zombies (24 to 60 live, scaling to 10 players)</label>
+          <div class="note">Enabled by default. On: loads the zcap mod and sets bo1_mod_maxactors 84; the live zombie cap scales from 24 up to 60 at 10 players, with a 6-per-player ramp above 4 players. Off: retail 24 live-zombie cap (no zcap scaling) and no explicit bo1_mod_maxactors/zcap overrides. Every player and the host must use the same setting and actor cap.</div>
         </fieldset>
 
         <fieldset>
