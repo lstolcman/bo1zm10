@@ -58,7 +58,7 @@ mkdir -p home/main home/players
 cd /opt/bo1zm-wine-server/base
 ln -sfn /mnt/pluto_t5_full_game/localization.txt localization.txt
 # each server owns its own copies of the mods (never shared between instances):
-cp -a <repo>/mods/kbcoop <repo>/mods/task8shots <repo>/mods/_stack mods/
+cp -a <repo>/mods/kbcoop <repo>/mods/task8shots <repo>/mods/_stack <repo>/mods/zinfo <repo>/mods/zcap mods/
 # the two playlist files live directly in the real main/ directory
 cp <repo>/data/main/playlists_sp.info <repo>/data/main/playlists_mp.info main/
 chmod 0644 ./*.exe ./*.dll
@@ -73,8 +73,8 @@ Deployment paths on the verified host:
   `main/console_mp.log` and `main/games_mp.log`.
 - `/opt/bo1zm-wine-serverN/prefix/` — the per-server `win32` Wine prefix.
 - `/opt/bo1zm-wine-serverN/base/mods/` — per-server copies of the mod stack
-  (`kbcoop`, `task8shots`, `_stack`, `zinfo`, and the other repo mods); the unit
-  loads `kbcoop,task8shots,zinfo`.
+  (`kbcoop`, `task8shots`, `_stack`, `zinfo`, `zcap`, and the other repo mods); the unit
+  loads `kbcoop,task8shots,zinfo,zcap`.
 - `/mnt/pluto_t5_full_game` — shared read-only `fs_cdpath` with the original
   `main/*.iwd`, `zone/` and `localization.txt`.
 - `/var/log/bo1zm-wine-serverN/server.log` — stdout/stderr of the service.
@@ -107,7 +107,9 @@ This is the command run by the service examples:
   +set fs_basepath 'Z:\opt\bo1zm-wine-server\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
-  +set fs_mods kbcoop,task8shots,zinfo \
+  +set fs_mods kbcoop,task8shots,zinfo,zcap \
+  +set bo1_mod_maxactors 84 \
+  +set zcap 1 \
   +set net_ip 0.0.0.0 \
   +set net_port 29000 \
   +set sv_maxclients 10 \
@@ -134,13 +136,16 @@ unset DISPLAY
 
 Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
 `bo1_join_freeze_ms`) and `fs_mods` as `+set` arguments: the mod reads them
-while the map loads. Use the comma-separated `kbcoop,task8shots,zinfo` form with
-no quotes around the whole `+set` clause (the same `fs_mods` parsing caveat
+while the map loads. Use the comma-separated `kbcoop,task8shots,zinfo,zcap` form
+with no quotes around the whole `+set` clause (the same `fs_mods` parsing caveat
 applies to Windows launches). `zinfo` is the optional Tab zombie counter and
-must be copied into each server's `base/mods/` alongside `kbcoop` and
-`task8shots`. `+set sv_cheats 1` is passed explicitly; the final `+devmap` also
-forces cheats on, so this stays consistent if the map command ever changes to
-`+map`.
+`zcap` is the player-scaled live-zombie cap (24 at 1-4 players up to 60 at 10,
+`zcap 0` keeps retail 24; do not stack it with `mods/horde`). Both must be copied
+into each server's `base/mods/` alongside `kbcoop` and `task8shots`.
+`+set bo1_mod_maxactors 84` is the engine actor pool (default 84; zcap clamps the
+live cap to `bo1_mod_maxactors - 8`) and is read when the map loads.
+`+set sv_cheats 1` is passed explicitly; the final `+devmap` also forces cheats
+on, so this stays consistent if the map command ever changes to `+map`.
 
 `sv_timeout 600` (10 minutes) is the idle limit for an active client: a player
 who minimizes the game or otherwise stops sending packets is dropped only after
@@ -189,8 +194,10 @@ A healthy windowless start logs:
 - `Sys_ShowConsole: dedicated server has no usable console window; continuing without one (log only)`,
 - `bo1_windowtitle: "BO1Zombies Build ... Dedicated Server - 0.0.0.0:29001"`,
 - `Server: zombie_cod5_prototype`,
-- `fs_mods: hooks of mods/kbcoop` and `fs_mods: hooks of mods/task8shots`
-  with no `skipped` line,
+- `mod: bo1_mod_maxactors 84 (sentients 100)`,
+- `fs_mods: hooks of mods/kbcoop`, `fs_mods: hooks of mods/task8shots`,
+  `fs_mods: hooks of mods/zinfo` and `fs_mods: hooks of mods/zcap` with no
+  `skipped` line,
 - `UNCONN ... 0.0.0.0:29001` in `ss`.
 
 While the dedicated server is windowless, `Sys_Print` mirrors every engine

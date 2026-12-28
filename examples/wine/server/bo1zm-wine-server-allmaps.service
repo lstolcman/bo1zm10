@@ -23,7 +23,9 @@ ExecStart=/usr/bin/wine /opt/bo1zm-wine-server-allmaps/base/BO1Zombies.exe \
   +set fs_basepath Z:\\opt\\bo1zm-wine-server-allmaps\\base \
   +set fs_homepath Z:\\opt\\bo1zm-wine-server-allmaps\\home \
   +set fs_cdpath Z:\\mnt\\pluto_t5_full_game \
-  +set fs_mods kbcoop,task8shots,zinfo \
+  +set fs_mods kbcoop,task8shots,zinfo,zcap \
+  +set bo1_mod_maxactors 84 \
+  +set zcap 1 \
   +set net_ip 0.0.0.0 \
   +set net_port 29001 \
   +set sv_maxclients 10 \
