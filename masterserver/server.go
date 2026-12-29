@@ -40,6 +40,7 @@ type Server struct {
 
 	limiter *rateLimiter
 	probe   ProbeFunc
+	release *releaseManager
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -68,11 +69,25 @@ func NewServer(cfg Config, logger *log.Logger) *Server {
 		rows:    make(map[ServerAddr]*serverRow),
 		clock:   time.Now,
 		limiter: newRateLimiter(cfg.QueryRate, cfg.QueryBurst),
+		release: newReleaseManager(cfg, logger),
 		ctx:     ctx,
 		cancel:  cancel,
 	}
 	s.probe = func(ctx context.Context, addr ServerAddr, challenge string) (ServerInfo, error) {
 		return udpProbe(ctx, addr, challenge, s.cfg.ProbeTimeout)
+	}
+	// Kick off the initial release metadata refresh so that a restart picks up
+	// a newly published release immediately. Wait only briefly for it: a fast
+	// GitHub response is cached before NewServer returns, while a slow or
+	// unreachable GitHub never delays startup for long (the fetch itself is
+	// bounded by its own 10s timeout and stays in-flight for joining requests).
+	if call := s.release.startEagerRefresh(); call != nil {
+		timer := time.NewTimer(eagerRefreshStartupWait)
+		select {
+		case <-call.done:
+		case <-timer.C:
+		}
+		timer.Stop()
 	}
 	return s
 }

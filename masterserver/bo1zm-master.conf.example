@@ -14,3 +14,12 @@ max_servers = 5000
 max_per_ip = 16
 query_rate = 20
 query_burst = 40
+
+# Release version endpoint (/version, /version/download).
+# GitHub token, if needed, is read from the GITHUB_TOKEN environment variable.
+release_source = https://api.github.com/repos/lstolcman/bo1zm10/releases/latest
+release_cache_ttl = 5m
+public_url = https://master.bo1zm.one.pl
+# proxy = cache and serve the .7z from master memory (128 MiB cap);
+# redirect = 302 to the GitHub asset URL.
+archive_mode = proxy

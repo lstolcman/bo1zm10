@@ -16,7 +16,8 @@ masterserver/
   protocol.go    OOB parsing, heartbeat/getservers/infoResponse wire code
   probe.go       UDP getinfo probe, key hashing, per-IP rate limiter
   server.go      row state, verification, TTL, caps, UDP loop
-  http.go        plain HTTP table and /health
+  http.go        plain HTTP table, /health, /version endpoints
+  release.go     GitHub release metadata/archive cache, single-flight refresh
   *_test.go      unit and loopback integration tests
   bo1zm-master.conf.example
   debian/bo1zm-master.service   systemd unit (Debian/Ubuntu)
@@ -121,10 +122,15 @@ seconds (`900`).
 | `max_per_ip` | `16` | New rows allowed per source IPv4 |
 | `query_rate` | `20` | Per-IP token refill per second |
 | `query_burst` | `40` | Per-IP token bucket size |
+| `release_source` | `https://api.github.com/repos/lstolcman/bo1zm10/releases/latest` | GitHub latest-release metadata URL |
+| `release_cache_ttl` | `5m` | Release metadata cache lifetime |
+| `public_url` | `https://master.bo1zm.one.pl` | Public base URL used in `/version` archive URL |
+| `archive_mode` | `proxy` | Archive delivery: `proxy` (cached by master) or `redirect` (302 to GitHub) |
 
 There are no advertised-address settings: the source address of the heartbeat
 is always used. Unknown keys (including any advertise/public IP keys) are
-configuration errors.
+configuration errors. GitHub authentication is read from the `GITHUB_TOKEN`
+environment variable, never from the config file.
 
 Command-line flags override the configuration file. Only explicitly supplied
 flags override loaded file values:
@@ -138,6 +144,10 @@ flags override loaded file values:
 | `-probe-timeout` | `probe_timeout` |
 | `-max-servers` | `max_servers` |
 | `-max-per-ip` | `max_per_ip` |
+| `-release-source` | `release_source` |
+| `-release-cache-ttl` | `release_cache_ttl` |
+| `-public-url` | `public_url` |
+| `-archive-mode` | `archive_mode` |
 
 `SIGINT` and `SIGTERM` trigger a graceful shutdown of the UDP loop, HTTP
 server and in-flight probes.
@@ -145,7 +155,9 @@ server and in-flight probes.
 ## HTTP endpoints
 
 Plain HTTP only; there is no TLS, HTTPS, port 80 or port 443 handling in the
-server. Bind it behind a reverse proxy if public TLS is desired.
+server. Production should expose the HTTP endpoint over HTTPS through a TLS
+reverse proxy in front of the master; the master itself remains plain HTTP and
+the UDP master port (default `20900`) is unchanged.
 
 - `GET /` — HTML table of verified servers with columns **Server**, **Map**,
   **Players**, **Gametype**, **Address**, **Last seen**. Values are HTML-escaped
@@ -153,9 +165,77 @@ server. Bind it behind a reverse proxy if public TLS is desired.
   `<meta http-equiv="refresh" content="15">` auto-refreshes the page.
 - `GET /health` — `200` with `text/plain` body `ok <count>\n`, where `<count>`
   is the number of verified, non-expired rows.
+- `GET /version` (and `HEAD`) — latest release metadata as JSON
+  (`Content-Type: application/json`, `Cache-Control: max-age=60`).
+- `GET /version/download` (and `HEAD`) — the latest release `.7z` archive.
 
-Unsupported methods return `405 Method Not Allowed`; unknown paths return
-`404`.
+Unsupported methods return `405 Method Not Allowed` with `Allow: GET, HEAD`;
+unknown paths return `404`.
+
+### Release version endpoints
+
+`GET /version` returns `200` with this JSON shape (or `503` with
+`{"error":"..."}` when no release metadata is available):
+
+```json
+{
+  "schema": 1,
+  "tag": "48080b6-release",
+  "commit": "48080b6",
+  "published_at": "2026-12-28T18:22:00Z",
+  "archive": {
+    "name": "48080b6-release.7z",
+    "size": 8700000,
+    "sha256": "...",
+    "url": "https://master.bo1zm.one.pl/version/download"
+  }
+}
+```
+
+- `tag` is the GitHub latest release `tag_name` unchanged; `commit` is the tag
+  with a trailing `-release` removed (otherwise the tag unchanged);
+  `published_at` is GitHub's `published_at`.
+- The archive is the `.7z` release asset (the asset named `<tag>.7z` when
+  present, otherwise the first `.7z` asset). Its `sha256` comes from the asset
+  `digest` with a leading `sha256:` removed (empty when absent); `size` is the
+  asset size. `url` is `public_url` + `/version/download`; clients never see
+  GitHub URLs in the metadata.
+
+`GET /version/download` returns the archive with
+`Content-Type: application/octet-stream`, `Content-Length`, and
+`Content-Disposition: attachment; filename="<asset name>"`. In the default
+`archive_mode=proxy`, the master downloads the asset from GitHub once on the
+first request after a release (single-flight across concurrent requests),
+verifies its size against the metadata and its SHA-256 digest when present,
+caches the verified bytes in memory (capped at 128 MiB), and serves all
+subsequent requests from that cached copy. A failed or mismatched download is
+never cached and returns `502` JSON. The cached archive is dropped when the
+refreshed latest release tag changes, so only one release is held at a time.
+The archive is not fetched during metadata refresh or startup.
+`archive_mode=redirect` instead returns `302` to the GitHub asset
+`browser_download_url` without caching the archive. `503` JSON is returned
+when no metadata is available.
+
+### GitHub metadata refresh
+
+On startup the master eagerly starts one metadata fetch from `release_source`
+with a bounded timeout (10 s). The fetch is non-fatal and does not block UDP
+serving; `NewServer` waits briefly for a fast response, and requests join an
+in-flight fetch. If GitHub is unreachable the master still starts, `/version`
+returns `503` until a later request or TTL retry succeeds, and the TTL is
+measured from the last successful fetch (including the startup fetch).
+
+Metadata is cached in memory for `release_cache_ttl` (default 5 minutes).
+Concurrent requests share one refresh (single-flight). Requests send
+`User-Agent: bo1zm-master` and `Accept: application/vnd.github+json`, plus
+`Authorization: Bearer $GITHUB_TOKEN` when the `GITHUB_TOKEN` environment
+variable is non-empty. `ETag` and `Last-Modified` from responses are stored;
+conditional refreshes send `If-None-Match` / `If-Modified-Since`, and a `304`
+keeps the cached metadata and resets the fetch time. On any GitHub error the
+master serves the stale cached release if one exists. Rate limits are honored:
+`X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` are read, and a
+`403`/`429` or `Remaining: 0` pauses refreshes until the reset/retry time while
+serving the stale cache.
 
 ## Build and run
 

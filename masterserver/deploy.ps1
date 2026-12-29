@@ -110,6 +110,7 @@ $scpExe = $scpCmd.Path
 $dest = "$User@$targetHost"
 $remoteTmp = '/tmp/bo1zm-master-deploy-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $localInstall = Join-Path ([IO.Path]::GetTempPath()) ('bo1zm-install-' + [guid]::NewGuid().ToString('N') + '.sh')
+$localService = Join-Path ([IO.Path]::GetTempPath()) ('bo1zm-init-' + [guid]::NewGuid().ToString('N'))
 
 $installTemplate = @'
 #!/bin/sh
@@ -163,6 +164,11 @@ rm -rf "$tmp"
 $installScript = ($installTemplate -replace "`r`n", "`n")
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText($localInstall, $installScript, $utf8NoBom)
+# The Alpine init script is executed by OpenRC via its #!/sbin/openrc-run shebang; a
+# CRLF in the shebang makes rc-service fail with "No such file or directory". A
+# Windows checkout has core.autocrlf=true, so upload a LF-normalized copy.
+$serviceText = [IO.File]::ReadAllText($servicePath) -replace "`r`n", "`n"
+[IO.File]::WriteAllText($localService, $serviceText, $utf8NoBom)
 
 $sshCommon = @('-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=10')
 $scpCommon = @('-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=10')
@@ -188,7 +194,7 @@ try {
     $createdRemoteTmp = $true
     Copy-Remote $binPath "$remoteTmp/bo1zm-master"
     Copy-Remote $configPath "$remoteTmp/bo1zm-master.conf.example"
-    Copy-Remote $servicePath "$remoteTmp/$serviceName"
+    Copy-Remote $localService "$remoteTmp/$serviceName"
     Copy-Remote $localInstall "$remoteTmp/install.sh"
     Invoke-RemoteSsh "sh '$remoteTmp/install.sh' '$Distro' '$remoteTmp'"
     Write-Host "Deployed. Health check (if HTTP port is reachable): http://$($targetHost):8000/health"
@@ -205,5 +211,8 @@ try {
     }
     if (Test-Path -LiteralPath $localInstall) {
         Remove-Item -LiteralPath $localInstall -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $localService) {
+        Remove-Item -LiteralPath $localService -Force -ErrorAction SilentlyContinue
     }
 }

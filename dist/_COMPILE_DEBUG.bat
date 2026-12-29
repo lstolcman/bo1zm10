@@ -49,6 +49,13 @@ if errorlevel 1 goto failed
 cmake --build build-dist --config %CFG%
 if errorlevel 1 goto failed
 
+rem --- small updater.exe (Win32 C++ + libs/7zip C decoder, static CRT, ~200 KB) staged into dist\updater.exe ---
+powershell -NoProfile -ExecutionPolicy Bypass -File "updater\build.ps1" -Arch x86 -Config Release -BuildDir "build-updater"
+if errorlevel 1 goto failed
+if not exist "build-updater\Release\updater.exe" goto failed
+copy /y "build-updater\Release\updater.exe" "dist\updater.exe" >nul
+if errorlevel 1 goto failed
+
 rem --- dist\game from scratch: setup.ps1 copies the DLLs, localization.txt and the runtimes the exe needs ---
 if exist "%OUTDIR%" (
   rmdir /s /q "%OUTDIR%"
@@ -85,6 +92,7 @@ if errorlevel 1 goto failed
 
 echo.
 echo DEBUG build ready: %CD%\%OUTDIR%\BO1Zombies.exe
+echo Updater: %CD%\dist\updater.exe
 popd
 endlocal
 exit /b 0

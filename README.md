@@ -28,7 +28,7 @@ Requirements (all present on the build machine):
 A fresh clone must initialize it once; its licence is `libs/curl/COPYING`:
 
 ```
-git submodule update --init libs/curl
+git submodule update --init libs/curl libs/7zip
 ```
 
 From a 32-bit VS 2022 developer prompt, in the project dir:

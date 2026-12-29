@@ -2,15 +2,21 @@
 setlocal EnableExtensions
 rem One-shot RELEASE archive of dist\ (7z, Normal compression = -mx=5).
 rem
-rem Output: <short hash>-release.7z, holding one top-level folder of the same name:
-rem   <short hash>-release\game\    dist\game without *.pdb
-rem   <short hash>-release\maps\    the map list and pictures
-rem   <short hash>-release\*.hta    every launcher except "Join server DEBUG.hta"
-rem                                 and "Server Host.hta"
+rem Output: <short hash>-release.7z, holding one fixed top-level launcher folder:
+rem   bo1zm10\*.hta                    every launcher except "Join server DEBUG.hta"
+rem                                   and "Server Host.hta"
+rem   bo1zm10\maps\                    the map list and pictures
+rem   bo1zm10\<short hash>-release\
+rem     updater.exe                    the small self-contained update app
+rem     game\                          dist\game without *.pdb
+rem
+rem The versioned <short hash>-release\ child carries the build identity; the
+rem stable bo1zm10\ root holds the launchers and maps, so updates replace only
+rem that child and refresh the launchers in place without a pointer file.
 rem
 rem Sources are relative to this script's folder (dist\), so it runs from anywhere.
-rem Optional first argument overrides the archive path; the inner folder is then
-rem named after that file, e.g.
+rem Optional first argument overrides the archive path; the inner version folder
+rem is still named from git HEAD, e.g.
 rem   CREATE_RELEASE.BAT "%TEMP%\opencode\release-test.7z"
 rem
 rem Files are staged under %TEMP%\opencode\ first: that staging folder is what
@@ -23,6 +29,7 @@ if errorlevel 1 goto noscript
 rem Anchor: refuse to pack from a folder that is not this repository's dist\.
 if not exist "game\BO1Zombies.exe" goto wrongfolder
 if not exist "maps\maps.json" goto wrongfolder
+if not exist "updater.exe" goto wrongfolder
 
 rem Git's short hash (7 chars here, the form used in docs and handoff.md).
 rem "unknown" when git is unavailable; a missing hash must not stop packing.
@@ -34,16 +41,17 @@ set "OUT=%~1"
 if not defined OUT set "OUT=%HASH%-release.7z"
 if /i not "%OUT:~-3%"==".7z" goto badout
 for %%A in ("%OUT%") do (
-  set "ROOTNAME=%%~nA"
+  set "ARCHIVESTEM=%%~nA"
   set "OUTABS=%%~fA"
 )
-if not defined ROOTNAME goto badout
+if not defined ARCHIVESTEM goto badout
+set "ROOTNAME=bo1zm10"
 
 call :find7z
 if not defined SEVENZIP goto no7z
 
-set "STAGE=%TEMP%\opencode\%ROOTNAME%"
-set "MARK=%TEMP%\opencode\%ROOTNAME%.stage"
+set "STAGE=%TEMP%\opencode\%ARCHIVESTEM%"
+set "MARK=%TEMP%\opencode\%ARCHIVESTEM%.stage"
 if not exist "%TEMP%\opencode" md "%TEMP%\opencode" 2>nul
 if not exist "%TEMP%\opencode" goto nostage
 
@@ -54,23 +62,34 @@ if exist "%MARK%" if exist "%STAGE%" rmdir /s /q "%STAGE%"
 if exist "%STAGE%" goto stagebusy
 type nul > "%MARK%"
 if not exist "%MARK%" goto nostage
+if not exist "%STAGE%" md "%STAGE%"
+if not exist "%STAGE%" goto nostage
 
-echo Staging release files in "%STAGE%"
-xcopy /e /i /y /q /h "game" "%STAGE%\game" >nul
+set "RELEASE=%STAGE%\bo1zm10"
+set "VERDIR=%RELEASE%\%HASH%-release"
+if not exist "%RELEASE%" md "%RELEASE%"
+if not exist "%VERDIR%" md "%VERDIR%"
+if not exist "%RELEASE%" goto copyfailed
+if not exist "%VERDIR%" goto copyfailed
+
+echo Staging release files in "%RELEASE%"
+xcopy /e /i /y /q /h "game" "%VERDIR%\game" >nul
 if errorlevel 1 goto copyfailed
-xcopy /e /i /y /q /h "maps" "%STAGE%\maps" >nul
+xcopy /e /i /y /q /h "maps" "%RELEASE%\maps" >nul
+if errorlevel 1 goto copyfailed
+copy /y "updater.exe" "%VERDIR%\updater.exe" >nul
 if errorlevel 1 goto copyfailed
 for %%H in (*.hta) do call :copyhta "%%~nxH"
 if defined COPYFAIL goto copyfailed
 
 rem Release only: symbols stay out of the distributed archive.
-del /s /q "%STAGE%\game\*.pdb" >nul 2>&1
+del /s /q "%VERDIR%\game\*.pdb" >nul 2>&1
 
 if exist "%OUTABS%" del /q "%OUTABS%"
 if exist "%OUTABS%" goto failed
 
 echo Packing "%ROOTNAME%\" into "%OUTABS%"
-pushd "%TEMP%\opencode"
+pushd "%STAGE%"
 if errorlevel 1 goto nostage
 "%SEVENZIP%" a -t7z -mx=5 -y "%OUTABS%" "%ROOTNAME%"
 set "RC=%ERRORLEVEL%"
@@ -87,7 +106,7 @@ rem --- helpers ----------------------------------------------------------------
 :copyhta
 if /i "%~1"=="Join server DEBUG.hta" exit /b 0
 if /i "%~1"=="Server Host.hta" exit /b 0
-copy /y "%~1" "%STAGE%\%~1" >nul
+copy /y "%~1" "%RELEASE%\%~1" >nul
 if errorlevel 1 set "COPYFAIL=1"
 exit /b 0
 
@@ -112,7 +131,7 @@ exit /b 1
 
 :wrongfolder
 echo Refusing to pack: "%CD%" does not look like the bo1zm10 dist\ folder.
-echo game\BO1Zombies.exe or maps\maps.json is missing - run _COMPILE_RELEASE.bat first.
+echo game\BO1Zombies.exe, maps\maps.json or updater.exe is missing - run _COMPILE_RELEASE.bat first.
 popd
 endlocal
 exit /b 1

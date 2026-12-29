@@ -20,6 +20,10 @@ Notes:
   `git submodule update --init libs/curl` before configuring; the build fails with
   "libs/curl is empty" if it is missing. The library is built static here (Schannel
   TLS, no zlib/PSL/SSH/HTTP2), and its licence is `libs/curl/COPYING`.
+- `libs/7zip` is a **git submodule** of `https://github.com/ip7z/7zip.git`, pinned to
+  tag `26.06`. `updater.exe` compiles the public-domain 7-Zip C decoder sources from
+  `libs/7zip/C` (7z/LZMA/LZMA2 extraction only); fetch it with
+  `git submodule update --init libs/curl libs/7zip`. See [`updater/README.md`](updater/README.md).
 - **`localization.txt` does not have to sit next to the exe** (Task 20): `Win_InitLocalization` reads it from the
   working directory first, then from the game install (`fs_cdpath`, else `+set fs_cdpath` on the command line). The
   same fallback covers the optional `codlogo.bmp` syscon icon; `cod.bmp` is not read. A fresh release folder therefore
