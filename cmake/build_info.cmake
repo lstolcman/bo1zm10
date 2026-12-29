@@ -121,7 +121,22 @@ function(bo1_build_info_collect source_dir git_exe)
     if(BO1_BI_DIRTY)
         set(BO1_BI_COMMIT_CONFIG "${BO1_BI_COMMIT_CONFIG}-dirty")
     endif()
-    set(BO1_BI_VERSION_STR "7.0.61+${BO1_BI_COMMIT_CONFIG}")
+    # Explorer FileVersion/ProductVersion strings are just the build identity (no
+    # retail 7.0.61 prefix). The numeric FILEVERSION/PRODUCTVERSION fields use the
+    # UTC build date as YYYY,M,D,0 because a SHA cannot fit in four 16-bit numbers.
+    set(BO1_BI_VERSION_STR "${BO1_BI_COMMIT_CONFIG}")
+    string(SUBSTRING "${BO1_BI_DATE_UTC}" 0 4 BO1_BI_VER_YEAR)
+    string(SUBSTRING "${BO1_BI_DATE_UTC}" 5 2 BO1_BI_VER_MONTH)
+    string(SUBSTRING "${BO1_BI_DATE_UTC}" 8 2 BO1_BI_VER_DAY)
+    string(REGEX REPLACE "^0+" "" BO1_BI_VER_MONTH "${BO1_BI_VER_MONTH}")
+    string(REGEX REPLACE "^0+" "" BO1_BI_VER_DAY "${BO1_BI_VER_DAY}")
+    if(BO1_BI_VER_MONTH STREQUAL "")
+        set(BO1_BI_VER_MONTH "0")
+    endif()
+    if(BO1_BI_VER_DAY STREQUAL "")
+        set(BO1_BI_VER_DAY "0")
+    endif()
+    set(BO1_BI_VERSION_NUM "${BO1_BI_VER_YEAR},${BO1_BI_VER_MONTH},${BO1_BI_VER_DAY},0")
 
     set(BO1_BI_SHA "${BO1_BI_SHA}" PARENT_SCOPE)
     set(BO1_BI_SHORT "${BO1_BI_SHORT}" PARENT_SCOPE)
@@ -134,6 +149,7 @@ function(bo1_build_info_collect source_dir git_exe)
     set(BO1_BI_DATE_TITLE "${BO1_BI_DATE_TITLE}" PARENT_SCOPE)
     set(BO1_BI_COMMIT_CONFIG "${BO1_BI_COMMIT_CONFIG}" PARENT_SCOPE)
     set(BO1_BI_VERSION_STR "${BO1_BI_VERSION_STR}" PARENT_SCOPE)
+    set(BO1_BI_VERSION_NUM "${BO1_BI_VERSION_NUM}" PARENT_SCOPE)
 endfunction()
 
 # Expand @BO1_BI_*@ and write only when the content changed. Keeping the file
