@@ -1910,9 +1910,40 @@ static bool ApplyUpdate(const std::wstring& installDir, const std::wstring& game
 // Main
 // ---------------------------------------------------------------------------
 
+static const wchar_t kUsageLine[] =
+    L"usage: updater.exe -install <installDir> [-game <gameDir>] [-version-url <url>]";
+
 static void PrintUsage() {
   HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
-  WriteHandleText(h, L"usage: updater.exe -install <installDir> [-game <gameDir>] [-version-url <url>]\n");
+  WriteHandleText(h, std::wstring(kUsageLine) + L"\n");
+}
+
+static bool StdHandleIsRedirected(DWORD stdId) {
+  HANDLE h = GetStdHandle(stdId);
+  if (h == NULL || h == INVALID_HANDLE_VALUE) return false;
+  return GetFileType(h) != FILE_TYPE_CHAR;
+}
+
+// Returns true when no-args was launched like a GUI/double-click (fresh hidden
+// console or no console) and the message box should be shown. Returns false
+// for starts attached to an existing console (cmd/PowerShell) or any redirected
+// stdin/stdout/stderr capture.
+static bool IsNoArgsDoubleClick(bool& hideConsole) {
+  hideConsole = false;
+  if (StdHandleIsRedirected(STD_INPUT_HANDLE) ||
+      StdHandleIsRedirected(STD_OUTPUT_HANDLE) ||
+      StdHandleIsRedirected(STD_ERROR_HANDLE)) {
+    return false;
+  }
+  HWND consoleWnd = GetConsoleWindow();
+  if (consoleWnd == NULL) return true;
+  DWORD pids[2] = {0, 0};
+  DWORD count = GetConsoleProcessList(pids, 2);
+  if (count <= 1) {
+    hideConsole = true;
+    return true;
+  }
+  return false;
 }
 
 struct TempDirGuard {
@@ -2093,6 +2124,20 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
 }
 
 int wmain(int argc, wchar_t** argv) {
+  if (argc <= 1) {
+    PrintUsage();
+    bool hideConsole = false;
+    if (IsNoArgsDoubleClick(hideConsole)) {
+      HWND consoleWnd = GetConsoleWindow();
+      if (hideConsole && consoleWnd != NULL) {
+        ShowWindow(consoleWnd, SW_HIDE);
+      }
+      std::wstring text = L"No arguments.\n\n" + std::wstring(kUsageLine);
+      MessageBoxW(nullptr, text.c_str(), L"BO1 updater", MB_OK | MB_ICONINFORMATION);
+    }
+    return 2;
+  }
+
   std::wstring installArg, gameArg, urlArg;
   bool haveInstall = false, haveGame = false, haveUrl = false;
 
