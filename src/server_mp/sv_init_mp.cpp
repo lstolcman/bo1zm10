@@ -1098,12 +1098,12 @@ void __cdecl SV_Init()
     sv_maxRate = _Dvar_RegisterInt("sv_maxRate", 25000, 0, 50000, 5u, "Maximum bit rate");
     sv_minPing = _Dvar_RegisterInt("sv_minPing", 0, 0, 999, 5u, "Minimum ping allowed on the server");
     sv_maxPing = _Dvar_RegisterInt("sv_maxPing", 0, 0, 999, 5u, "Maximum ping allowed on the server");
-    sv_timeout = _Dvar_RegisterInt("sv_timeout", 600, 0, 1800, 0, "seconds without any message");
+    sv_timeout = _Dvar_RegisterInt("sv_timeout", 600, 0, 3600, 0, "seconds without any message");
     sv_connectTimeout = _Dvar_RegisterInt(
                                                 "sv_connectTimeout",
                                                 300,
                                                 0,
-                                                1800,
+                                                3600,
                                                 0,
                                                 "seconds without any message when a client is loading");
     sv_floodProtect = _Dvar_RegisterInt(
