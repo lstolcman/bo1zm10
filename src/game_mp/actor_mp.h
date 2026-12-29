@@ -5,9 +5,10 @@
 
 // zombies: Actor_Alloc scans 32 slots (SP 0x0048b9f0); MP still allocates at most 16.
 #define MAX_ACTORS_MP 16
-// mod: MAX_ACTORS is the runtime actor count, g_maxActors (bo1_mod_maxactors, read at G_InitGame; default 32 =
-// retail). Storage that is not in an exe-sized struct is sized MAX_ACTORS_CAP; with the default the used count is 32.
+// mod: MAX_ACTORS is the runtime actor count, g_maxActors (bo1_mod_maxactors, read at G_InitGame and CL_Init; default
+// 84, retail was 32). Storage that is not in an exe-sized struct is sized MAX_ACTORS_CAP.
 #define MAX_ACTORS_RETAIL 32
+#define MAX_ACTORS_DEFAULT 84 // engine default of bo1_mod_maxactors (was MAX_ACTORS_RETAIL 32 before 2026-12-28)
 #define MAX_ACTORS_CAP 1024 // mod (L25): was 128
 extern int g_maxActors;
 #define MAX_ACTORS (g_maxActors)

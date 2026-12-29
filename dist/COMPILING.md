@@ -1,6 +1,6 @@
 # Compiling
 
-Run these commands from the repository root (the folder that contains `setup.ps1` and `dist\`), not from `dist\`. Use an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), the environment the build was verified with. It is a `cmd.exe` prompt, so `set UseEnv=true` applies to the same process as the CMake commands; on this machine that variable is what fixes the Windows SDK lookup (see [Build failures worth knowing](#build-failures-worth-knowing)).
+Run these commands from the repository root (the folder that contains `setup.ps1` and `dist\`), not from `dist\`. An **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`) still works, but a plain `cmd.exe` works too: CMake pins `UseEnv=false` in the generated projects, so MSBuild finds the Windows SDK, compiler and CRT from the registry and its own props without the prompt's environment.
 
 ## One-shot scripts
 
@@ -11,9 +11,12 @@ Run these commands from the repository root (the folder that contains `setup.ps1
 
 Both scripts then stage the runnable copy into **`dist\game`**: the exe, its PDB, the DLLs / runtimes / `localization.txt` that `setup.ps1` puts next to it, and `mods\` plus `main\playlists_sp.info` (what CMake's `copy_mods` / `copy_base_data` targets put next to the exe in `build-dist\%CFG%`). Without `mods\` the launcher's `fs_mods kbcoop,task8shots` finds nothing and the zombies round logic is missing. Whichever script you ran last is what `dist\game` holds.
 
-Start either script from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` and not by double-clicking: a session that never ran `VsDevCmd` has no compiler toolchain set up. The scripts do set `UseEnv=true` themselves (line 15) and change to the repository root, so the prompt only has to be the developer one — no extra arguments are needed.
+The scripts can be started from a plain `cmd.exe` or a Visual Studio Developer Command Prompt; they change to the repository root themselves and need no extra tools on `PATH`. Optional arguments, in any order:
 
-They change to the repository root with `%~dp0..`, configure once with `cmake -S . -B build-dist` and then build one configuration, so either works from any current directory. A rerun is incremental: `build-dist\%CFG%` is kept, because it holds `BO1Zombies.iobj` and `BO1Zombies.ipdb`, the previous link's LTCG state. With them the linker only regenerates the functions that changed ("12 of 30266 functions were compiled, the rest were copied"); delete them and every run falls back to `Previous IPDB not found, fall back to full compilation`, a code-generation pass over all ~30,000 functions. Pass `clean` as the first argument (`dist\_COMPILE_RELEASE.bat clean`) to delete `build-dist\%CFG%` first, for example after a toolchain or CMake flag change.
+- `clean` — delete `build-dist\%CFG%` first, e.g. `dist\_COMPILE_RELEASE.bat clean`.
+- `-GameDir <path>` — the Call of Duty: Black Ops install passed through to `setup.ps1` (without it the script's built-in default is used), e.g. `dist\_COMPILE_RELEASE.bat -GameDir "D:\Games\Call of Duty Black Ops"`.
+
+They change to the repository root with `%~dp0..`, configure once with `cmake -S . -B build-dist` and then build one configuration, so either works from any current directory. A rerun is incremental: `build-dist\%CFG%` is kept, because it holds `BO1Zombies.iobj` and `BO1Zombies.ipdb`, the previous link's LTCG state. With them the linker only regenerates the functions that changed ("12 of 30266 functions were compiled, the rest were copied"); delete them and every run falls back to `Previous IPDB not found, fall back to full compilation`, a code-generation pass over all ~30,000 functions. Pass `clean` (`dist\_COMPILE_RELEASE.bat clean`) to delete `build-dist\%CFG%` first, for example after a toolchain or CMake flag change.
 
 The only sources that still recompile when nothing else changed are `com_buildinfo.cpp` and `win_crashdump.cpp`: they embed the build wall-clock (`bo1_build_time.h`, regenerated on every build) in the window title and the crash report. Every other file that includes `com_buildinfo.h` depends on `bo1_build_info.h`, which is rewritten only when the git identity changes.
 
@@ -66,13 +69,13 @@ copy /y "build-dist\Debug\BO1Zombies.pdb" "dist\game\BO1Zombies.pdb"
 
 What each line does:
 
-1. `set UseEnv=true` — tells the build to take paths from the current environment for this cmd session only.
+1. `set UseEnv=true` — kept from the original scripts; the generated projects pin `UseEnv=false` (`CMAKE_VS_GLOBALS` in `CMakeLists.txt`), so MSBuild resolves the SDK and toolchain itself even from a plain `cmd.exe`.
 2. `cmake -S . -B build-dist ...` — configures the `build-dist` build tree with Visual Studio 2022 and the June 2010 DirectX SDK. Debug, Release and Profile are all configured at once (`CMakeLists.txt:5`), so the configuration is chosen on the build line.
 3. `cmake --build build-dist --config Release` (or `--config Debug`) — builds one configuration into `build-dist\Release` or `build-dist\Debug`, each with its own `BO1Zombies.exe` and `BO1Zombies.pdb`.
 4. `setup.ps1 -GameDir ... -OutDir ...` — records the game asset folder in `gamedir.txt` and fills the output folder with the DLLs, runtimes and `localization.txt` the exe needs next to it. It never copies the install itself.
 5. `copy /y "build-dist\..." "dist\game\..."` — the raw build folder is what CMake writes; `dist\game` is the folder a launcher runs, with the exe, the PDB (what makes a crash dump readable) and the DLLs together. Running `setup.ps1` again with `-OutDir "build-dist\Release"` instead keeps the DLLs beside the raw build if you prefer that layout.
 
-If you use PowerShell instead of cmd, set the environment variable with `$env:UseEnv = "true"` before the CMake lines. The build alone does not give the launchers a runnable folder: point a launcher's **Game folder** at `dist\game` after running a script (see below).
+The build alone does not give the launchers a runnable folder: point a launcher's **Game folder** at `dist\game` after running a script (see below).
 
 ## Using a build made by these scripts
 
@@ -84,4 +87,4 @@ If you use PowerShell instead of cmd, set the environment variable with `$env:Us
 
 ## Build failures worth knowing
 
-`set UseEnv=true` missing gives `C1083: cannot open include file: 'stdio.h'` or `LNK1104: cannot open file 'ucrtd.lib'` during CMake's compiler check — the option must be set before configure as well as build. A wrong `-DDXSDK_DIR` gives `C3646 ... 'details'` / `XAUDIO2_DEVICE_DETAILS` in `src/sound/snd_driver_xaudio2.h`, because the Windows SDK `xaudio2.h` is picked up instead of the June 2010 one. Both are explained in the repository `COMPILING.md`.
+`MSB8036: Windows SDK 10.0.19041.0 not found` from a plain `cmd.exe` used to come from `UseEnv=true` (set by the scripts) making MSBuild take `WindowsSdkDir` only from the prompt environment; the generated projects now pin `UseEnv=false`, so both prompt types resolve the installed SDK. A wrong `-DDXSDK_DIR` gives `C3646 ... 'details'` / `XAUDIO2_DEVICE_DETAILS` in `src/sound/snd_driver_xaudio2.h`, because the Windows SDK `xaudio2.h` is picked up instead of the June 2010 one. See the repository `COMPILING.md`.

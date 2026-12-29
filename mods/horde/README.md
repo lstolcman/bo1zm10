@@ -26,8 +26,8 @@ $G = (Get-Content ..\..\gamedir.txt -TotalCount 1).Trim()   # your Black Ops ins
 
 ## More than 32 zombies
 
-The engine holds 32 AI (retail). `bo1_mod_maxactors` (default 32, range 32-1024) raises that. It must be on the
-command line (it is read when the map loads; changing it later needs a map restart). `horde_max_zombies` is clamped
+The engine holds 84 AI by default (retail was 32). `bo1_mod_maxactors` (default 84, range 32-1024) changes that. Pass it on the
+command line to change it (it is read when the map loads; changing it later needs a map restart). `horde_max_zombies` is clamped
 to it. Leave a few above the zombie limit for the thief: retail keeps 24 of 32.
 
 Above 24 the mod turns off retail's 30 s "stuck zombie" failsafe (it killed and re-queued the crowd around a player).

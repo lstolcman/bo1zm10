@@ -14,13 +14,13 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 | `Server Host DEDICATED INTERNET.hta` | Dedicated-only host for the public master: one picture per map, server name, bind IP, port, max players, the master choice, minimum players, late joiners, the folder boxes and an additional command line arguments box. No Dedicated tick and no window / quality / resolution panel: every start is a visible console server that announces to `bo1_master1` (UDP, default `master.bo1zm.one.pl` port 20900). Starts maps with `+map`, so `sv_cheats` is `0` and connected clients cannot use cheat commands. |
 | `Server Host DEDICATED LAN.hta` | The same dedicated-only host for a LAN, without the master panel. Every start passes `bo1_master1 ""`, so the server never announces and never appears in a server list; clients join with `Server Join via IP.hta` and this PC's LAN address. Starts maps with `+devmap`, so `sv_cheats` is `1` and cheats are available for private/LAN testing. |
 | `Server Join via IP.hta` | Windowed client launcher: player name, host IP and port, the same window / quality / resolution radios, the same game / assets folder boxes and an additional command line arguments box. `Join server` runs `+connect`. With nothing saved yet it starts fullscreen at medium quality; a saved file always wins. |
-| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 4-per-row, 5 px-gap grid (ten clients are 4 + 4 + 2). 640x480 and ultra low are the defaults, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
+| `Join server DEBUG.hta` | Multi-client launcher for testing on one PC: pick 1 to 10 clients, each named `Player 1` … `Player N` and placed in a 4-per-row, 5 px-gap grid (ten clients are 4 + 4 + 2). 640x480 and ultra low are the defaults, 400x300, 800x600 and high are the alternatives. Windowed only. Its additional command line arguments box applies to every client. |
 | `Run game.hta` | The `Server Join via IP.hta` panels without the join target: player name, window / quality / resolution, the game / assets folders and an additional command line arguments box. Starts the local game at its own front end (Zombies > Solo) with no `+connect` and no `+devmap`. |
 | `run game.bat` | The same run from a shell or a double-click, with no panel and no server target. The file holds no machine-specific path: `%~dp0` covers the script folder and the `fs_cdpath` passed to the game is the relative `..\pluto_t5_full_game`, so a copied or moved `dist` still runs. |
 
 ### Builds
 
-`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds. Start them from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` or a double-click: the scripts set `UseEnv=true` themselves, but the compiler and MSBuild come from that developer environment.
+`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds. They accept optional `clean` and `-GameDir <path>` arguments (e.g. `_COMPILE_RELEASE.bat -GameDir "D:\Games\Call of Duty Black Ops"`) and work from a plain `cmd.exe` as well as the x86 Visual Studio 2022 Developer Command Prompt.
 
 The launchers' built-in game folder is `game` (`dist\game`), the staged copy with the exe and the engine DLLs. `build-dist\Release` is CMake's raw output: the exe and PDB, but not those DLLs, so the launchers point at `dist\game` instead.
 
@@ -31,9 +31,18 @@ The launchers' built-in game folder is `game` (`dist\game`), the staged copy wit
 | `fs_basepath` | current directory (`Sys_Cwd()`) | `dist\game` | **Where the program lives.** The folder with `BO1Zombies.exe`, the engine DLLs, the runtimes and `mods\`. It is the base for `main\`, `zone\` and for `fs_mods` (`mods\<name>`). |
 | `fs_homepath` | `fs_basepath` default | `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launchers (`Server Host.hta`, `Server Host DEDICATED INTERNET.hta`, `Server Host DEDICATED LAN.hta`) | **Where the game writes.** `players\config*.cfg` (writes use `fs_homepath`), `main\console_mp.log` and the saves. Reads from `fs_homepath` are added last, so they win over the same file in `fs_basepath`. Each launcher creates it next to its `launcher_*.json`; the host gets its own folder so a host and a client on one PC never share configs or settings. |
 | `fs_cdpath` | `Sys_DefaultCDPath()` | `dist\pluto_t5_full_game` | **The original installed assets, read-only.** Supplies `main\` (iwds), `zone\` (fastfiles), `main\video` and `localization.txt`. Added before `fs_basepath`/`fs_homepath`, so a file in the game folder shadows the install. Nothing is ever copied from it. |
-| `fs_mods` | empty | `kbcoop,task8shots` | **The mod stack, comma-separated.** Adds `fs_basepath\mods\kbcoop`, then `fs_basepath\mods\task8shots`, then the automatic `mods\_stack`, so later mods win for plain files. It must be on the command line (read before any `exec`) and only applies while the engine boots `main`. A quoted space list is an optional fallback; do not quote the whole `+set` clause. |
+| `fs_mods` | empty | `kbcoop,task8shots,zcap` on run/join launchers, `kbcoop,task8shots,zinfo,zcap` on dedicated hosts (with extended zombies on, the default) | **The mod stack, comma-separated.** Adds `fs_basepath\mods\kbcoop`, then `fs_basepath\mods\task8shots`, `mods\zinfo` on the dedicated hosts and `mods\zcap` when extended zombies is on, then the automatic `mods\_stack`, so later mods win for plain files. With extended zombies off, `zcap` is omitted. It must be on the command line (read before any `exec`) and only applies while the engine boots `main`. A quoted space list is an optional fallback; do not quote the whole `+set` clause. |
 
 `fs_basepath` and `fs_homepath` are the canonical ET-Legacy-style dvar names registered by the engine (the C source variables keep the same names). The old names `fs_b` and `fs_h` are no longer read. Retail shipped with `fs_homepath == fs_basepath`; here they differ on purpose: the program folder stays replaceable by any rebuild, while `Documents\BO1Zombies` keeps settings, `players\config*.cfg`, logs and saves across `dist` copies. The host launchers use `Documents\BO1ZombiesServer` for `fs_homepath` and their launcher settings instead, so hosting and joining on one PC do not share a config. Delete those folders to reset the game and the launchers to defaults.
+
+### Extended zombies (`zcap`, enabled by default)
+
+All five windowed launchers (`Run game.hta`, `Server Join via IP.hta`, `Join server DEBUG.hta`, `Server Host DEDICATED LAN.hta` and `Server Host DEDICATED INTERNET.hta`) have an **Extended zombies (24 to 60 live, scaling to 10 players)** checkbox under a **Zombies** legend. It is checked by default.
+
+- **On (default):** `zcap` is appended to `fs_mods` (`kbcoop,task8shots,zcap` for run/join; `kbcoop,task8shots,zinfo,zcap` for the dedicated hosts), and the command line gets `+set bo1_mod_maxactors 84` and `+set zcap 1`. The `zcap` mod keeps the live zombie cap at retail 24 up to 4 players and scales it as 6 per player up to 60 at 10 players (`max(24, players * 6)`, capped at 60); `bo1_mod_maxactors 84` is the actor pool that gives the extra slots headroom.
+- **Off:** `zcap` is left out of `fs_mods` (the base stack stays `kbcoop,task8shots`, or `kbcoop,task8shots,zinfo` on the dedicated hosts), and neither `bo1_mod_maxactors` nor `zcap` is passed on the command line. The game then runs the retail 24 live-zombie cap without `zcap` scaling.
+- **Match required:** the host and every player must use the same setting and actor cap. All five launchers default to on (including `Server Join via IP.hta` and `Join server DEBUG.hta`) so clients match the dedicated hosts by default; if you uncheck it, uncheck it everywhere (or use Additional command line arguments to force matching values).
+- **Saved:** the checkbox is the boolean `extended` key in the launcher settings JSON (`launcher_client.json`, `launcher_client_debug.json`, `launcher_server.json`). An older saved file without the key keeps the default checked=true and is rewritten with `"extended": true`. Unchecking it and saving stores `"extended": false`.
 
 ### `Server Host.hta` and `Server Join via IP.hta`
 
@@ -71,7 +80,7 @@ Both launchers have **Game folder** (where the program lives) and **Assets folde
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-The launchers remember what you used: `launcher_client.json` (shared by `Server Join via IP.hta` and `Run game.hta`) and `launcher_client_debug.json` (`Join server DEBUG.hta`) live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin` and `extraargs` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. `Run game.hta` ignores the `hostip` and `port` keys in `launcher_client.json` and keeps them untouched, while `Server Join via IP.hta` keeps the `master` key of `Run game.hta`; the other launcher's keys are never read or rewritten. For the join and run launchers the settings folder is also the `fs_homepath` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+The launchers remember what you used: `launcher_client.json` (shared by `Server Join via IP.hta` and `Run game.hta`) and `launcher_client_debug.json` (`Join server DEBUG.hta`) live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs` and `extended` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. All five launchers store the `extended` checkbox there too. `Run game.hta` ignores the `hostip` and `port` keys in `launcher_client.json` and keeps them untouched, while `Server Join via IP.hta` keeps the `master` key of `Run game.hta`; the other launcher's keys are never read or rewritten. For the join and run launchers the settings folder is also the `fs_homepath` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
@@ -82,6 +91,7 @@ The launchers remember what you used: `launcher_client.json` (shared by `Server 
   "minplayers": 1,
   "maxplayers": 10,
   "latejoin": 1,
+  "extended": true,
   "extraargs": ""
 }
 ```
@@ -95,7 +105,8 @@ The old `Server Host.hta`, if present from an older copy, still reads `Documents
   "port": 29000,
   "win": "fullscreen",
   "quality": "medium",
-  "res": "native"
+  "res": "native",
+  "extended": true
 }
 ```
 
@@ -105,7 +116,8 @@ The old `Server Host.hta`, if present from an older copy, still reads `Documents
   "master": "master.bo1zm.one.pl",
   "win": "fullscreen",
   "quality": "medium",
-  "res": "native"
+  "res": "native",
+  "extended": true
 }
 ```
 
@@ -142,11 +154,11 @@ var SAVE_KEYS = [
 | Launcher | `SAVE_KEYS` names |
 |---|---|
 | `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
-| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets` |
-| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets` (no `master`) |
-| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `assets`, `win`, `quality`, `res`, `extraargs` |
-| `Run game.hta` | `pname`, `master`, `assets`, `win`, `quality`, `res`, `extraargs` |
-| `Join server DEBUG.hta` | `hostip`, `port`, `assets`, `players`, `quality`, `res`, `extraargs` |
+| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets`, `extended` |
+| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets`, `extended` (no `master`) |
+| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `assets`, `win`, `quality`, `res`, `extraargs`, `extended` |
+| `Run game.hta` | `pname`, `master`, `assets`, `win`, `quality`, `res`, `extraargs`, `extended` |
+| `Join server DEBUG.hta` | `hostip`, `port`, `assets`, `players`, `quality`, `res`, `extraargs`, `extended` |
 
 A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutdated`/`applySettings` treat it as "not stored" rather than as an invalid value: the box or radio keeps its HTML default.
 
@@ -174,7 +186,7 @@ Replaces the removed `dev\Run All Clients.bat` and `dev\grid_runs\` scripts with
 |---|---|
 | Clients to start (1-10, default 1) | one process per player, `+set name "Player N"` for each; there is no name box, the number is the name |
 | Grid | `COLS=4`, `DECOR_W=16`, `DECOR_H=39`, `MARGIN_PX=5`: `STEP_X = width + 16 + MARGIN`, `STEP_Y = height + 39 + MARGIN`, first window at `(0,0)`; `MARGIN` is `MARGIN_PX` converted for the display scale so the visible gap stays at or below 5 px. Ten clients fill 4 + 4 + 2, with two windows in the third row |
-| Resolution (640x480 default, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (661x524 or 821x644 at 100%) |
+| Resolution (640x480 default, 400x300, 800x600) | `+set r_customMode "WxH"` in every client; the step follows the choice (421x344, 661x524 or 821x644 at 100%) |
 | Quality (ultra low default, high) | ultra low = the `Join.bat` groups that the other launchers call "Low" (`r_picmip 3`, `com_maxfps 30`, effects and shadows off, `r_normalMap Flat`); high = no graphics cvars, `Documents\BO1Zombies\players\config.cfg` decides |
 | Frame-rate default | `+set com_maxfps 60` in the base group; ultra low still passes its own `com_maxfps 30` for ten clients on one PC |
 | Window | always `r_fullscreen 0` + `r_borderless 0` + `vid_xpos` / `vid_ypos`: the grid needs movable windows |
@@ -188,7 +200,7 @@ Positions with 640x480 at 100% (`STEP_X=661`, `STEP_Y=524`): row 1 is `Player 1`
 Two notes that matter in practice:
 
 - The HTA's **window title** states what the next click does: `BO1 Zombies - Join server DEBUG - 4 clients, 640x480 windowed, ultra low`. The game windows themselves all carry the build title (`Com_GetBO1WindowTitle()`, `src/universal/com_buildinfo.cpp:88`), so they are told apart by position; after a start the status box prints every player's position.
-- Settings live in `Documents\BO1Zombies\launcher_clients.json` (keys `hostip`, `port`, `players`, `quality`, `res`, `extraargs`, `game`, `assets`), with the same poll/save and out-of-date rewrite rules as the other two launchers.
+- Settings live in `Documents\BO1Zombies\launcher_clients.json` (keys `hostip`, `port`, `players`, `quality`, `res`, `extraargs`, `game`, `assets`, `extended`), with the same poll/save and out-of-date rewrite rules as the other two launchers.
 
 If a script error ever happens, its message, line and character are written to `Documents\BO1Zombies\launcher-error.txt` as well as shown in the usual dialog, so a report does not have to rely on a screenshot of the line number.
 
@@ -268,7 +280,7 @@ r_spotLightShadows 0, r_enablePlayerShadow 0
 sm_enable 0
 ```
 
-`r_normalMap` is an enum, so the literal `Flat` is used, not `0`. Do not add `r_glow`, `r_specular`, `snd_enablefx`, `voice_enable`, `r_texturebits` or lowercase `r_lightmap` — they are not registered in this build. If you edit the command by hand, use the unquoted comma list `+set fs_mods kbcoop,task8shots`. The quoted space form is an optional fallback (quote the value only, never the whole `+set` clause). `task10lobby` is left out because this package joins through the console `+connect` command, not the LAN lobby.
+`r_normalMap` is an enum, so the literal `Flat` is used, not `0`. Do not add `r_glow`, `r_specular`, `snd_enablefx`, `voice_enable`, `r_texturebits` or lowercase `r_lightmap` — they are not registered in this build. If you edit the command by hand, use the unquoted comma list `+set fs_mods kbcoop,task8shots,zcap` with `+set bo1_mod_maxactors 84` and `+set zcap 1` (extended zombies on, the launcher default). The dedicated host launchers use `+set fs_mods kbcoop,task8shots,zinfo,zcap`; for the retail 24 live-zombie cap, drop `zcap` from the list and omit `bo1_mod_maxactors` and `zcap`. The quoted space form is an optional fallback (quote the value only, never the whole `+set` clause). `task10lobby` is left out because this package joins through the console `+connect` command, not the LAN lobby.
 
 ## `sp_minplayers`?
 
@@ -283,7 +295,7 @@ These assume the current directory is `build-dist\Release`, so `..\..\..\pluto_t
 Host, straight into a map:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_basepath "$PWD" +set fs_homepath "$env:USERPROFILE\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set logfile 2 +set net_ip 0.0.0.0 +set net_port 29000 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 60 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_basepath "$PWD" +set fs_homepath "$env:USERPROFILE\Documents\BO1ZombiesServer" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots,zcap +set bo1_mod_maxactors 84 +set zcap 1 +set logfile 2 +set net_ip 0.0.0.0 +set net_port 29000 +set sv_maxclients 10 +set com_maxclients 10 +set bo1_roundminplayers 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set com_maxfps 60 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +devmap zombie_cod5_prototype
 ```
 
 Host, menu instead of a map command: remove the final `+devmap zombie_cod5_prototype`. Swap `+devmap` for `+map` there to start the map with `sv_cheats 0` (as the Internet host does).
@@ -291,7 +303,7 @@ Host, menu instead of a map command: remove the final `+devmap zombie_cod5_proto
 Client:
 
 ```powershell
-.\BO1Zombies.exe +set bo1_zombies 1 +set fs_basepath "$PWD" +set fs_homepath "$env:USERPROFILE\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set com_maxfps 60 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:29000
+.\BO1Zombies.exe +set bo1_zombies 1 +set fs_basepath "$PWD" +set fs_homepath "$env:USERPROFILE\Documents\BO1Zombies" +set fs_cdpath "..\..\..\pluto_t5_full_game" +set fs_mods kbcoop,task8shots,zcap +set bo1_mod_maxactors 84 +set zcap 1 +set name "Player 2" +set logfile 2 +set sv_maxclients 10 +set com_maxclients 10 +set com_maxfps 60 +set bo1_pureclient 1 +set bo1_assert_nonfatal 1 +set r_fullscreen 0 +set r_borderless 0 +set r_customMode "640x480" +set vid_xpos 0 +set vid_ypos 0 +set r_aaSamples 1 +set r_vsync 0 +set r_picmip_manual 1 +set r_picmip 3 +set r_lodBiasRigid 4 +set r_lodBiasSkinned 4 +set r_normalMap Flat +set r_distortion 0 +set fx_draw 0 +set r_fog 0 +set r_fog_disable 1 +set r_enableDlights 0 +set r_heroLighting 0 +set r_bloomExpansionSource 0 +set r_motionblur_enable 0 +set r_filmTweakEnable 0 +set r_flashLightShadows 0 +set r_spotLightShadows 0 +set r_enablePlayerShadow 0 +set sm_enable 0 +wait 300 +connect 192.168.1.21:29000
 ```
 
 `29000` is the default port, so `+connect 192.168.1.21` also works. `+wait 300` is the documented form but is harmless rather than a real delay (`docs/bug-headed-join.md:78-80`). `+` commands are split up to 64 console lines at boot (`src/qcommon/common.cpp:2268-2282`), so put `+devmap`, `+map` or `+connect` last.

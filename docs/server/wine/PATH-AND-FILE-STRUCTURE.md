@@ -46,6 +46,8 @@ Default on the deployed LXC: `/opt/bo1zm-wine-server-<name>/base`, where
     mods/
       kbcoop/
       task8shots/
+      zinfo/
+      zcap/
       _stack/
   home/                         <- fs_homepath
     players/config.cfg
@@ -67,7 +69,7 @@ copied. `main/` is a real directory, not a symlink to the read-only mount:
 that lets each server keep its own `playlists_*.info` directly in `main/`.
 
 Mods are installed per server in `fs_basepath/mods/` and loaded through
-`+set fs_mods kbcoop,task8shots,zinfo` (comma-separated, unquoted). The engine
+`+set fs_mods kbcoop,task8shots,zinfo,zcap` (comma-separated, unquoted). The engine
 resolves `fs_mods` only below `fs_basepath` (`src/universal/com_files.cpp:2536-2539`),
 so a `mods/` directory in `fs_homepath` is not searched. `_stack/` is the shared mod
 hook directory and must be copied into each server's `mods/` too.
@@ -159,7 +161,9 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +set fs_basepath 'Z:\opt\bo1zm-wine-server-allmaps\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server-allmaps\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
-  +set fs_mods kbcoop,task8shots,zinfo \
+  +set fs_mods kbcoop,task8shots,zinfo,zcap \
+  +set bo1_mod_maxactors 84 \
+  +set zcap 1 \
   +set net_ip 0.0.0.0 \
   +set net_port 29001 \
   +set sv_maxclients 10 \
@@ -174,6 +178,12 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +set scr_zm_extra_perk_all 1 \
   +devmap zombie_cod5_prototype
 ```
+
+Deployed state on VM 114 (2026-12-28): both `allmaps` (UDP 29001) and `debug`
+(UDP 29002) run the Release `BO1Zombies.exe` with SHA-256
+`1D1C783FFABAAF722D3CE5CBC2438C68628CD65F19B4A3E2E6F75E45F34A9C7C`; both
+`base/mods/` copies include `zcap/` and the units pass
+`fs_mods kbcoop,task8shots,zinfo,zcap`, `bo1_mod_maxactors 84` and `zcap 1`.
 
 Each additional instance uses its own `/opt/bo1zm-wine-server-<name>`
 directory, own `base/`, `home/`, `prefix/`, mods and `net_port`; only

@@ -87,10 +87,11 @@
     "win",
     "quality",
     "res",
-    "extraargs"
+    "extraargs",
+    "extended"
   ];
 
-  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
+  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used; extended zombies appends ,zcap
   var BASE_W = 1120, BASE_H = 1180; // initial size; fitHeight() then shrinks to the content
   var HEIGHT_SLACK = 40; // spare bottom room (CSS px) for preview lines that grow when options change
   var SCALE = 1;
@@ -417,7 +418,8 @@
       win: radioVal("win"),
       quality: radioVal("quality"),
       res: radioVal("res"),
-      extraargs: el("extraargs").value
+      extraargs: el("extraargs").value,
+      extended: el("extended").checked
     };
   }
 
@@ -523,6 +525,7 @@
     if (st.win !== undefined && !setRadio("win", st.win)) all = false;
     if (st.quality !== undefined && !setRadio("quality", st.quality)) all = false;
     if (st.res !== undefined && !setRadio("res", st.res)) all = false;
+    if (st.extended !== undefined) el("extended").checked = !!st.extended;
     return all;
   }
 
@@ -547,7 +550,12 @@
     p.push("fs_basepath \"" + GAME + "\"");
     p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods " + MODS);
+    var extended = el("extended").checked;
+    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS));
+    if (extended) {
+      p.push("bo1_mod_maxactors 84");
+      p.push("zcap 1");
+    }
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
     p.push("com_maxfps 60"); // HTA default cap; engine default is 85
@@ -577,6 +585,7 @@
     parts.push(full ? "borderless fullscreen" : "windowed");
     parts.push(full ? "native " + nativeRes() : (res === "native" ? "native " + nativeRes() : res));
     parts.push("quality " + radioVal("quality"));
+    parts.push(el("extended").checked ? "extended zombies on (max 84 actors)" : "extended zombies off (retail 24)");
     el("summary").innerText = "Next run: " + parts.join("  |  ");
     el("preview").innerText = "Next command:\r\n" + buildCommand();
   }
@@ -665,6 +674,12 @@
           <option value="test2.master.bo1zm.one.pl">Test master (test2.master.bo1zm.one.pl)</option>
         </select>
         <div class="note">Sets bo1_master1 (UDP, default port 20900). The client fetches the server list over UDP, then verifies each listed server with UDP getinfo. To test before the main DNS is switched, choose test2.master.bo1zm.one.pl or pass an IPv4 or host:port override in Additional command line arguments.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Zombies</legend>
+        <label class="opt"><input type="checkbox" id="extended" checked onclick="update()" onchange="update()"> Extended zombies (24 to 60 live, scaling to 10 players)</label>
+        <div class="note">Enabled by default. On: loads the zcap mod and sets bo1_mod_maxactors 84; the live zombie cap scales from 24 up to 60 at 10 players, with a 6-per-player ramp above 4 players. Off: retail 24 live-zombie cap (no zcap scaling) and no explicit bo1_mod_maxactors/zcap overrides. The host and every player must use the same setting and actor cap.</div>
       </fieldset>
     </td>
     <td class="colB">

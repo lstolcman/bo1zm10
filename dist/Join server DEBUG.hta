@@ -60,9 +60,8 @@
     return false;
   };
 
-  // DEBUG launcher: starts 1 to 10 windowed clients on this PC in the same grid as
-  // dev\grid_runs\Run.bat (5 columns, 25 px gap), each named Player 1 .. Player N. The window title
-  // always states what the next click starts.
+  // DEBUG launcher: starts 1 to 10 windowed clients on this PC in a 4-column grid (5 px gap),
+  // each named Player 1 .. Player N. The window title always states what the next click starts.
   var FSO = new ActiveXObject("Scripting.FileSystemObject");
   var HERE = FSO.GetParentFolderName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
 
@@ -83,10 +82,11 @@
     "res",
     "extraargs",
     // "game",
-    "assets"
+    "assets",
+    "extended"
   ];
 
-  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used
+  var MODS = "kbcoop,task8shots"; // same mod list the old batch launchers used; extended zombies appends ,zcap
   var COLS = 4;                   // 4 per row: ten clients are 4 + 4 + 2, the last row has two
   var DECOR_W = 16, DECOR_H = 39; // real window borders / title bar at 640x480 (measured)
   var MARGIN_PX = 5;              // visible gap cap in screen pixels
@@ -227,11 +227,13 @@
   // --- the grid ---------------------------------------------------------------------------
   function resPair() {
     var r = radioVal("res");
-    return r === "800x600" ? [800, 600] : [640, 480];
+    if (r === "400x300") return [400, 300];
+    if (r === "800x600") return [800, 600];
+    return [640, 480];
   }
 
   function stepPair() {
-    var r = resPair(); // window size + decorations + the visible 25 px gap
+    var r = resPair(); // window size + decorations + the visible 5 px gap
     return [r[0] + DECOR_W + MARGIN, r[1] + DECOR_H + MARGIN];
   }
 
@@ -240,7 +242,7 @@
     return (n >= 1 && n <= 10) ? n : 1;
   }
 
-  // Player 1 at (0,0), five to a row, row two one full step lower - the dev\grid_runs layout.
+  // Player 1 at (0,0), four to a row, each row one full step lower.
   function gridPos(i) {
     var s = stepPair(), idx = i - 1;
     return [(idx % COLS) * s[0], Math.floor(idx / COLS) * s[1]];
@@ -376,7 +378,8 @@
       res: radioVal("res"),
       extraargs: el("extraargs").value,
       game: el("game").value,
-      assets: el("assets").value
+      assets: el("assets").value,
+      extended: el("extended").checked
     };
   }
 
@@ -458,6 +461,7 @@
     else if (st.extraargs !== undefined) all = false;
     if (st.quality !== undefined && !setRadio("quality", st.quality)) all = false;
     if (st.res !== undefined && !setRadio("res", st.res)) all = false;
+    if (st.extended !== undefined) el("extended").checked = !!st.extended;
     return all;
   }
 
@@ -499,7 +503,12 @@
     p.push("fs_basepath \"" + GAME + "\"");
     p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
-    p.push("fs_mods " + MODS);
+    var extended = el("extended").checked;
+    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS));
+    if (extended) {
+      p.push("bo1_mod_maxactors 84");
+      p.push("zcap 1");
+    }
     p.push("sv_maxclients 10");
     p.push("com_maxclients 10");
     p.push("com_maxfps 60"); // HTA default cap; ultra low still overrides it to 30 below
@@ -523,6 +532,7 @@
     parts.push(el("hostip").value === "" ? "?" : el("hostip").value + ":" + el("port").value);
     parts.push(r[0] + "x" + r[1] + " windowed");
     parts.push(q === "ultralow" ? "ultra low" : "high (config.cfg)");
+    parts.push(el("extended").checked ? "extended zombies on (max 84 actors)" : "extended zombies off (retail 24)");
     el("summary").innerText = "Next click: " + parts.join("  |  ") +
       "\r\nGrid: " + Math.min(n, COLS) + " x " + rowCount(n) + ", step " + s[0] + " x " + s[1] + " (" + Math.round(MARGIN * SCALE) + " px gap, decorations " + DECOR_W + " x " + DECOR_H + ")";
     el("go").innerText = "Start " + n + (n === 1 ? " client" : " clients");
@@ -616,7 +626,7 @@
 
 <body onload="init()">
   <h1>Black Ops Zombies - Join server DEBUG</h1>
-  <div class="sub">Starts 1 to 10 windowed clients on this PC in the dev grid (5 per row, 25 px gap), named Player 1 .. Player N.</div>
+  <div class="sub">Starts 1 to 10 windowed clients on this PC in a 4-per-row grid (5 px gap), named Player 1 .. Player N.</div>
 
   <table class="cols"><tr>
     <td class="colA">
@@ -643,7 +653,13 @@
           <label class="cnt" title="9 clients"><input type="radio" name="players" value="9" onclick="update()"> 9</label>
           <label class="cnt" title="10 clients"><input type="radio" name="players" value="10" onclick="update()"> 10</label>
         </div>
-        <div class="note">The number is the player name (Player 1 .. Player 10), positions: 5 per row, each window 640x480 or 800x600 plus a 25 px gap.</div>
+        <div class="note">The number is the player name (Player 1 .. Player 10), positions: 4 per row, each window 400x300, 640x480 or 800x600 plus a 5 px gap.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Zombies</legend>
+        <label class="opt"><input type="checkbox" id="extended" checked onclick="update()" onchange="update()"> Extended zombies (24 to 60 live, scaling to 10 players)</label>
+        <div class="note">Enabled by default. On: loads the zcap mod and sets bo1_mod_maxactors 84; the live zombie cap scales from 24 up to 60 at 10 players, with a 6-per-player ramp above 4 players. Off: retail 24 live-zombie cap (no zcap scaling) and no explicit bo1_mod_maxactors/zcap overrides. Every player and the host must use the same setting and actor cap.</div>
       </fieldset>
     </td>
     <td class="colB">
@@ -656,6 +672,7 @@
 
       <fieldset>
         <legend>Resolution</legend>
+        <label class="opt"><input type="radio" name="res" value="400x300" onclick="update()"> 400 x 300</label>
         <label class="opt"><input type="radio" name="res" value="640x480" checked onclick="update()"> 640 x 480</label>
         <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
         <div class="note">Windowed only: the grid needs movable windows, so there is no fullscreen choice.</div>

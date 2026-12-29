@@ -3,6 +3,7 @@
 #include <string.h>
 #include <universal/mem_userhunk.h>
 #include <game_mp/g_main_mp.h>
+#include <game_mp/actor_mp.h>
 #include <client/con_channels.h>
 #include <win32/win_common.h>
 #include <client/cl_console.h>
@@ -2380,6 +2381,11 @@ void Com_InitDvars()
     // loading screen asks for, and the render thread then deadlocks on DBHASH (db_registry.cpp:1432, the
     // bo1_zombies-gated skip).
     bo1_zombies = _Dvar_RegisterBool("bo1_zombies", 1, 0x10u, "Boot with the SP code zones (zombies); default 1, 0 selects the MP exe");
+    // mod: registered here (before configs and the startup +set lines) so a pure client, which never runs G_InitGame,
+    // has the same default 84 / command-line override as the server: CL_Init reads it for g_maxActors and the actor
+    // wire widths. G_InitGame re-registers it with the same default/domain and reads it per map.
+    _Dvar_RegisterInt("bo1_mod_maxactors", MAX_ACTORS_DEFAULT, MAX_ACTORS_RETAIL, MAX_ACTORS_CAP, 0,
+        "mod: AI actor slots (retail 32, default 84); read when a map starts");
     // Task 43: the SP front end's main.menu onOpen opens main_lockout ("Press Any Key" over the interrogation room) while
     // ui_skipMainLockout is 0 and main_text (campaign/multiplayer/zombies/settings/quit) when it is 1. Boot now opens the
     // real menu by default; 0 keeps the retail splash. No archive flag (0x1) on purpose: it is not saved, and the exit-time

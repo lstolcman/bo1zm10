@@ -4,7 +4,8 @@
 #include "pathnode.h"
 
 #define SENTIENT_TEAM_DEAD 3
-// mod: MAX_SENTIENTS is the runtime sentient count, g_maxSentients = 48 + (g_maxActors - 32); default 48 = retail
+// mod: MAX_SENTIENTS is the runtime sentient count, g_maxSentients = 48 + (g_maxActors - 32); default 100 at 84 actors
+// (retail 48 at the old 32-actor default)
 #define MAX_SENTIENTS_RETAIL 48
 #define MAX_SENTIENTS_CAP (MAX_SENTIENTS_RETAIL + 1024 - 32) // mod: MAX_ACTORS_CAP 1024 (L25)
 extern int g_maxSentients;

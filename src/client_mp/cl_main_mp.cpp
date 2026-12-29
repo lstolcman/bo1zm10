@@ -1,4 +1,5 @@
 #include <qcommon/actor_model_state.h>
+#include <game_mp/actor_mp.h>
 #include <cgame_mp/cg_anim_commands.h>
 #include "cl_main_mp.h"
 #include <cgame_mp/cg_main_mp.h>
@@ -4848,6 +4849,22 @@ void __cdecl CL_Init(int localClientNum)
         g_entNumBits = 11;
         MSG_SetEntityNumBits();
         Com_Printf(14, "bo1_mod_netents: client entity numbers are 11-bit (g_entNumBits 11)\n");
+    }
+
+    // mod: a pure client never runs G_InitGame, where the listen server sets g_maxActors from bo1_mod_maxactors.
+    // Set the same actor/sentient counts here from the dvar (registered in Com_InitDvars with default 84 and the
+    // command-line override applied), so the client parses the server's actorNum/count wire widths and sizes its
+    // skeleton memory for the same actor limit. Server and every client must use the same bo1_mod_maxactors.
+    {
+        extern int g_maxActors;
+        extern int g_maxSentients;
+        int maxActors = Dvar_GetInt("bo1_mod_maxactors");
+        if (maxActors < MAX_ACTORS_RETAIL)
+            maxActors = MAX_ACTORS_RETAIL;
+        if (maxActors > MAX_ACTORS_CAP)
+            maxActors = MAX_ACTORS_CAP;
+        g_maxActors = maxActors;
+        g_maxSentients = MAX_SENTIENTS_RETAIL + maxActors - MAX_ACTORS_RETAIL;
     }
 
     // Issue #21: bo1_master_test / bo1_serverlist and the on-demand UDP master
