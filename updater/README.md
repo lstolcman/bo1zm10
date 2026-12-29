@@ -11,7 +11,7 @@ accepts, they copy `updater.exe` to `Documents\BO1Zombies\updater.exe` and run
 that copy with:
 
 ```text
-updater.exe -install "<launcher folder>" -game "<game folder>"
+updater.exe --install "<launcher folder>" --game "<game folder>"
 ```
 
 The updater runs from `Documents\BO1Zombies` (not from `dist`), so it can
@@ -76,37 +76,53 @@ not left behind after commits or edits.
 ## Command line
 
 ```text
-updater.exe -install <installDir> -game <gameDir> [-version-url <url>]
+updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]
+updater.exe --help
 ```
 
-- `-install <installDir>` (required): launcher folder containing `game\`,
+- `--install <installDir>` (required): launcher folder containing `game\`,
   `maps\`, `*.hta` and `updater.exe`. Must already exist and must not be a
   drive or share root.
-- `-game <gameDir>` (optional): game folder to replace. Defaults to
+- `--game <gameDir>` (optional): game folder to replace. Defaults to
   `<installDir>\game`. It may point outside the install folder (that folder is
   still replaced). It must not be a drive/share root, the install folder
   itself, or a parent of the install folder. It must not overlap
   `<installDir>\maps`.
-- `-version-url <url>` (optional, hidden/test override): manifest URL. Default
+- `--version-url <url>` (optional, hidden/test override): manifest URL. Default
   is `https://master.bo1zm.one.pl/version`. With the default, every URL
-  (manifest, redirects, archive) must be `https`. When `-version-url` is
+  (manifest, redirects, archive) must be `https`. When `--version-url` is
   explicitly passed, `http://` is also accepted for local/test servers, but
   other schemes are still rejected.
+- `--help`: prints the full option details, notes, exit codes and examples to
+  stdout (visible in the console and capturable when redirected) and exits
+  with code 0.
 
-Forward and backslashes are accepted in `-install`/`-game` paths, paths are
-converted to absolute normalized paths, surrounding quotes are stripped, and
-spaces in paths are supported. `-flag=value` is also accepted for the three
-flags. Running with no arguments from a console (`cmd.exe`, PowerShell, Windows
+Flags use two dashes (`--`); single-dash forms such as `-install` are rejected
+as unknown arguments. Forward and backslashes are accepted in
+`--install`/`--game` paths, paths are converted to absolute normalized paths,
+surrounding quotes are stripped, and spaces in paths are supported. Both
+`--flag value` and `--flag=value` are accepted.
+
+Examples:
+
+```text
+updater.exe --install "C:\Games\BO1Zombies"
+updater.exe --install "C:\Games\BO1Zombies" --game "D:\Games\Call of Duty Black Ops"
+updater.exe --install="C:\Games\BO1Zombies" --version-url="http://127.0.0.1:8080/version"
+updater.exe --help
+```
+
+Running with no arguments from a console (`cmd.exe`, PowerShell, Windows
 Terminal, or any invocation with redirected stdin/stdout/stderr) prints usage
 on stderr and exits with code 2 without a message box. When launched like a
 double-click from Explorer (the attached console has only the updater process,
 or there is no console and no redirected standard handles), it hides that newly
 created console window, shows a native Windows message box titled `BO1 updater`
-with `No arguments.` and the same usage line, then exits with code 2 after the
-box is dismissed (usage is still written to stderr on the hidden console).
-Other CLI errors (unknown
-arguments, missing values, or a missing `-install`) print usage on stderr and
-exit with code 2 without a message box.
+with `No arguments.`, the usage line and a pointer to `--help`, then exits with
+code 2 after the box is dismissed (usage is still written to stderr on the
+hidden console). Other CLI errors (unknown arguments, missing values, or a
+missing `--install`) print usage plus the `--help` hint on stderr and exit
+with code 2 without a message box.
 
 ## Exit codes
 
@@ -188,7 +204,7 @@ surrogate handling, unknown fields skipped):
 `archive.url` may be absolute `http(s)://...`, protocol-relative `//...`,
 root-relative `/...`, or relative to the version URL; it is resolved with
 standard dot-segment normalization and then must pass the URL scheme check
-(https by default, http only with explicit `-version-url`).
+(https by default, http only with explicit `--version-url`).
 
 `game\version.txt` parsing (`build hash:` line): trims the value, strips a
 trailing `-dirty` (case-insensitive), lowercases, validates that the value is
@@ -199,7 +215,7 @@ empty or malformed values count as no local version (`0`).
 
 - `GET` via WinHTTP, streaming the archive to disk. Certificates are validated
   by WinHTTP with normal system defaults; plain http is rejected unless
-  `-version-url` was explicitly supplied.
+  `--version-url` was explicitly supplied.
 - Redirects (301/302/303/307/308) are handled manually with a 5-redirect limit,
   `WINHTTP_OPTION_REDIRECT_POLICY_NEVER` explicitly set so WinHTTP does not
   follow redirects itself, and `Location` resolved relative to the current

@@ -945,7 +945,7 @@ static bool ParseUrl(const std::wstring& url, ParsedUrl& out, std::wstring& err)
   if (sep == std::wstring::npos) { err = L"URL has no scheme"; return false; }
   std::wstring scheme = LowerAscii(url.substr(0, sep));
   if (scheme != L"http" && scheme != L"https") {
-    err = L"unsupported URL scheme (only https is allowed; http only with -version-url)";
+    err = L"unsupported URL scheme (only https is allowed; http only with --version-url)";
     return false;
   }
   bool https = (scheme == L"https");
@@ -1003,7 +1003,7 @@ static bool ParseUrl(const std::wstring& url, ParsedUrl& out, std::wstring& err)
 static bool CheckUrlScheme(const ParsedUrl& u, bool allowHttp, std::wstring& err) {
   if (u.isHttps) return true;
   if (allowHttp) return true;
-  err = L"plain http URL is not allowed (https required; http is only allowed with -version-url)";
+  err = L"plain http URL is not allowed (https required; http is only allowed with --version-url)";
   return false;
 }
 
@@ -1911,11 +1911,69 @@ static bool ApplyUpdate(const std::wstring& installDir, const std::wstring& game
 // ---------------------------------------------------------------------------
 
 static const wchar_t kUsageLine[] =
-    L"usage: updater.exe -install <installDir> [-game <gameDir>] [-version-url <url>]";
+    L"usage: updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]";
 
 static void PrintUsage() {
   HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
   WriteHandleText(h, std::wstring(kUsageLine) + L"\n");
+  WriteHandleText(h, L"Run \"updater.exe --help\" for details and examples.\n");
+}
+
+static void PrintHelp() {
+  static const wchar_t* const kHelpLines[] = {
+    L"BO1 Zombies updater: checks the master /version manifest, downloads and",
+    L"verifies a release 7z archive, then replaces game\\, maps\\, *.hta and",
+    L"updater.exe in the launcher folder with rollback on failure.",
+    L"",
+    L"usage:",
+    L"  updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]",
+    L"  updater.exe --help",
+    L"",
+    L"options:",
+    L"  --install <installDir>   (required) Launcher folder containing game\\,",
+    L"                           maps\\, *.hta and updater.exe. Must already exist",
+    L"                           and must not be a drive or share root.",
+    L"  --game <gameDir>         (optional) Game folder to replace. Defaults to",
+    L"                           <installDir>\\game. May point outside installDir,",
+    L"                           but must not be a drive/share root, installDir",
+    L"                           itself, a parent of installDir, or overlap",
+    L"                           <installDir>\\maps.",
+    L"  --version-url <url>      (optional, test override) Manifest URL. Default:",
+    L"                           https://master.bo1zm.one.pl/version. With the",
+    L"                           default, https is required for the manifest,",
+    L"                           redirects and archive. When passed explicitly,",
+    L"                           http:// is also allowed for a local/test server.",
+    L"  --help                   Print this help text and examples to the console,",
+    L"                           then exit with code 0.",
+    L"",
+    L"notes:",
+    L"  - Both --flag value and --flag=value are accepted.",
+    L"  - Forward and backslashes are accepted in paths; surrounding quotes are",
+    L"    stripped and spaces in paths are supported.",
+    L"  - Run from a different folder than --install (for example",
+    L"    Documents\\BO1Zombies) so updater.exe can replace files in --install.",
+    L"  - Single-dash flags (-install, -game, -version-url) are not accepted.",
+    L"",
+    L"exit codes:",
+    L"  0  Already up to date, or no usable local game\\version.txt.",
+    L"  1  Update downloaded, verified, extracted and applied.",
+    L"  2  Usage error, network/manifest/verification failure, or rollback.",
+    L"",
+    L"examples:",
+    L"  1) Standard launcher update (game folder defaults to <installDir>\\game):",
+    L"     updater.exe --install \"C:\\Games\\BO1Zombies\"",
+    L"  2) Explicit game folder outside the launcher folder:",
+    L"     updater.exe --install \"C:\\Games\\BO1Zombies\" --game \"D:\\Games\\Call of Duty Black Ops\"",
+    L"  3) Inline = form with a local test manifest (allows http://):",
+    L"     updater.exe --install=\"C:\\Games\\BO1Zombies\" --version-url=\"http://127.0.0.1:8080/version\"",
+    L"  4) Show this help:",
+    L"     updater.exe --help",
+    nullptr
+  };
+  HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+  for (int i = 0; kHelpLines[i] != nullptr; ++i) {
+    WriteHandleText(h, std::wstring(kHelpLines[i]) + L"\n");
+  }
 }
 
 static bool StdHandleIsRedirected(DWORD stdId) {
@@ -2132,10 +2190,18 @@ int wmain(int argc, wchar_t** argv) {
       if (hideConsole && consoleWnd != NULL) {
         ShowWindow(consoleWnd, SW_HIDE);
       }
-      std::wstring text = L"No arguments.\n\n" + std::wstring(kUsageLine);
+      std::wstring text = L"No arguments.\n\n" + std::wstring(kUsageLine) +
+                          L"\n\nRun \"updater.exe --help\" for details and examples.";
       MessageBoxW(nullptr, text.c_str(), L"BO1 updater", MB_OK | MB_ICONINFORMATION);
     }
     return 2;
+  }
+
+  for (int i = 1; i < argc; ++i) {
+    if (std::wstring(argv[i]) == L"--help") {
+      PrintHelp();
+      return 0;
+    }
   }
 
   std::wstring installArg, gameArg, urlArg;
@@ -2145,18 +2211,18 @@ int wmain(int argc, wchar_t** argv) {
     std::wstring a = argv[i];
     std::wstring key = a, val;
     bool inlineVal = false;
-    if (a.compare(0, 1, L"-") == 0) {
+    if (a.compare(0, 2, L"--") == 0) {
       size_t eq = a.find(L'=');
       if (eq != std::wstring::npos) {
         std::wstring k = a.substr(0, eq);
-        if (k == L"-install" || k == L"-game" || k == L"-version-url") {
+        if (k == L"--install" || k == L"--game" || k == L"--version-url") {
           key = k;
           val = a.substr(eq + 1);
           inlineVal = true;
         }
       }
     }
-    if (key != L"-install" && key != L"-game" && key != L"-version-url") {
+    if (key != L"--install" && key != L"--game" && key != L"--version-url") {
       Err(L"unknown argument: " + a);
       PrintUsage();
       return 2;
@@ -2182,20 +2248,20 @@ int wmain(int argc, wchar_t** argv) {
       PrintUsage();
       return 2;
     }
-    if (key == L"-install") { installArg = val; haveInstall = true; }
-    else if (key == L"-game") { gameArg = val; haveGame = true; }
+    if (key == L"--install") { installArg = val; haveInstall = true; }
+    else if (key == L"--game") { gameArg = val; haveGame = true; }
     else { urlArg = val; haveUrl = true; }
   }
 
   if (!haveInstall) {
-    Err(L"missing -install");
+    Err(L"missing --install");
     PrintUsage();
     return 2;
   }
 
   std::wstring installDir;
   if (!NormalizeLocalPath(installArg, installDir)) {
-    Err(L"invalid -install path: " + installArg);
+    Err(L"invalid --install path: " + installArg);
     return 2;
   }
   if (!IsDirPath(installDir)) {
@@ -2210,7 +2276,7 @@ int wmain(int argc, wchar_t** argv) {
   std::wstring gameDir;
   if (haveGame) {
     if (!NormalizeLocalPath(gameArg, gameDir)) {
-      Err(L"invalid -game path: " + gameArg);
+      Err(L"invalid --game path: " + gameArg);
       return 2;
     }
   } else {
@@ -2231,7 +2297,7 @@ int wmain(int argc, wchar_t** argv) {
     ParsedUrl check;
     std::wstring err;
     if (!ParseUrl(versionUrl, check, err) || !CheckUrlScheme(check, allowHttp, err)) {
-      Err(L"invalid -version-url: " + err);
+      Err(L"invalid --version-url: " + err);
       return 2;
     }
   }

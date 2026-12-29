@@ -649,7 +649,7 @@
       say("Could not copy updater.exe to " + docs + ":\r\n" + e.message, true);
       return;
     }
-    var cmd = '"' + dst + '" -install "' + HERE + '" -game "' + gameDir() + '"';
+    var cmd = '"' + dst + '" --install "' + HERE + '" --game "' + gameDir() + '"';
     var sh = new ActiveXObject("WScript.Shell");
     var oldDir = sh.CurrentDirectory;
     say("Updating: updater.exe is downloading and replacing the files. Wait for the console window to finish.", false);
