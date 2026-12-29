@@ -17,9 +17,10 @@ Each instance owns its own `base/` (`fs_basepath`),
 `home/` (`fs_homepath`), `prefix/` and `base/mods/` copy; only the read-only
 `/mnt/pluto_t5_full_game` mount is shared as `fs_cdpath`.
 
-Deployed state on VM 114 (2026-12-28): both `bo1zm-wine-server-allmaps` and
-`bo1zm-wine-server-debug` run the Release `BO1Zombies.exe` with SHA-256
-`1D1C783FFABAAF722D3CE5CBC2438C68628CD65F19B4A3E2E6F75E45F34A9C7C`, and
+Deployed state on VM 114 (2026-12-29): both `bo1zm-wine-server-allmaps` and
+`bo1zm-wine-server-debug` run the Release `BO1Zombies.exe` from `bc384b6-release`
+with SHA-256
+`C534F25A7A478397263E66854DE0528A05A23D76F7C7A2B625FF0120BF5683E8`, and
 `base/mods/zcap/` is installed in both servers. The units load
 `kbcoop,task8shots,zinfo,zcap` with `bo1_mod_maxactors 84` and `zcap 1`.
 

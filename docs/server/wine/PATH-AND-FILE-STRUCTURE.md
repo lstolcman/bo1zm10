@@ -179,9 +179,9 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +devmap zombie_cod5_prototype
 ```
 
-Deployed state on VM 114 (2026-12-28): both `allmaps` (UDP 29001) and `debug`
-(UDP 29002) run the Release `BO1Zombies.exe` with SHA-256
-`1D1C783FFABAAF722D3CE5CBC2438C68628CD65F19B4A3E2E6F75E45F34A9C7C`; both
+Deployed state on VM 114 (2026-12-29): both `allmaps` (UDP 29001) and `debug`
+(UDP 29002) run the Release `BO1Zombies.exe` from `bc384b6-release` with SHA-256
+`C534F25A7A478397263E66854DE0528A05A23D76F7C7A2B625FF0120BF5683E8`; both
 `base/mods/` copies include `zcap/` and the units pass
 `fs_mods kbcoop,task8shots,zinfo,zcap`, `bo1_mod_maxactors 84` and `zcap 1`.
 
