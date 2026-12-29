@@ -83,8 +83,9 @@ const char *__cdecl Com_GetBO1BuildLabel()
 }
 
 // Task 24: the CLIENT game window / taskbar title, exactly
-//   "BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>[-dirty])"
-// where the time is the local build time (BO1_BUILD_DATE_TITLE, 24-hour clock)
+//   "BO1Zombies Build YYYY-MM-DD HH:MM:SS (<short>-<config>[-dirty])"
+// where the time is the local build time (BO1_BUILD_DATE_TITLE, 24-hour clock),
+// <config> is the lowercase build config ("release", "debug" or "profile"),
 // and -dirty appears only when tracked files were modified at build time.
 // Com_GetBuildOfficialNameR() ("Call of Duty") stays untouched: it is the retail
 // identity and is still available to any code that wants it.
@@ -99,21 +100,37 @@ const char *__cdecl Com_GetBO1BuildLabel()
 // free port for a non-dedicated client/listen host after NET_GetDvars registers
 // it (a dedicated server binds exactly net_port or fails hard); a server bound to 29000 while the
 // world dials 79.186.34.130 therefore truthfully shows 0.0.0.0:29000.
+static const char *Com_BO1BuildConfigSuffix()
+{
+    if ( !_stricmp(BO1_BUILD_CONFIG, "Release") )
+        return "release";
+    if ( !_stricmp(BO1_BUILD_CONFIG, "Debug") )
+        return "debug";
+    if ( !_stricmp(BO1_BUILD_CONFIG, "Profile") )
+        return "profile";
+    return "";
+}
+
 const char *__cdecl Com_GetBO1WindowTitle()
 {
+    const char *config = Com_BO1BuildConfigSuffix();
+    const char *configSep = *config ? "-" : "";
+
     if ( IsDedicatedServer() )
     {
         const char *netIP = Dvar_GetString("net_ip");
         const char *boundIP = (netIP && *netIP && _stricmp(netIP, "localhost")) ? netIP : "0.0.0.0";
-        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s) Dedicated Server - %s:%d",
-            BO1_BUILD_DATE_TITLE, BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "",
+        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s%s%s) Dedicated Server - %s:%d",
+            BO1_BUILD_DATE_TITLE, BO1_BUILD_GIT_SHORT, configSep, config,
+            BO1_BUILD_GIT_DIRTY ? "-dirty" : "",
             boundIP, Dvar_GetInt("net_port")
         );
     }
     else
     {
-        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s)",
-            BO1_BUILD_DATE_TITLE, BO1_BUILD_GIT_SHORT, BO1_BUILD_GIT_DIRTY ? "-dirty" : "");
+        _snprintf(bo1WindowTitle, sizeof(bo1WindowTitle), "BO1Zombies Build %s (%s%s%s%s)",
+            BO1_BUILD_DATE_TITLE, BO1_BUILD_GIT_SHORT, configSep, config,
+            BO1_BUILD_GIT_DIRTY ? "-dirty" : "");
     }
     bo1WindowTitle[sizeof(bo1WindowTitle) - 1] = 0;
     return bo1WindowTitle;
