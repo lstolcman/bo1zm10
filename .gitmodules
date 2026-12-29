@@ -1,3 +1,6 @@
 [submodule "libs/curl"]
 	path = libs/curl
 	url = https://github.com/curl/curl.git
+[submodule "libs/7zip"]
+	path = libs/7zip
+	url = https://github.com/ip7z/7zip.git
