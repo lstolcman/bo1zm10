@@ -107,6 +107,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
 add_executable(updater
   "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/ui.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/ui.h"
   "${BO1_UPDATER_VERSION_RC}"
   ${Z7_SOURCES}
 )
@@ -146,4 +148,4 @@ target_link_options(updater PRIVATE
   /NXCOMPAT
 )
 
-target_link_libraries(updater PRIVATE winhttp bcrypt)
+target_link_libraries(updater PRIVATE winhttp bcrypt comctl32)

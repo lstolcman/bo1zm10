@@ -27,11 +27,28 @@
 
 #include "bo1_build_info.h"
 #include "bo1_build_time.h"
+#include "ui.h"
 
 static const wchar_t kDefaultVersionUrl[] = L"https://master.bo1zm.one.pl/version";
 static const wchar_t kUpdateTag[] = L"bo1zm10-updater/1.0";
 
 static const ISzAlloc g_Alloc = { SzAlloc, SzFree };
+static UpdaterUi* g_ui = nullptr;
+
+static void UiStage(const std::wstring& stage) {
+  if (g_ui) UpdaterUi_Stage(g_ui, stage);
+}
+
+static void UiProgress(int percent) {
+  if (g_ui) UpdaterUi_Progress(g_ui, percent);
+}
+
+static void UiProgressBytes(unsigned long long current, unsigned long long total) {
+  if (!g_ui || total == 0) return;
+  unsigned long long p = (current * 100) / total;
+  if (p > 100) p = 100;
+  UiProgress((int)p);
+}
 
 static void AppendAsciiWide(std::wstring& out, const char* s) {
   for (; s && *s; ++s) out.push_back((wchar_t)(unsigned char)*s);
@@ -96,16 +113,19 @@ static void WriteHandleText(HANDLE h, const std::wstring& s) {
 static void Out(const std::wstring& s) {
   HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
   WriteHandleText(h, s + L"\n");
+  if (g_ui) UpdaterUi_Log(g_ui, s);
 }
 
 static void Err(const std::wstring& s) {
   HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
   WriteHandleText(h, L"error: " + s + L"\n");
+  if (g_ui) UpdaterUi_Log(g_ui, L"error: " + s);
 }
 
 static void Warn(const std::wstring& s) {
   HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
   WriteHandleText(h, L"warning: " + s + L"\n");
+  if (g_ui) UpdaterUi_Log(g_ui, L"warning: " + s);
 }
 
 // ---------------------------------------------------------------------------
@@ -1406,8 +1426,8 @@ static bool HttpGetString(HINTERNET session, const std::wstring& url, bool allow
 }
 
 static bool HttpDownloadFile(HINTERNET session, const std::wstring& url, bool allowHttp,
-                             const std::wstring& destPath, unsigned long long& received,
-                             std::wstring& err) {
+                             const std::wstring& destPath, unsigned long long expectedTotal,
+                             unsigned long long& received, std::wstring& err) {
   received = 0;
   HINTERNET req = nullptr, conn = nullptr;
   if (!HttpGetFinal(session, url, allowHttp, false, req, conn, err)) return false;
@@ -1430,6 +1450,7 @@ static bool HttpDownloadFile(HINTERNET session, const std::wstring& url, bool al
     }
     if (got == 0) break;
     received += got;
+    UiProgressBytes(received, expectedTotal);
     size_t off = 0;
     while (off < got) {
       DWORD wrote = 0;
@@ -1488,6 +1509,10 @@ static bool Sha256File(const std::wstring& path, std::string& hexLower, std::wst
     goto done;
   }
   {
+    LARGE_INTEGER totalSize;
+    totalSize.QuadPart = 0;
+    GetFileSizeEx(file, &totalSize);
+    unsigned long long processed = 0;
     unsigned char buf[65536];
     for (;;) {
       DWORD got = 0;
@@ -1496,6 +1521,8 @@ static bool Sha256File(const std::wstring& path, std::string& hexLower, std::wst
         goto done;
       }
       if (got == 0) break;
+      processed += got;
+      UiProgressBytes(processed, (unsigned long long)totalSize.QuadPart);
       st = BCryptHashData(hash, buf, got, 0);
       if (st < 0) {
         err = L"BCryptHashData failed";
@@ -1708,6 +1735,7 @@ static bool ExtractArchive(const std::wstring& archivePath, const std::wstring& 
           err = L"cannot create directory for archive entry " + entry.rel + L": " + WinErr(GetLastError());
           goto cleanup;
         }
+        UiProgress((int)(((unsigned long long)(i + 1) * 100) / db.NumFiles));
         continue;
       }
       size_t slash = full.find_last_of(L'\\');
@@ -1770,6 +1798,7 @@ static bool ExtractArchive(const std::wstring& archivePath, const std::wstring& 
         goto cleanup;
       }
       ++fileCount;
+      UiProgress((int)(((unsigned long long)(i + 1) * 100) / db.NumFiles));
     }
   }
   ok = true;
@@ -2010,11 +2039,13 @@ static bool ApplyFlatUpdate(const std::wstring& installDir, const std::wstring& 
   }
 
   // Phase 1: prepare all new copies next to their targets.
-  for (Action& a : actions) {
+  for (size_t i = 0; i < actions.size(); ++i) {
+    Action& a = actions[i];
     if (!PrepareAction(a, err)) {
       CleanupPrepared(actions, actions.size());
       return false;
     }
+    UiProgress((int)(((i + 1) * 40) / actions.size()));
   }
 
   // Phase 2: swap with backups, rolling everything back on any failure.
@@ -2054,6 +2085,7 @@ static bool ApplyFlatUpdate(const std::wstring& installDir, const std::wstring& 
       return false;
     }
     a.placedNew = true;
+    UiProgress(40 + (int)(((i + 1) * 40) / actions.size()));
   }
 
   // All swaps succeeded: report replace progress.
@@ -2138,11 +2170,13 @@ static bool ApplyVersionedUpdate(const std::wstring& installDir,
   }
 
   // Phase 1: prepare all new copies next to their targets.
-  for (Action& a : actions) {
+  for (size_t i = 0; i < actions.size(); ++i) {
+    Action& a = actions[i];
     if (!PrepareAction(a, err)) {
       CleanupPrepared(actions, actions.size());
       return false;
     }
+    UiProgress((int)(((i + 1) * 40) / actions.size()));
   }
 
   // Phase 2: swap with backups, rolling everything back on any failure.
@@ -2182,6 +2216,7 @@ static bool ApplyVersionedUpdate(const std::wstring& installDir,
       return false;
     }
     a.placedNew = true;
+    UiProgress(40 + (int)(((i + 1) * 40) / actions.size()));
   }
 
   for (const Action& a : actions) {
@@ -2221,7 +2256,7 @@ static bool ApplyVersionedUpdate(const std::wstring& installDir,
 // ---------------------------------------------------------------------------
 
 static const wchar_t kUsageLine[] =
-    L"usage: updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]";
+    L"usage: updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui]";
 
 static void PrintUsage() {
   HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
@@ -2238,23 +2273,27 @@ static void PrintHelp() {
     L"updater.exe in the launcher folder with rollback on failure.",
     L"",
     L"usage:",
-    L"  updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]",
+    L"  updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui]",
     L"  updater.exe --help",
     L"",
     L"options:",
-    L"  --install <installDir>   (required) Launcher folder containing game\\,",
-    L"                           maps\\, *.hta and updater.exe. Must already exist",
-    L"                           and must not be a drive or share root.",
-    L"  --game <gameDir>         (optional) Game folder to replace. Defaults to",
-    L"                           <installDir>\\game. May point outside installDir,",
-    L"                           but must not be a drive/share root, installDir",
-    L"                           itself, a parent of installDir, or overlap",
-    L"                           <installDir>\\maps.",
+    L"  --install <installDir>   (required) Stable bo1zm10 launcher folder holding",
+    L"                           *.hta, maps\\ and one <short>-<config>\\ release",
+    L"                           child (or a legacy flat dist folder with game\\).",
+    L"                           Must already exist and not be a drive/share root.",
+    L"  --game <gameDir>         (optional) Custom game folder to replace instead",
+    L"                           of the auto-detected versioned release game\\.",
+    L"                           May point outside installDir, but must not be a",
+    L"                           drive/share root, installDir, its parent, or",
+    L"                           overlap <installDir>\\maps.",
     L"  --version-url <url>      (optional, test override) Manifest URL. Default:",
     L"                           https://master.bo1zm.one.pl/version. With the",
     L"                           default, https is required for the manifest,",
     L"                           redirects and archive. When passed explicitly,",
     L"                           http:// is also allowed for a local/test server.",
+    L"  --gui                    Show the small progress window with a read-only",
+    L"                           log and per-stage progress bar instead of the",
+    L"                           console output (used by the HTA launchers).",
     L"  --help                   Print this help text and examples to the console,",
     L"                           then exit with code 0.",
     L"",
@@ -2343,6 +2382,8 @@ static bool CreateTempDir(const std::wstring& path, std::wstring& err) {
 static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDir,
                       const std::wstring& currentReleaseDir, bool versionedLayout,
                       const std::wstring& versionUrl, bool allowHttp) {
+  UiStage(L"Checking for updates");
+  UiProgress(0);
   std::wstring localShort;
   if (!ReadVersionHashFile(JoinPath(gameDir, L"version.txt"), localShort)) {
     Out(L"check: no valid local version.txt in " + gameDir);
@@ -2403,13 +2444,18 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
   std::wstring archivePath = JoinPath(tmp.path, L"update.7z");
   std::wstring stageDir = JoinPath(tmp.path, L"stage");
 
+  UiStage(L"Downloading update");
+  UiProgress(0);
   Out(L"download: " + archiveUrl);
   unsigned long long received = 0;
-  if (!HttpDownloadFile(session.h, archiveUrl, allowHttp, archivePath, received, err)) {
+  if (!HttpDownloadFile(session.h, archiveUrl, allowHttp, archivePath, manifest.archiveSize, received, err)) {
     Err(L"download failed: " + err);
     return 2;
   }
+  UiProgress(100);
 
+  UiStage(L"Verifying archive");
+  UiProgress(0);
   LARGE_INTEGER fileSize;
   if (!GetPathSize(archivePath, fileSize)) {
     Err(L"cannot read downloaded archive size");
@@ -2443,6 +2489,8 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
     Out(L"verify: sha256 not provided, skipping sha256 check");
   }
 
+  UiStage(L"Extracting update");
+  UiProgress(0);
   Out(L"extract: expanding " + manifest.archiveName);
   if (!EnsureDir(stageDir)) {
     Err(L"cannot create stage directory " + stageDir + L": " + WinErr(GetLastError()));
@@ -2492,6 +2540,8 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
   std::wstring selfNorm;
   if (NormalizeLocalPath(selfPath, selfNorm)) selfPath = selfNorm;
 
+  UiStage(L"Installing update");
+  UiProgress(0);
   bool applied = versionedLayout
       ? ApplyVersionedUpdate(installDir, currentReleaseDir, stageRoot, selfPath, err)
       : ApplyFlatUpdate(installDir, gameDir, stageRoot, selfPath, err);
@@ -2536,9 +2586,14 @@ int wmain(int argc, wchar_t** argv) {
 
   std::wstring installArg, gameArg, urlArg;
   bool haveInstall = false, haveGame = false, haveUrl = false;
+  bool guiMode = false;
 
   for (int i = 1; i < argc; ++i) {
     std::wstring a = argv[i];
+    if (a == L"--gui") {
+      guiMode = true;
+      continue;
+    }
     std::wstring key = a, val;
     bool inlineVal = false;
     if (a.compare(0, 2, L"--") == 0) {
@@ -2640,5 +2695,17 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
 
+  if (guiMode) {
+    g_ui = UpdaterUi_Create(UpdaterBuildTitle());
+    if (g_ui) {
+      UpdaterUi_HideOwnConsole();
+      int rc = RunUpdater(installDir, gameDir, currentReleaseDir, versionedLayout, versionUrl, allowHttp);
+      UpdaterUi_Finish(g_ui, rc);
+      UpdaterUi_WaitForClose(g_ui);
+      UpdaterUi_Destroy(g_ui);
+      g_ui = nullptr;
+      return rc;
+    }
+  }
   return RunUpdater(installDir, gameDir, currentReleaseDir, versionedLayout, versionUrl, allowHttp);
 }

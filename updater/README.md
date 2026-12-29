@@ -7,8 +7,8 @@ manifest, downloads the release 7z archive, verifies it, extracts it with the
 place with rollback.
 
 The HTA launchers check `/version` themselves and ask the user. If the user
-accepts, they copy `updater.exe` to `Documents\BO1Zombies\updater.exe` and run
-that copy with:
+accepts, they copy `updater.exe` to a unique `Documents\BO1Zombies\updater-<stamp>.exe`
+(removed after the run; old stale copies are cleaned first) and run that copy with:
 
 ```text
 updater.exe --install "<bo1zm10 launcher folder>"
@@ -16,7 +16,12 @@ updater.exe --install "<bo1zm10 launcher folder>"
 
 The updater is copied from `<release>\updater.exe` and runs from
 `Documents\BO1Zombies` (not from the launcher folder), so it can replace files
-inside the launcher folder.
+inside the launcher folder. The HTAs launch it with `--gui` and a hidden
+console: the updater shows a small progress window with a read-only log box
+(what is happening) and a progress bar for the current stage (checking,
+downloading, verifying, extracting, installing). The window stays open with a
+Close button after success or failure; the exit code is still returned to the
+HTA.
 
 ## Files
 
@@ -81,7 +86,7 @@ not left behind after commits or edits.
 ## Command line
 
 ```text
-updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]
+updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui]
 updater.exe --help
 ```
 
@@ -99,6 +104,10 @@ updater.exe --help
   (manifest, redirects, archive) must be `https`. When `--version-url` is
   explicitly passed, `http://` is also accepted for local/test servers, but
   other schemes are still rejected.
+- `--gui`: shows the small progress window (read-only log box and per-stage
+  progress bar) and hides a private console window; used by the HTA launchers.
+  The GUI window closes only after the update finishes and the Close button is
+  clicked; CLI/stdout/stderr behavior is unchanged without `--gui`.
 - `--help`: prints the full option details, notes, exit codes and examples to
   stdout (visible in the console and capturable when redirected) and exits
   with code 0.
