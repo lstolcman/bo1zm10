@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,15 +14,19 @@ import (
 )
 
 const (
-	defaultListen        = ":20900"
-	defaultHTTPListen    = ":8000"
-	defaultTTL           = 900 * time.Second
-	defaultProbeTimeout  = 2 * time.Second
-	defaultMaxServers    = 5000
-	defaultMaxPerIP      = 16
-	defaultQueryRate     = 20.0
-	defaultQueryBurst    = 40
-	defaultStaleTakeover = 660 * time.Second
+	defaultListen          = ":20900"
+	defaultHTTPListen      = ":8000"
+	defaultTTL             = 900 * time.Second
+	defaultProbeTimeout    = 2 * time.Second
+	defaultMaxServers      = 5000
+	defaultMaxPerIP        = 16
+	defaultQueryRate       = 20.0
+	defaultQueryBurst      = 40
+	defaultStaleTakeover   = 660 * time.Second
+	defaultReleaseSource   = "https://api.github.com/repos/lstolcman/bo1zm10/releases/latest"
+	defaultReleaseCacheTTL = 5 * time.Minute
+	defaultPublicURL       = "https://master.bo1zm.one.pl"
+	defaultArchiveMode     = "proxy"
 )
 
 // Config is the runtime configuration of the master server. Listen addresses
@@ -37,24 +42,37 @@ type Config struct {
 	QueryRate    float64
 	QueryBurst   int
 
+	// Release metadata and archive download settings.
+	ReleaseSource   string
+	ReleaseCacheTTL time.Duration
+	PublicURL       string
+	ArchiveMode     string
+
 	// StaleTakeover is the age after which a heartbeat with a different key
 	// may take over an existing row. It is not exposed as a config key or
 	// flag; tests override it directly.
 	StaleTakeover time.Duration
+
+	// clock is an optional time source for tests; nil means time.Now.
+	clock func() time.Time
 }
 
 // DefaultConfig returns the documented production defaults.
 func DefaultConfig() Config {
 	return Config{
-		Listen:        defaultListen,
-		HTTPListen:    defaultHTTPListen,
-		TTL:           defaultTTL,
-		ProbeTimeout:  defaultProbeTimeout,
-		MaxServers:    defaultMaxServers,
-		MaxPerIP:      defaultMaxPerIP,
-		QueryRate:     defaultQueryRate,
-		QueryBurst:    defaultQueryBurst,
-		StaleTakeover: defaultStaleTakeover,
+		Listen:          defaultListen,
+		HTTPListen:      defaultHTTPListen,
+		TTL:             defaultTTL,
+		ProbeTimeout:    defaultProbeTimeout,
+		MaxServers:      defaultMaxServers,
+		MaxPerIP:        defaultMaxPerIP,
+		QueryRate:       defaultQueryRate,
+		QueryBurst:      defaultQueryBurst,
+		StaleTakeover:   defaultStaleTakeover,
+		ReleaseSource:   defaultReleaseSource,
+		ReleaseCacheTTL: defaultReleaseCacheTTL,
+		PublicURL:       defaultPublicURL,
+		ArchiveMode:     defaultArchiveMode,
 	}
 }
 
@@ -86,7 +104,34 @@ func (c Config) Validate() error {
 	if c.StaleTakeover <= 0 {
 		return errors.New("stale takeover must be positive")
 	}
+	if !isHTTPURL(c.ReleaseSource) {
+		return errors.New("release_source must be a valid http(s) URL")
+	}
+	if c.ReleaseCacheTTL <= 0 {
+		return errors.New("release_cache_ttl must be positive")
+	}
+	if !isHTTPURL(c.PublicURL) {
+		return errors.New("public_url must be a valid http(s) URL")
+	}
+	if c.ArchiveMode != "proxy" && c.ArchiveMode != "redirect" {
+		return errors.New("archive_mode must be proxy or redirect")
+	}
 	return nil
+}
+
+func isHTTPURL(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return u.Host != ""
 }
 
 // LoadConfigFile reads a simple key=value configuration file over base.
@@ -174,6 +219,18 @@ func LoadConfigFile(path string, base Config) (Config, error) {
 				return Config{}, fmt.Errorf("%s:%d: query_burst: invalid integer %q", path, lineNo, value)
 			}
 			cfg.QueryBurst = n
+		case "release_source":
+			cfg.ReleaseSource = value
+		case "release_cache_ttl":
+			d, err := parseDurationSeconds(value)
+			if err != nil {
+				return Config{}, fmt.Errorf("%s:%d: release_cache_ttl: %w", path, lineNo, err)
+			}
+			cfg.ReleaseCacheTTL = d
+		case "public_url":
+			cfg.PublicURL = value
+		case "archive_mode":
+			cfg.ArchiveMode = strings.ToLower(value)
 		default:
 			return Config{}, fmt.Errorf("%s:%d: unknown config key %q", path, lineNo, key)
 		}
@@ -202,7 +259,8 @@ func parseDurationSeconds(value string) (time.Duration, error) {
 // ParseCommandLine parses flags, loads -config if set, and applies only the
 // flags that were explicitly provided on top of the loaded configuration.
 // Supported flags: -config, -listen, -http-listen, -ttl, -probe-timeout,
-// -max-servers, -max-per-ip.
+// -max-servers, -max-per-ip, -release-source, -release-cache-ttl, -public-url,
+// -archive-mode.
 func ParseCommandLine(args []string, output io.Writer) (Config, error) {
 	defaults := DefaultConfig()
 	fs := flag.NewFlagSet("bo1zm-master", flag.ContinueOnError)
@@ -216,6 +274,10 @@ func ParseCommandLine(args []string, output io.Writer) (Config, error) {
 	probeTimeout := fs.Duration("probe-timeout", defaults.ProbeTimeout, "getinfo probe timeout")
 	maxServers := fs.Int("max-servers", defaults.MaxServers, "maximum stored server rows")
 	maxPerIP := fs.Int("max-per-ip", defaults.MaxPerIP, "maximum rows per source IPv4")
+	releaseSource := fs.String("release-source", defaults.ReleaseSource, "GitHub latest release metadata URL")
+	releaseCacheTTL := fs.Duration("release-cache-ttl", defaults.ReleaseCacheTTL, "release metadata cache TTL")
+	publicURL := fs.String("public-url", defaults.PublicURL, "public base URL of the master server")
+	archiveMode := fs.String("archive-mode", defaults.ArchiveMode, "release archive delivery mode (proxy or redirect)")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
@@ -251,6 +313,18 @@ func ParseCommandLine(args []string, output io.Writer) (Config, error) {
 	}
 	if set["max-per-ip"] {
 		cfg.MaxPerIP = *maxPerIP
+	}
+	if set["release-source"] {
+		cfg.ReleaseSource = *releaseSource
+	}
+	if set["release-cache-ttl"] {
+		cfg.ReleaseCacheTTL = *releaseCacheTTL
+	}
+	if set["public-url"] {
+		cfg.PublicURL = *publicURL
+	}
+	if set["archive-mode"] {
+		cfg.ArchiveMode = strings.ToLower(*archiveMode)
 	}
 
 	if err := cfg.Validate(); err != nil {

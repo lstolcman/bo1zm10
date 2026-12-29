@@ -47,8 +47,10 @@ func main() {
 		Handler:           NewHTTPHandler(srv),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// No absolute write timeout: /version/download streams a cached
+		// archive that can take longer than 10s on a slow client link.
+		WriteTimeout: 0,
+		IdleTimeout:  60 * time.Second,
 	}
 	httpErr := make(chan error, 1)
 	go func() {

@@ -96,6 +96,9 @@ func newTestEnv(t *testing.T, mutate func(*Config)) *testEnv {
 	t.Helper()
 	cfg := DefaultConfig()
 	cfg.ProbeTimeout = 100 * time.Millisecond
+	// Keep unit tests off the network; release tests override this with an
+	// httptest server URL.
+	cfg.ReleaseSource = "http://127.0.0.1:1/releases/latest"
 	if mutate != nil {
 		mutate(&cfg)
 	}
@@ -843,6 +846,7 @@ func waitFor(t *testing.T, cond func() bool, timeout time.Duration, msg string) 
 func TestServeUDPIntegration(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.ProbeTimeout = 500 * time.Millisecond
+	cfg.ReleaseSource = "http://127.0.0.1:1/releases/latest"
 	var logs bytes.Buffer
 	srv := NewServer(cfg, log.New(&logs, "", 0))
 	srv.probe = func(ctx context.Context, addr ServerAddr, challenge string) (ServerInfo, error) {
