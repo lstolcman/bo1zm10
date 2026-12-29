@@ -60,9 +60,8 @@
     return false;
   };
 
-  // DEBUG launcher: starts 1 to 10 windowed clients on this PC in the same grid as
-  // dev\grid_runs\Run.bat (5 columns, 25 px gap), each named Player 1 .. Player N. The window title
-  // always states what the next click starts.
+  // DEBUG launcher: starts 1 to 10 windowed clients on this PC in a 4-column grid (5 px gap),
+  // each named Player 1 .. Player N. The window title always states what the next click starts.
   var FSO = new ActiveXObject("Scripting.FileSystemObject");
   var HERE = FSO.GetParentFolderName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
 
@@ -228,11 +227,13 @@
   // --- the grid ---------------------------------------------------------------------------
   function resPair() {
     var r = radioVal("res");
-    return r === "800x600" ? [800, 600] : [640, 480];
+    if (r === "400x300") return [400, 300];
+    if (r === "800x600") return [800, 600];
+    return [640, 480];
   }
 
   function stepPair() {
-    var r = resPair(); // window size + decorations + the visible 25 px gap
+    var r = resPair(); // window size + decorations + the visible 5 px gap
     return [r[0] + DECOR_W + MARGIN, r[1] + DECOR_H + MARGIN];
   }
 
@@ -241,7 +242,7 @@
     return (n >= 1 && n <= 10) ? n : 1;
   }
 
-  // Player 1 at (0,0), five to a row, row two one full step lower - the dev\grid_runs layout.
+  // Player 1 at (0,0), four to a row, each row one full step lower.
   function gridPos(i) {
     var s = stepPair(), idx = i - 1;
     return [(idx % COLS) * s[0], Math.floor(idx / COLS) * s[1]];
@@ -625,7 +626,7 @@
 
 <body onload="init()">
   <h1>Black Ops Zombies - Join server DEBUG</h1>
-  <div class="sub">Starts 1 to 10 windowed clients on this PC in the dev grid (5 per row, 25 px gap), named Player 1 .. Player N.</div>
+  <div class="sub">Starts 1 to 10 windowed clients on this PC in a 4-per-row grid (5 px gap), named Player 1 .. Player N.</div>
 
   <table class="cols"><tr>
     <td class="colA">
@@ -652,7 +653,7 @@
           <label class="cnt" title="9 clients"><input type="radio" name="players" value="9" onclick="update()"> 9</label>
           <label class="cnt" title="10 clients"><input type="radio" name="players" value="10" onclick="update()"> 10</label>
         </div>
-        <div class="note">The number is the player name (Player 1 .. Player 10), positions: 5 per row, each window 640x480 or 800x600 plus a 25 px gap.</div>
+        <div class="note">The number is the player name (Player 1 .. Player 10), positions: 4 per row, each window 400x300, 640x480 or 800x600 plus a 5 px gap.</div>
       </fieldset>
 
       <fieldset>
@@ -671,6 +672,7 @@
 
       <fieldset>
         <legend>Resolution</legend>
+        <label class="opt"><input type="radio" name="res" value="400x300" onclick="update()"> 400 x 300</label>
         <label class="opt"><input type="radio" name="res" value="640x480" checked onclick="update()"> 640 x 480</label>
         <label class="opt"><input type="radio" name="res" value="800x600" onclick="update()"> 800 x 600</label>
         <div class="note">Windowed only: the grid needs movable windows, so there is no fullscreen choice.</div>
