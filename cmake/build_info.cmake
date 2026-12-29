@@ -112,9 +112,28 @@ function(bo1_build_info_collect source_dir git_exe)
     set(BO1_BI_DIRTY "${BO1_BI_DIRTY}" PARENT_SCOPE)
     set(BO1_BI_AVAILABLE "${BO1_BI_AVAILABLE}" PARENT_SCOPE)
     set(BO1_BI_STATUS "${BO1_BI_STATUS}" PARENT_SCOPE)
+    # File-details strings for bo1_version.rc.in: <short>-<config>[-dirty].
+    if(NOT DEFINED BO1_BI_CONFIG OR BO1_BI_CONFIG STREQUAL "")
+        set(BO1_BI_CONFIG "unknown")
+    endif()
+    string(TOLOWER "${BO1_BI_CONFIG}" BO1_BI_CONFIG_LOWER)
+    set(BO1_BI_COMMIT_CONFIG "${BO1_BI_SHORT}-${BO1_BI_CONFIG_LOWER}")
+    if(BO1_BI_DIRTY)
+        set(BO1_BI_COMMIT_CONFIG "${BO1_BI_COMMIT_CONFIG}-dirty")
+    endif()
+    set(BO1_BI_VERSION_STR "7.0.61+${BO1_BI_COMMIT_CONFIG}")
+
+    set(BO1_BI_SHA "${BO1_BI_SHA}" PARENT_SCOPE)
+    set(BO1_BI_SHORT "${BO1_BI_SHORT}" PARENT_SCOPE)
+    set(BO1_BI_BRANCH "${BO1_BI_BRANCH}" PARENT_SCOPE)
+    set(BO1_BI_DIRTY "${BO1_BI_DIRTY}" PARENT_SCOPE)
+    set(BO1_BI_AVAILABLE "${BO1_BI_AVAILABLE}" PARENT_SCOPE)
+    set(BO1_BI_STATUS "${BO1_BI_STATUS}" PARENT_SCOPE)
     set(BO1_BI_DATE_UTC "${BO1_BI_DATE_UTC}" PARENT_SCOPE)
     set(BO1_BI_DATE_LOCAL "${BO1_BI_DATE_LOCAL}" PARENT_SCOPE)
     set(BO1_BI_DATE_TITLE "${BO1_BI_DATE_TITLE}" PARENT_SCOPE)
+    set(BO1_BI_COMMIT_CONFIG "${BO1_BI_COMMIT_CONFIG}" PARENT_SCOPE)
+    set(BO1_BI_VERSION_STR "${BO1_BI_VERSION_STR}" PARENT_SCOPE)
 endfunction()
 
 # Expand @BO1_BI_*@ and write only when the content changed. Keeping the file
@@ -151,12 +170,18 @@ if(CMAKE_SCRIPT_MODE_FILE)
     # expands to "" here but to "unknown" there, so the stable header changed on
     # every build and every source that included it recompiled each time.
     set(BO1_BI_CONFIG_FALLBACK "unknown")
+    if(NOT DEFINED BO1_BI_CONFIG OR BO1_BI_CONFIG STREQUAL "")
+        set(BO1_BI_CONFIG "unknown")
+    endif()
     bo1_build_info_collect("${BO1_BI_SOURCE_DIR}" "${BO1_BI_GIT}")
     if(NOT BO1_BI_AVAILABLE)
         message(STATUS "bo1_build_info: ${BO1_BI_STATUS}")
     endif()
     bo1_build_info_write("${BO1_BI_OUTPUT}" "${BO1_BI_TEMPLATE}")
     bo1_build_info_write("${BO1_BI_TIME_OUTPUT}" "${BO1_BI_TIME_TEMPLATE}" quiet)
+    if(DEFINED BO1_BI_RC_OUTPUT AND DEFINED BO1_BI_RC_TEMPLATE)
+        bo1_build_info_write("${BO1_BI_RC_OUTPUT}" "${BO1_BI_RC_TEMPLATE}" quiet)
+    endif()
 else()
     # Configure time. BO1_GIT_EXECUTABLE defaults to AUTO (find git); an empty
     # value is the documented way to simulate a machine without git.
@@ -220,12 +245,23 @@ else()
     configure_file("${BO1_BI_TEMPLATE}" "${BO1_BI_OUTPUT}" @ONLY)
     configure_file("${BO1_BI_TIME_TEMPLATE}" "${BO1_BI_TIME_OUTPUT}" @ONLY)
 
+    # VERSIONINFO resource for BO1Zombies.exe (Windows Explorer file details). It is
+    # refreshed by the same build-time custom target as the identity headers, using
+    # the real $<CONFIG> so Debug/Release/Profile builds name themselves correctly.
+    set(BO1_BI_RC_OUTPUT "${CMAKE_BINARY_DIR}/generated/bo1_version.rc")
+    set(BO1_BI_RC_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/bo1_version.rc.in")
+    configure_file("${BO1_BI_RC_TEMPLATE}" "${BO1_BI_RC_OUTPUT}" @ONLY)
+    target_sources(BO1Zombies PRIVATE "${BO1_BI_RC_OUTPUT}")
+
     add_custom_target(bo1_build_info ALL
         COMMAND ${CMAKE_COMMAND}
             "-DBO1_BI_OUTPUT=${BO1_BI_OUTPUT}"
             "-DBO1_BI_TEMPLATE=${BO1_BI_TEMPLATE}"
             "-DBO1_BI_TIME_OUTPUT=${BO1_BI_TIME_OUTPUT}"
             "-DBO1_BI_TIME_TEMPLATE=${BO1_BI_TIME_TEMPLATE}"
+            "-DBO1_BI_RC_OUTPUT=${BO1_BI_RC_OUTPUT}"
+            "-DBO1_BI_RC_TEMPLATE=${BO1_BI_RC_TEMPLATE}"
+            "-DBO1_BI_CONFIG=$<CONFIG>"
             "-DBO1_BI_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             "-DBO1_BI_GIT=${BO1_GIT_RESOLVED}"
             "-DBO1_BI_ARCH=${BO1_BI_ARCH}"
