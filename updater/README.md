@@ -11,11 +11,12 @@ accepts, they copy `updater.exe` to `Documents\BO1Zombies\updater.exe` and run
 that copy with:
 
 ```text
-updater.exe --install "<launcher folder>" --game "<game folder>"
+updater.exe --install "<bo1zm10 launcher folder>"
 ```
 
-The updater runs from `Documents\BO1Zombies` (not from `dist`), so it can
-replace `dist\updater.exe`, `dist\game\`, `dist\maps\` and `dist\*.hta`.
+The updater is copied from `<release>\updater.exe` and runs from
+`Documents\BO1Zombies` (not from the launcher folder), so it can replace files
+inside the launcher folder.
 
 ## Files
 
@@ -80,14 +81,15 @@ updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>]
 updater.exe --help
 ```
 
-- `--install <installDir>` (required): launcher folder containing `game\`,
-  `maps\`, `*.hta` and `updater.exe`. Must already exist and must not be a
-  drive or share root.
-- `--game <gameDir>` (optional): game folder to replace. Defaults to
-  `<installDir>\game`. It may point outside the install folder (that folder is
-  still replaced). It must not be a drive/share root, the install folder
-  itself, or a parent of the install folder. It must not overlap
-  `<installDir>\maps`.
+- `--install <installDir>` (required): stable launcher folder (`bo1zm10\`).
+  In the versioned layout it holds `*.hta`, `maps\` and one
+  `<short>-<config>\` child containing `updater.exe` and `game\`. In a legacy
+  flat `dist\` folder it holds `game\`, `maps\`, `*.hta` and `updater.exe`.
+  Must already exist and must not be a drive or share root.
+- `--game <gameDir>` (optional): custom game folder to replace instead of the
+  detected versioned game folder. It may point outside the install folder.
+  It must not be a drive/share root, the install folder itself, or a parent of
+  the install folder. It must not overlap `<installDir>\maps`.
 - `--version-url <url>` (optional, hidden/test override): manifest URL. Default
   is `https://master.bo1zm.one.pl/version`. With the default, every URL
   (manifest, redirects, archive) must be `https`. When `--version-url` is
@@ -106,9 +108,9 @@ surrounding quotes are stripped, and spaces in paths are supported. Both
 Examples:
 
 ```text
-updater.exe --install "C:\Games\BO1Zombies"
-updater.exe --install "C:\Games\BO1Zombies" --game "D:\Games\Call of Duty Black Ops"
-updater.exe --install="C:\Games\BO1Zombies" --version-url="http://127.0.0.1:8080/version"
+updater.exe --install "C:\LanPartyGames\Bo1Zombies\bo1zm10"
+updater.exe --install "C:\Games\dist" --game "D:\Games\Call of Duty Black Ops"
+updater.exe --install="C:\LanPartyGames\Bo1Zombies\bo1zm10" --version-url="http://127.0.0.1:8080/version"
 updater.exe --help
 ```
 
@@ -251,9 +253,11 @@ empty or malformed values count as no local version (`0`).
 6. Each file's extraction result is checked against its expected uncompressed
    size and, when present, its per-file CRC32 (`db.CRCs`). The decoder also
    checks the folder CRC.
-7. Stage root resolution: if `stage\game` exists as a directory, the stage root
-   is `stage`; otherwise exactly one top-level directory containing a `game`
-   directory is required (the `<tag>\` release wrapper).
+7. Stage root resolution: if `stage\game` exists, the stage root is `stage`;
+   otherwise exactly one top-level directory containing either a `game`
+   directory (old `<tag>\` wrapper) or a versioned `<short>-<config>\` child
+   with `game\` plus root `*.hta`/`maps` (new `bo1zm10\` release root) is
+   required.
 8. Staged validation before touching the install: `game\BO1Zombies.exe` must
    exist, and staged `game\version.txt` must parse and its 7-character hash
    must equal the manifest remote commit. Any mismatch exits `2` with the
@@ -261,9 +265,26 @@ empty or malformed values count as no local version (`0`).
 
 ## Install replace and rollback
 
-`ApplyUpdate` builds a list of actions: always `game` -> `<gameDir>`; `maps` ->
-`<installDir>\maps` only if the archive has a root `maps` directory; every
-root `*.hta` file -> `<installDir>\<name>`; and `updater.exe`:
+Layout detection: if `--game` was not given and `<installDir>` has one or more
+valid `<7+ hex>-<release|debug|profile>[-dirty]` subfolders with
+`game\BO1Zombies.exe` and `game\version.txt`, the updater uses the **versioned
+layout** (newest `build date` is current). Otherwise it uses the legacy flat
+layout with `game\` directly inside `<installDir>`.
+
+**Versioned layout** (`ApplyVersionedUpdate`): the archive's single versioned
+child (new `updater.exe` + `game\`) is staged as
+`<installDir>\<newhash>-<config>.bo1-update-new`, root `maps\` and `*.hta`
+files get their usual `.bo1-update-new`/`.bo1-update-old` actions, and all
+actions swap together with rollback on failure. After a successful swap the
+old versioned release folder is removed; if it is locked (a game still running
+from it), a warning is printed and the HTA chooses the newest `build date` on
+the next launch. A legacy `<installDir>\updater.exe` is removed once the
+versioned layout is active.
+
+**Legacy flat layout** (`ApplyFlatUpdate`): builds a list of actions: always
+`game` -> `<gameDir>`; `maps` -> `<installDir>\maps` only if the archive has a
+root `maps` directory; every root `*.hta` file -> `<installDir>\<name>`; and
+`updater.exe`:
 
 - If staged root has `updater.exe`, replace `<installDir>\updater.exe` with it.
 - Else if `<installDir>\updater.exe` is missing, copy the running updater exe

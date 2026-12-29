@@ -518,6 +518,122 @@ static bool ReadVersionHashFile(const std::wstring& path, std::wstring& shortHas
   return ParseVersionHashText(data, shortHash);
 }
 
+struct VersionInfo {
+  std::wstring shortHash;
+  std::wstring date;
+  std::wstring type;
+};
+
+static bool ParseVersionInfoText(const std::string& data, VersionInfo& vi) {
+  size_t start = 0;
+  if (data.size() >= 3 && (unsigned char)data[0] == 0xEF &&
+      (unsigned char)data[1] == 0xBB &&
+      (unsigned char)data[2] == 0xBF) {
+    start = 3;
+  }
+  vi = VersionInfo();
+  size_t pos = start;
+  for (;;) {
+    size_t nl = data.find('\n', pos);
+    size_t end = (nl == std::string::npos) ? data.size() : nl;
+    std::string line = TrimAscii(data.substr(pos, end - pos));
+    if (StartsWithAsciiCI(line, "build date:")) {
+      std::string v = TrimAscii(line.substr(11));
+      for (char c : v) vi.date.push_back((wchar_t)(unsigned char)c);
+    } else if (StartsWithAsciiCI(line, "build type:")) {
+      std::string v = TrimAscii(line.substr(11));
+      for (char c : v) {
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        vi.type.push_back((wchar_t)(unsigned char)c);
+      }
+    } else if (StartsWithAsciiCI(line, "build hash:")) {
+      std::string v = TrimAscii(line.substr(11));
+      if (EndsWithAsciiCI(v, "-dirty")) {
+        v.resize(v.size() - 6);
+        v = TrimAscii(v);
+      }
+      std::string lv;
+      lv.reserve(v.size());
+      for (char c : v) {
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        lv.push_back(c);
+      }
+      if (lv.size() >= 7) {
+        bool hex = true;
+        for (char c : lv) {
+          if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { hex = false; break; }
+        }
+        if (hex) {
+          vi.shortHash.clear();
+          for (size_t i = 0; i < 7; ++i) vi.shortHash.push_back((wchar_t)(unsigned char)lv[i]);
+        }
+      }
+    }
+    if (nl == std::string::npos) break;
+    pos = nl + 1;
+  }
+  return !vi.shortHash.empty();
+}
+
+static bool ReadVersionInfoFile(const std::wstring& path, VersionInfo& vi) {
+  std::string data;
+  DWORD e = 0;
+  if (!ReadFileAll(path, 256 * 1024, data, e)) return false;
+  return ParseVersionInfoText(data, vi);
+}
+
+// Versioned release folder names: <7+ hex short hash>-<release|debug|profile>[-dirty].
+static bool IsVersionReleaseName(const std::wstring& name) {
+  size_t dash = name.find(L'-');
+  if (dash == std::wstring::npos || dash < 7 || dash + 1 >= name.size()) return false;
+  for (size_t i = 0; i < dash; ++i) {
+    wchar_t c = name[i];
+    if (!((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') ||
+          (c >= L'A' && c <= L'F'))) return false;
+  }
+  std::wstring tail = name.substr(dash + 1);
+  if (EndsWithNoCase(tail, L"-dirty")) tail.resize(tail.size() - 6);
+  return EqualsNoCase(tail, L"release") || EqualsNoCase(tail, L"debug") ||
+         EqualsNoCase(tail, L"profile");
+}
+
+struct ReleaseDir {
+  std::wstring path;
+  std::wstring name;
+  VersionInfo version;
+};
+
+// Enumerates valid <short>-<config> subfolders of installDir that contain a
+// game\BO1Zombies.exe and a parseable game\version.txt, newest build first.
+static bool FindVersionedReleases(const std::wstring& installDir, std::vector<ReleaseDir>& out) {
+  out.clear();
+  std::wstring pat = installDir + L"\\*";
+  WIN32_FIND_DATAW fd;
+  HANDLE h = FindFirstFileW(pat.c_str(), &fd);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  do {
+    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+    std::wstring name = fd.cFileName;
+    if (!IsVersionReleaseName(name)) continue;
+    std::wstring dir = JoinPath(installDir, name);
+    std::wstring game = JoinPath(dir, L"game");
+    if (!IsFilePath(JoinPath(game, L"BO1Zombies.exe"))) continue;
+    VersionInfo vi;
+    if (!ReadVersionInfoFile(JoinPath(game, L"version.txt"), vi)) continue;
+    ReleaseDir rd;
+    rd.path = dir;
+    rd.name = name;
+    rd.version = vi;
+    out.push_back(rd);
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+  std::sort(out.begin(), out.end(), [](const ReleaseDir& a, const ReleaseDir& b) {
+    if (a.version.date != b.version.date) return a.version.date > b.version.date;
+    return a.name > b.name;
+  });
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Minimal JSON parser for the /version manifest
 // ---------------------------------------------------------------------------
@@ -1637,12 +1753,26 @@ cleanup:
   return ok;
 }
 
+static bool HasRootHtaFiles(const std::wstring& dir) {
+  WIN32_FIND_DATAW fd;
+  std::wstring pat = dir + L"\\*.hta";
+  HANDLE h = FindFirstFileW(pat.c_str(), &fd);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  bool found = false;
+  do {
+    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { found = true; break; }
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+  return found;
+}
+
 static bool ResolveStageRoot(const std::wstring& stageDir, std::wstring& root, std::wstring& err) {
   if (IsDirPath(JoinPath(stageDir, L"game"))) {
     root = stageDir;
     return true;
   }
   std::vector<std::wstring> candidates;
+  std::vector<std::wstring> launcherRoots;
   WIN32_FIND_DATAW fd;
   std::wstring pat = stageDir + L"\\*";
   HANDLE h = FindFirstFileW(pat.c_str(), &fd);
@@ -1654,15 +1784,27 @@ static bool ResolveStageRoot(const std::wstring& stageDir, std::wstring& root, s
     if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
     if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
     std::wstring dir = JoinPath(stageDir, fd.cFileName);
-    if (IsDirPath(JoinPath(dir, L"game"))) candidates.push_back(dir);
+    if (IsDirPath(JoinPath(dir, L"game"))) {
+      candidates.push_back(dir);
+      continue;
+    }
+    std::vector<ReleaseDir> payloads;
+    if (FindVersionedReleases(dir, payloads) && payloads.size() == 1 &&
+        (IsDirPath(JoinPath(dir, L"maps")) || HasRootHtaFiles(dir))) {
+      launcherRoots.push_back(dir);
+    }
   } while (FindNextFileW(h, &fd));
   FindClose(h);
-  if (candidates.size() != 1) {
-    err = L"archive does not contain a single top-level folder with a game directory";
-    return false;
+  if (candidates.size() == 1) {
+    root = candidates[0];
+    return true;
   }
-  root = candidates[0];
-  return true;
+  if (candidates.empty() && launcherRoots.size() == 1) {
+    root = launcherRoots[0];
+    return true;
+  }
+  err = L"archive does not contain a single top-level folder with a game directory or versioned release folder";
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1767,9 +1909,9 @@ static bool RollbackActions(std::vector<Action>& actions) {
   return ok;
 }
 
-static bool ApplyUpdate(const std::wstring& installDir, const std::wstring& gameDir,
-                        const std::wstring& stageRoot, const std::wstring& selfPath,
-                        std::wstring& err) {
+static bool ApplyFlatUpdate(const std::wstring& installDir, const std::wstring& gameDir,
+                            const std::wstring& stageRoot, const std::wstring& selfPath,
+                            std::wstring& err) {
   std::vector<Action> actions;
 
   // game folder (always replaced)
@@ -1906,6 +2048,145 @@ static bool ApplyUpdate(const std::wstring& installDir, const std::wstring& game
   return true;
 }
 
+// Versioned layout: installDir is the stable launcher folder (bo1zm10\) with
+// *.hta and maps\ at its root, and one <short>-<config>\ child containing
+// updater.exe and game\. The staged archive has the same layout under one root.
+static bool ApplyVersionedUpdate(const std::wstring& installDir,
+                                 const std::wstring& currentReleaseDir,
+                                 const std::wstring& stageRoot,
+                                 const std::wstring& selfPath,
+                                 std::wstring& err) {
+  std::vector<ReleaseDir> stagedReleases;
+  if (!FindVersionedReleases(stageRoot, stagedReleases) || stagedReleases.size() != 1) {
+    err = L"archive does not contain a single versioned release folder with game\\BO1Zombies.exe";
+    return false;
+  }
+  const std::wstring newName = stagedReleases[0].name;
+  const std::wstring stagedPayload = stagedReleases[0].path;
+  const std::wstring newTarget = JoinPath(installDir, newName);
+  if (EqualsNoCase(newTarget, currentReleaseDir)) {
+    err = L"staged release is the same as the installed release";
+    return false;
+  }
+
+  std::vector<Action> actions;
+  AddDirAction(actions, L"release " + newName, newTarget, stagedPayload);
+
+  std::wstring stagedMaps = JoinPath(stageRoot, L"maps");
+  DWORD mapsAttr = PathAttrs(stagedMaps);
+  if (mapsAttr != INVALID_FILE_ATTRIBUTES) {
+    if (!(mapsAttr & FILE_ATTRIBUTE_DIRECTORY)) {
+      err = L"staged maps entry is not a directory";
+      return false;
+    }
+    std::wstring mapsTarget = JoinPath(installDir, L"maps");
+    if (EqualsNoCase(mapsTarget, newTarget) || PathHasPrefix(mapsTarget, newTarget) ||
+        PathHasPrefix(newTarget, mapsTarget)) {
+      err = L"maps directory conflicts with " + newTarget;
+      return false;
+    }
+    AddDirAction(actions, L"maps", mapsTarget, stagedMaps);
+  }
+
+  std::vector<std::wstring> htaNames;
+  {
+    WIN32_FIND_DATAW fd;
+    std::wstring pat = stageRoot + L"\\*.hta";
+    HANDLE h = FindFirstFileW(pat.c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+      do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        htaNames.push_back(fd.cFileName);
+      } while (FindNextFileW(h, &fd));
+      FindClose(h);
+    }
+    std::sort(htaNames.begin(), htaNames.end(), [](const std::wstring& a, const std::wstring& b) {
+      return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_LESS_THAN;
+    });
+    for (const std::wstring& name : htaNames) {
+      AddFileAction(actions, L"hta " + name, JoinPath(installDir, name), JoinPath(stageRoot, name));
+    }
+  }
+
+  // Phase 1: prepare all new copies next to their targets.
+  for (Action& a : actions) {
+    if (!PrepareAction(a, err)) {
+      CleanupPrepared(actions, actions.size());
+      return false;
+    }
+  }
+
+  // Phase 2: swap with backups, rolling everything back on any failure.
+  for (size_t i = 0; i < actions.size(); ++i) {
+    Action& a = actions[i];
+    DWORD attrs = PathAttrs(a.target);
+    if (attrs != INVALID_FILE_ATTRIBUTES) {
+      if (a.isDir && !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        err = L"target exists and is not a directory: " + a.target;
+        RollbackActions(actions);
+        CleanupPrepared(actions, actions.size());
+        return false;
+      }
+      if (!a.isDir && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        err = L"target exists and is a directory: " + a.target;
+        RollbackActions(actions);
+        CleanupPrepared(actions, actions.size());
+        return false;
+      }
+      if (attrs & FILE_ATTRIBUTE_READONLY) {
+        SetFileAttributesW(a.target.c_str(), attrs & ~(DWORD)FILE_ATTRIBUTE_READONLY);
+      }
+      DWORD me = 0;
+      if (!MoveRetry(a.target, a.backup, false, me)) {
+        err = L"cannot move old " + a.target + L" aside: " + WinErr(me);
+        RollbackActions(actions);
+        CleanupPrepared(actions, actions.size());
+        return false;
+      }
+      a.hadOld = true;
+    }
+    DWORD pe = 0;
+    if (!MoveRetry(a.newPath, a.target, false, pe)) {
+      err = L"cannot move new " + a.target + L" into place: " + WinErr(pe);
+      RollbackActions(actions);
+      CleanupPrepared(actions, actions.size());
+      return false;
+    }
+    a.placedNew = true;
+  }
+
+  for (const Action& a : actions) {
+    Out(L"replace: " + a.label + L" -> " + a.target);
+  }
+
+  // Phase 3: remove backups. Cleanup failure does not undo a good update.
+  for (Action& a : actions) {
+    if (a.hadOld) {
+      if (!RemovePath(a.backup)) Warn(L"could not remove backup " + a.backup);
+      a.hadOld = false;
+    }
+    if (RemovePath(a.newPath)) a.prepared = false;
+  }
+
+  // Remove the old release folder. If a game is still running from it, leave
+  // it; the HTA selects the newest release by version.txt build date and stale
+  // folders are cleaned up on the next update.
+  if (!currentReleaseDir.empty() && !EqualsNoCase(currentReleaseDir, newTarget)) {
+    if (RemovePath(currentReleaseDir)) {
+      Out(L"remove: old release " + currentReleaseDir);
+    } else {
+      Warn(L"could not remove old release " + currentReleaseDir +
+           L" (in use); launcher will select the newest version");
+    }
+  }
+  std::wstring legacyUpdater = JoinPath(installDir, L"updater.exe");
+  if (IsFilePath(legacyUpdater) && !EqualsNoCase(legacyUpdater, selfPath)) {
+    if (RemovePath(legacyUpdater)) Out(L"remove: legacy updater.exe in launcher folder");
+    else Warn(L"could not remove legacy updater.exe " + legacyUpdater);
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -1950,6 +2231,9 @@ static void PrintHelp() {
     L"  - Both --flag value and --flag=value are accepted.",
     L"  - Forward and backslashes are accepted in paths; surrounding quotes are",
     L"    stripped and spaces in paths are supported.",
+    L"  - Versioned layout: --install is the stable bo1zm10 launcher folder;",
+    L"    updates replace the single <short>-<config> subfolder (game +",
+    L"    updater.exe) and refresh the root *.hta and maps\\ files.",
     L"  - Run from a different folder than --install (for example",
     L"    Documents\\BO1Zombies) so updater.exe can replace files in --install.",
     L"  - Single-dash flags (-install, -game, -version-url) are not accepted.",
@@ -2027,6 +2311,7 @@ static bool CreateTempDir(const std::wstring& path, std::wstring& err) {
 }
 
 static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDir,
+                      const std::wstring& currentReleaseDir, bool versionedLayout,
                       const std::wstring& versionUrl, bool allowHttp) {
   std::wstring localShort;
   if (!ReadVersionHashFile(JoinPath(gameDir, L"version.txt"), localShort)) {
@@ -2143,7 +2428,17 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
     Err(err);
     return 2;
   }
-  std::wstring stagedGame = JoinPath(stageRoot, L"game");
+  std::wstring stagedGame;
+  if (versionedLayout) {
+    std::vector<ReleaseDir> stagedReleases;
+    if (!FindVersionedReleases(stageRoot, stagedReleases) || stagedReleases.size() != 1) {
+      Err(L"archive does not contain a single versioned release folder with game\\BO1Zombies.exe");
+      return 2;
+    }
+    stagedGame = JoinPath(stagedReleases[0].path, L"game");
+  } else {
+    stagedGame = JoinPath(stageRoot, L"game");
+  }
   if (!IsFilePath(JoinPath(stagedGame, L"BO1Zombies.exe"))) {
     Err(L"staged game\\BO1Zombies.exe is missing from the archive");
     return 2;
@@ -2167,7 +2462,10 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
   std::wstring selfNorm;
   if (NormalizeLocalPath(selfPath, selfNorm)) selfPath = selfNorm;
 
-  if (!ApplyUpdate(installDir, gameDir, stageRoot, selfPath, err)) {
+  bool applied = versionedLayout
+      ? ApplyVersionedUpdate(installDir, currentReleaseDir, stageRoot, selfPath, err)
+      : ApplyFlatUpdate(installDir, gameDir, stageRoot, selfPath, err);
+  if (!applied) {
     Err(err);
     return 2;
   }
@@ -2273,14 +2571,22 @@ int wmain(int argc, wchar_t** argv) {
     return 2;
   }
 
-  std::wstring gameDir;
+  std::wstring gameDir, currentReleaseDir;
+  bool versionedLayout = false;
   if (haveGame) {
     if (!NormalizeLocalPath(gameArg, gameDir)) {
       Err(L"invalid --game path: " + gameArg);
       return 2;
     }
   } else {
-    gameDir = JoinPath(installDir, L"game");
+    std::vector<ReleaseDir> releases;
+    if (FindVersionedReleases(installDir, releases) && !releases.empty()) {
+      versionedLayout = true;
+      currentReleaseDir = releases[0].path;
+      gameDir = JoinPath(currentReleaseDir, L"game");
+    } else {
+      gameDir = JoinPath(installDir, L"game");
+    }
   }
   if (IsFilesystemRoot(gameDir)) {
     Err(L"game directory must not be a drive or share root: " + gameDir);
@@ -2302,5 +2608,5 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
 
-  return RunUpdater(installDir, gameDir, versionUrl, allowHttp);
+  return RunUpdater(installDir, gameDir, currentReleaseDir, versionedLayout, versionUrl, allowHttp);
 }

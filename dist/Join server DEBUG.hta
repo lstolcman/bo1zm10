@@ -3,10 +3,10 @@
 <head>
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<title>BO1 Zombies - Join server DEBUG</title>
+<title>bo1zm10 - Join server DEBUG</title>
 <HTA:APPLICATION
     ID="Bo1JoinDebug"
-    APPLICATIONNAME="BO1 Zombies Join server DEBUG"
+    APPLICATIONNAME="bo1zm10 Join server DEBUG"
     BORDER="thick"
     SCROLL="yes"
     SINGLEINSTANCE="yes"
@@ -197,7 +197,69 @@
     return DEF_ASSETS;
   }
 
-  function gameDir() { return absFolder(el("game").value, DEF_GAME); }
+  // --- versioned release folder discovery (bo1zm10 layout) -------------------------------
+  // The launcher folder (bo1zm10\) holds *.hta, maps\ and one <short>-<config>\ child
+  // containing updater.exe and game\. No pointer file is needed: the folder name is the
+  // version, and the newest build date is used if a stale old release was left behind.
+  var BO1_TITLE_BASE = "bo1zm10 - Join server DEBUG";
+  function bo1ReadVersionFile(p) {
+    try {
+      if (!FSO.FileExists(p)) return null;
+      var f = FSO.OpenTextFile(p, 1, false);
+      var text = f.AtEndOfStream ? "" : f.ReadAll();
+      f.Close();
+      var date = "", hash = "", type = "", lines = text.split(/\r?\n/), i, line;
+      for (i = 0; i < lines.length; i++) {
+        line = bo1Trim(lines[i]);
+        if (line.indexOf("build date:") === 0) date = bo1Trim(line.substring(11));
+        else if (line.indexOf("build hash:") === 0) hash = bo1Trim(line.substring(11));
+        else if (line.indexOf("build type:") === 0) type = bo1Trim(line.substring(11)).toLowerCase();
+      }
+      hash = hash.toLowerCase().replace(/-dirty$/, "");
+      if (hash === "" || hash === "unknown" || !/^[0-9a-f]{7}/.test(hash)) return null;
+      return { short: hash.substring(0, 7), date: date, type: type };
+    } catch (e) { return null; }
+  }
+  function bo1FindRelease() {
+    var best = null, bestKey = "";
+    try {
+      var subs = new Enumerator(FSO.GetFolder(HERE).SubFolders);
+      for (; !subs.atEnd(); subs.moveNext()) {
+        var d = subs.item();
+        if (!/^[0-9a-f]{7,}-(release|debug|profile)(-dirty)?$/i.test(d.Name)) continue;
+        var game = d.Path + "\\game";
+        if (!FSO.FileExists(game + "\\BO1Zombies.exe")) continue;
+        var v = bo1ReadVersionFile(game + "\\version.txt");
+        if (!v) continue;
+        var key = (v.date ? "1" + v.date : "0" + Number(d.DateLastModified.getTime())) + "|" + d.Name.toLowerCase();
+        if (!best || key > bestKey) { best = { path: d.Path, name: d.Name, version: v }; bestKey = key; }
+      }
+    } catch (e) { }
+    return best;
+  }
+  function bo1DefaultGame() {
+    var r = bo1FindRelease();
+    return r ? r.path + "\\game" : DEF_GAME;
+  }
+  function bo1TitleSuffix() {
+    var r = bo1FindRelease();
+    if (r) return " (" + r.name + ")";
+    var v = bo1ReadVersionFile(HERE + "\\game\\version.txt");
+    return v ? " (" + v.short + "-" + (v.type || "release") + ")" : "";
+  }
+  function bo1RefreshTitle() {
+    document.title = BO1_TITLE_BASE + bo1TitleSuffix();
+  }
+  function gameDir() {
+    var r = bo1FindRelease();
+    var cur = absFolder(el("game") ? el("game").value : "", r ? r.path + "\\game" : DEF_GAME);
+    if (r) {
+      var inHere = cur.toLowerCase().indexOf(HERE.toLowerCase() + "\\") === 0;
+      if (inHere || !FSO.FileExists(cur + "\\BO1Zombies.exe")) return r.path + "\\game";
+    }
+    return cur;
+  }
+
   function assetsDir() { return absFolder(el("assets").value, DEF_ASSETS); }
   function exePath() { return gameDir() + "\\BO1Zombies.exe"; }
 
@@ -474,7 +536,7 @@
   // The window title says what the next click starts: count, size, quality, host.
   function titleText() {
     var n = playerCount(), r = resPair(), q = radioVal("quality");
-    return "BO1 Zombies - Join server DEBUG - " + n + (n === 1 ? " client" : " clients") +
+    return BO1_TITLE_BASE + " - " + n + (n === 1 ? " client" : " clients") +
            ", " + r[0] + "x" + r[1] + " windowed, " + (q === "ultralow" ? "ultra low" : "high");
   }
 
@@ -525,7 +587,7 @@
   function update() {
     var n = playerCount(), r = resPair(), s = stepPair();
     var q = radioVal("quality");
-    document.title = titleText();
+    document.title = titleText() + bo1TitleSuffix();
 
     var parts = [];
     parts.push(n + (n === 1 ? " client" : " clients") + " (Player 1" + (n > 1 ? " .. Player " + n : "") + ")");
@@ -599,24 +661,7 @@
   // 0 = nothing to do, 1 = updated, other = error.
   var BO1_UPDATE_URL = "https://master.bo1zm.one.pl/version";
   function bo1Trim(s) { return String(s).replace(/^\s+|\s+$/g, ""); }
-  function bo1VersionFile() {
-    try {
-      var p = gameDir() + "\\version.txt";
-      if (!FSO.FileExists(p)) return null;
-      var f = FSO.OpenTextFile(p, 1, false);
-      var text = f.AtEndOfStream ? "" : f.ReadAll();
-      f.Close();
-      var date = "", hash = "", lines = text.split(/\r?\n/), i, line;
-      for (i = 0; i < lines.length; i++) {
-        line = bo1Trim(lines[i]);
-        if (line.indexOf("build date:") === 0) date = bo1Trim(line.substring(11));
-        else if (line.indexOf("build hash:") === 0) hash = bo1Trim(line.substring(11));
-      }
-      hash = hash.toLowerCase().replace(/-dirty$/, "");
-      if (hash === "" || hash === "unknown") return null;
-      return { short: hash.substring(0, 7), date: date };
-    } catch (e) { return null; }
-  }
+  function bo1VersionFile() { return bo1ReadVersionFile(gameDir() + "\\version.txt"); }
   function bo1JsonString(text, name) {
     var re = new RegExp('"' + name + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"');
     var m = re.exec(text);
@@ -635,7 +680,8 @@
     return dir;
   }
   function bo1RunUpdater() {
-    var src = HERE + "\\updater.exe";
+    var rel = bo1FindRelease();
+    var src = rel ? rel.path + "\\updater.exe" : HERE + "\\updater.exe";
     if (!FSO.FileExists(src)) {
       say("Updater not found next to this launcher: " + src, true);
       return;
@@ -649,14 +695,15 @@
       say("Could not copy updater.exe to " + docs + ":\r\n" + e.message, true);
       return;
     }
-    var cmd = '"' + dst + '" --install "' + HERE + '" --game "' + gameDir() + '"';
+    var cmd = '"' + dst + '" --install "' + HERE + '"';
+    if (rel && gameDir().toLowerCase() !== (rel.path + "\\game").toLowerCase()) cmd += ' --game "' + gameDir() + '"';
     var sh = new ActiveXObject("WScript.Shell");
     var oldDir = sh.CurrentDirectory;
     say("Updating: updater.exe is downloading and replacing the files. Wait for the console window to finish.", false);
     try {
       sh.CurrentDirectory = docs;
       var rc = sh.Run(cmd, 1, true);
-      if (rc === 1) say("Updated to the latest release. Press the start button again to run the updated game.", false);
+      if (rc === 1) { bo1RefreshTitle(); say("Updated to the latest release. Press the start button again to run the updated game.", false); }
       else if (rc === 0) say("No update was applied (already up to date or the latest release was unavailable).", false);
       else say("Update failed (updater.exe exit code " + rc + "). The old files were kept; you can run the game or try again.", true);
     } catch (e2) {
@@ -704,7 +751,7 @@
       if (!applySettings(st)) normalise = true;
       if (settingsOutdated(st)) normalise = true;
     }
-    el("game").value = loadFolder(st ? st.game : "", DEF_GAME, "Game folder");
+    el("game").value = loadFolder(st ? st.game : "", bo1DefaultGame(), "Game folder");
     el("assets").value = loadFolder(st ? st.assets : "", defaultAssets(), "Assets folder");
     update();
     saveArmed = true; // from here on the current values are the user's and get written back
