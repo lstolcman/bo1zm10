@@ -11,6 +11,12 @@ set(CMAKE_CONFIGURATION_TYPES "Debug;Release;Profile")
 # targets x64, which fails on x86-only code (inline asm, _CONTEXT.Eip/Ebp, __readfsdword, SSE _si64
 # intrinsics). FORCE so a stale cache cannot keep the wrong platform.
 set(CMAKE_GENERATOR_PLATFORM "Win32" CACHE STRING "VS generator platform (32-bit engine)" FORCE)
+# dist\_COMPILE_*.bat sets UseEnv=true, which makes MSBuild resolve the Windows SDK only from the
+# environment. A Visual Studio developer prompt exports WindowsSdkDir, a plain cmd.exe does not, so
+# from a plain prompt MSBuild aborts with MSB8036 ("Windows SDK 10.0.19041.0 not found") even though
+# the SDK is installed. Pin UseEnv=false in every generated project so MSBuild finds the SDK,
+# compiler and CRT from the registry and its own props in either prompt.
+set(CMAKE_VS_GLOBALS "UseEnv=false")
 project(BO1Zombies)
 
 set(BIN_NAME "BO1Zombies")

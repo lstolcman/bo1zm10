@@ -8,13 +8,39 @@ pushd "%~dp0.."
 set "CFG=Release"
 set "OUTDIR=dist\game"
 set "GAMEDIR=C:\dev\projects\github\pluto_t5_full_game"
+set "CLEAN="
+
+rem --- arguments, in any order:
+rem   clean             delete build-dist\%CFG% first, e.g. after a toolchain change
+rem   -GameDir <path>   game install passed through to setup.ps1 (default above)
+:parse_args
+if "%~1"=="" goto args_done
+if /i "%~1"=="clean" goto arg_clean
+if /i "%~1"=="-GameDir" goto arg_gamedir
+if /i "%~1"=="--GameDir" goto arg_gamedir
+echo Unknown argument: %~1
+echo Usage: %~nx0 [clean] [-GameDir ^<path^>]
+goto failed
+:arg_clean
+set "CLEAN=1"
+shift
+goto parse_args
+:arg_gamedir
+if "%~2"=="" goto missing_gamedir
+set "GAMEDIR=%~2"
+shift
+shift
+goto parse_args
+:missing_gamedir
+echo -GameDir needs a path, e.g. -GameDir "C:\Games\Call of Duty Black Ops"
+goto failed
+:args_done
 
 rem --- build-dist\%CFG% survives a rerun on purpose: it holds BO1Zombies.iobj and .ipdb, the previous
 rem link's LTCG state. With them the link only regenerates the functions that changed ("N of 30266
 rem functions were compiled, the rest were copied"); without them every run falls back to a full
 rem "Generating code" pass ("Previous IPDB not found, fall back to full compilation").
-rem Pass "clean" as the first argument to delete the folder first, e.g. after a toolchain change.
-if /i "%~1"=="clean" if exist "build-dist\%CFG%" rmdir /s /q "build-dist\%CFG%"
+if defined CLEAN if exist "build-dist\%CFG%" rmdir /s /q "build-dist\%CFG%"
 
 set UseEnv=true
 cmake -S . -B build-dist -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Microsoft DirectX SDK (June 2010)"

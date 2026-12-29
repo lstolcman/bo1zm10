@@ -20,7 +20,7 @@ The `.bat` launchers that used to live here (`Host Menu.bat`, `Host.bat`, `Host 
 
 ### Builds
 
-`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds. Start them from an **x86 Visual Studio 2022 Developer Command Prompt** (`VsDevCmd.bat -arch=x86`), not from a plain `cmd.exe` or a double-click: the scripts set `UseEnv=true` themselves, but the compiler and MSBuild come from that developer environment.
+`_COMPILE_RELEASE.bat` and `_COMPILE_DEBUG.bat` are the two one-shot builds, described in [COMPILING.md](COMPILING.md). Each one builds `build-dist\Release` or `build-dist\Debug` and then copies the runnable set into **`dist\game`**: `BO1Zombies.exe`, `BO1Zombies.pdb`, the engine DLLs, the DirectX / VC++ runtimes, `localization.txt`, `mods\` and `main\playlists_sp.info`. Whichever script ran last is what `dist\game` holds. They accept optional `clean` and `-GameDir <path>` arguments (e.g. `_COMPILE_RELEASE.bat -GameDir "D:\Games\Call of Duty Black Ops"`) and work from a plain `cmd.exe` as well as the x86 Visual Studio 2022 Developer Command Prompt.
 
 The launchers' built-in game folder is `game` (`dist\game`), the staged copy with the exe and the engine DLLs. `build-dist\Release` is CMake's raw output: the exe and PDB, but not those DLLs, so the launchers point at `dist\game` instead.
 

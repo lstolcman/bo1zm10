@@ -33,7 +33,8 @@ Notes:
 ## Build steps
 
 From the project dir (`C:\dev\projects\github\bo1zm10`), in an **x86** VS 2022 developer
-prompt (`VsDevCmd.bat -arch=x86`):
+prompt (`VsDevCmd.bat -arch=x86`) or a plain `cmd.exe` (`CMakeLists.txt` pins
+`UseEnv=false` in the generated projects, so MSBuild finds the installed SDK itself):
 
 ```
 git submodule update --init libs/curl
@@ -42,23 +43,21 @@ cmake -S . -B build -G "Visual Studio 17 2022" -DDXSDK_DIR="C:/dev/software/Micr
 cmake --build build --config Release
 ```
 
-Both extra settings are machine-specific and matter for a fresh build directory:
+Both extra settings matter for a fresh build directory:
 
-- `set UseEnv=true` fixes the Windows SDK lookup. The 64-bit registry root
-  `HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10` points at
-  `C:\Program Files\Windows Kits\10\`, which holds `References`/`Catalogs` but no
-  `Include\` or `Lib\`; the real 10.0.19041.0 SDK is under `Program Files (x86)` and only
-  the WOW6432Node key records it. Without `UseEnv=true` MSBuild ignores the prompt's
-  `INCLUDE`/`LIB`, so the build stops with `C1083: cannot open include file: 'stdio.h'`
-  and CMake's compiler check with `LNK1104: cannot open file 'ucrtd.lib'`. The variable
-  must be set before configure as well as build; `-- /p:UseEnv=true` on the build line
-  alone is not enough for a fresh configure.
 - `-DDXSDK_DIR=...` points at this machine's extracted June 2010 SDK. The
   `CMakeLists.txt` default (`C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)`)
   does not exist here. Without the override the build fails in
   `src/sound/snd_driver_xaudio2.h` (`C3646 ... 'details'` and other
   `XAUDIO2_DEVICE_DETAILS` errors) because the Windows SDK `xaudio2.h` is picked up
   instead of the June 2010 one.
+- `set UseEnv=true` in the `dist\_COMPILE_*.bat` scripts is kept for the old flow, but
+  `CMakeLists.txt` sets `CMAKE_VS_GLOBALS "UseEnv=false"`: with `UseEnv=true` MSBuild
+  takes `WindowsSdkDir` only from the prompt environment, so a plain `cmd.exe` without
+  `VsDevCmd` failed with `MSB8036: Windows SDK 10.0.19041.0 not found` even though the
+  SDK is installed under `Program Files (x86)\Windows Kits\10`. `UseEnv=false` lets
+  MSBuild resolve the SDK, compiler and CRT from the registry and its own props in
+  either prompt.
 
 Output: `build\Release\BO1Zombies.exe` (+ `_profile.exe` for the Profile config).
 The same `BO1Zombies.exe` is the only game executable: there is no separate
@@ -128,9 +127,12 @@ only ever read, never copied. To undo: delete `gamedir.txt`.
 
 ## Troubleshooting
 
-- **`C1083: cannot open include file: 'stdio.h'`** — `UseEnv=true` was not set in the
-  developer prompt before configure; see Build steps. The same root cause shows up as
-  `LNK1104: cannot open file 'ucrtd.lib'` during CMake's compiler check.
+- **`MSB8036: Windows SDK 10.0.19041.0 not found`** from a plain `cmd.exe` — caused by
+  `UseEnv=true` (the scripts set it) making MSBuild take `WindowsSdkDir` only from the
+  prompt environment. `CMakeLists.txt` now pins `CMAKE_VS_GLOBALS "UseEnv=false"` so the
+  generated projects resolve the SDK from the registry; reconfigure once to regenerate
+  them. `C1083: cannot open include file: 'stdio.h'` / `LNK1104: cannot open file
+  'ucrtd.lib'` has the same root cause.
 - **`C3646: 'details': unknown override specifier` / `XAUDIO2_DEVICE_DETAILS` in
   `src/sound/snd_driver_xaudio2.h`** — `-DDXSDK_DIR` did not point at the June 2010 SDK,
   so the Windows SDK `xaudio2.h` was used. Re-run the configure command with the correct
