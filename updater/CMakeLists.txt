@@ -115,7 +115,7 @@ add_executable(updater
 # dirty-tree change is never left stale after configure.
 add_dependencies(updater updater_version)
 
-target_include_directories(updater PRIVATE "${Z7_DIR}")
+target_include_directories(updater PRIVATE "${Z7_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 target_compile_definitions(updater PRIVATE
   Z7_EXTRACT_ONLY
@@ -124,7 +124,7 @@ target_compile_definitions(updater PRIVATE
 )
 
 target_compile_definitions(updater PRIVATE
-  $<$<COMPILE_LANGUAGE:CXX>:UNICODE _UNICODE _WIN32_WINNT=0x0601>
+  $<$<COMPILE_LANGUAGE:CXX>:UNICODE _UNICODE _WIN32_WINNT=0x0601 BO1_BUILD_CONFIG="$<CONFIG>">
 )
 
 set_target_properties(updater PROPERTIES

@@ -25,10 +25,39 @@
 #include "7zCrc.h"
 #include "7zFile.h"
 
+#include "bo1_build_info.h"
+#include "bo1_build_time.h"
+
 static const wchar_t kDefaultVersionUrl[] = L"https://master.bo1zm.one.pl/version";
 static const wchar_t kUpdateTag[] = L"bo1zm10-updater/1.0";
 
 static const ISzAlloc g_Alloc = { SzAlloc, SzFree };
+
+static void AppendAsciiWide(std::wstring& out, const char* s) {
+  for (; s && *s; ++s) out.push_back((wchar_t)(unsigned char)*s);
+}
+
+// The updater's own build identity, from the same generated headers as
+// BO1Zombies.exe: "BO1Zombies Updater Build YYYY-MM-DD HH:MM:SS (<short>-<config>[-dirty])".
+static std::wstring UpdaterBuildTitle() {
+  std::wstring title = L"BO1Zombies Updater Build ";
+  AppendAsciiWide(title, BO1_BUILD_DATE_TITLE);
+  title += L" (";
+  AppendAsciiWide(title, BO1_BUILD_GIT_SHORT);
+  const char* cfg = BO1_BUILD_CONFIG;
+  if (!_stricmp(cfg, "Release")) title += L"-release";
+  else if (!_stricmp(cfg, "Debug")) title += L"-debug";
+  else if (!_stricmp(cfg, "Profile")) title += L"-profile";
+#if BO1_BUILD_GIT_DIRTY
+  title += L"-dirty";
+#endif
+  title += L")";
+  return title;
+}
+
+static void SetUpdaterConsoleTitle() {
+  SetConsoleTitleW(UpdaterBuildTitle().c_str());
+}
 
 // ---------------------------------------------------------------------------
 // Console output (UTF-16 to console, UTF-8 when redirected)
@@ -2201,6 +2230,8 @@ static void PrintUsage() {
 }
 
 static void PrintHelp() {
+  HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+  WriteHandleText(h, UpdaterBuildTitle() + L"\n\n");
   static const wchar_t* const kHelpLines[] = {
     L"BO1 Zombies updater: checks the master /version manifest, downloads and",
     L"verifies a release 7z archive, then replaces game\\, maps\\, *.hta and",
@@ -2254,7 +2285,6 @@ static void PrintHelp() {
     L"     updater.exe --help",
     nullptr
   };
-  HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
   for (int i = 0; kHelpLines[i] != nullptr; ++i) {
     WriteHandleText(h, std::wstring(kHelpLines[i]) + L"\n");
   }
@@ -2480,6 +2510,7 @@ static int RunUpdater(const std::wstring& installDir, const std::wstring& gameDi
 }
 
 int wmain(int argc, wchar_t** argv) {
+  SetUpdaterConsoleTitle();
   if (argc <= 1) {
     PrintUsage();
     bool hideConsole = false;
@@ -2490,7 +2521,8 @@ int wmain(int argc, wchar_t** argv) {
       }
       std::wstring text = L"No arguments.\n\n" + std::wstring(kUsageLine) +
                           L"\n\nRun \"updater.exe --help\" for details and examples.";
-      MessageBoxW(nullptr, text.c_str(), L"BO1 updater", MB_OK | MB_ICONINFORMATION);
+      std::wstring boxTitle = UpdaterBuildTitle();
+      MessageBoxW(nullptr, text.c_str(), boxTitle.c_str(), MB_OK | MB_ICONINFORMATION);
     }
     return 2;
   }

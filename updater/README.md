@@ -66,6 +66,10 @@ same git identity rules as `BO1Zombies.exe`:
   (`git status --porcelain --untracked-files=no`).
 - Numeric `FILEVERSION` / `PRODUCTVERSION`: UTC build date `YYYY,M,D,0`.
 - `Comments`: `Commit <short7>-<config>[-dirty]; built <UTC yyyy-MM-ddTHH:mm:ssZ>; standalone updater`.
+- The console window title matches the game window title format:
+  `BO1Zombies Updater Build YYYY-MM-DD HH:MM:SS (<short7>-<config>[-dirty])`
+  (for example `BO1Zombies Updater Build 2026-12-29 17:10:46 (8f71bba-release)`),
+  using the same compile-time build identity as the file details.
 - `CompanyName` `bo1zm10`, `ProductName` `BO1Zombies`, `FileDescription`
   `BO1Zombies Updater`, `InternalName` `updater`, `OriginalFilename` `updater.exe`.
 
@@ -119,10 +123,11 @@ Terminal, or any invocation with redirected stdin/stdout/stderr) prints usage
 on stderr and exits with code 2 without a message box. When launched like a
 double-click from Explorer (the attached console has only the updater process,
 or there is no console and no redirected standard handles), it hides that newly
-created console window, shows a native Windows message box titled `BO1 updater`
-with `No arguments.`, the usage line and a pointer to `--help`, then exits with
-code 2 after the box is dismissed (usage is still written to stderr on the
-hidden console). Other CLI errors (unknown arguments, missing values, or a
+created console window, shows a native Windows message box titled
+`BO1Zombies Updater Build YYYY-MM-DD HH:MM:SS (<short7>-<config>[-dirty])`
+with `No arguments.`, the usage line and a pointer to `--help`, then exits
+with code 2 after the box is dismissed (usage is still written to stderr on
+the hidden console). Other CLI errors (unknown arguments, missing values, or a
 missing `--install`) print usage plus the `--help` hint on stderr and exit
 with code 2 without a message box.
 

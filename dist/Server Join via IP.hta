@@ -739,7 +739,7 @@
       if (!commit || commit === local.short) return;
       var published = bo1JsonString(body, "published_at");
       var msg = "A different version is available.\n\n"
-        + "Installed: " + local.short + (local.date ? " (built " + local.date + ")" : "") + "\n"
+        + "Installed: " + local.short + (local.type ? "-" + local.type : "") + (local.date ? " (built " + local.date + ")" : "") + "\n"
         + "Latest:    " + tag + (published ? " (published " + published + ")" : "") + "\n\n"
         + "Update now?\nOK = update (downloads and replaces the files)\nCancel = skip and keep this version";
       if (confirm(msg)) bo1RunUpdater();
