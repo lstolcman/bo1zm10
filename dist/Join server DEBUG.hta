@@ -591,6 +591,104 @@
     say(body, failed > 0);
   }
 
+  // --- update check (master /version) --------------------------------------------------------
+  // The HTA only asks the master whether a different build exists and, if the user accepts,
+  // copies updater.exe into Documents\BO1Zombies and runs it from there (so it can replace
+  // dist\updater.exe, game\, maps\ and the *.hta files while this mshta process is not holding
+  // the files). updater.exe does the download, SHA-256 check, 7z extract and swaps; exit codes:
+  // 0 = nothing to do, 1 = updated, other = error.
+  var BO1_UPDATE_URL = "https://master.bo1zm.one.pl/version";
+  function bo1Trim(s) { return String(s).replace(/^\s+|\s+$/g, ""); }
+  function bo1VersionFile() {
+    try {
+      var p = gameDir() + "\\version.txt";
+      if (!FSO.FileExists(p)) return null;
+      var f = FSO.OpenTextFile(p, 1, false);
+      var text = f.AtEndOfStream ? "" : f.ReadAll();
+      f.Close();
+      var date = "", hash = "", lines = text.split(/\r?\n/), i, line;
+      for (i = 0; i < lines.length; i++) {
+        line = bo1Trim(lines[i]);
+        if (line.indexOf("build date:") === 0) date = bo1Trim(line.substring(11));
+        else if (line.indexOf("build hash:") === 0) hash = bo1Trim(line.substring(11));
+      }
+      hash = hash.toLowerCase().replace(/-dirty$/, "");
+      if (hash === "" || hash === "unknown") return null;
+      return { short: hash.substring(0, 7), date: date };
+    } catch (e) { return null; }
+  }
+  function bo1JsonString(text, name) {
+    var re = new RegExp('"' + name + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"');
+    var m = re.exec(text);
+    if (!m) return "";
+    return m[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  function bo1UpdateDocsDir() {
+    var base = "";
+    try { base = new ActiveXObject("WScript.Shell").SpecialFolders("MyDocuments"); } catch (e) { }
+    if (!base) {
+      try { base = new ActiveXObject("WScript.Shell").ExpandEnvironmentStrings("%USERPROFILE%") + "\\Documents"; } catch (e2) { }
+    }
+    if (!base) base = HERE;
+    var dir = base + "\\BO1Zombies";
+    if (!FSO.FolderExists(dir)) FSO.CreateFolder(dir);
+    return dir;
+  }
+  function bo1RunUpdater() {
+    var src = HERE + "\\updater.exe";
+    if (!FSO.FileExists(src)) {
+      say("Updater not found next to this launcher: " + src, true);
+      return;
+    }
+    var docs = bo1UpdateDocsDir();
+    var dst = docs + "\\updater.exe";
+    try {
+      if (FSO.FileExists(dst)) FSO.DeleteFile(dst, true);
+      FSO.CopyFile(src, dst, true);
+    } catch (e) {
+      say("Could not copy updater.exe to " + docs + ":\r\n" + e.message, true);
+      return;
+    }
+    var cmd = '"' + dst + '" -install "' + HERE + '" -game "' + gameDir() + '"';
+    var sh = new ActiveXObject("WScript.Shell");
+    var oldDir = sh.CurrentDirectory;
+    say("Updating: updater.exe is downloading and replacing the files. Wait for the console window to finish.", false);
+    try {
+      sh.CurrentDirectory = docs;
+      var rc = sh.Run(cmd, 1, true);
+      if (rc === 1) say("Updated to the latest release. Press the start button again to run the updated game.", false);
+      else if (rc === 0) say("No update was applied (already up to date or the latest release was unavailable).", false);
+      else say("Update failed (updater.exe exit code " + rc + "). The old files were kept; you can run the game or try again.", true);
+    } catch (e2) {
+      say("Could not run updater.exe:\r\n" + e2.message, true);
+    } finally {
+      try { sh.CurrentDirectory = oldDir; } catch (e3) { }
+    }
+  }
+  function checkHtaUpdate() {
+    try {
+      var local = bo1VersionFile();
+      if (!local) return;
+      var x = new ActiveXObject("MSXML2.ServerXMLHTTP.6.0");
+      x.setTimeouts(3000, 3000, 3000, 5000);
+      x.open("GET", BO1_UPDATE_URL, false);
+      x.setRequestHeader("Accept", "application/json");
+      x.send();
+      if (x.status !== 200) return;
+      var body = x.responseText;
+      var tag = bo1JsonString(body, "tag");
+      var commit = bo1JsonString(body, "commit");
+      if (!commit) commit = tag.replace(/-release$/i, "");
+      commit = bo1Trim(commit).toLowerCase().substring(0, 7);
+      if (!commit || commit === local.short) return;
+      var published = bo1JsonString(body, "published_at");
+      var msg = "A different version is available.\n\n"
+        + "Installed: " + local.short + (local.date ? " (built " + local.date + ")" : "") + "\n"
+        + "Latest:    " + tag + (published ? " (published " + published + ")" : "") + "\n\n"
+        + "Update now?\nOK = update (downloads and replaces the files)\nCancel = skip and keep this version";
+      if (confirm(msg)) bo1RunUpdater();
+    } catch (e) { } // offline / master unavailable: open normally without any prompt
+  }
   function init() {
     SCALE = (screen.deviceXDPI && screen.deviceXDPI > 96) ? screen.deviceXDPI / 96 : 1;
     if (window.devicePixelRatio > SCALE) SCALE = window.devicePixelRatio;
@@ -620,6 +718,7 @@
     el("status").innerText += settingsHint();
     if (pathNotes.length) el("status").innerText += "\r\n" + pathNotes.join("\r\n");
     setTimeout(fitHeight, 0); // after the status and preview are filled in
+    setTimeout(checkHtaUpdate, 0);
   }
 </script>
 </head>

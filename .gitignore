@@ -440,3 +440,5 @@ __BO1Zombies
 /dist/*.zip
 /dist/linux
 /dist/frp
+# updater.exe built by dist\_COMPILE_RELEASE.bat / _COMPILE_DEBUG.bat
+/dist/updater.exe

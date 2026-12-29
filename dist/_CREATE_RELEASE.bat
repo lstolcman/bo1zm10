@@ -3,10 +3,11 @@ setlocal EnableExtensions
 rem One-shot RELEASE archive of dist\ (7z, Normal compression = -mx=5).
 rem
 rem Output: <short hash>-release.7z, holding one top-level folder of the same name:
-rem   <short hash>-release\game\    dist\game without *.pdb
-rem   <short hash>-release\maps\    the map list and pictures
-rem   <short hash>-release\*.hta    every launcher except "Join server DEBUG.hta"
-rem                                 and "Server Host.hta"
+rem   <short hash>-release\game\      dist\game without *.pdb
+rem   <short hash>-release\maps\      the map list and pictures
+rem   <short hash>-release\updater.exe  the small self-contained update app
+rem   <short hash>-release\*.hta      every launcher except "Join server DEBUG.hta"
+rem                                   and "Server Host.hta"
 rem
 rem Sources are relative to this script's folder (dist\), so it runs from anywhere.
 rem Optional first argument overrides the archive path; the inner folder is then
@@ -23,6 +24,7 @@ if errorlevel 1 goto noscript
 rem Anchor: refuse to pack from a folder that is not this repository's dist\.
 if not exist "game\BO1Zombies.exe" goto wrongfolder
 if not exist "maps\maps.json" goto wrongfolder
+if not exist "updater.exe" goto wrongfolder
 
 rem Git's short hash (7 chars here, the form used in docs and handoff.md).
 rem "unknown" when git is unavailable; a missing hash must not stop packing.
@@ -54,11 +56,15 @@ if exist "%MARK%" if exist "%STAGE%" rmdir /s /q "%STAGE%"
 if exist "%STAGE%" goto stagebusy
 type nul > "%MARK%"
 if not exist "%MARK%" goto nostage
+if not exist "%STAGE%" md "%STAGE%"
+if not exist "%STAGE%" goto nostage
 
 echo Staging release files in "%STAGE%"
 xcopy /e /i /y /q /h "game" "%STAGE%\game" >nul
 if errorlevel 1 goto copyfailed
 xcopy /e /i /y /q /h "maps" "%STAGE%\maps" >nul
+if errorlevel 1 goto copyfailed
+copy /y "updater.exe" "%STAGE%\updater.exe" >nul
 if errorlevel 1 goto copyfailed
 for %%H in (*.hta) do call :copyhta "%%~nxH"
 if defined COPYFAIL goto copyfailed
@@ -112,7 +118,7 @@ exit /b 1
 
 :wrongfolder
 echo Refusing to pack: "%CD%" does not look like the bo1zm10 dist\ folder.
-echo game\BO1Zombies.exe or maps\maps.json is missing - run _COMPILE_RELEASE.bat first.
+echo game\BO1Zombies.exe, maps\maps.json or updater.exe is missing - run _COMPILE_RELEASE.bat first.
 popd
 endlocal
 exit /b 1
