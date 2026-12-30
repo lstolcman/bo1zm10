@@ -49,7 +49,10 @@ hard-coded in `_zombiemode.gsc`, so the mod sets `level.round_think_func` to `sp
 thread of its own (retail's `chalk_one_up`, so the HUD looks the same) and the two waits read from the dvars. Like mods/horde's it
 stops at game over (`end_game`), which retail's does not. A round shorter than its chalk animation waits for the animation before
 the end-of-round pause. The mod replaces `round_think_func`, so with `mods/horde` (whose only change to it was that same
-`end_game` stop) the two work together. Not changed: `round_start()`'s 2 s wait before round 1 (it runs before the chalk number),
+`end_game` stop) the two work together. On a dedicated server the round start also waits until the map has at least one
+active spawner (`level.enemy_spawns`): the zone manager fills that list after the first player spawns, and with the 0 s
+start delay retail `round_spawning()` would otherwise return early with `level.zombie_total` still 0, ending round 1 at
+once. Not changed: `round_start()`'s 2 s wait before round 1 (it runs before the chalk number),
 the dog round's own pauses, and `zombie_intermission_time` (the game-over screen).
 
 Measured (Five, with horde so rounds advance without kills): retail rounds begin 12.55 s after the last one ended and spawn 2.55 s

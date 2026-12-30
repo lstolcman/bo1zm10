@@ -461,6 +461,16 @@ spawnrate_round_think()
 
 		bbPrint( "zombie_rounds: round %d player_count %d", level.round_number, players.size );
 
+		// On a dedicated server the zone manager fills level.enemy_spawns only after the first player
+		// spawns. Retail's blocking chalk animation covers that; with spawnrate_start_delay 0 the round
+		// would call retail's round_spawning() with an empty list, which returns early with
+		// zombie_total still 0, so round_wait() sees no zombies and ends the round in its first second.
+		// Wait here (before the spawner and round_wait start) until the list has spawners.
+		for ( i = 0; i < 600 && ( !IsDefined( level.enemy_spawns ) || level.enemy_spawns.size < 1 ); i++ )
+		{
+			wait( 0.05 );
+		}
+
 		level.round_start_time = GetTime();
 		if ( IsDefined( level.spawnrate_round_over_time ) )
 		{
