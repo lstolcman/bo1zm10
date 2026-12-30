@@ -5044,7 +5044,7 @@ void __cdecl GScr_SetHintLowPriority(scr_entref_t entref)
     pEnt->flags = v1;
 }
 
-// zombies: wall-buy hint names (mods/wallname, issue #64). Returns the weapon variant's display text for a
+// zombies: wall-buy hint names (mods/zm10, issue #64). Returns the weapon variant's display text for a
 // loaded weapon name without registering a new weapon. Returns "" for an unknown or empty name. The display
 // string is translated when the caller's localization table has it and is returned as plain text for a hint.
 void GScr_BO1WeaponDisplayName()
