@@ -4171,7 +4171,11 @@ void Actor_FindPathToGoalDirect_SP(actor_s *self)
         //    set favoriteenemy/codeGoal to it. Per-zombie, never one global target; this
         //    is where the population spreads over the players each actor can reach.
         // 3) Nothing reachable: keep the retail bad_path path (script fallback, 500 ms wait).
-        if ( Dvar_GetInt("bo1_pathfallback") > 0 )
+        // Script goals (map barrier/entrance nodes, zombie_goto_entrance) must not take
+        // this shortcut: maps depend on the bad_path notify to move the zombie to another
+        // exterior goal (zombie_assure_node). Skipping it leaves the zombie waiting for
+        // "goal" forever in STOP/idle when the selected barrier is across a closed clip.
+        if ( Dvar_GetInt("bo1_pathfallback") > 0 && self->codeGoalSrc == AI_GOAL_SRC_ENEMY )
         {
             if ( Actor_SightTrace_SP(self, self->ent->r.currentOrigin, self->codeGoal.pos, ENTITYNUM_NONE) )
                 return;
