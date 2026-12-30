@@ -282,6 +282,7 @@ void __cdecl GScr_SetHintString(scr_entref_t entref);
 void __cdecl GScr_SetHintStringForPerk(scr_entref_t entref);
 void __cdecl GScr_SetHintLowPriority(scr_entref_t entref);
 void __cdecl GScr_SetReviveHintString(scr_entref_t entref);
+void GScr_BO1WeaponDisplayName();
 void __cdecl GScr_UseTriggerRequireLookAt(scr_entref_t entref);
 void __cdecl GScr_IsMartyrdomGrenade(scr_entref_t entref);
 void __cdecl GScr_GetEntityNumber(scr_entref_t entref);
