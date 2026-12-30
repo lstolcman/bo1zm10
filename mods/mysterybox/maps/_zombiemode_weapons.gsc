@@ -13,6 +13,7 @@ init()
 	treasure_chest_init();
 	level thread add_limited_tesla_gun();
 	level thread mysteryboxspeed_sync(); // MYSTERYBOX: push the speed/despawn dvars to every client
+	level thread mysterybox_pool_init(); // MYSTERYBOX: all loaded guns, toggles and per-map single-holder limits
 
 	PreCacheShader( "minimap_icon_mystery_box" );
 	PrecacheShader( "specialty_instakill_zombies" );
@@ -78,7 +79,7 @@ mysteryboxspeed_sync()
 		despawn = mysteryboxspeed_despawn();
 		if ( mult != last_mult || despawn != last_despawn )
 		{
-			LogPrint( "mysterybox: speed " + mult + "x despawn " + despawn + "s\n" ); // MYSTERYBOX
+			mysterybox_log( "mysterybox: speed " + mult + "x despawn " + despawn + "s" ); // MYSTERYBOX
 			last_mult = mult;
 			last_despawn = despawn;
 			level.mysteryboxspeed_mult = mult;
@@ -97,6 +98,584 @@ mysteryboxspeed_sync()
 		}
 		wait( 0.5 );
 	}
+}
+
+// MYSTERYBOX Task 2 (issue #65) - all loaded guns in the box, upgraded toggles and per-map single-holder limits.
+// These helpers run after level initialisation (mysterybox_pool_init waits one frame), so GetWeaponIndexFromName()
+// only reports weapons already loaded/registered for the current map and never registers a missing one.
+// One place for the mod's games_mp.log record (the server units pass g_logSync 1 so it is written immediately).
+mysterybox_log( message )
+{
+	LogPrint( message + "\n" );
+}
+
+mysterybox_trim( value )
+{
+	while ( value != "" && ( GetSubStr( value, 0, 1 ) == " " || GetSubStr( value, 0, 1 ) == "\t" ) )
+	{
+		value = GetSubStr( value, 1 );
+	}
+	while ( value != "" && ( GetSubStr( value, value.size - 1, value.size ) == " " || GetSubStr( value, value.size - 1, value.size ) == "\t" ) )
+	{
+		value = GetSubStr( value, 0, value.size - 1 );
+	}
+	return value;
+}
+
+mysterybox_csv( items )
+{
+	s = "";
+	for ( i = 0; i < items.size; i++ )
+	{
+		if ( i > 0 )
+		{
+			s += ",";
+		}
+		s += items[i];
+	}
+	return s;
+}
+
+mysterybox_toggle( name, default_value )
+{
+	if ( !DvarExists( name ) )
+	{
+		return default_value;
+	}
+	if ( GetDvar( name ) == "" )
+	{
+		return default_value;
+	}
+	if ( GetDvarInt( name ) != 0 )
+	{
+		return 1;
+	}
+	return 0;
+}
+
+// Excluded model definitions: initial pistol (base and upgraded), debug hand, Death Machine, left-hand
+// models (*lh*), alt-mode/duplicate models and the Ballistic Knife bowie/sickle duplicates.
+mysterybox_is_excluded( name )
+{
+	if ( name == "m1911_zm" || name == "m1911_upgraded_zm" || name == "hand" || name == "minigun_zm" )
+	{
+		return true;
+	}
+	if ( IsSubStr( name, "lh" ) )
+	{
+		return true;
+	}
+	if ( name == "gl_m16_upgraded_zm" || name == "mk_aug_upgraded_zm" )
+	{
+		return true;
+	}
+	if ( name == "knife_ballistic_bowie_zm" || name == "knife_ballistic_bowie_upgraded_zm" )
+	{
+		return true;
+	}
+	if ( name == "knife_ballistic_sickle_zm" || name == "knife_ballistic_sickle_upgraded_zm" )
+	{
+		return true;
+	}
+	return false;
+}
+
+mysterybox_known_guns()
+{
+	guns = [];
+    guns[guns.size] = "ak47_zm";
+    guns[guns.size] = "ak74u_upgraded_zm";
+    guns[guns.size] = "ak74u_zm";
+    guns[guns.size] = "aug_acog_mk_upgraded_zm";
+    guns[guns.size] = "aug_acog_zm";
+    guns[guns.size] = "china_lake_upgraded_zm";
+    guns[guns.size] = "china_lake_zm";
+    guns[guns.size] = "commando_upgraded_zm";
+    guns[guns.size] = "commando_zm";
+    guns[guns.size] = "crossbow_explosive_upgraded_zm";
+    guns[guns.size] = "crossbow_explosive_zm";
+    guns[guns.size] = "cz75_upgraded_zm";
+    guns[guns.size] = "cz75_zm";
+    guns[guns.size] = "cz75dw_upgraded_zm";
+    guns[guns.size] = "cz75dw_zm";
+    guns[guns.size] = "cz75lh_upgraded_zm";
+    guns[guns.size] = "cz75lh_zm";
+    guns[guns.size] = "dragunov_upgraded_zm";
+    guns[guns.size] = "dragunov_zm";
+    guns[guns.size] = "famas_upgraded_zm";
+    guns[guns.size] = "famas_zm";
+    guns[guns.size] = "fnfal_upgraded_zm";
+    guns[guns.size] = "fnfal_zm";
+    guns[guns.size] = "freezegun_upgraded_zm";
+    guns[guns.size] = "freezegun_zm";
+    guns[guns.size] = "g11_lps_upgraded_zm";
+    guns[guns.size] = "g11_lps_zm";
+    guns[guns.size] = "galil_upgraded_zm";
+    guns[guns.size] = "galil_zm";
+    guns[guns.size] = "gl_m16_upgraded_zm";
+    guns[guns.size] = "hand";
+    guns[guns.size] = "hk21_upgraded_zm";
+    guns[guns.size] = "hk21_zm";
+    guns[guns.size] = "hs10_upgraded_zm";
+    guns[guns.size] = "hs10_zm";
+    guns[guns.size] = "hs10lh_upgraded_zm";
+    guns[guns.size] = "humangun_upgraded_zm";
+    guns[guns.size] = "humangun_zm";
+    guns[guns.size] = "ithaca_upgraded_zm";
+    guns[guns.size] = "ithaca_zm";
+    guns[guns.size] = "kar98k_scoped_zombie";
+    guns[guns.size] = "knife_ballistic_bowie_upgraded_zm";
+    guns[guns.size] = "knife_ballistic_bowie_zm";
+    guns[guns.size] = "knife_ballistic_sickle_upgraded_zm";
+    guns[guns.size] = "knife_ballistic_sickle_zm";
+    guns[guns.size] = "knife_ballistic_upgraded_zm";
+    guns[guns.size] = "knife_ballistic_zm";
+    guns[guns.size] = "l96a1_upgraded_zm";
+    guns[guns.size] = "l96a1_zm";
+    guns[guns.size] = "m14_upgraded_zm";
+    guns[guns.size] = "m14_zm";
+    guns[guns.size] = "m16_gl_upgraded_zm";
+    guns[guns.size] = "m16_zm";
+    guns[guns.size] = "m1911_upgraded_zm";
+    guns[guns.size] = "m1911_zm";
+    guns[guns.size] = "m1911lh_upgraded_zm";
+    guns[guns.size] = "m72_law_upgraded_zm";
+    guns[guns.size] = "m72_law_zm";
+    guns[guns.size] = "microwavegun_upgraded_zm";
+    guns[guns.size] = "microwavegun_zm";
+    guns[guns.size] = "microwavegundw_upgraded_zm";
+    guns[guns.size] = "microwavegundw_zm";
+    guns[guns.size] = "microwavegunlh_upgraded_zm";
+    guns[guns.size] = "microwavegunlh_zm";
+    guns[guns.size] = "minigun_zm";
+    guns[guns.size] = "mk_aug_upgraded_zm";
+    guns[guns.size] = "mp40_upgraded_zm";
+    guns[guns.size] = "mp40_zm";
+    guns[guns.size] = "mp5k_upgraded_zm";
+    guns[guns.size] = "mp5k_zm";
+    guns[guns.size] = "mpl_upgraded_zm";
+    guns[guns.size] = "mpl_zm";
+    guns[guns.size] = "pm63_upgraded_zm";
+    guns[guns.size] = "pm63_zm";
+    guns[guns.size] = "pm63lh_upgraded_zm";
+    guns[guns.size] = "python_upgraded_zm";
+    guns[guns.size] = "python_zm";
+    guns[guns.size] = "ray_gun_upgraded_zm";
+    guns[guns.size] = "ray_gun_zm";
+    guns[guns.size] = "rottweil72_upgraded_zm";
+    guns[guns.size] = "rottweil72_zm";
+    guns[guns.size] = "rpk_upgraded_zm";
+    guns[guns.size] = "rpk_zm";
+    guns[guns.size] = "shrink_ray_upgraded_zm";
+    guns[guns.size] = "shrink_ray_zm";
+    guns[guns.size] = "sniper_explosive_upgraded_zm";
+    guns[guns.size] = "sniper_explosive_zm";
+    guns[guns.size] = "spas_upgraded_zm";
+    guns[guns.size] = "spas_zm";
+    guns[guns.size] = "spectre_upgraded_zm";
+    guns[guns.size] = "spectre_zm";
+    guns[guns.size] = "spikemore_zm";
+    guns[guns.size] = "tesla_gun_upgraded_zm";
+    guns[guns.size] = "tesla_gun_zm";
+    guns[guns.size] = "thundergun_upgraded_zm";
+    guns[guns.size] = "thundergun_zm";
+    guns[guns.size] = "zombie_bar";
+    guns[guns.size] = "zombie_bar_bipod";
+    guns[guns.size] = "zombie_doublebarrel";
+    guns[guns.size] = "zombie_doublebarrel_sawed";
+    guns[guns.size] = "zombie_doublebarrel_upgraded";
+    guns[guns.size] = "zombie_fg42";
+    guns[guns.size] = "zombie_fg42_upgraded";
+    guns[guns.size] = "zombie_gewehr43";
+    guns[guns.size] = "zombie_gewehr43_upgraded";
+    guns[guns.size] = "zombie_kar98k";
+    guns[guns.size] = "zombie_kar98k_upgraded";
+    guns[guns.size] = "zombie_m1carbine";
+    guns[guns.size] = "zombie_m1carbine_upgraded";
+    guns[guns.size] = "zombie_m1garand";
+    guns[guns.size] = "zombie_shotgun";
+    guns[guns.size] = "zombie_shotgun_upgraded";
+    guns[guns.size] = "zombie_stg44";
+    guns[guns.size] = "zombie_stg44_upgraded";
+    guns[guns.size] = "zombie_thompson";
+    guns[guns.size] = "zombie_thompson_upgraded";
+    guns[guns.size] = "zombie_type100_smg";
+    guns[guns.size] = "zombie_type100_smg_upgraded";
+    guns[guns.size] = "zombie_type99_rifle";
+	return guns;
+}
+
+mysterybox_default_holders( mapname )
+{
+	holders = [];
+	if ( mapname == "zombie_cod5_prototype" )
+	{
+		holders[holders.size] = "thundergun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_cod5_asylum" )
+	{
+		holders[holders.size] = "freezegun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_cod5_sumpf" )
+	{
+		holders[holders.size] = "tesla_gun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_cod5_factory" )
+	{
+		holders[holders.size] = "tesla_gun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_theater" )
+	{
+		holders[holders.size] = "thundergun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_pentagon" )
+	{
+		holders[holders.size] = "freezegun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_cosmodrome" )
+	{
+		holders[holders.size] = "thundergun_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		holders[holders.size] = "zombie_nesting_dolls";
+		return holders;
+	}
+	if ( mapname == "zombie_coast" )
+	{
+		holders[holders.size] = "humangun_zm";
+		holders[holders.size] = "sniper_explosive_zm";
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		holders[holders.size] = "zombie_nesting_dolls";
+		return holders;
+	}
+	if ( mapname == "zombie_temple" )
+	{
+		holders[holders.size] = "crossbow_explosive_zm";
+		holders[holders.size] = "knife_ballistic_zm";
+		holders[holders.size] = "shrink_ray_zm";
+		return holders;
+	}
+	if ( mapname == "zombie_moon" )
+	{
+		holders[holders.size] = "knife_ballistic_zm";
+		holders[holders.size] = "microwavegundw_zm";
+		return holders;
+	}
+	// Unknown map: mirror the stock map add_limited_weapon entries (except the excluded m1911_zm).
+	if ( IsDefined( level.limited_weapons ) )
+	{
+		keys = GetArrayKeys( level.limited_weapons );
+		for ( i = 0; i < keys.size; i++ )
+		{
+			if ( keys[i] != "m1911_zm" && level.limited_weapons[keys[i]] > 0 )
+			{
+				holders[holders.size] = keys[i];
+			}
+		}
+	}
+	return holders;
+}
+
+mysterybox_find_base_for_upgrade( upgrade_name )
+{
+	if ( !IsDefined( level.zombie_weapons ) )
+	{
+		return undefined;
+	}
+	keys = GetArrayKeys( level.zombie_weapons );
+	for ( i = 0; i < keys.size; i++ )
+	{
+		entry = level.zombie_weapons[keys[i]];
+		if ( !IsDefined( entry.mysterybox_upgrade_of ) && IsDefined( entry.upgrade_name ) && entry.upgrade_name == upgrade_name )
+		{
+			return keys[i];
+		}
+	}
+	return undefined;
+}
+
+mysterybox_build_loaded_lists()
+{
+	level.mysterybox_loaded_base = [];
+	level.mysterybox_loaded_upgraded = [];
+	level.mysterybox_loaded_base_map = [];
+	level.mysterybox_loaded_up_map = [];
+	level.mysterybox_loaded_excluded = [];
+	known = mysterybox_known_guns();
+	for ( i = 0; i < known.size; i++ )
+	{
+		name = ToLower( known[i] );
+		if ( GetWeaponIndexFromName( name ) == 0 )
+		{
+			continue;
+		}
+		if ( mysterybox_is_excluded( name ) )
+		{
+			level.mysterybox_loaded_excluded[level.mysterybox_loaded_excluded.size] = name;
+			continue;
+		}
+		if ( is_weapon_upgraded( name ) )
+		{
+			base = mysterybox_find_base_for_upgrade( name );
+			if ( IsDefined( base ) )
+			{
+				level.mysterybox_loaded_upgraded[level.mysterybox_loaded_upgraded.size] = name;
+				level.mysterybox_loaded_up_map[name] = base;
+			}
+		}
+		else
+		{
+			level.mysterybox_loaded_base[level.mysterybox_loaded_base.size] = name;
+			level.mysterybox_loaded_base_map[name] = 1;
+		}
+	}
+}
+
+mysterybox_apply_single_holders( mapname )
+{
+	level.limited_weapons = [];
+	var_name = "bo1_" + mapname + "_single_gun_holders";
+	if ( !DvarExists( var_name ) )
+	{
+		holders = mysterybox_default_holders( mapname );
+		active = [];
+		for ( i = 0; i < holders.size; i++ )
+		{
+			base = ToLower( holders[i] );
+			if ( !IsDefined( level.limited_weapons[base] ) )
+			{
+				level.limited_weapons[base] = 1;
+				active[active.size] = base;
+			}
+		}
+		mysterybox_log( "mysterybox: single-holder var=" + var_name + " source=default list=" + mysterybox_csv( active ) );
+		return;
+	}
+	raw = GetDvar( var_name );
+	if ( mysterybox_trim( raw ) == "" )
+	{
+		mysterybox_log( "mysterybox: single-holder var=" + var_name + " source=empty limits=disabled" );
+		return;
+	}
+	tokens = StrTok( raw, "," );
+	active = [];
+	for ( i = 0; i < tokens.size; i++ )
+	{
+		tok = ToLower( mysterybox_trim( tokens[i] ) );
+		if ( tok == "" )
+		{
+			continue;
+		}
+		base = undefined;
+		if ( !mysterybox_is_excluded( tok ) )
+		{
+			if ( IsDefined( level.mysterybox_loaded_base_map[tok] ) )
+			{
+				base = tok;
+			}
+			else if ( IsDefined( level.mysterybox_loaded_up_map[tok] ) )
+			{
+				base = level.mysterybox_loaded_up_map[tok];
+			}
+			else if ( IsDefined( level.zombie_weapons ) && IsDefined( level.zombie_weapons[tok] ) && !IsDefined( level.zombie_weapons[tok].mysterybox_upgrade_of ) )
+			{
+				base = tok;
+			}
+			else
+			{
+				found_base = mysterybox_find_base_for_upgrade( tok );
+				if ( IsDefined( found_base ) )
+				{
+					base = found_base;
+				}
+			}
+		}
+		if ( !IsDefined( base ) )
+		{
+			mysterybox_log( "mysterybox: warning: single-holder var=" + var_name + " invalid token '" + tok + "' ignored" );
+			continue;
+		}
+		if ( !IsDefined( level.limited_weapons[base] ) )
+		{
+			level.limited_weapons[base] = 1;
+			active[active.size] = base;
+		}
+	}
+	mysterybox_log( "mysterybox: single-holder var=" + var_name + " source=set list=" + mysterybox_csv( active ) );
+}
+
+mysterybox_make_base_box_entry( name )
+{
+	struct = SpawnStruct();
+	struct.weapon_name = name;
+	struct.upgrade_name = undefined;
+	struct.weapon_classname = "weapon_" + name;
+	struct.hint = undefined;
+	struct.cost = 0;
+	struct.vox = "assault";
+	struct.vox_response = "";
+	struct.is_in_box = true;
+	struct.ammo_cost = 0;
+	struct.mysterybox_added = true;
+	if ( name == "zombie_type99_rifle" || name == "zombie_kar98k" || name == "zombie_gewehr43" || name == "zombie_m1carbine" || name == "zombie_m1garand" || name == "zombie_bar" || name == "zombie_bar_bipod" || name == "zombie_doublebarrel" || name == "zombie_doublebarrel_sawed" || name == "zombie_shotgun" )
+	{
+		struct.vox = "rifle";
+	}
+	if ( name == "zombie_stg44" || name == "zombie_thompson" || name == "zombie_type100_smg" || name == "zombie_fg42" || name == "zombie_bar" || name == "zombie_bar_bipod" )
+	{
+		struct.vox = "mg";
+	}
+	if ( name == "zombie_doublebarrel" || name == "zombie_doublebarrel_sawed" || name == "zombie_shotgun" )
+	{
+		struct.vox = "shotgun";
+	}
+	if ( name == "kar98k_scoped_zombie" )
+	{
+		struct.vox = "sniper";
+	}
+	if ( IsSubStr( name, "microwavegun" ) )
+	{
+		struct.vox = "microwave";
+	}
+	return struct;
+}
+
+mysterybox_make_upgrade_box_entry( name, base_name )
+{
+	struct = SpawnStruct();
+	struct.weapon_name = name;
+	struct.upgrade_name = undefined;
+	struct.weapon_classname = "weapon_" + name;
+	struct.hint = undefined;
+	struct.cost = 0;
+	struct.vox = "upgrade";
+	struct.vox_response = "";
+	struct.is_in_box = true;
+	struct.ammo_cost = 0;
+	struct.mysterybox_added = true;
+	struct.mysterybox_upgrade_of = base_name;
+	return struct;
+}
+
+mysterybox_apply_box_pool( all_base, upgraded )
+{
+	if ( all_base != 1 )
+	{
+		return;
+	}
+	keys = GetArrayKeys( level.zombie_weapons );
+	for ( i = 0; i < keys.size; i++ )
+	{
+		if ( mysterybox_is_excluded( ToLower( keys[i] ) ) )
+		{
+			level.zombie_weapons[keys[i]].is_in_box = false;
+		}
+	}
+	for ( i = 0; i < level.mysterybox_loaded_base.size; i++ )
+	{
+		name = level.mysterybox_loaded_base[i];
+		if ( IsDefined( level.zombie_weapons[name] ) )
+		{
+			level.zombie_weapons[name].is_in_box = true;
+		}
+		else
+		{
+			level.zombie_weapons[name] = mysterybox_make_base_box_entry( name );
+		}
+		if ( !IsDefined( level.weapon_weighting_funcs[name] ) )
+		{
+			level.weapon_weighting_funcs[name] = maps\_zombiemode_weapons::default_weighting_func;
+		}
+	}
+	if ( upgraded != 1 )
+	{
+		return;
+	}
+	for ( i = 0; i < level.mysterybox_loaded_upgraded.size; i++ )
+	{
+		name = level.mysterybox_loaded_upgraded[i];
+		base_name = level.mysterybox_loaded_up_map[name];
+		if ( IsDefined( level.zombie_weapons[name] ) )
+		{
+			level.zombie_weapons[name].is_in_box = true;
+		}
+		else
+		{
+			level.zombie_weapons[name] = mysterybox_make_upgrade_box_entry( name, base_name );
+		}
+		if ( !IsDefined( level.weapon_weighting_funcs[name] ) )
+		{
+			level.weapon_weighting_funcs[name] = maps\_zombiemode_weapons::default_weighting_func;
+		}
+	}
+}
+
+mysterybox_log_box_pool()
+{
+	pool_base = [];
+	pool_upgraded = [];
+	keys = GetArrayKeys( level.zombie_weapons );
+	for ( i = 0; i < keys.size; i++ )
+	{
+		if ( get_is_in_box( keys[i] ) )
+		{
+			if ( IsDefined( level.mysterybox_loaded_up_map[keys[i]] ) || IsDefined( level.zombie_weapons[keys[i]].mysterybox_upgrade_of ) )
+			{
+				pool_upgraded[pool_upgraded.size] = keys[i];
+			}
+			else
+			{
+				pool_base[pool_base.size] = keys[i];
+			}
+		}
+	}
+	mysterybox_log( "mysterybox: box pool base=" + pool_base.size + " upgraded=" + pool_upgraded.size );
+	for ( i = 0; i < pool_base.size; i++ )
+	{
+		LogPrint( "mysterybox: pool base " + pool_base[i] + "\n" );
+	}
+	for ( i = 0; i < pool_upgraded.size; i++ )
+	{
+		LogPrint( "mysterybox: pool upgraded " + pool_upgraded[i] + "\n" );
+	}
+}
+
+mysterybox_pool_init()
+{
+	wait( 0.05 );
+	mapname = ToLower( GetDvar( "mapname" ) );
+	all_base = mysterybox_toggle( "mysterybox_all_base_guns", 1 );
+	upgraded = mysterybox_toggle( "mysterybox_upgraded_guns", 0 );
+	if ( all_base == 0 && upgraded == 1 )
+	{
+		mysterybox_log( "mysterybox: warning: cannot run upgraded drops while all-base toggle is off (mysterybox_upgraded_guns ignored)" );
+		upgraded = 0;
+	}
+	mysterybox_log( "mysterybox: box config map=" + mapname + " all_base=" + all_base + " upgraded=" + upgraded );
+	mysterybox_build_loaded_lists();
+	mysterybox_log( "mysterybox: loaded base=" + level.mysterybox_loaded_base.size + " upgraded=" + level.mysterybox_loaded_upgraded.size + " excluded=" + mysterybox_csv( level.mysterybox_loaded_excluded ) );
+	mysterybox_apply_single_holders( mapname );
+	mysterybox_apply_box_pool( all_base, upgraded );
+	mysterybox_log_box_pool();
 }
 
 default_check_firesale_loc_valid_func()
@@ -833,6 +1412,11 @@ has_upgrade( weaponname )
 //	self is a player
 has_weapon_or_upgrade( weaponname )
 {
+	// MYSTERYBOX: an upgraded box entry shares the base weapon's ownership/limit check.
+	if ( IsDefined( level.zombie_weapons[weaponname] ) && IsDefined( level.zombie_weapons[weaponname].mysterybox_upgrade_of ) )
+	{
+		return self has_weapon_or_upgrade( level.zombie_weapons[weaponname].mysterybox_upgrade_of );
+	}
 	upgradedweaponname = weaponname;
 	if ( IsDefined( level.zombie_weapons[weaponname] ) && IsDefined( level.zombie_weapons[weaponname].upgrade_name ) )
 	{
@@ -1904,6 +2488,11 @@ treasure_chest_ChooseWeightedRandomWeapon( player )
 		pap_triggers = GetEntArray("zombie_vending_upgrade", "targetname");
 		for( q = 0; q < keys2.size; q++ )
 		{
+			limited_upgrade = undefined; // MYSTERYBOX: the loaded upgraded entry shares the base cap
+			if ( IsDefined( level.zombie_weapons[keys2[q]] ) && IsDefined( level.zombie_weapons[keys2[q]].upgrade_name ) )
+			{
+				limited_upgrade = level.zombie_weapons[keys2[q]].upgrade_name;
+			}
 			count = 0;
 			for( i = 0; i < players.size; i++ )
 			{
@@ -1916,7 +2505,7 @@ treasure_chest_ChooseWeightedRandomWeapon( player )
 			// Check the pack a punch machines to see if they are holding what we're looking for
 			for ( k=0; k<pap_triggers.size; k++ )
 			{
-				if ( IsDefined(pap_triggers[k].current_weapon) && pap_triggers[k].current_weapon == keys2[q] )
+				if ( IsDefined(pap_triggers[k].current_weapon) && ( pap_triggers[k].current_weapon == keys2[q] || ( IsDefined( limited_upgrade ) && pap_triggers[k].current_weapon == limited_upgrade ) ) )
 				{
 					count++;
 				}
@@ -1925,7 +2514,7 @@ treasure_chest_ChooseWeightedRandomWeapon( player )
 			// Check the other boxes so we don't offer something currently being offered during a fire sale
 			for ( chestIndex = 0; chestIndex < level.chests.size; chestIndex++ )
 			{
-				if ( IsDefined( level.chests[chestIndex].chest_origin.weapon_string ) && level.chests[chestIndex].chest_origin.weapon_string == keys2[q] )
+				if ( IsDefined( level.chests[chestIndex].chest_origin.weapon_string ) && ( level.chests[chestIndex].chest_origin.weapon_string == keys2[q] || ( IsDefined( limited_upgrade ) && level.chests[chestIndex].chest_origin.weapon_string == limited_upgrade ) ) )
 				{
 					count++;
 				}
@@ -1935,7 +2524,7 @@ treasure_chest_ChooseWeightedRandomWeapon( player )
 			{
 				for ( powerupIndex = 0; powerupIndex < level.random_weapon_powerups.size; powerupIndex++ )
 				{
-					if ( IsDefined( level.random_weapon_powerups[powerupIndex] ) && level.random_weapon_powerups[powerupIndex].base_weapon == keys2[q] )
+					if ( IsDefined( level.random_weapon_powerups[powerupIndex] ) && ( level.random_weapon_powerups[powerupIndex].base_weapon == keys2[q] || ( IsDefined( limited_upgrade ) && level.random_weapon_powerups[powerupIndex].base_weapon == limited_upgrade ) ) )
 					{
 						count++;
 					}
@@ -1950,6 +2539,10 @@ treasure_chest_ChooseWeightedRandomWeapon( player )
 			if( count >= level.limited_weapons[keys2[q]] )
 			{
 				filtered = array_remove( filtered, keys2[q] );
+				if ( IsDefined( limited_upgrade ) )
+				{
+					filtered = array_remove( filtered, limited_upgrade );
+				}
 			}
 		}
 	}
@@ -2524,12 +3117,27 @@ treasure_chest_give_weapon( weapon_string )
 	{
 		weapon_string = "knife_ballistic_sickle_zm";
 	}
+	else if ( weapon_string == "knife_ballistic_upgraded_zm" && self HasWeapon( "bowie_knife_zm" ) && GetWeaponIndexFromName( "knife_ballistic_bowie_upgraded_zm" ) != 0 ) // MYSTERYBOX: upgraded knife variant
+	{
+		weapon_string = "knife_ballistic_bowie_upgraded_zm";
+	}
+	else if ( weapon_string == "knife_ballistic_upgraded_zm" && self HasWeapon( "sickle_knife_zm" ) && GetWeaponIndexFromName( "knife_ballistic_sickle_upgraded_zm" ) != 0 ) // MYSTERYBOX: upgraded knife variant
+	{
+		weapon_string = "knife_ballistic_sickle_upgraded_zm";
+	}
 	if (weapon_string == "ray_gun_zm")
 	{
 			playsoundatposition ("mus_raygun_stinger", (0,0,0));		
 	}
 
-	self GiveWeapon( weapon_string, 0 );
+	if ( is_weapon_upgraded( weapon_string ) ) // MYSTERYBOX: give an upgraded drop with Pack-a-Punch options
+	{
+		self GiveWeapon( weapon_string, 0, self get_pack_a_punch_weapon_options( weapon_string ) );
+	}
+	else
+	{
+		self GiveWeapon( weapon_string, 0 );
+	}
 	self GiveStartAmmo( weapon_string );
 	self SwitchToWeapon( weapon_string );
 

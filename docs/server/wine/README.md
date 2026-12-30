@@ -58,7 +58,7 @@ mkdir -p home/main home/players
 cd /opt/bo1zm-wine-server/base
 ln -sfn /mnt/pluto_t5_full_game/localization.txt localization.txt
 # each server owns its own copies of the mods (never shared between instances):
-cp -a <repo>/mods/kbcoop <repo>/mods/task8shots <repo>/mods/_stack <repo>/mods/zinfo <repo>/mods/zcap mods/
+cp -a <repo>/mods/kbcoop <repo>/mods/task8shots <repo>/mods/_stack <repo>/mods/zinfo <repo>/mods/zcap <repo>/mods/mysterybox mods/
 # the two playlist files live directly in the real main/ directory
 cp <repo>/data/main/playlists_sp.info <repo>/data/main/playlists_mp.info main/
 chmod 0644 ./*.exe ./*.dll
@@ -73,8 +73,8 @@ Deployment paths on the verified host:
   `main/console_mp.log` and `main/games_mp.log`.
 - `/opt/bo1zm-wine-serverN/prefix/` — the per-server `win32` Wine prefix.
 - `/opt/bo1zm-wine-serverN/base/mods/` — per-server copies of the mod stack
-  (`kbcoop`, `task8shots`, `_stack`, `zinfo`, `zcap`, and the other repo mods); the unit
-  loads `kbcoop,task8shots,zinfo,zcap`.
+  (`kbcoop`, `task8shots`, `_stack`, `zinfo`, `zcap`, `mysterybox`, and the other repo mods); the unit
+  loads `kbcoop,task8shots,zinfo,zcap,mysterybox`.
 - `/mnt/pluto_t5_full_game` — shared read-only `fs_cdpath` with the original
   `main/*.iwd`, `zone/` and `localization.txt`.
 - `/var/log/bo1zm-wine-serverN/server.log` — stdout/stderr of the service.
@@ -104,12 +104,25 @@ This is the command run by the service examples:
   +set sv_cheats 1 \
   +set sv_hostname "BO1 Zombies Server" \
   +set logfile 2 \
+  +set g_logSync 1 \
   +set fs_basepath 'Z:\opt\bo1zm-wine-server\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
-  +set fs_mods kbcoop,task8shots,zinfo,zcap \
+  +set fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox \
   +set bo1_mod_maxactors 84 \
   +set zcap 1 \
+  +set mysterybox_all_base_guns 1 \
+  +set mysterybox_upgraded_guns 0 \
+  +set bo1_zombie_cod5_prototype_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_asylum_single_gun_holders "freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_sumpf_single_gun_holders "tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_factory_single_gun_holders "tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_theater_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_pentagon_single_gun_holders "freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cosmodrome_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls" \
+  +set bo1_zombie_coast_single_gun_holders "humangun_zm,sniper_explosive_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls" \
+  +set bo1_zombie_temple_single_gun_holders "crossbow_explosive_zm,knife_ballistic_zm,shrink_ray_zm" \
+  +set bo1_zombie_moon_single_gun_holders "knife_ballistic_zm,microwavegundw_zm" \
   +set net_ip 0.0.0.0 \
   +set net_port 29000 \
   +set sv_maxclients 10 \
@@ -135,17 +148,27 @@ unset DISPLAY
 ```
 
 Keep the mod-side dvars (`bo1_roundminplayers`, `bo1_late_join_mode`,
-`bo1_join_freeze_ms`) and `fs_mods` as `+set` arguments: the mod reads them
-while the map loads. Use the comma-separated `kbcoop,task8shots,zinfo,zcap` form
-with no quotes around the whole `+set` clause (the same `fs_mods` parsing caveat
-applies to Windows launches). `zinfo` is the optional Tab zombie counter and
-`zcap` is the player-scaled live-zombie cap (24 at 1-4 players up to 60 at 10,
-`zcap 0` keeps retail 24; do not stack it with `mods/horde`). Both must be copied
-into each server's `base/mods/` alongside `kbcoop` and `task8shots`.
-`+set bo1_mod_maxactors 84` is the engine actor pool (default 84; zcap clamps the
-live cap to `bo1_mod_maxactors - 8`) and is read when the map loads.
-`+set sv_cheats 1` is passed explicitly; the final `+devmap` also forces cheats
-on, so this stays consistent if the map command ever changes to `+map`.
+`bo1_join_freeze_ms`, `mysterybox_all_base_guns`, `mysterybox_upgraded_guns`, and the
+per-map `bo1_<mapname>_single_gun_holders`) and `fs_mods` as `+set` arguments: the mod
+reads them while the map loads. Use the comma-separated
+`kbcoop,task8shots,zinfo,zcap,mysterybox` form with no quotes around the whole `+set`
+clause (the same `fs_mods` parsing caveat applies to Windows launches). `zinfo` is the
+optional Tab zombie counter, `zcap` is the player-scaled live-zombie cap (24 at 1-4
+players up to 60 at 10, `zcap 0` keeps retail 24; do not stack it with `mods/horde`),
+and `mysterybox` is the one Mystery Box mod (all loaded base guns default on,
+upgraded drops default off and depending on all-base, single-holder limits, reveal
+speed/despawn; needs the rebuilt `BO1Zombies.exe` with the `DvarExists` builtin). All
+must be copied into each server's `base/mods/` alongside `kbcoop` and `task8shots`
+(plus `_stack`). A single-holder variable that is absent uses the mod's built-in stock
+default list; one set to `""` (as with `+set bo1_<map>_single_gun_holders ""`) disables
+all single-holder limits for that map; a non-empty list sets those guns to one holder
+team-wide (invalid tokens such as `10` are logged and ignored, and upgrades share the
+base cap). `+set bo1_mod_maxactors 84` is the engine actor pool (default 84; zcap clamps
+the live cap to `bo1_mod_maxactors - 8`) and is read when the map loads.
+`+set g_logSync 1` makes the `games_mp.log` GSC log lines (`mysterybox: box config`,
+`single-holder`, `box pool`, `zcap`, etc.) flush immediately so they show up while the
+service is running. `+set sv_cheats 1` is passed explicitly; the final `+devmap` also
+forces cheats on, so this stays consistent if the map command ever changes to `+map`.
 
 `sv_timeout 600` (10 minutes) is the idle limit for an active client: a player
 who minimizes the game or otherwise stops sending packets is dropped only after
@@ -197,7 +220,9 @@ A healthy windowless start logs:
 - `mod: bo1_mod_maxactors 84 (sentients 100)`,
 - `fs_mods: hooks of mods/kbcoop`, `fs_mods: hooks of mods/task8shots`,
   `fs_mods: hooks of mods/zinfo` and `fs_mods: hooks of mods/zcap` with no
-  `skipped` line,
+  `skipped` line (`mysterybox` has no hooks file; its own startup lines appear in
+  `home/main/games_mp.log`: `mysterybox: speed ...`, `mysterybox: box config ...`,
+  `mysterybox: loaded ...`, `mysterybox: single-holder ...`, `mysterybox: box pool ...`),
 - `UNCONN ... 0.0.0.0:29001` in `ss`.
 
 While the dedicated server is windowless, `Sys_Print` mirrors every engine

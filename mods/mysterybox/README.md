@@ -1,16 +1,22 @@
-# mysterybox - faster Mystery Box reveal and configurable gun despawn (NOT part of the original game)
+# mysterybox - Mystery Box speed/despawn, all loaded guns and single-holder limits (NOT part of the original game)
 
-A mod folder, kept apart from the base game. Retail rules on every zombie map (the box pool/weights, teddy moves,
-fire sale, wall buys, prices); the only changes: the Mystery Box reveal is sped up and the time the gun stays in the
-box before it sinks back is configurable.
+One mod folder, kept apart from the base game. Every zombie map keeps its retail rules except the changes below:
+the Mystery Box reveal can be sped up, the gun despawn time is configurable, all loaded base guns (and optionally
+their loaded Pack-a-Punch upgrades) can be awarded by the box, and each map can limit chosen guns to one holder
+team-wide. One mod (`mods/mysterybox`, loaded once in `fs_mods`); there is no second mod.
 
-- `mysteryboxspeed_mult` (default 6) - reveal speed multiplier, 1 to 10. 1 = full retail timing. Read on the server
-  when the box is used; the server also pushes it to every client with `SetClientDvars` for the client float-up.
-- `mysteryboxspeed_despawn` (default 4 when `mysteryboxspeed_mult` is above 1, otherwise 12) - seconds the gun stays
-  in the box, 2 to 12. Independent of the multiplier: it drives both the grab-window timeout and the gun sink-back
-  animation. At the retail 1x speed (and with the mod not loaded) the retail 12 s applies.
+## Dvars
 
-| Part | Retail | With `mysteryboxspeed_mult` = N | Default (6x) |
+| dvar | default | effect |
+|---|---|---|
+| `mysteryboxspeed_mult` | 6 | reveal speed multiplier, 1 to 10. 1 = full retail timing. Read on the server when the box is used; the server pushes it to every client with `SetClientDvars` for the client float-up. |
+| `mysteryboxspeed_despawn` | 4 when `mysteryboxspeed_mult` > 1, otherwise 12 | seconds the gun stays in the box, 2 to 12. Independent of the multiplier: drives both the grab-window timeout and the sink-back animation. |
+| `mysterybox_all_base_guns` | 1 (enabled) | Toggle A. 1 = every loaded base gun (except the exclusions below) is in the final Mystery Box drop pool; 0 = the retail box pool. |
+| `mysterybox_upgraded_guns` | 0 (disabled) | Toggle B. 1 = loaded Pack-a-Punch upgraded versions can also be awarded directly by the box. Requires Toggle A. |
+
+Reveal timing (retail vs `mysteryboxspeed_mult` = N):
+
+| Part | Retail | With multiplier N | Default (6x) |
 |---|---:|---|---:|
 | Lid open | 0.5 s | 0.5 / N s | 0.083 s |
 | Weapon spawn cycle | 3.9 s | 3.9 / N s | 0.65 s |
@@ -20,43 +26,136 @@ box before it sinks back is configurable.
 | Wait after lid close (re-enable trigger) | 3 s | 3 / N s | 0.5 s |
 | Gun despawn / grab-window timeout | 12 s | `mysteryboxspeed_despawn` s | 4 s |
 
-At 1x the launchers omit `mysterybox` from `fs_mods` and pass neither dvar, so the game uses the full retail timing
-including the 12 s despawn. Loading the mod directly with `+set fs_game mods/mysterybox` (or `fs_mods mysterybox`)
-uses the script defaults 6x and 4 s unless the dvars are set.
+At 1x the launchers omit the speed/despawn dvars (and when the box toggles also do not need the mod, omit
+`mysterybox` from `fs_mods`), so the game uses full retail timing including the 12 s despawn. Loading the mod
+directly with `+set fs_game mods/mysterybox` (or `fs_mods mysterybox`) uses the script defaults 6x and 4 s unless
+the dvars are set. When a dedicated host runs at 1x but keeps Toggle A on (default) it still loads the mod and
+passes `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` so the reveal and despawn stay retail.
+
+## All loaded guns in the Mystery Box
+
+At map start (after level initialisation, in `mysterybox_pool_init`) the mod probes the map's loaded registered
+weapons with the existing `GetWeaponIndexFromName()` builtin (it does not register missing weapons at that point)
+and classifies them using the map's `level.zombie_weapons` base/upgrade names.
+
+- **Toggle A on (default):** every loaded base gun enters the final box pool, including wall buys and
+  loaded-but-unregistered guns such as `ak47_zm`. Existing base entries keep their stock cost/hint/vox/weighting;
+  a missing entry (for example `ak47_zm`) gets a small box entry and the default weighting. Stock special box
+  weapons already included by the map (cymbal monkey, Gersh, dolls, quantum bomb, etc.) are unchanged.
+- **Excluded always:** `m1911_zm` and `m1911_upgraded_zm` (initial pistol and its upgraded form), the debug
+  `hand` gun, `minigun_zm` (Death Machine), left-hand models (`*lh*`), duplicate/alt-mode models
+  `gl_m16_upgraded_zm` and `mk_aug_upgraded_zm`, and the Ballistic Knife bowie/sickle duplicate definitions
+  (`knife_ballistic_bowie_zm`, `knife_ballistic_sickle_zm` and their upgrades). Canonical Ballistic Knife
+  (`knife_ballistic_zm` / `knife_ballistic_upgraded_zm`) remains; giving it still maps to the bowie/sickle
+  variant when the player carries that melee weapon.
+- **Toggle A off:** the box pool is the retail pool (`include_weapon(..., in_box=true)` entries). No new base
+  entries are enabled.
+- **Toggle B on (A on):** loaded Pack-a-Punch upgrades of the canonical loaded base guns are added to the final
+  pool and given with `GiveWeapon(weapon, 0, get_pack_a_punch_weapon_options(weapon))`. Aliases, left-hand
+  models, `m1911_upgraded_zm` and other exclusions stay out. With B off (default) upgrades stay out even with A on.
+- **Dependency:** if B is 1 while A is 0, the mod ignores B and logs
+  `mysterybox: warning: cannot run upgraded drops while all-base toggle is off (mysterybox_upgraded_guns ignored)`.
+
+Stock weighting, ownership (`has_weapon_or_upgrade`), limited-weapon, fire-sale/other-box and toggle filtering
+are kept. An added upgrade entry shares its base gun's ownership check and single-holder count.
+
+## Per-map single-holder variables
+
+One server string dvar per map: `bo1_<mapname>_single_gun_holders`, comma-separated gun model names limited to
+**one holder team-wide**:
+
+| map variable | built-in default (variable absent) |
+|---|---|
+| `bo1_zombie_cod5_prototype_single_gun_holders` | `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm` |
+| `bo1_zombie_cod5_asylum_single_gun_holders` | `freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm` |
+| `bo1_zombie_cod5_sumpf_single_gun_holders` | `tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm` |
+| `bo1_zombie_cod5_factory_single_gun_holders` | `tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm` |
+| `bo1_zombie_theater_single_gun_holders` | `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm` |
+| `bo1_zombie_pentagon_single_gun_holders` | `freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm` |
+| `bo1_zombie_cosmodrome_single_gun_holders` | `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls` |
+| `bo1_zombie_coast_single_gun_holders` | `humangun_zm,sniper_explosive_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls` |
+| `bo1_zombie_temple_single_gun_holders` | `crossbow_explosive_zm,knife_ballistic_zm,shrink_ray_zm` |
+| `bo1_zombie_moon_single_gun_holders` | `knife_ballistic_zm,microwavegundw_zm` |
+
+Rules:
+
+- No numeric suffixes/counts: a listed gun name means limit 1; an unlisted gun has no holder limit.
+- **Variable absent:** use the built-in default list above (stock map `add_limited_weapon` selections).
+- **Variable present and empty:** disable all single-holder limits for that map. With `+set` write an empty
+  string (`+set bo1_zombie_theater_single_gun_holders ""`, as systemd does).
+- **Variable present with names:** only those guns are limited; removing an entry makes that gun unlimited.
+  The mod writes `level.limited_weapons[base] = 1` for the parsed list. A listed upgrade name is normalized to
+  its base gun.
+- **Invalid tokens:** a token that is not a loaded/known gun model (for example `10`) is logged with a
+  `mysterybox: warning: ... invalid token '<token>' ignored` line and ignored; it is not treated as a count.
+- **Upgrades share the base cap:** an upgraded version counts as a holder of its base and is removed from the
+  box pool together with the base when the base's cap of 1 is reached; a listed upgrade token is normalized to
+  the base.
+- `m1911_zm` stays out of the box regardless of these lists.
+
+Example config line:
+
+```
++set bo1_zombie_theater_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm"
+```
+
+## Engine builtin used for absent vs empty
+
+`GetDvar()` returns `""` for both an absent dvar and a present empty one. The engine now registers a minimal
+server script builtin **`DvarExists(<dvar name>)`** (`dvarexists`, implemented in
+`src/game_mp/g_scr_main_mp.cpp` / `.h`) that checks the engine dvar registry through `Dvar_FindVar` and returns 1
+when the dvar exists, 0 when absent. The mod uses it to distinguish "variable absent -> built-in stock default
+list" from "variable present and empty -> limits disabled". No companion `_set=1` marker variables are used
+anywhere. The rebuilt `BO1Zombies.exe` is required for `DvarExists`.
 
 ## Files
 
 - `maps/_zombiemode_weapons.gsc` - patched copy of the retail file from the loaded `common_zombie_patch` fastfile
-  (each changed line is marked `MYSTERYBOX`). Changes:
-  - `treasure_chest_lid_open` / `treasure_chest_lid_close`: open/close time `0.5 / N`.
-  - `treasure_chest_weapon_spawn`: each wait in the 40-cycle loop is divided by `N` (`3.9 / N` total).
-  - `treasure_chest_think`: the wait after lid close (re-enable) is `3 / N`.
-  - `treasure_chest_timeout`: waits `mysteryboxspeed_despawn()` instead of 12 s.
-  - `timer_til_despawn`: sink-back `MoveTo` and wait use `mysteryboxspeed_despawn()` instead of 12 s.
-  - `init` starts `mysteryboxspeed_sync`, which logs `mysterybox: speed <N>x despawn <D>s` when the values change
-    and sends `mysteryboxspeed_mult` and `mysteryboxspeed_despawn` to every player with `SetClientDvars` (and to a
-    player who joins later).
-- `clientscripts/_zombiemode_weapons.csc` - patched copy of the retail client script (same fastfile source, changed
-  lines marked `MYSTERYBOX`). `weapon_floats_up` reads `mysteryboxspeed_mult` from the client dvar table and divides
-  every wait in its 39-cycle loop and the 3 s `moveto` rise by it. A missing dvar (a 1x host that does not load the
-  mod) reads as 1x retail timing, so the client override never speeds up a retail server.
+  (changed lines marked `MYSTERYBOX`). Contains the timing changes plus:
+  - `mysterybox_pool_init` (after one frame, when `level.initializing` is 0), `mysterybox_build_loaded_lists`,
+    `mysterybox_apply_box_pool`, `mysterybox_apply_single_holders`, `mysterybox_log_box_pool`;
+  - `treasure_chest_ChooseWeightedRandomWeapon` limited-weapon filtering updated so a limited base removes its
+    loaded upgrade too and counts other boxes/powerups/PAP machines offering the upgrade; ownership checks
+    treat an upgrade box entry as its base;
+  - `treasure_chest_give_weapon` gives upgraded drops with Pack-a-Punch weapon options.
+  Exact locations: `treasure_chest_lid_open` / `treasure_chest_lid_close` open/close `0.5 / N`;
+  `treasure_chest_weapon_spawn` spawn-cycle waits `/ N`; `treasure_chest_think` re-enable wait `3 / N`;
+  `treasure_chest_timeout` and `timer_til_despawn` use `mysteryboxspeed_despawn()`.
+- `clientscripts/_zombiemode_weapons.csc` - patched copy of the retail client script (changed lines marked
+  `MYSTERYBOX`). `weapon_floats_up` divides its 39-cycle waits and the 3 s `moveto` rise by
+  `mysteryboxspeed_mult`; a missing dvar reads as 1x retail timing.
+- `mysteryboxspeed_sync` logs `mysterybox: speed <N>x despawn <D>s` when values change and pushes both dvars to
+  every player with `SetClientDvars` (including late joins).
+- Startup logs (also in `games_mp.log`; server units pass `g_logSync 1` so they are flushed immediately):
+  - `mysterybox: box config map=<map> all_base=<0|1> upgraded=<0|1>`
+  - `mysterybox: loaded base=<n> upgraded=<n> excluded=<names>`
+  - `mysterybox: single-holder var=<name> source=default|set|empty list=<names>` (or `limits=disabled`)
+  - `mysterybox: box pool base=<n> upgraded=<n>` plus one `mysterybox: pool base|upgraded <name>` line per
+    final box entry.
+  - warning lines for invalid tokens and the B-without-A case above.
 
 ## Loading
 
 - `+set fs_game mods/mysterybox` or `+set fs_mods ...,mysterybox` (stacks with other mods). The launchers use
   `fs_mods`.
-- **Host launchers** (`dist\Run game.hta`, `dist\Server Host DEDICATED LAN.hta`,
-  `dist\Server Host DEDICATED INTERNET.hta`) have integer sliders: **Mystery Box speed** 1-10x (default 6x) and
-  **Mystery Box gun despawn** 2-12 s (default 4 s). Above 1x they append `mysterybox` to `fs_mods` and pass
-  `+set mysteryboxspeed_mult <N>` and `+set mysteryboxspeed_despawn <D>`. At 1x they omit `mysterybox` and both
-  dvars (the despawn slider is ignored and labelled stock 12 s).
+- **Dedicated host launchers** (`dist\Server Host DEDICATED LAN.hta`, `dist\Server Host DEDICATED INTERNET.hta`)
+  have the two toggles under **Zombies**:
+  - **All loaded base guns in the Mystery Box** (`mysterybox_all_base_guns`, default 1; 0 returns the retail pool)
+  - **Allow Pack-a-Punch upgraded guns in the Mystery Box** (`mysterybox_upgraded_guns`, default 0; requires A;
+    turning A off forces B off with a warning in the launcher).
+  Both save/load as `mysteryboxallbase` / `mysteryboxupgraded` in `Documents\BO1ZombiesServer\launcher_server.json`
+  and are always passed in the command preview as `+set mysterybox_all_base_guns <0|1>` and
+  `+set mysterybox_upgraded_guns <0|1>`. The launcher loads the single `mysterybox` mod when speed is above 1x
+  or Toggle A/B needs it; at 1x with A on it passes `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12`;
+  at 1x with A off (and B forced off) it omits the mod and speed dvars, keeping retail timing and pool.
+- **Run game launcher** (`dist\Run game.hta`) keeps the speed/despawn sliders only. Above 1x it loads the mod
+  (so the default A=on/B=off pool applies); at 1x it omits the mod and speed dvars (retail timing/pool).
 - **Join launchers** (`dist\Server Join via IP.hta`, `dist\Join server DEBUG.hta`) always append `mysterybox` to
-  `fs_mods` so the client runs the patched float-up script. They have no sliders and pass no dvars: the server's
-  values arrive with the `SetClientDvars` push. Against a 1x or unmodded server the absent dvar means retail timing.
+  `fs_mods` for the client float-up script and pass no box dvars (the pool and single-holder limits are
+  server-side; the server sends speed/despawn with `SetClientDvars`).
 
 ## Not covered
 
-- Wall-buy weapon show timing, teddy moves and fire-sale behavior, box models/animations and supply-drop timing are
+- Wall-buy weapon show timing, teddy moves, fire-sale behavior, box models/animations and supply-drop timing are
   unchanged.
-- Only the speed/despawn dvars are added here; the all-loaded-guns box pool is a separate follow-up in this same
-  mod.
+- Box selection still runs on the server; clients need the mod only for the float-up timing.

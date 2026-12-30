@@ -20,12 +20,25 @@ ExecStart=/usr/bin/wine /opt/bo1zm-wine-server-debug/base/BO1Zombies.exe \
   +set rcon_password kamien \
   +set sv_hostname "debug test" \
   +set logfile 2 \
+  +set g_logSync 1 \
   +set fs_basepath Z:\\opt\\bo1zm-wine-server-debug\\base \
   +set fs_homepath Z:\\opt\\bo1zm-wine-server-debug\\home \
   +set fs_cdpath Z:\\mnt\\pluto_t5_full_game \
-  +set fs_mods kbcoop,task8shots,zinfo,zcap \
+  +set fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox \
   +set bo1_mod_maxactors 84 \
   +set zcap 1 \
+  +set mysterybox_all_base_guns 1 \
+  +set mysterybox_upgraded_guns 0 \
+  +set bo1_zombie_cod5_prototype_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_asylum_single_gun_holders "freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_sumpf_single_gun_holders "tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_factory_single_gun_holders "tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_theater_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_pentagon_single_gun_holders "freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cosmodrome_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls" \
+  +set bo1_zombie_coast_single_gun_holders "humangun_zm,sniper_explosive_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls" \
+  +set bo1_zombie_temple_single_gun_holders "crossbow_explosive_zm,knife_ballistic_zm,shrink_ray_zm" \
+  +set bo1_zombie_moon_single_gun_holders "knife_ballistic_zm,microwavegundw_zm" \
   +set net_ip 0.0.0.0 \
   +set net_port 29002 \
   +set sv_maxclients 10 \

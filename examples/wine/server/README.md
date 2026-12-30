@@ -9,20 +9,30 @@ The repository keeps only the two deployed full-exe Wine server configs:
 
 Both units run the full 32-bit `BO1Zombies.exe` under Wine on Debian 13 with
 `+set dedicated 1`. Both pass `+set sv_cheats 1`, load
-`fs_mods kbcoop,task8shots,zinfo,zcap` and pass `+set bo1_mod_maxactors 84` and
-`+set zcap 1` (the Tab zombie counter `zinfo` and player-scaled live-zombie cap
-`zcap` are added on top of the base stack and must be present in each server's
-`base/mods/`).
+`fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox` and pass `+set bo1_mod_maxactors 84`,
+`+set zcap 1`, `+set g_logSync 1` and the Mystery Box settings `+set mysterybox_all_base_guns 1`,
+`+set mysterybox_upgraded_guns 0` plus all ten per-map single-holder variables
+`+set bo1_<mapname>_single_gun_holders "<list>"` (the stock default lists; a single-holder
+variable absent also uses the built-in defaults, present empty disables limits). The Tab zombie
+counter `zinfo`, player-scaled live-zombie cap `zcap` and the single `mysterybox` mod (all loaded
+base guns, optional upgrades, single-holder limits, reveal speed/despawn; needs the rebuilt
+`DvarExists` exe) are added on top of the base stack and must be present in each server's
+`base/mods/` (`_stack` too). `g_logSync 1` flushes `games_mp.log` so the `mysterybox:` startup
+config/pool lines are visible while the service runs.
 Each instance owns its own `base/` (`fs_basepath`),
 `home/` (`fs_homepath`), `prefix/` and `base/mods/` copy; only the read-only
 `/mnt/pluto_t5_full_game` mount is shared as `fs_cdpath`.
 
-Deployed state on VM 114 (2026-12-29): both `bo1zm-wine-server-allmaps` and
-`bo1zm-wine-server-debug` run the Release `BO1Zombies.exe` from `bc384b6-release`
-with SHA-256
-`C534F25A7A478397263E66854DE0528A05A23D76F7C7A2B625FF0120BF5683E8`, and
-`base/mods/zcap/` is installed in both servers. The units load
-`kbcoop,task8shots,zinfo,zcap` with `bo1_mod_maxactors 84` and `zcap 1`.
+Deployed state on VM 114 (2026-12-30): both `bo1zm-wine-server-allmaps` (UDP 29001)
+and `bo1zm-wine-server-debug` (UDP 29002) run the rebuilt Release `BO1Zombies.exe` with
+SHA-256
+`FB094802153D8864F1EFC33882862E0433DD414CE8BDD6AD4E6C9DF340EBB072` (the
+`mysterybox` map script SHA-256
+`EF59786874000DDCE32E63FB79E47A199D63F6663C0B799177B77875BF918673`), and
+`base/mods/mysterybox/` is installed in both servers alongside `zcap`. The units load
+`kbcoop,task8shots,zinfo,zcap,mysterybox` with `bo1_mod_maxactors 84`, `zcap 1`,
+`mysterybox_all_base_guns 1`, `mysterybox_upgraded_guns 0`, all ten single-holder map
+variables and `g_logSync 1`.
 
 Copy a unit to `/etc/systemd/system/` and replace `rcon_password` before
 enabling it. Full layout and playlist-file notes:

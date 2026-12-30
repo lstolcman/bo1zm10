@@ -105,7 +105,9 @@
     "extended",
     "spawnrate",
     "mysteryboxspeed",
-    "mysteryboxdespawn"
+    "mysteryboxdespawn",
+    "mysteryboxallbase",
+    "mysteryboxupgraded"
   ];
 
   var MAPDIR = HERE + "\\maps";
@@ -361,6 +363,33 @@
     return n;
   }
 
+  // Mystery Box pool toggles: all loaded base guns (A, default on) and upgraded guns (B, default off,
+  // requires A). Turning A off forces B off with a warning; B=1 with A=0 is also ignored by the mod.
+  function readMysteryboxAllBase() {
+    var v = el("mysteryboxallbase");
+    return !!(v && v.checked);
+  }
+
+  function readMysteryboxUpgraded() {
+    var v = el("mysteryboxupgraded");
+    return readMysteryboxAllBase() && !!(v && v.checked);
+  }
+
+  function onMysteryboxToggle() {
+    var allBase = readMysteryboxAllBase();
+    var up = el("mysteryboxupgraded");
+    var warn = el("mysteryboxWarn");
+    if (!allBase && up && up.checked) {
+      up.checked = false;
+      if (warn) warn.innerText = "Warning: All loaded base guns is off, so Allow upgraded guns was turned off (it depends on the all-base toggle).";
+    } else if (!allBase) {
+      if (warn) warn.innerText = "Allow upgraded guns requires All loaded base guns and is ignored while all-base is off.";
+    } else {
+      if (warn) warn.innerText = "";
+    }
+    update();
+  }
+
 
   // A value typed into a box must not be able to inject another command (+ / ; / quotes).
   function cleanIp() {
@@ -420,7 +449,10 @@
     var spawnrate = readSpawnrate();
     var boxSpeed = readMysteryboxSpeed();
     var boxDespawn = readMysteryboxDespawn();
-    p.push("fs_mods " + MODS + (extended ? ",zcap" : "") + (spawnrate > 1 ? ",spawnrate" : "") + (boxSpeed > 1 ? ",mysterybox" : ""));
+    var allBase = readMysteryboxAllBase();
+    var boxUpgraded = readMysteryboxUpgraded();
+    var needBoxMod = (boxSpeed > 1 || allBase || boxUpgraded);
+    p.push("fs_mods " + MODS + (extended ? ",zcap" : "") + (spawnrate > 1 ? ",spawnrate" : "") + (needBoxMod ? ",mysterybox" : ""));
     if (extended) {
       p.push("bo1_mod_maxactors 84");
       p.push("zcap 1");
@@ -431,7 +463,13 @@
     if (boxSpeed > 1) {
       p.push("mysteryboxspeed_mult " + boxSpeed);
       p.push("mysteryboxspeed_despawn " + boxDespawn);
+    } else if (needBoxMod) {
+      // 1x timing stays retail even when the mod loads for the all-base/upgraded box pool.
+      p.push("mysteryboxspeed_mult 1");
+      p.push("mysteryboxspeed_despawn 12");
     }
+    p.push("mysterybox_all_base_guns " + (allBase ? 1 : 0));
+    p.push("mysterybox_upgraded_guns " + (boxUpgraded ? 1 : 0));
     p.push("net_ip " + ip);
     p.push("net_port " + port);
     p.push("sv_maxclients " + maxPlayers);
@@ -472,6 +510,9 @@
     el("mysteryboxDespawnValue").innerText = bdText;
     el("mysteryboxdespawn").disabled = (bs <= 1);
     parts.push("mystery box " + bsText + " / despawn " + bdText);
+    var allBase = readMysteryboxAllBase();
+    var boxUpgraded = readMysteryboxUpgraded();
+    parts.push("box guns " + (allBase ? "all loaded base" : "retail pool") + (boxUpgraded ? " + upgraded" : ""));
     parts.push("master none (LAN only)");
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
@@ -580,7 +621,9 @@
       extended: el("extended").checked,
       spawnrate: readSpawnrate(),
       mysteryboxspeed: readMysteryboxSpeed(),
-      mysteryboxdespawn: readMysteryboxDespawn()
+      mysteryboxdespawn: readMysteryboxDespawn(),
+      mysteryboxallbase: readMysteryboxAllBase(),
+      mysteryboxupgraded: readMysteryboxUpgraded()
     };
   }
 
@@ -699,6 +742,18 @@
         el("mysteryboxdespawn").value = bd;
       }
       else all = false;
+    }
+    var warn = el("mysteryboxWarn");
+    if (warn) warn.innerText = "";
+    if (st.mysteryboxallbase !== undefined) el("mysteryboxallbase").checked = !!st.mysteryboxallbase;
+    if (st.mysteryboxupgraded !== undefined) {
+      var bu = !!st.mysteryboxupgraded;
+      if (bu && !el("mysteryboxallbase").checked) {
+        el("mysteryboxupgraded").checked = false;
+        if (warn) warn.innerText = "Warning: All loaded base guns is off, so saved Allow upgraded guns was turned off (it depends on the all-base toggle).";
+        all = false;
+      }
+      else el("mysteryboxupgraded").checked = bu;
     }
     return all;
   }
@@ -1071,7 +1126,10 @@
           <input type="range" id="mysteryboxspeed" value="6" min="1" max="10" step="1" oninput="update()" onchange="update()">
           <label class="field" for="mysteryboxdespawn">Mystery Box gun despawn: <span id="mysteryboxDespawnValue" style="color:#4cc2ff">4 s</span></label>
           <input type="range" id="mysteryboxdespawn" value="4" min="2" max="12" step="1" oninput="update()" onchange="update()">
-          <div class="note">Mystery Box speed 1-10x (default 6x); gun despawn 2-12 s (default 4 s). 1x = retail reveal timing: the mysterybox mod is omitted from fs_mods and the game uses the retail 12 s despawn (the despawn slider is ignored). Above 1 the launcher loads the mysterybox mod and passes mysteryboxspeed_mult and mysteryboxspeed_despawn: the lid open/close, spawn cycle, client float-up/rise and the re-enable wait are divided by the speed; despawn drives both the grab timeout and the sink-back. Clients need the mysterybox mod in their join launcher for the client float-up script.</div>
+          <label class="opt"><input type="checkbox" id="mysteryboxallbase" checked onclick="onMysteryboxToggle()" onchange="onMysteryboxToggle()"> All loaded base guns in the Mystery Box (mysterybox_all_base_guns 1; off returns the retail box pool)</label>
+          <label class="opt"><input type="checkbox" id="mysteryboxupgraded" onclick="onMysteryboxToggle()" onchange="onMysteryboxToggle()"> Allow Pack-a-Punch upgraded guns in the Mystery Box (mysterybox_upgraded_guns 1; requires all loaded base guns)</label>
+          <div id="mysteryboxWarn" class="note" style="color:#ffb347"></div>
+          <div class="note">Mystery Box speed 1-10x (default 6x); gun despawn 2-12 s (default 4 s). All loaded base guns is on by default (all loaded base guns enter the final box pool; off returns the retail box pool); Allow upgraded guns is off by default and needs All loaded base guns (turning all-base off forces it off with a warning; in game upgraded=1 while all-base=0 is ignored with a warning). The single mysterybox mod loads when speed is above 1x or either box toggle needs it. At speed 1x with the mod loaded for box guns the launcher passes mysteryboxspeed_mult 1 and mysteryboxspeed_despawn 12 so timing stays retail; with all-base off and speed 1x the mod is omitted from fs_mods and the game uses full retail timing and the retail pool (the despawn slider is ignored). Above 1x the launcher also passes mysteryboxspeed_mult and mysteryboxspeed_despawn: the lid open/close, spawn cycle, client float-up/rise and the re-enable wait are divided by the speed; despawn drives both the grab timeout and the sink-back. Both toggles are always passed as mysterybox_all_base_guns and mysterybox_upgraded_guns. Clients need the mysterybox mod in their join launcher for the client float-up script.</div>
         </fieldset>
 
         <fieldset>
