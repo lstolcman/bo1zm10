@@ -8,20 +8,22 @@ place with rollback.
 
 The HTA launchers check `/version` themselves and ask the user. If the user
 accepts, they copy `updater.exe` to a unique `Documents\BO1Zombies\updater-<stamp>.exe`
-(removed after the run; old stale copies are cleaned first) and run that copy with:
+(stale copies are cleaned before each run), launch that copy asynchronously with:
 
 ```text
-updater.exe --install "<bo1zm10 launcher folder>"
+updater.exe --install "<bo1zm10 launcher folder>" --gui --relaunch-hta "<this .hta file>"
 ```
 
-The updater is copied from `<release>\updater.exe` and runs from
-`Documents\BO1Zombies` (not from the launcher folder), so it can replace files
-inside the launcher folder. The HTAs launch it with `--gui` and a hidden
-console: the updater shows a small progress window with a read-only log box
-(what is happening) and a progress bar for the current stage (checking,
-downloading, verifying, extracting, installing). The window stays open with a
-Close button after success or failure; the exit code is still returned to the
-HTA.
+and close the HTA window immediately. The updater is copied from
+`<release>\updater.exe` and runs from `Documents\BO1Zombies` (not from the
+launcher folder), so it can replace files inside the launcher folder without a
+stale mshta window left open. With `--gui` and a hidden console the updater
+shows a small progress window with a read-only log box (what is happening) and
+a progress bar for the current stage (checking, downloading, verifying,
+extracting, installing). The window stays open with a Close button after
+success or failure. After exit 1 (updated) or 0 (already up to date) the
+updater starts the same `.hta` path again with `mshta.exe`; a failed update
+(exit 2) is not relaunched.
 
 ## Files
 
@@ -86,7 +88,7 @@ not left behind after commits or edits.
 ## Command line
 
 ```text
-updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui]
+updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui] [--relaunch-hta <path>]
 updater.exe --help
 ```
 
@@ -108,6 +110,11 @@ updater.exe --help
   progress bar) and hides a private console window; used by the HTA launchers.
   The GUI window closes only after the update finishes and the Close button is
   clicked; CLI/stdout/stderr behavior is unchanged without `--gui`.
+- `--relaunch-hta <path>` (optional): normalized local `.hta` file path. After
+  exit code 0 or 1 the updater starts it again with `mshta.exe` (a missing file
+  or launch failure is only a warning); exit code 2 does not relaunch. The HTA
+  launchers pass their own path so the updated UI opens after the old launcher
+  window closed during the update.
 - `--help`: prints the full option details, notes, exit codes and examples to
   stdout (visible in the console and capturable when redirected) and exits
   with code 0.
@@ -331,7 +338,8 @@ Unrelated install files/folders (for example `frp\`, `pluto_t5_full_game\`,
 `run game.bat`, launcher JSON files, other files) are never touched. If the
 archive has no `maps\`, existing `<installDir>\maps` is preserved. Replacing
 `game`/`maps` replaces the whole folder (including nested files; files that
-only existed in the old folder are not kept). No relaunch is performed.
+only existed in the old folder are not kept). No relaunch is performed
+unless `--relaunch-hta` was passed (exit 0 or 1 starts that HTA with `mshta.exe`).
 
 ## Temp and cleanup
 
@@ -381,14 +389,25 @@ against temp install folders, with actions and archives made by
 - slow manifest endpoint: metadata receive timeout fails with WinHTTP 12002
   (exit 2, install unchanged).
 
+Follow-up `--relaunch-hta` validation (2026-12-30, both x64 and x86):
+`--help` lists the flag; a non-`.hta` path exits 2 with an invalid-path error;
+exit 0 (equal hash) and exit 1 (flat-layout update with a swapped HTA) both
+launch the `.hta` again with `mshta.exe` (a temp HTA wrote its marker and
+closed; the HTA path contained spaces); exit 2 (sha256 mismatch) does not
+relaunch. The five HTA scripts pass `node --check` and a DOM/WScript stub
+harness (40/40): each saves settings, launches `updater-<stamp>.exe` hidden
+asynchronously with `--gui --relaunch-hta "<its own path>"`, and calls
+`window.close()`, with no runtime delete of the helper copy.
+
 Live master manifest was also fetched read-only and matches the parser
 assumptions (`schema: 1`, `tag: a48f5b2-release`, `commit: a48f5b2`,
 archive name/size/sha256/url).
 
 ## Limits / notes
 
-- No relaunch, progress UI, elevation, or background service; it is a console
-  program driven by the HTA. The only GUI is the no-arguments message box shown
+- No automatic relaunch except the explicit `--relaunch-hta` flag, no
+  elevation, and no background service; it is a console program driven by the
+  HTA. The only GUI is the no-arguments message box shown
   for double-click/no-console launches.
 - Only 7z archives (not zip/tar) and the methods supported by the compiled C
   decoder; encrypted/AES archives are rejected.

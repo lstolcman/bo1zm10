@@ -706,23 +706,22 @@
       say("Could not copy updater.exe to " + docs + ":\r\n" + e.message, true);
       return;
     }
-    var cmd = '"' + dst + '" --install "' + HERE + '" --gui';
+    var selfPath = FSO.GetAbsolutePathName(unescape(document.location.href).replace(/^file:\/+/, "").replace(/\//g, "\\"));
+    var cmd = '"' + dst + '" --install "' + HERE + '" --gui --relaunch-hta "' + selfPath + '"';
     if (rel && gameDir().toLowerCase() !== (rel.path + "\\game").toLowerCase()) cmd += ' --game "' + gameDir() + '"';
     var sh = new ActiveXObject("WScript.Shell");
-    var oldDir = sh.CurrentDirectory;
-    say("Updating: updater.exe is downloading and replacing the files. Wait for the update window to finish.", false);
+    say("Updating: updater.exe is downloading and replacing the files. This launcher closes now and reopens when the update finishes.", false);
     try {
       sh.CurrentDirectory = docs;
-      var rc = sh.Run(cmd, 0, true);
-      if (rc === 1) { bo1RefreshTitle(); say("Updated to the latest release. Press the start button again to run the updated game.", false); }
-      else if (rc === 0) say("No update was applied (already up to date or the latest release was unavailable).", false);
-      else say("Update failed (updater.exe exit code " + rc + "). The old files were kept; you can run the game or try again.", true);
+      sh.Run(cmd, 0, false);
     } catch (e2) {
       say("Could not run updater.exe:\r\n" + e2.message, true);
-    } finally {
-      try { sh.CurrentDirectory = oldDir; } catch (e3) { }
-      try { if (FSO.FileExists(dst)) FSO.DeleteFile(dst, true); } catch (e4) { }
+      return;
     }
+    // Close before the updater swaps *.hta so no stale launcher window stays open;
+    // the updater starts this same .hta path again after a successful update (1) or no-op (0).
+    try { saveSettings(); } catch (e3) { }
+    window.close();
   }
   function checkHtaUpdate() {
     try {

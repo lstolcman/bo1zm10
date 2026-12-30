@@ -2255,8 +2255,48 @@ static bool ApplyVersionedUpdate(const std::wstring& installDir,
 // Main
 // ---------------------------------------------------------------------------
 
+// Starts the updated HTA launcher again with mshta.exe (no shell association
+// dependency). Used by the --relaunch-hta flag after a successful update or a
+// no-op (exit codes 1 and 0); failures to start it are only warnings.
+static bool LaunchHta(const std::wstring& htaPath, std::wstring& err) {
+  if (!IsFilePath(htaPath)) {
+    err = L"HTA file not found: " + htaPath;
+    return false;
+  }
+  std::wstring dir = htaPath;
+  size_t slash = dir.find_last_of(L"\\/");
+  if (slash == std::wstring::npos) dir.clear();
+  else dir.resize(slash);
+  std::wstring cmd = L"mshta.exe \"" + htaPath + L"\"";
+  std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
+  cmdBuf.push_back(L'\0');
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESHOWWINDOW;
+  si.wShowWindow = SW_SHOWNORMAL;
+  PROCESS_INFORMATION pi{};
+  if (!CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                      dir.empty() ? nullptr : dir.c_str(), &si, &pi)) {
+    err = WinErr(GetLastError());
+    return false;
+  }
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  return true;
+}
+
+static void RelaunchHtaAfterRun(const std::wstring& htaPath, int rc) {
+  if (htaPath.empty() || (rc != 0 && rc != 1)) return;
+  std::wstring err;
+  if (LaunchHta(htaPath, err)) {
+    Out(L"relaunch: " + htaPath);
+  } else {
+    Warn(L"could not relaunch launcher " + htaPath + L": " + err);
+  }
+}
+
 static const wchar_t kUsageLine[] =
-    L"usage: updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui]";
+    L"usage: updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui] [--relaunch-hta <path>]";
 
 static void PrintUsage() {
   HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
@@ -2273,7 +2313,7 @@ static void PrintHelp() {
     L"updater.exe in the launcher folder with rollback on failure.",
     L"",
     L"usage:",
-    L"  updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui]",
+    L"  updater.exe --install <installDir> [--game <gameDir>] [--version-url <url>] [--gui] [--relaunch-hta <path>]",
     L"  updater.exe --help",
     L"",
     L"options:",
@@ -2294,6 +2334,10 @@ static void PrintHelp() {
     L"  --gui                    Show the small progress window with a read-only",
     L"                           log and per-stage progress bar instead of the",
     L"                           console output (used by the HTA launchers).",
+    L"  --relaunch-hta <path>    After exit code 0 or 1, open this .hta launcher",
+    L"                           again with mshta.exe. The HTA launchers close",
+    L"                           themselves before the updater runs so they do",
+    L"                           not keep the stale UI or lock files.",
     L"  --help                   Print this help text and examples to the console,",
     L"                           then exit with code 0.",
     L"",
@@ -2584,8 +2628,8 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
 
-  std::wstring installArg, gameArg, urlArg;
-  bool haveInstall = false, haveGame = false, haveUrl = false;
+  std::wstring installArg, gameArg, urlArg, relaunchArg;
+  bool haveInstall = false, haveGame = false, haveUrl = false, haveRelaunch = false;
   bool guiMode = false;
 
   for (int i = 1; i < argc; ++i) {
@@ -2600,14 +2644,14 @@ int wmain(int argc, wchar_t** argv) {
       size_t eq = a.find(L'=');
       if (eq != std::wstring::npos) {
         std::wstring k = a.substr(0, eq);
-        if (k == L"--install" || k == L"--game" || k == L"--version-url") {
+        if (k == L"--install" || k == L"--game" || k == L"--version-url" || k == L"--relaunch-hta") {
           key = k;
           val = a.substr(eq + 1);
           inlineVal = true;
         }
       }
     }
-    if (key != L"--install" && key != L"--game" && key != L"--version-url") {
+    if (key != L"--install" && key != L"--game" && key != L"--version-url" && key != L"--relaunch-hta") {
       Err(L"unknown argument: " + a);
       PrintUsage();
       return 2;
@@ -2635,6 +2679,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (key == L"--install") { installArg = val; haveInstall = true; }
     else if (key == L"--game") { gameArg = val; haveGame = true; }
+    else if (key == L"--relaunch-hta") { relaunchArg = val; haveRelaunch = true; }
     else { urlArg = val; haveUrl = true; }
   }
 
@@ -2695,11 +2740,20 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
 
+  std::wstring relaunchHta;
+  if (haveRelaunch) {
+    if (!NormalizeLocalPath(relaunchArg, relaunchHta) || !EndsWithNoCase(relaunchHta, L".hta")) {
+      Err(L"invalid --relaunch-hta path (expected an .hta file): " + relaunchArg);
+      return 2;
+    }
+  }
+
   if (guiMode) {
     g_ui = UpdaterUi_Create(UpdaterBuildTitle());
     if (g_ui) {
       UpdaterUi_HideOwnConsole();
       int rc = RunUpdater(installDir, gameDir, currentReleaseDir, versionedLayout, versionUrl, allowHttp);
+      RelaunchHtaAfterRun(relaunchHta, rc);
       UpdaterUi_Finish(g_ui, rc);
       UpdaterUi_WaitForClose(g_ui);
       UpdaterUi_Destroy(g_ui);
@@ -2707,5 +2761,7 @@ int wmain(int argc, wchar_t** argv) {
       return rc;
     }
   }
-  return RunUpdater(installDir, gameDir, currentReleaseDir, versionedLayout, versionUrl, allowHttp);
+  int rc = RunUpdater(installDir, gameDir, currentReleaseDir, versionedLayout, versionUrl, allowHttp);
+  RelaunchHtaAfterRun(relaunchHta, rc);
+  return rc;
 }
