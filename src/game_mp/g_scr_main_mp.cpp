@@ -72,6 +72,7 @@
 #include "actor_mp.h"
 #include <win32/win_shared.h>
 #include <qcommon/cm_load.h>
+#include <bgame/bg_weapons_def.h>
 #include <game/g_targets.h>
 #include <stringed/stringed_hooks.h>
 #include <gfx_d3d/r_dpvs.h>
@@ -5041,6 +5042,44 @@ void __cdecl GScr_SetHintLowPriority(scr_entref_t entref)
     else
         v1 = pEnt->flags & 0xFFFFFDFF;
     pEnt->flags = v1;
+}
+
+// zombies: wall-buy hint names (mods/wallname, issue #64). Returns the weapon variant's display text for a
+// loaded weapon name without registering a new weapon. Returns "" for an unknown or empty name. The display
+// string is translated when the caller's localization table has it and is returned as plain text for a hint.
+void GScr_BO1WeaponDisplayName()
+{
+    const char *weaponName; // [esp+0h] [ebp-8h]
+    const WeaponVariantDef *weapVariantDef; // [esp+4h] [ebp-4h]
+    const char *displayName; // [esp+8h] [ebp-4h]
+    int weaponIndex; // [esp+Ch] [ebp-4h]
+
+    if ( Scr_GetNumParam(SCRIPTINSTANCE_SERVER) != 1 )
+    {
+        Scr_Error("Usage: bo1_weapon_display_name( <weaponName> )\n", 0);
+    }
+    weaponName = Scr_GetString(0, SCRIPTINSTANCE_SERVER);
+    weaponIndex = BG_FindWeaponIndexForName(weaponName);
+    if ( !weaponIndex )
+    {
+        Scr_AddString((char *)"", SCRIPTINSTANCE_SERVER);
+        return;
+    }
+    weapVariantDef = BG_GetWeaponVariantDef(weaponIndex);
+    displayName = weapVariantDef ? weapVariantDef->szDisplayName : "";
+    if ( !displayName )
+    {
+        displayName = "";
+    }
+    if ( *displayName )
+    {
+        const char *translatedName = SEH_StringEd_GetString((char *)displayName);
+        if ( translatedName && *translatedName )
+        {
+            displayName = translatedName;
+        }
+    }
+    Scr_AddString((char *)displayName, SCRIPTINSTANCE_SERVER);
 }
 
 void __cdecl GScr_SetReviveHintString(scr_entref_t entref)
@@ -16619,6 +16658,7 @@ BuiltinFunctionDef functions[] =
   { "objective_team", GScr_Objective_Team, 0 },
   { "artilleryiconlocation", SetArtilleryIconLocation, 0 },
   { "logprint", GScr_LogPrint, 0 },
+  { "bo1_weapon_display_name", GScr_BO1WeaponDisplayName, 0 },
   { "worldentnumber", GScr_WorldEntNumber, 0 },
   { "obituary", GScr_Obituary, 0 },
   { "reviveobituary", GScr_ReviveObituary, 0 },
