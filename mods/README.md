@@ -6,7 +6,7 @@ override the retail file with the same path, and the retail install
 (`pluto_t5_full_game`) is never edited or copied. Some mods also need the
 patched exe (see "The engine half" below).
 
-Last updated: 2026-11-26 (Task 20/21 packaging plan; `mapkit` and all test mods
+Last updated: 2026-12-30 (`mysterybox` reveal-speed/despawn mod; Task 20/21 packaging plan, `mapkit` and all test mods
 are not shipped to players).
 
 ## How loading works
@@ -82,6 +82,7 @@ Default launch line:
 | `horde` | next round when the current round's spawns are spent; live-zombie cap | optional |
 | `zcap` | live zombie cap scaled by player count (24 at 1-4, +6 per extra player) | optional |
 | `spawnrate` | faster spawns, shorter round pauses, optional rush | optional |
+| `mysterybox` | faster Mystery Box reveal (1-10x) and configurable gun despawn (2-12 s) | optional |
 | `unlimitedpap` | Pack-a-Punch the same gun repeatedly | optional |
 | `noperks` | no perk machines | optional |
 | `nightmare` | all special enemies on Five and Kino | optional |
@@ -326,6 +327,27 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   | `spawnrate_start_delay` | 0 | seconds from round start to first spawn; -1 = retail |
   | `spawnrate_round_gap` | 3 | seconds from last kill to next round; -1 = retail, 0 = none |
   | `spawnrate_max_zombies` | -1 | live cap; -1 = retail 24, clamped to `bo1_mod_maxactors` |
+
+### `mysterybox`
+
+- Patched copies of the retail `maps/_zombiemode_weapons.gsc` and `clientscripts/_zombiemode_weapons.csc` (from
+  `common_zombie_patch`; changed lines marked `MYSTERYBOX`), all maps. No hooks file: the two plain files shadow the
+  retail scripts.
+- Speeds up the box reveal and sets the gun despawn time; the pool, weights, teddy, fire sale and wall buys are
+  retail.
+
+  | dvar | default | effect |
+  |---|---|---|
+  | `mysteryboxspeed_mult` | 6 | reveal speed, 1-10; 1 = retail. Divides lid open/close (0.5/N), server spawn cycle and client float-up (3.9/N), client rise (3/N) and the re-enable wait after lid close (3/N) |
+  | `mysteryboxspeed_despawn` | 4 when mult > 1, else 12 | seconds the gun stays in the box, 2-12; drives both the grab-window timeout and the sink-back `timer_til_despawn` |
+
+- The server pushes both dvars to every client with `SetClientDvars` (one `mysterybox: speed Nx despawn Ds` log line
+  when they change); the client script reads an absent dvar as 1x retail, so a join launcher can always load the mod
+  and a 1x host can omit it completely.
+- Launchers: `Run game.hta` and the two dedicated host launchers have integer sliders (speed 1-10x default 6x,
+  despawn 2-12 s default 4 s); above 1 they append `mysterybox` to `fs_mods` and pass both dvars, at 1 they omit the
+  mod and dvars for retail timing (12 s despawn). `Server Join via IP.hta` and `Join server DEBUG.hta` always load
+  `mysterybox` for the client script and pass no dvars. Details in `mods/mysterybox/README.md`.
 
 ### `unlimitedpap`
 

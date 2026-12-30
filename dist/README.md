@@ -42,7 +42,7 @@ The launchers' built-in game folder is `game` (`dist\game`), the staged copy wit
 | `fs_basepath` | current directory (`Sys_Cwd()`) | `dist\game` | **Where the program lives.** The folder with `BO1Zombies.exe`, the engine DLLs, the runtimes and `mods\`. It is the base for `main\`, `zone\` and for `fs_mods` (`mods\<name>`). |
 | `fs_homepath` | `fs_basepath` default | `Documents\BO1Zombies`, or `Documents\BO1ZombiesServer` for the host launchers (`Server Host.hta`, `Server Host DEDICATED INTERNET.hta`, `Server Host DEDICATED LAN.hta`) | **Where the game writes.** `players\config*.cfg` (writes use `fs_homepath`), `main\console_mp.log` and the saves. Reads from `fs_homepath` are added last, so they win over the same file in `fs_basepath`. Each launcher creates it next to its `launcher_*.json`; the host gets its own folder so a host and a client on one PC never share configs or settings. |
 | `fs_cdpath` | `Sys_DefaultCDPath()` | `dist\pluto_t5_full_game` | **The original installed assets, read-only.** Supplies `main\` (iwds), `zone\` (fastfiles), `main\video` and `localization.txt`. Added before `fs_basepath`/`fs_homepath`, so a file in the game folder shadows the install. Nothing is ever copied from it. |
-| `fs_mods` | empty | `kbcoop,task8shots,zcap` on run/join launchers, `kbcoop,task8shots,zinfo,zcap,spawnrate` on the two dedicated host launchers (with extended zombies on and spawn rate above 1, the defaults) | **The mod stack, comma-separated.** Adds `fs_basepath\mods\kbcoop`, then `fs_basepath\mods\task8shots`, `mods\zinfo` on the dedicated hosts, `mods\zcap` when extended zombies is on, and `mods\spawnrate` on the dedicated host launchers when the spawn rate is above 1, then the automatic `mods\_stack`, so later mods win for plain files. With extended zombies off, `zcap` is omitted; with spawn rate 1, `spawnrate` is omitted. It must be on the command line (read before any `exec`) and only applies while the engine boots `main`. A quoted space list is an optional fallback; do not quote the whole `+set` clause. |
+| `fs_mods` | empty | `kbcoop,task8shots,zcap,mysterybox` on run/join launchers (join launchers always include `mysterybox`; `Run game.hta` drops it at 1x), `kbcoop,task8shots,zinfo,zcap,spawnrate,mysterybox` on the two dedicated host launchers (extended zombies on, spawn rate above 1, Mystery Box speed above 1: the defaults) | **The mod stack, comma-separated.** Adds `fs_basepath\mods\kbcoop`, then `fs_basepath\mods\task8shots`, `mods\zinfo` on the dedicated hosts, `mods\zcap` when extended zombies is on, `mods\spawnrate` on the dedicated host launchers when the spawn rate is above 1, and `mods\mysterybox` when Mystery Box speed is above 1 (or always on the two join launchers for the client float-up script), then the automatic `mods\_stack`, so later mods win for plain files. With extended zombies off, `zcap` is omitted; with spawn rate 1, `spawnrate` is omitted; at Mystery Box 1x, `mysterybox` and its dvars are omitted from the host command. It must be on the command line (read before any `exec`) and only applies while the engine boots `main`. A quoted space list is an optional fallback; do not quote the whole `+set` clause. |
 
 `fs_basepath` and `fs_homepath` are the canonical ET-Legacy-style dvar names registered by the engine (the C source variables keep the same names). The old names `fs_b` and `fs_h` are no longer read. Retail shipped with `fs_homepath == fs_basepath`; here they differ on purpose: the program folder stays replaceable by any rebuild, while `Documents\BO1Zombies` keeps settings, `players\config*.cfg`, logs and saves across `dist` copies. The host launchers use `Documents\BO1ZombiesServer` for `fs_homepath` and their launcher settings instead, so hosting and joining on one PC do not share a config. Delete those folders to reset the game and the launchers to defaults.
 
@@ -63,6 +63,15 @@ Only the two dedicated host launchers (`Server Host DEDICATED LAN.hta` and `Serv
 - **1.5 to 10.0 (default 5.0):** `spawnrate` is appended to `fs_mods` (after `zcap`) and the command line gets `+set spawnrate_mult <N>`. The mod divides the retail per-zombie spawn delay by the multiplier, adds a second spawner to make up the rate the retail loop cannot reach, removes the round-start chalk delay and shortens the between-round gap to 3 s (zombies also sprint to their barriers; the mod's own defaults).
 - **Server-side only:** `spawnrate` is GSC loaded on the server (no client assets, configstrings, dvars or network format change). An old client whose launcher/mods folder does not include `spawnrate` can join a server running it; only the shared settings (`extended` / `bo1_mod_maxactors`) still need to match.
 - **Saved:** the value is the number `spawnrate` key in the dedicated hosts' shared `launcher_server.json` alongside `extended`. An older saved file without the key keeps the default 5.0 and is rewritten with `"spawnrate": 5`.
+
+### Mystery Box speed and gun despawn (`mysterybox`, host launchers, default 6x / 4 s)
+
+The three host launchers (`Run game.hta`, `Server Host DEDICATED LAN.hta` and `Server Host DEDICATED INTERNET.hta`) have two integer range sliders under the **Zombies** legend: **Mystery Box speed** (`1` to `10`, step 1, default `6`, label `6x` or `1x (stock)`) and **Mystery Box gun despawn** (`2` to `12`, step 1, default `4`, label `4 s`, or `12 s (stock)` and disabled at 1x). The two join launchers (`Server Join via IP.hta` and `Join server DEBUG.hta`) have no sliders.
+
+- **1x (stock):** `mysterybox` is left out of `fs_mods` and neither `mysteryboxspeed_mult` nor `mysteryboxspeed_despawn` is passed: the game runs the full retail box timing (including the 12 s despawn). The despawn slider is ignored at 1x and shown as `12 s (stock)`.
+- **2x to 10x (default 6x):** `mysterybox` is appended to `fs_mods` (after `zcap`, and after `spawnrate` on the dedicated hosts) and the command line gets `+set mysteryboxspeed_mult <N>` and `+set mysteryboxspeed_despawn <D>` (2-12 s, default 4 s). The mod divides the lid open/close (0.5/N), the server spawn cycle and the client float-up loop (3.9/N), the client rise (3/N) and the re-enable wait after lid close (3/N). The despawn setting is independent of the multiplier and drives both the grab-window timeout and the gun sink-back animation. At the defaults the reveal is about 0.65 s instead of 3.9 s and the gun stays 4 s instead of 12 s.
+- **Client script:** `mysterybox` ships a patched `clientscripts/_zombiemode_weapons.csc`; `Server Join via IP.hta` and `Join server DEBUG.hta` always load `mysterybox` in `fs_mods` so clients run it. The server pushes `mysteryboxspeed_mult` and `mysteryboxspeed_despawn` to every player with `SetClientDvars`; if no dvar arrives (a 1x or unmodded host), the client script uses 1x retail timing. `Run game.hta` loads `mysterybox` only above 1x because its local server and client are the same process. Clients joining a >1x host need the `mysterybox` folder in their `mods\` (the join launchers add it); an old client without the client script still plays, only its float-up stays at retail speed.
+- **Saved:** the values are the integer keys `mysteryboxspeed` and `mysteryboxdespawn` in the settings JSON: `launcher_client.json` for `Run game.hta` (kept untouched by `Server Join via IP.hta`) and `launcher_server.json` for the two dedicated hosts. An older saved file without the keys keeps the defaults 6 and 4 and is rewritten with them; values are clamped to 1-10 and 2-12.
 
 ### `Server Host.hta` and `Server Join via IP.hta`
 
@@ -100,7 +109,7 @@ Both launchers have **Game folder** (where the program lives) and **Assets folde
 
 MSHTA can only host the classic `SHBrowseForFolder` dialog. The newer Explorer "Select Folder" dialog (`IFileOpenDialog` with `FOS_PICKFOLDERS`) is not reachable from an HTA without a helper process, which is why the dialog keeps the classic look; the Folder box covers typing and pasting a path.
 
-The launchers remember what you used: `launcher_client.json` (shared by `Server Join via IP.hta` and `Run game.hta`) and `launcher_client_debug.json` (`Join server DEBUG.hta`) live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `extended` and `spawnrate` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. All five launchers store the `extended` checkbox there too; only the two dedicated host launchers store `spawnrate`. `Run game.hta` ignores the `hostip` and `port` keys in `launcher_client.json` and keeps them untouched, while `Server Join via IP.hta` keeps the `master` key of `Run game.hta`; the other launcher's keys are never read or rewritten. For the join and run launchers the settings folder is also the `fs_homepath` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
+The launchers remember what you used: `launcher_client.json` (shared by `Server Join via IP.hta` and `Run game.hta`) and `launcher_client_debug.json` (`Join server DEBUG.hta`) live in `Documents\BO1Zombies`, and `launcher_server.json` lives in `Documents\BO1ZombiesServer`. The two dedicated-only host launchers (`Server Host DEDICATED INTERNET.hta` and `Server Host DEDICATED LAN.hta`) share `launcher_server.json`; they store `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `extended`, `spawnrate`, `mysteryboxspeed` and `mysteryboxdespawn` (INTERNET also stores `master`), so an old file's `pname` / `dedicated` / `win` / `quality` / `res` entries are dropped on the first open and the file is rewritten. All five launchers store the `extended` checkbox there too; the two dedicated host launchers also store `spawnrate`, `mysteryboxspeed` and `mysteryboxdespawn`, and `Run game.hta` stores `mysteryboxspeed` and `mysteryboxdespawn` in `launcher_client.json`. `Run game.hta` ignores the `hostip` and `port` keys in `launcher_client.json` and keeps them untouched, while `Server Join via IP.hta` keeps the `master`, `mysteryboxspeed` and `mysteryboxdespawn` keys of `Run game.hta`; the other launcher's keys are never read or rewritten. For the join and run launchers the settings folder is also the `fs_homepath` folder, so the game's `players\config.cfg`, `main\console_mp.log` and saves land next to them; the host writes its game files and `launcher_server.json` to `Documents\BO1ZombiesServer`. The folder is created on the first change. The values are checked twice a second and the file is written only when something actually differs, plus once right before a launch and once when the window closes, so a change is kept even if the launcher is closed straight away. Keeping it outside `dist` means a copied or updated dist folder stays clean and the settings survive an update. The file is plain JSON and can be edited by hand:
 
 ```json
 {
@@ -112,6 +121,9 @@ The launchers remember what you used: `launcher_client.json` (shared by `Server 
   "maxplayers": 10,
   "latejoin": 1,
   "extended": true,
+  "spawnrate": 5,
+  "mysteryboxspeed": 6,
+  "mysteryboxdespawn": 4,
   "extraargs": ""
 }
 ```
@@ -126,7 +138,9 @@ The old `Server Host.hta`, if present from an older copy, still reads `Documents
   "win": "fullscreen",
   "quality": "medium",
   "res": "native",
-  "extended": true
+  "extended": true,
+  "mysteryboxspeed": 6,
+  "mysteryboxdespawn": 4
 }
 ```
 
@@ -137,7 +151,9 @@ The old `Server Host.hta`, if present from an older copy, still reads `Documents
   "win": "fullscreen",
   "quality": "medium",
   "res": "native",
-  "extended": true
+  "extended": true,
+  "mysteryboxspeed": 6,
+  "mysteryboxdespawn": 4
 }
 ```
 
@@ -174,10 +190,10 @@ var SAVE_KEYS = [
 | Launcher | `SAVE_KEYS` names |
 |---|---|
 | `Server Host.hta` | `pname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `dedicated`, `win`, `quality`, `res` |
-| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets`, `extended`, `spawnrate` |
-| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets`, `extended`, `spawnrate` (no `master`) |
-| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `assets`, `win`, `quality`, `res`, `extraargs`, `extended` |
-| `Run game.hta` | `pname`, `master`, `assets`, `win`, `quality`, `res`, `extraargs`, `extended` |
+| `Server Host DEDICATED INTERNET.hta` | `srvname`, `bindip`, `port`, `master`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets`, `extended`, `spawnrate`, `mysteryboxspeed`, `mysteryboxdespawn` |
+| `Server Host DEDICATED LAN.hta` | `srvname`, `bindip`, `port`, `minplayers`, `maxplayers`, `latejoin`, `extraargs`, `assets`, `extended`, `spawnrate`, `mysteryboxspeed`, `mysteryboxdespawn` (no `master`) |
+| `Server Join via IP.hta` | `pname`, `hostip`, `port`, `assets`, `win`, `quality`, `res`, `extraargs`, `extended` (keeps `master`, `mysteryboxspeed`, `mysteryboxdespawn` of `Run game.hta`) |
+| `Run game.hta` | `pname`, `master`, `assets`, `win`, `quality`, `res`, `extraargs`, `extended`, `mysteryboxspeed`, `mysteryboxdespawn` |
 | `Join server DEBUG.hta` | `hostip`, `port`, `assets`, `players`, `quality`, `res`, `extraargs`, `extended` |
 
 A name left out of `SAVE_KEYS` is simply absent from the file, so `settingsOutdated`/`applySettings` treat it as "not stored" rather than as an invalid value: the box or radio keeps its HTML default.
@@ -194,6 +210,7 @@ Dedicated-only twins of the host launcher: the same map grid and folder boxes, w
 | Master (INTERNET) | `+set bo1_master1 "<master>"`; the drop-down offers the public master (`master.bo1zm.one.pl`, default) and the test master (`test2.master.bo1zm.one.pl`). A domain name or IPv4 with an optional `:port` is accepted; the engine uses UDP port `20900` when the port is omitted. A custom host or IP:port can be passed as an override in **Additional command line arguments** |
 | Master (LAN) | there is no master panel; the launcher always passes `+set bo1_master1 ""`. The empty value is the engine's "unused" case (`src/server_mp/sv_main_pc_mp.cpp`), so the server sends no UDP heartbeat and does not appear in any server list |
 | Minimum players, Max players, Late joiners | the same `bo1_roundminplayers`, `sv_maxclients`/`com_maxclients` and `bo1_late_join_mode` values as `Server Host.hta` |
+| Mystery Box speed / gun despawn | the two integer sliders under **Zombies**: `+set mysteryboxspeed_mult <1-10>` and `+set mysteryboxspeed_despawn <2-12>` with `mysterybox` appended to `fs_mods` when speed is above 1; at 1x both dvars and the mod are omitted (retail 12 s) |
 | Additional command line arguments | the typed text is added after the generated `+set` values and before the final `+devmap` (LAN host) or `+map` (Internet host), so the map command stays last. A line break becomes a space; an argument that contains spaces needs its own quotes |
 
 A LAN client joins with `Server Join via IP.hta` and this PC's LAN address (`192.168.x.x:29000`); allow `BO1Zombies.exe` through Windows Firewall on both machines. The INTERNET launcher needs the same UDP port forwarded on the router. Both twins share `launcher_server.json`; the LAN one does not store `master`, so that key comes back when the INTERNET or the old host launcher is opened again.
@@ -239,6 +256,7 @@ The HTA window is DPI aware, so on a scaled display (150% on the 4K box) the pag
 | Window / Quality / Resolution | the same `videoPairs()` / `qualityPairs()` groups as `Server Join via IP.hta` |
 | Game / assets folders | `+set fs_basepath` / `fs_homepath` / `fs_cdpath`, with `fs_homepath` in `Documents\BO1Zombies` |
 | Frame-rate default | `+set com_maxfps 60` in the base group (engine default `85`) |
+| Mystery Box speed / gun despawn | the two integer sliders under **Zombies** in `Run game.hta`: the local server/client loads `mysterybox` and gets `+set mysteryboxspeed_mult <1-10>` and `+set mysteryboxspeed_despawn <2-12>` above 1x; at 1x the mod and both dvars are omitted (retail 12 s) |
 | Additional command line arguments | added after the generated values, so it can override a default; quotes are needed for values with spaces |
 | Run game button | the exe with the boot, path, video and quality groups, and no final command |
 
