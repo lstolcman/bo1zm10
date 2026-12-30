@@ -18,7 +18,7 @@ their barrier, and the waits at the start and end of a round are shorter.
   shows while there is room, so with a large mult you may want this up. With `mods/horde` use `horde_max_zombies`.
 
 Start with `+set fs_game mods/spawnrate` or `+set fs_mods spawnrate` (stacks with other mods). `PlayMod.bat spawnrate`
-does the first; `PlayMod.bat spawnrate +set spawnrate_mult 6` sets the speed. In the launchers it is "Faster zombie spawns".
+does the first; `PlayMod.bat spawnrate +set spawnrate_mult 6` sets the speed. In `tools/mod-launcher.hta` it is "Faster zombie spawns". The two dedicated host launchers in `dist/` (`Server Host DEDICATED LAN.hta` and `Server Host DEDICATED INTERNET.hta`) have a **Zombie spawn rate** slider, 1.0 (stock) to 10.0 in 0.5 steps, default 5.0 (5x): above 1 they append `spawnrate` to `fs_mods` and pass `+set spawnrate_mult <N>`, and at 1 they leave the mod out for retail spawning. The client join launchers do not load it; the mod is server-side GSC only, so a client without it can still join a server running it. The mod's own dvar default stays 3 when loaded without the launcher setting.
 With `mods/horde`, list spawnrate after it (`fs_mods horde,zinfo,spawnrate`): spawnrate wraps horde's spawner.
 Spawn speed is separate from horde's `horde_fill_rate` (horde's own refill; spawnrate adds to it).
 

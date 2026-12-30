@@ -29,6 +29,17 @@
   input[type="text"], input[type="number"], select { background: #22272c; color: #eef1f3; border: 1px solid #39414a; border-radius: 3px; padding: 4px 6px; box-sizing: border-box; }
   input[type="text"] { width: 100%; }
   input[type="number"] { width: 72px; }
+  /* classic range slider: thin track line and round thumb on every engine */
+  input[type="range"] { display: inline-block; vertical-align: middle; width: 240px; height: 20px; margin: 4px 6px 0 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  input[type="range"]::-ms-track { height: 4px; border: 0; background: #39414a; color: transparent; }
+  input[type="range"]::-ms-fill-lower { background: #4cc2ff; }
+  input[type="range"]::-ms-fill-upper { background: #39414a; }
+  input[type="range"]::-ms-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #eef1f3; }
+  input[type="range"]::-ms-tooltip { display: none; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #39414a; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: #eef1f3; }
+  input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: #39414a; }
+  input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #eef1f3; }
   select { width: 100%; }
   .note { color: #7c848d; font-size: 11px; line-height: 1.5; margin-top: 6px; }
   .noteInline { color: #7c848d; font-size: 11px; }
@@ -93,11 +104,12 @@
     "extraargs",
     // "game",
     "assets",
-    "extended"
+    "extended",
+    "spawnrate"
   ];
 
   var MAPDIR = HERE + "\\maps";
-  var MODS = "kbcoop,task8shots,zinfo"; // base batch-launcher stack plus zinfo (Tab zombie counter); extended zombies appends ,zcap
+  var MODS = "kbcoop,task8shots,zinfo"; // base batch-launcher stack plus zinfo (Tab zombie counter); extended zombies appends ,zcap; spawn rate above 1 appends ,spawnrate
   var RCON_PASSWORD = "test"; // remote console password (rcon login test)
   var BASE_W = 1540, BASE_H = 1240; // initial size; fitHeight() then shrinks to the content
   var HEIGHT_SLACK = 40; // spare bottom room (CSS px) for preview lines that grow when options change
@@ -321,6 +333,17 @@
     update();
   }
 
+  // Zombie spawn rate multiplier: 1 = stock (no spawnrate mod), 10 = 10x, half steps, default 5.0.
+  function readSpawnrate() {
+    var n = parseFloat(el("spawnrate").value);
+    if (isNaN(n)) n = 5;
+    n = Math.round(n * 2) / 2;
+    if (n < 1) n = 1;
+    if (n > 10) n = 10;
+    return n;
+  }
+
+
   // A value typed into a box must not be able to inject another command (+ / ; / quotes).
   function cleanIp() {
     return String(el("bindip").value).replace(/[\s"'+;]/g, "");
@@ -398,10 +421,14 @@
     p.push("fs_homepath \"" + HOME + "\"");
     p.push("fs_cdpath \"" + ASSETS + "\"");
     var extended = el("extended").checked;
-    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS));
+    var spawnrate = readSpawnrate();
+    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS) + (spawnrate > 1 ? ",spawnrate" : ""));
     if (extended) {
       p.push("bo1_mod_maxactors 84");
       p.push("zcap 1");
+    }
+    if (spawnrate > 1) {
+      p.push("spawnrate_mult " + spawnrate.toFixed(1));
     }
     p.push("net_ip " + ip);
     p.push("net_port " + port);
@@ -431,6 +458,10 @@
     parts.push("max players " + readMax());
     parts.push(radioVal("latejoin") === "0" ? "late joiners spectate" : "late joiners spawn now");
     parts.push(el("extended").checked ? "extended zombies on (max 84 actors)" : "extended zombies off (retail 24)");
+    var sr = readSpawnrate();
+    var srText = (sr > 1 ? sr.toFixed(1) + "x" : "1.0x (stock)");
+    el("spawnrateValue").innerText = srText;
+    parts.push("spawn rate " + srText);
     parts.push("master " + cleanMaster(el("master").value));
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
@@ -537,7 +568,8 @@
       maxplayers: readMax(),
       extraargs: el("extraargs").value,
       latejoin: radioVal("latejoin") === "0" ? 0 : 1,
-      extended: el("extended").checked
+      extended: el("extended").checked,
+      spawnrate: readSpawnrate()
     };
   }
 
@@ -647,6 +679,16 @@
       if ((lj !== "0" && lj !== "1") || !setRadio("latejoin", lj)) all = false;
     }
     if (st.extended !== undefined) el("extended").checked = !!st.extended;
+    if (st.spawnrate !== undefined) {
+      var sr = parseFloat(st.spawnrate);
+      if (!isNaN(sr)) {
+        sr = Math.round(sr * 2) / 2;
+        if (sr < 1) sr = 1;
+        if (sr > 10) sr = 10;
+        el("spawnrate").value = sr;
+      }
+      else all = false;
+    }
     return all;
   }
 
@@ -1023,6 +1065,9 @@
           <legend>Zombies</legend>
           <label class="opt"><input type="checkbox" id="extended" checked onclick="update()" onchange="update()"> Extended zombies (24 to 60 live, scaling to 10 players)</label>
           <div class="note">Enabled by default. On: loads the zcap mod and sets bo1_mod_maxactors 84; the live zombie cap scales from 24 up to 60 at 10 players, with a 6-per-player ramp above 4 players. Off: retail 24 live-zombie cap (no zcap scaling) and no explicit bo1_mod_maxactors/zcap overrides. Every player and the host must use the same setting and actor cap.</div>
+          <label class="field" for="spawnrate">Zombie spawn rate: <span id="spawnrateValue" style="color:#4cc2ff">5.0x</span></label>
+          <input type="range" id="spawnrate" value="5" min="1" max="10" step="0.5" oninput="update()" onchange="update()">
+          <div class="note">1.0 = retail spawn speed (the spawnrate mod is not loaded). Above 1 the launcher loads the spawnrate mod on the server and sets spawnrate_mult to this value (0.5 steps up to 10.0): faster round spawning and shorter round pauses, and zombies sprint to their barriers (the mod's defaults). The server's value controls spawning; clients do not need the mod.</div>
         </fieldset>
 
         <fieldset>
