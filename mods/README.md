@@ -6,7 +6,7 @@ override the retail file with the same path, and the retail install
 (`pluto_t5_full_game`) is never edited or copied. Some mods also need the
 patched exe (see "The engine half" below).
 
-Last updated: 2026-12-30 (`mysterybox` reveal-speed/despawn + all loaded guns + single-holder limits; Task 20/21
+Last updated: 2026-12-30 (`mysterybox` reveal-speed/despawn + all loaded guns + single-holder limits + teddy bears per round; Task 20/21
 packaging plan, `mapkit` and all test mods are not shipped to players).
 
 ## How loading works
@@ -83,7 +83,7 @@ Default launch line:
 | `horde` | next round when the current round's spawns are spent; live-zombie cap | optional |
 | `zcap` | live zombie cap scaled by player count (24 at 1-4, +6 per extra player) | optional |
 | `spawnrate` | faster spawns, shorter round pauses, optional rush | optional |
-| `mysterybox` | faster Mystery Box reveal (1-10x), configurable gun despawn (2-12 s), all loaded base/upgraded guns in the box and per-map single-holder limits | optional |
+| `mysterybox` | faster Mystery Box reveal (1-10x), configurable gun despawn (2-12 s), all loaded base/upgraded guns in the box, per-map single-holder limits and teddy bears per round | optional |
 | `unlimitedpap` | Pack-a-Punch the same gun repeatedly | optional |
 | `noperks` | no perk machines | optional |
 | `nightmare` | all special enemies on Five and Kino | optional |
@@ -340,7 +340,8 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   the final box pool, excluding `m1911_zm`/`m1911_upgraded_zm`, `hand`, `minigun_zm`, `*lh*`, `gl_m16_upgraded_zm`,
   `mk_aug_upgraded_zm` and the Ballistic Knife bowie/sickle duplicates; `ak47_zm` is included. It also reads the
   per-map single-holder variable `bo1_<mapname>_single_gun_holders`.
-- Teddy moves, fire sale, wall-buy timing and stock weighting/ownership/limited-weapon filtering are preserved.
+- Teddy movement animation/destination logic, fire sale, wall-buy timing and stock weighting/ownership/limited-weapon
+  filtering are preserved. The number of teddy bears per round is capped by `mysterybox_teddy_per_round`.
 
   | dvar | default | effect |
   |---|---|---|
@@ -348,6 +349,7 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   | `mysteryboxspeed_despawn` | 4 when mult > 1, else 12 | seconds the gun stays in the box, 2-12; drives both the grab-window timeout and the sink-back `timer_til_despawn` |
   | `mysterybox_all_base_guns` | 1 | toggle A: 1 = all loaded base guns in the final box pool; 0 = retail box pool |
   | `mysterybox_upgraded_guns` | 0 | toggle B: 1 = loaded Pack-a-Punch upgrades can be awarded directly by the box; requires A. In game B=1 with A=0 logs `mysterybox: warning: cannot run upgraded drops while all-base toggle is off` and ignores B |
+  | `mysterybox_teddy_per_round` | 1 | max teddy bears per round: 1 = one per round (default), 0 = zero teddies, -1 (any negative) = retail unlimited, N > 1 = max N per round; counted per `level.round_number` after Moon's free-location callback |
   | `bo1_<mapname>_single_gun_holders` | absent -> built-in stock default; present empty -> limits disabled | comma-separated gun model names capped at one holder team-wide (no counts); invalid tokens such as `10` are logged and ignored; upgrades share the base cap |
 
 - Built-in default holder lists (used when the map variable is absent): prototype `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm`;
@@ -363,13 +365,14 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   mod and a 1x host can omit it when the box toggles are off. Startup logs (`games_mp.log`) show
   `mysterybox: box config ...`, `loaded ...`, `single-holder ...` and `box pool ...` lines.
 - Launchers: `Run game.hta` and the two dedicated host launchers have integer sliders (speed 1-10x default 6x,
-  despawn 2-12 s default 4 s). The two dedicated host launchers also have the A/B checkboxes (`mysteryboxallbase`
-  default true, `mysteryboxupgraded` default false; turning A off forces B off with a warning) and always pass
-  `mysterybox_all_base_guns` / `mysterybox_upgraded_guns`. The single `mysterybox` mod loads when speed > 1 or A/B
-  needs it; at 1x with A on it passes `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` to keep retail
-  timing; at 1x with A off (B forced off) it omits the mod and speed dvars. `Server Join via IP.hta` and
-  `Join server DEBUG.hta` always load `mysterybox` for the client script and pass no dvars. Details in
-  `mods/mysterybox/README.md`.
+  despawn 2-12 s default 4 s). The two dedicated host launchers also have the teddy number field
+  (`mysteryboxteddyperround`, default 1 = one per round, 0 = none, -1 = retail, N = max N) and the A/B checkboxes
+  (`mysteryboxallbase` default true, `mysteryboxupgraded` default false; turning A off forces B off with a warning)
+  and always pass `mysterybox_teddy_per_round`, `mysterybox_all_base_guns` / `mysterybox_upgraded_guns`. The single
+  `mysterybox` mod loads when speed > 1, A/B needs it, or teddy is 0 or more; at 1x with the mod loaded it passes
+  `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` to keep retail timing; at 1x with A off (B forced off)
+  and teddy -1 it omits the mod and speed dvars. `Server Join via IP.hta` and `Join server DEBUG.hta` always load
+  `mysterybox` for the client script and pass no dvars. Details in `mods/mysterybox/README.md`.
 
 ### `unlimitedpap`
 

@@ -153,6 +153,21 @@ mysterybox_toggle( name, default_value )
 	return 0;
 }
 
+// MYSTERYBOX: max teddy bears per round. Absent/empty = 1; 1 = one per round (default); 0 = no teddies;
+// -1 (any negative) = retail no cap; N > 1 = max N per round.
+mysterybox_teddy_per_round()
+{
+	cap = 1;
+	if ( DvarExists( "mysterybox_teddy_per_round" ) )
+	{
+		if ( GetDvar( "mysterybox_teddy_per_round" ) != "" )
+		{
+			cap = GetDvarInt( "mysterybox_teddy_per_round" );
+		}
+	}
+	return cap;
+}
+
 // Excluded model definitions: initial pistol (base and upgraded), debug hand, Death Machine, left-hand
 // models (*lh*), alt-mode/duplicate models and the Ballistic Knife bowie/sickle duplicates.
 mysterybox_is_excluded( name )
@@ -665,12 +680,13 @@ mysterybox_pool_init()
 	mapname = ToLower( GetDvar( "mapname" ) );
 	all_base = mysterybox_toggle( "mysterybox_all_base_guns", 1 );
 	upgraded = mysterybox_toggle( "mysterybox_upgraded_guns", 0 );
+	teddy_cap = mysterybox_teddy_per_round();
 	if ( all_base == 0 && upgraded == 1 )
 	{
 		mysterybox_log( "mysterybox: warning: cannot run upgraded drops while all-base toggle is off (mysterybox_upgraded_guns ignored)" );
 		upgraded = 0;
 	}
-	mysterybox_log( "mysterybox: box config map=" + mapname + " all_base=" + all_base + " upgraded=" + upgraded );
+	mysterybox_log( "mysterybox: box config map=" + mapname + " all_base=" + all_base + " upgraded=" + upgraded + " teddy_per_round=" + teddy_cap );
 	mysterybox_build_loaded_lists();
 	mysterybox_log( "mysterybox: loaded base=" + level.mysterybox_loaded_base.size + " upgraded=" + level.mysterybox_loaded_upgraded.size + " excluded=" + mysterybox_csv( level.mysterybox_loaded_excluded ) );
 	mysterybox_apply_single_holders( mapname );
@@ -1471,6 +1487,8 @@ treasure_chest_init()
 	
 	level.chest_moves = 0;
 	level.chest_level = 0;	// Level 0 = normal chest, 1 = upgraded chest
+	level.mysterybox_teddy_round = -1;	// MYSTERYBOX: last round that produced a teddy
+	level.mysterybox_teddy_count = 0;	// MYSTERYBOX: teddies in mysterybox_teddy_round
 	level.chests = GetEntArray( "treasure_chest_use", "targetname" );
 	for (i=0; i<level.chests.size; i++ )
 	{
@@ -2791,8 +2809,31 @@ treasure_chest_weapon_spawn( chest, player, respin )
 			chance_of_joker = [[level._zombiemode_chest_joker_chance_mutator_func]](chance_of_joker);
 		}
 
+		// MYSTERYBOX: cap teddy bears per round (mysterybox_teddy_per_round: 1 default, 0 none, -1 retail, N > 1 max N)
+		teddy_cap = mysterybox_teddy_per_round();
+		teddy_count = 0;
+		if ( IsDefined( level.mysterybox_teddy_round ) && level.mysterybox_teddy_round == level.round_number )
+		{
+			teddy_count = level.mysterybox_teddy_count;
+		}
+		if ( teddy_cap >= 0 && teddy_count >= teddy_cap )
+		{
+			if ( chance_of_joker > random )
+			{
+				mysterybox_log( "mysterybox: teddy suppressed round=" + level.round_number + " count=" + teddy_count + " cap=" + teddy_cap );
+			}
+			chance_of_joker = -1;
+		}
+
 		if ( chance_of_joker > random )
 		{
+			if ( level.mysterybox_teddy_round != level.round_number )
+			{
+				level.mysterybox_teddy_round = level.round_number;
+				level.mysterybox_teddy_count = 0;
+			}
+			level.mysterybox_teddy_count++;
+			mysterybox_log( "mysterybox: teddy allowed round=" + level.round_number + " count=" + level.mysterybox_teddy_count + " cap=" + teddy_cap );
 			self.weapon_string = undefined;
 
 			self.weapon_model SetModel("zombie_teddybear");

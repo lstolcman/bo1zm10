@@ -13,6 +13,20 @@ team-wide. One mod (`mods/mysterybox`, loaded once in `fs_mods`); there is no se
 | `mysteryboxspeed_despawn` | 4 when `mysteryboxspeed_mult` > 1, otherwise 12 | seconds the gun stays in the box, 2 to 12. Independent of the multiplier: drives both the grab-window timeout and the sink-back animation. |
 | `mysterybox_all_base_guns` | 1 (enabled) | Toggle A. 1 = every loaded base gun (except the exclusions below) is in the final Mystery Box drop pool; 0 = the retail box pool. |
 | `mysterybox_upgraded_guns` | 0 (disabled) | Toggle B. 1 = loaded Pack-a-Punch upgraded versions can also be awarded directly by the box. Requires Toggle A. |
+| `mysterybox_teddy_per_round` | 1 (enabled) | Max teddy bears per round. 1 = one per round; 0 = zero teddies (box never moves); -1 = retail unlimited; N > 1 = max N per round. Read on the server at each box roll. |
+
+## Teddy bears per round
+
+`mysterybox_teddy_per_round` caps how many teddy bears the Mystery Box can roll in one round. An absent or empty
+dvar means `1` when the mod is loaded, so one teddy per round is the default. `0` suppresses every teddy (the box
+always gives the normal weapon), any negative value (`-1`) skips the cap and keeps the retail probabilistic teddy
+rules, and `N > 1` allows at most `N` teddies per round.
+
+The cap is checked in `treasure_chest_weapon_spawn()` after the retail chance calculation and after Moon's
+`_zombiemode_chest_joker_chance_mutator_func` (`check_for_free_locations`), so it composes with Moon's hacked-box
+logic, fire sales and `no_fly_away`. Teddies are counted per `level.round_number`; the count only increments when a
+teddy actually wins the roll. A suppressed teddy sets the chance to `-1` and falls through to the normal weapon.
+Each allowed or suppressed teddy writes a `mysterybox: teddy allowed|suppressed round=... count=... cap=...` log line.
 
 Reveal timing (retail vs `mysteryboxspeed_mult` = N):
 
@@ -114,6 +128,7 @@ anywhere. The rebuilt `BO1Zombies.exe` is required for `DvarExists`.
   (changed lines marked `MYSTERYBOX`). Contains the timing changes plus:
   - `mysterybox_pool_init` (after one frame, when `level.initializing` is 0), `mysterybox_build_loaded_lists`,
     `mysterybox_apply_box_pool`, `mysterybox_apply_single_holders`, `mysterybox_log_box_pool`;
+  - `mysterybox_teddy_per_round` and the per-round teddy count in `treasure_chest_weapon_spawn` (the teddy cap);
   - `treasure_chest_ChooseWeightedRandomWeapon` limited-weapon filtering updated so a limited base removes its
     loaded upgrade too and counts other boxes/powerups/PAP machines offering the upgrade; ownership checks
     treat an upgrade box entry as its base;
@@ -127,7 +142,8 @@ anywhere. The rebuilt `BO1Zombies.exe` is required for `DvarExists`.
 - `mysteryboxspeed_sync` logs `mysterybox: speed <N>x despawn <D>s` when values change and pushes both dvars to
   every player with `SetClientDvars` (including late joins).
 - Startup logs (also in `games_mp.log`; server units pass `g_logSync 1` so they are flushed immediately):
-  - `mysterybox: box config map=<map> all_base=<0|1> upgraded=<0|1>`
+  - `mysterybox: box config map=<map> all_base=<0|1> upgraded=<0|1> teddy_per_round=<cap>`
+  - `mysterybox: teddy allowed|suppressed round=<r> count=<n> cap=<cap>` on each teddy roll that wins or is capped
   - `mysterybox: loaded base=<n> upgraded=<n> excluded=<names>`
   - `mysterybox: single-holder var=<name> source=default|set|empty list=<names>` (or `limits=disabled`)
   - `mysterybox: box pool base=<n> upgraded=<n>` plus one `mysterybox: pool base|upgraded <name>` line per
@@ -139,23 +155,28 @@ anywhere. The rebuilt `BO1Zombies.exe` is required for `DvarExists`.
 - `+set fs_game mods/mysterybox` or `+set fs_mods ...,mysterybox` (stacks with other mods). The launchers use
   `fs_mods`.
 - **Dedicated host launchers** (`dist\Server Host DEDICATED LAN.hta`, `dist\Server Host DEDICATED INTERNET.hta`)
-  have the two toggles under **Zombies**:
+  have the number field and two checkboxes under **Zombies**:
+  - **Teddy bears per round** (`mysterybox_teddy_per_round`, number field, default 1): 1 = one per round, 0 =
+    zero teddies, -1 = retail unlimited, higher = that many per round.
   - **All loaded base guns in the Mystery Box** (`mysterybox_all_base_guns`, default 1; 0 returns the retail pool)
   - **Allow Pack-a-Punch upgraded guns in the Mystery Box** (`mysterybox_upgraded_guns`, default 0; requires A;
     turning A off forces B off with a warning in the launcher).
-  Both save/load as `mysteryboxallbase` / `mysteryboxupgraded` in `Documents\BO1ZombiesServer\launcher_server.json`
-  and are always passed in the command preview as `+set mysterybox_all_base_guns <0|1>` and
-  `+set mysterybox_upgraded_guns <0|1>`. The launcher loads the single `mysterybox` mod when speed is above 1x
-  or Toggle A/B needs it; at 1x with A on it passes `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12`;
-  at 1x with A off (and B forced off) it omits the mod and speed dvars, keeping retail timing and pool.
+  They save/load as `mysteryboxteddyperround` / `mysteryboxallbase` / `mysteryboxupgraded` in
+  `Documents\BO1ZombiesServer\launcher_server.json` and are always passed in the command preview as
+  `+set mysterybox_teddy_per_round <N>`, `+set mysterybox_all_base_guns <0|1>` and
+  `+set mysterybox_upgraded_guns <0|1>`. The launcher loads the single `mysterybox` mod when speed is above 1x,
+  Toggle A/B needs it, or the teddy value is 0 or more; at 1x with the mod loaded it passes `mysteryboxspeed_mult 1`
+  and `mysteryboxspeed_despawn 12`; at 1x with A off, B forced off and teddy -1 it omits the mod and speed dvars,
+  keeping retail timing, pool and teddy rules.
 - **Run game launcher** (`dist\Run game.hta`) keeps the speed/despawn sliders only. Above 1x it loads the mod
-  (so the default A=on/B=off pool applies); at 1x it omits the mod and speed dvars (retail timing/pool).
+  (so the default A=on/B=off pool and `mysterybox_teddy_per_round` 1 apply); at 1x it omits the mod and speed dvars
+  (retail timing/pool/teddy rules).
 - **Join launchers** (`dist\Server Join via IP.hta`, `dist\Join server DEBUG.hta`) always append `mysterybox` to
   `fs_mods` for the client float-up script and pass no box dvars (the pool and single-holder limits are
   server-side; the server sends speed/despawn with `SetClientDvars`).
 
 ## Not covered
 
-- Wall-buy weapon show timing, teddy moves, fire-sale behavior, box models/animations and supply-drop timing are
-  unchanged.
+- Wall-buy weapon show timing, fire-sale behavior, box models/animations, teddy movement animation/destination
+  logic and supply-drop timing are unchanged; only how many teddies can be rolled per round is capped.
 - Box selection still runs on the server; clients need the mod only for the float-up timing.
