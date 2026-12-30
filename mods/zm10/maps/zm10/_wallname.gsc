@@ -1,28 +1,30 @@
 #include maps\_utility;
 #include common_scripts\utility;
 
-// WALLNAME MOD - not part of the original game. Loaded only by mods (mods/wallname); the base game never calls it.
+// ZM10 MOD (wall-buy gun-name hint fix) - not part of the original game. Loaded only by mods (mods/zm10); the base game never calls it.
+// zm10 is the umbrella default mod; kbcoop and task8shots are separate mods for now.
 // Retail _zombiemode_weapons.gsc uses the per-weapon localized hint ("Hold F to buy M14 [Cost: 600]") until the first
 // successful buy or ammo refill on a wall buy. weapon_set_first_time_hint() then switches that trigger to the generic
 // ZOMBIE_WEAPONCOSTAMMO[_UPGRADE] string ("Hold F Weapon [600], Ammo [300]"), which has no weapon-name slot, and
 // first_time_triggered is shared by every player on the trigger. This mod watches the wall-buy triggers and, once
 // stock flips one to the generic hint, sets the same costs with the localized gun name inserted. The name comes from
 // the engine builtin bo1_weapon_display_name(weapon) (src/game_mp/g_scr_main_mp.cpp); no gun-name table lives here.
-// Dvar wallname 0/1 (default on when loaded) turns the rewrite off/on while playing.
-// Log: wallname: hook, wallname: triggers, wallname: hint ..., wallname: stock ...
+// Dvar bo1_zm10_wall_gun_name 0/1 (default 1 when unset; no HTA control) turns the rewrite off/on while playing:
+// 0 restores the stock generic hint, 1 restores the named hint.
+// Log: wall_gun_name: hook, wall_gun_name: triggers, wall_gun_name: hint ..., wall_gun_name: stock ...
 
 main()
 {
-	if ( GetDvar( #"wallname" ) == "" )
+	if ( GetDvar( #"bo1_zm10_wall_gun_name" ) == "" )
 	{
-		SetDvar( "wallname", "1" );
+		SetDvar( "bo1_zm10_wall_gun_name", "1" );
 	}
 	if ( IsDefined( level.wallname_started ) )
 	{
 		return;
 	}
 	level.wallname_started = true;
-	LogPrint( "wallname: hook t=" + GetTime() + "\n" );
+	LogPrint( "wall_gun_name: hook t=" + GetTime() + "\n" );
 	level thread wallname_watch();
 }
 
@@ -40,13 +42,13 @@ wallname_watch()
 		if ( triggers.size != logged_triggers )
 		{
 			logged_triggers = triggers.size;
-			LogPrint( "wallname: triggers " + triggers.size + " t=" + GetTime() + "\n" );
+			LogPrint( "wall_gun_name: triggers " + triggers.size + " t=" + GetTime() + "\n" );
 		}
 		if ( triggers.size == 0 || !IsDefined( level.zombie_weapons ) )
 		{
 			continue;
 		}
-		on = GetDvarInt( #"wallname" ) != 0;
+		on = GetDvarInt( #"bo1_zm10_wall_gun_name" ) != 0;
 		for ( i = 0; i < triggers.size; i++ )
 		{
 			trig = triggers[i];
@@ -81,7 +83,7 @@ wallname_watch()
 						trig SetHintString( &"ZOMBIE_WEAPONCOSTAMMO_UPGRADE", level.zombie_weapons[weapon].cost, level.zombie_weapons[weapon].ammo_cost );
 					}
 					trig.wallname_done = false;
-					LogPrint( "wallname: stock weapon=" + weapon + " t=" + GetTime() + "\n" );
+					LogPrint( "wall_gun_name: stock weapon=" + weapon + " t=" + GetTime() + "\n" );
 				}
 				continue;
 			}
@@ -92,7 +94,7 @@ wallname_watch()
 			display = bo1_weapon_display_name( weapon );
 			if ( !IsDefined( display ) || display == "" )
 			{
-				LogPrint( "wallname: no display name weapon=" + weapon + "\n" );
+				LogPrint( "wall_gun_name: no display name weapon=" + weapon + "\n" );
 				continue;
 			}
 			cost = level.zombie_weapons[weapon].cost;
@@ -110,7 +112,7 @@ wallname_watch()
 			}
 			trig SetHintString( hint );
 			trig.wallname_done = true;
-			LogPrint( "wallname: hint weapon=" + weapon + " name=" + display + " cost=" + cost + " ammo=" + ammo_cost + " pap=" + pap + " hint=" + hint + " t=" + GetTime() + "\n" );
+			LogPrint( "wall_gun_name: hint weapon=" + weapon + " name=" + display + " cost=" + cost + " ammo=" + ammo_cost + " pap=" + pap + " hint=" + hint + " t=" + GetTime() + "\n" );
 		}
 	}
 }

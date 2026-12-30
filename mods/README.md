@@ -6,12 +6,12 @@ override the retail file with the same path, and the retail install
 (`pluto_t5_full_game`) is never edited or copied. Some mods also need the
 patched exe (see "The engine half" below).
 
-Last updated: 2026-11-26 (Task 20/21 packaging plan; `mapkit` and all test mods
-are not shipped to players).
+Last updated: 2026-12-30 (`zm10` is the default umbrella mod; `mapkit` and all
+test mods are not shipped to players).
 
 ## How loading works
 
-- **`fs_mods`** — `+set fs_mods kbcoop,task8shots,wallname,task10lobby`. Separators may
+- **`fs_mods`** — `+set fs_mods kbcoop,task8shots,zm10,task10lobby`. Separators may
   be commas, spaces or semicolons (comma is suggested; the quoted space form
   is an optional fallback, and the whole `+set` clause must never be quoted);
   up to 16 names; `mods/` prefixes are optional. It is read at filesystem startup, so it must be on the process
@@ -51,6 +51,7 @@ just `mods\`:
 | `noperks` | clip-brush removal, `src/qcommon/cm_noperks.cpp`, dvar `noperks` (default 0) |
 | `zinfo` | Tab overlay draw (`CG_SP_DrawTabInfo`, `src/cgame/cg_sp_hud.cpp`), gated on `bo1_mod_tabinfo` |
 | `mapkit` | layout loader `src/qcommon/cm_mapkit.cpp` (dev tool, not shipped) |
+| `zm10` | read-only `bo1_weapon_display_name` builtin (`src/game_mp/g_scr_main_mp.cpp`), used by the wall-buy gun-name hint |
 | `task10lobby` | `bo1_lobbylist`, `bo1_lobbystart`, the larger `POOLSIZE_FONT`, in `src/win32/win_main.cpp` / `src/server_mp/sv_ccmds_mp.cpp` |
 | all | 10-client arrays and `sv_maxclients`/`com_maxclients` handling |
 
@@ -66,7 +67,7 @@ Default launch line:
 
 ```
 +set bo1_zombies 1 +set sv_maxclients 10 +set com_maxclients 10
-+set fs_mods kbcoop,task8shots,wallname,task10lobby
++set fs_mods kbcoop,task8shots,zm10,task10lobby
 ```
 
 ## At a glance
@@ -75,7 +76,7 @@ Default launch line:
 |---|---|---|
 | `kbcoop` | late join: join a running game, spectate, spawn at round end, same start money | default |
 | `task8shots` | the 10-player script fixes (body model, spawn placement, zombie spawn notify, no-deadlock spawn wait) + evidence probes | default |
-| `wallname` | keeps the wall-buy gun name in the prompt after the first purchase | default |
+| `zm10` | default umbrella mod; currently keeps the wall-buy gun name in the prompt after the first purchase | default |
 | `task10lobby` | LAN lobby helper on the retail front end (`task10_players` + the list hook) | default |
 | `_stack` | not a mod: the shared hook chain every stacked mod registers into | always shipped |
 | `hitmarker` | hit marker at the crosshair | optional |
@@ -233,13 +234,17 @@ The anti-body-stack kill is off for a normal 5-10 player game independently of
   it).
 - **Limits:** the probes are test instrumentation; expect verbose logs.
 
-### `wallname` — keep the wall-buy gun name in the prompt
+### `zm10` — default umbrella mod (wall-buy gun name in the prompt)
 
-- **Files:** `maps/wallname/_hooks.gsc`, `maps/wallname/_wallname.gsc` (2 files).
+`zm10` is the umbrella default mod for zombie features. Its first and current
+feature is the wall-buy gun-name hint fix; `kbcoop` and `task8shots` are still
+separate mods and are not merged into `zm10` yet.
+
+- **Files:** `maps/zm10/_hooks.gsc`, `maps/zm10/_wallname.gsc` (2 files).
 - **Hooks:** both `_zombiemode_ffotd::main_end` and `zombie_pentagon_ffotd::main_end` (all zombie maps; a start guard makes a double hook harmless).
 - **What it does:** retail `_zombiemode_weapons.gsc` shows the per-weapon hint until the first purchase or ammo refill on a wall buy, then switches the trigger to the generic `ZOMBIE_WEAPONCOSTAMMO[_UPGRADE]` (`Hold F Weapon [600], Ammo [300]`) string with no gun name. This mod watches triggers with `targetname == "weapon_upgrade"` and, once `first_time_triggered` is true, restores the hint as `Hold F <GunName> Weapon [<cost>], Ammo [<ammo_cost>]`. It follows the same template branch as retail `weapon_set_first_time_hint`: the stock `Upgraded Ammo [4500]` line is present unless `level.has_pack_a_punch` is explicitly false. Grenade wall buys are skipped because stock leaves their per-weapon hint string unchanged. Costs come from `level.zombie_weapons[weapon]`; the name comes from the engine builtin `bo1_weapon_display_name(weapon)` (`src/game_mp/g_scr_main_mp.cpp`), so no gun-name table lives in the mod.
-- **Dvar:** `wallname 0/1` (default 1 when loaded). `0` leaves the stock generic hint (or restores it if this mod already rewrote that trigger); `1` restores the named hint after the first purchase.
-- **Log:** `wallname: hook`, `wallname: triggers`, `wallname: hint weapon=... name=... cost=... ammo=... pap=... hint=...`, `wallname: stock weapon=...`, and `wallname: no display name weapon=...` if a weapon has no display name.
+- **Dvar:** `bo1_zm10_wall_gun_name 0/1` (default `1` when unset; bug fix enabled by default). `0` restores the stock generic hint (an internal escape hatch; it also reverts any trigger this mod already rewrote); `1` restores the named hint after the first purchase. There is no HTA checkbox, slider or other UI control for it.
+- **Log:** `wall_gun_name: hook`, `wall_gun_name: triggers`, `wall_gun_name: hint weapon=... name=... cost=... ammo=... pap=... hint=...`, `wall_gun_name: stock weapon=...`, and `wall_gun_name: no display name weapon=...` if a weapon has no display name.
 - **Needs the exe:** the read-only `bo1_weapon_display_name` builtin. No purchase logic, prices, or stock initial hints are changed.
 - **Limits:** the stock trigger still starts at the stock per-weapon hint; the mod only rewrites after the first purchase/refill flips it. Non-English translations inherit the server's `SEH_StringEd_GetString` result, falling back to the raw display name.
 
