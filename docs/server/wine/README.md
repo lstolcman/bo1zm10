@@ -157,8 +157,9 @@ optional Tab zombie counter, `zcap` is the player-scaled live-zombie cap (24 at 
 players up to 60 at 10, `zcap 0` keeps retail 24; do not stack it with `mods/horde`),
 and `mysterybox` is the one Mystery Box mod (all loaded base guns default on,
 upgraded drops default off and depending on all-base, single-holder limits, lid open/close
-speed and post-close re-open delay, immediate final-gun reveal after lid open, despawn
-time; needs the rebuilt `BO1Zombies.exe` with the `DvarExists` builtin). All
+speed and post-close trigger re-enable wait (0.5 / mysteryboxspeed_mult for lid open/close and 1.5 / mysteryboxspeed_mult for post-close, so 0.050 s
+and 0.15 s at 10x, 0.083 s and 0.25 s at 6x default, 0.5 s and 1.5 s at 1x when the mod is loaded), immediate final-gun
+reveal after lid open, despawn time; needs the rebuilt `BO1Zombies.exe` with the `DvarExists` builtin). All
 must be copied into each server's `base/mods/` alongside `kbcoop` and `task8shots`
 (plus `_stack`). A single-holder variable that is absent uses the mod's built-in stock
 default list; one set to `""` (as with `+set bo1_<map>_single_gun_holders ""`) disables

@@ -197,11 +197,11 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +devmap zombie_cod5_prototype
 ```
 
-Deployed state on VM 114 (2026-12-30): both `allmaps` (UDP 29001) and `debug`
+Deployed state on VM 114 (2026-12-31): both `allmaps` (UDP 29001) and `debug`
 (UDP 29002) run the rebuilt Release `BO1Zombies.exe` with SHA-256
 `FB094802153D8864F1EFC33882862E0433DD414CE8BDD6AD4E6C9DF340EBB072`; both
 `base/mods/` copies include `zcap/` and `mysterybox/` (script SHA-256
-`EF59786874000DDCE32E63FB79E47A199D63F6663C0B799177B77875BF918673`) and the units
+`158D51CFEB77FADFE43982320ECFA8988984095D592365E330D2090A9CC47D6B`) and the units
 pass `fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox`, `bo1_mod_maxactors 84`,
 `zcap 1`, `g_logSync 1`, `mysterybox_all_base_guns 1`, `mysterybox_upgraded_guns 0`
 and all ten single-holder map variables.

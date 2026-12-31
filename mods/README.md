@@ -337,8 +337,8 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   shadow the retail scripts. Rebuild/deploy `BO1Zombies.exe` with the mod.
 - Speeds up the lid open/close and post-close trigger re-enable wait, and sets the gun despawn time. The final
   weighted-selected gun is shown immediately after the lid opens (no randomizing weapon-cycle, float-up or rise
-  animation on the server or client); the trigger/F prompt returns `3 / N` after the lid closes (0.5 s at the
-  default 6x, 3 s at 1x). At map start it adds every loaded base gun (up to
+  animation on the server or client); the trigger/F prompt returns `1.5 / N` after the lid closes (0.25 s at the
+  default 6x, 1.5 s at 1x, 0.15 s at 10x; the retail 3 s wait applies only when the mod is omitted). At map start it adds every loaded base gun (up to
   `mysterybox_all_base_guns`) and optionally every loaded Pack-a-Punch upgrade (up to `mysterybox_upgraded_guns`) to
   the final box pool, excluding `m1911_zm`/`m1911_upgraded_zm`, `hand`, `minigun_zm`, `*lh*`, `gl_m16_upgraded_zm`,
   `mk_aug_upgraded_zm` and the Ballistic Knife bowie/sickle duplicates; `ak47_zm` is included. It also reads the
@@ -348,7 +348,7 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
 
   | dvar | default | effect |
   |---|---|---|
-  | `mysteryboxspeed_mult` | 6 | reveal speed, 1-10; 1 = retail. Divides lid open/close (0.5/N) and the post-close trigger re-enable wait (3/N); the chosen gun is shown immediately after the lid opens (no spawn cycle/float-up/rise) |
+  | `mysteryboxspeed_mult` | 6 | reveal speed, 1-10; 1 = retail lid open/close timing and mod post-close wait of 1.5 s. Divides lid open/close (0.5/N) and the post-close trigger re-enable wait (1.5/N); the chosen gun is shown immediately after the lid opens (no spawn cycle/float-up/rise) |
   | `mysteryboxspeed_despawn` | 4 when mult > 1, else 12 | seconds the gun stays in the box, 2-12; drives both the grab-window timeout and the sink-back `timer_til_despawn` |
   | `mysterybox_all_base_guns` | 1 | toggle A: 1 = all loaded base guns in the final box pool; 0 = retail box pool |
   | `mysterybox_upgraded_guns` | 0 | toggle B: 1 = loaded Pack-a-Punch upgrades can be awarded directly by the box; requires A. In game B=1 with A=0 logs `mysterybox: warning: cannot run upgraded drops while all-base toggle is off` and ignores B |
@@ -373,8 +373,8 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   (`mysteryboxallbase` default true, `mysteryboxupgraded` default false; turning A off forces B off with a warning)
   and always pass `mysterybox_teddy_per_round`, `mysterybox_all_base_guns` / `mysterybox_upgraded_guns`. The single
   `mysterybox` mod loads when speed > 1, A/B needs it, or teddy is 0 or more; at 1x with the mod loaded it passes
-  `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` to keep lid timing, post-close wait and despawn retail; at 1x with A off (B forced off)
-  and teddy -1 it omits the mod and speed dvars. `Server Join via IP.hta` and `Join server DEBUG.hta` always load
+  `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` to keep lid open/close timing and despawn retail (the mod's post-close trigger wait is 1.5 s at 1x); at 1x with A off (B forced off)
+  and teddy -1 it omits the mod and speed dvars (retail timing including the 3 s post-close wait). `Server Join via IP.hta` and `Join server DEBUG.hta` always load
   `mysterybox` for the client box script and pass no dvars. Details in `mods/mysterybox/README.md`.
 
 ### `unlimitedpap`

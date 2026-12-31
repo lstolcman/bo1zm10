@@ -11,7 +11,7 @@ is no second mod.
 
 | dvar | default | effect |
 |---|---|---|
-| `mysteryboxspeed_mult` | 6 | reveal speed multiplier, 1 to 10. 1 = full retail lid/trigger-wait timing. Read on the server when the box is used; the server pushes it to every client with `SetClientDvars` (kept for compatibility with older scripts). Divides the lid open/close (0.5/N) and the post-close trigger re-enable wait (3/N); the final weighted gun is always shown immediately after the lid opens. |
+| `mysteryboxspeed_mult` | 6 | reveal speed multiplier, 1 to 10. 1 = retail lid open/close timing (0.5 s) and 1.5 s post-close trigger wait (retail 3 s only when the mod is omitted). Read on the server when the box is used; the server pushes it to every client with `SetClientDvars` (kept for compatibility with older scripts). Divides the lid open/close (0.5/N) and the post-close trigger re-enable wait (1.5/N; 1.5 s at 1x, 0.25 s at 6x default, 0.15 s at 10x); the final weighted gun is always shown immediately after the lid opens. |
 | `mysteryboxspeed_despawn` | 4 when `mysteryboxspeed_mult` > 1, otherwise 12 | seconds the gun stays in the box, 2 to 12. Independent of the multiplier: drives both the grab-window timeout and the sink-back animation. |
 | `mysterybox_all_base_guns` | 1 (enabled) | Toggle A. 1 = every loaded base gun (except the exclusions below) is in the final Mystery Box drop pool; 0 = the retail box pool. |
 | `mysterybox_upgraded_guns` | 0 (disabled) | Toggle B. 1 = loaded Pack-a-Punch upgraded versions can also be awarded directly by the box. Requires Toggle A. |
@@ -37,17 +37,18 @@ Reveal timing when the mod is loaded (retail vs `mysteryboxspeed_mult` = N):
 | Lid open | 0.5 s | 0.5 / N s | 0.083 s |
 | Final weapon reveal | after 3.9 s spawn cycle + 3.9 s client float-up/rise | immediately after the lid opens: final weighted gun spawned at its floating height, no randomizing cycle, no client float-up/rise | 0.083 s (after lid open) |
 | Lid close | 0.5 s | 0.5 / N s | 0.083 s |
-| Wait after lid close (re-enable trigger / F prompt) | 3 s | 3 / N s | 0.5 s |
+| Wait after lid close (re-enable trigger / F prompt) | 3 s | 1.5 / N s | 0.25 s |
 | Gun despawn / grab-window timeout | 12 s | `mysteryboxspeed_despawn` s | 4 s |
 
-At 1x with the mod loaded the lid open/close is 0.5 s, the post-close trigger delay is 3 s and the despawn 12 s,
+At 1x with the mod loaded the lid open/close is 0.5 s, the post-close trigger delay is 1.5 s and the despawn 12 s,
 while the mod still skips the retail 40/39-cycle randomizing/float-up and shows the final gun immediately after the
 lid opens. At 1x the launchers omit the speed/despawn dvars (and when the box toggles also do not need the mod, omit
-`mysterybox` from `fs_mods`), so the game uses full retail behavior including the randomizing animation and rise.
+`mysterybox` from `fs_mods`), so the game uses full retail behavior including the 3 s post-close wait, the
+randomizing animation and rise. At the default 6x the post-close wait is 0.25 s and at 10x it is 0.15 s.
 Loading the mod directly with `+set fs_game mods/mysterybox` (or `fs_mods mysterybox`) uses the script defaults 6x
 and 4 s unless the dvars are set. When a dedicated host runs at 1x but keeps Toggle A on (default) it still loads the
-mod and passes `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` so lid timing, post-close delay and despawn
-stay retail, while the mod's immediate reveal still applies.
+mod and passes `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` so lid open/close timing and despawn stay
+retail (the mod's post-close trigger wait is 1.5 s at 1x), while the mod's immediate reveal still applies.
 
 ## All loaded guns in the Mystery Box
 
@@ -138,7 +139,7 @@ anywhere. The rebuilt `BO1Zombies.exe` is required for `DvarExists`.
   - `treasure_chest_give_weapon` gives upgraded drops with Pack-a-Punch weapon options.
   Exact locations: `treasure_chest_lid_open` / `treasure_chest_lid_close` open/close `0.5 / N`;
   `treasure_chest_weapon_spawn` calls `treasure_chest_ChooseWeightedRandomWeapon` once, waits for the lid to open
-  and spawns the final model immediately (no spawn cycle/rise); `treasure_chest_think` re-enable wait is `3 / N`;
+  and spawns the final model immediately (no spawn cycle/rise); `treasure_chest_think` re-enable wait is `1.5 / N`;
   `treasure_chest_timeout` and `timer_til_despawn` use `mysteryboxspeed_despawn()`.
 - `clientscripts/_zombiemode_weapons.csc` - patched copy of the retail client script (changed lines marked
   `MYSTERYBOX`). `weapon_floats_up` no longer cycles random weapon models or rises them; it only cleans up client
@@ -170,8 +171,9 @@ anywhere. The rebuilt `BO1Zombies.exe` is required for `DvarExists`.
   `+set mysterybox_teddy_per_round <N>`, `+set mysterybox_all_base_guns <0|1>` and
   `+set mysterybox_upgraded_guns <0|1>`. The launcher loads the single `mysterybox` mod when speed is above 1x,
   Toggle A/B needs it, or the teddy value is 0 or more; at 1x with the mod loaded it passes `mysteryboxspeed_mult 1`
-  and `mysteryboxspeed_despawn 12` so lid timing, post-close delay and despawn stay retail; at 1x with A off, B
-  forced off and teddy -1 it omits the mod and speed dvars, keeping retail timing, pool and teddy rules.
+  and `mysteryboxspeed_despawn 12` so lid open/close timing and despawn stay retail (the mod's post-close trigger
+  wait is 1.5 s at 1x); at 1x with A off, B forced off and teddy -1 it omits the mod and speed dvars, keeping
+  retail timing (including the 3 s post-close wait), pool and teddy rules.
 - **Run game launcher** (`dist\Run game.hta`) keeps the speed/despawn sliders only. Above 1x it loads the mod
   (so the default A=on/B=off pool and `mysterybox_teddy_per_round` 1 apply); at 1x it omits the mod and speed dvars
   (retail timing/pool/teddy rules).

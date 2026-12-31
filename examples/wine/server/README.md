@@ -23,12 +23,12 @@ Each instance owns its own `base/` (`fs_basepath`),
 `home/` (`fs_homepath`), `prefix/` and `base/mods/` copy; only the read-only
 `/mnt/pluto_t5_full_game` mount is shared as `fs_cdpath`.
 
-Deployed state on VM 114 (2026-12-30): both `bo1zm-wine-server-allmaps` (UDP 29001)
+Deployed state on VM 114 (2026-12-31): both `bo1zm-wine-server-allmaps` (UDP 29001)
 and `bo1zm-wine-server-debug` (UDP 29002) run the rebuilt Release `BO1Zombies.exe` with
 SHA-256
 `FB094802153D8864F1EFC33882862E0433DD414CE8BDD6AD4E6C9DF340EBB072` (the
 `mysterybox` map script SHA-256
-`EF59786874000DDCE32E63FB79E47A199D63F6663C0B799177B77875BF918673`), and
+`158D51CFEB77FADFE43982320ECFA8988984095D592365E330D2090A9CC47D6B`), and
 `base/mods/mysterybox/` is installed in both servers alongside `zcap`. The units load
 `kbcoop,task8shots,zinfo,zcap,mysterybox` with `bo1_mod_maxactors 84`, `zcap 1`,
 `mysterybox_all_base_guns 1`, `mysterybox_upgraded_guns 0`, all ten single-holder map

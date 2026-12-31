@@ -25,7 +25,7 @@ init()
 // MYSTERYBOX MOD - not part of the original game. Loaded only by mods (mods/mysterybox); the base game never calls it.
 // The final weighted-selected gun is shown immediately after the lid opens (there is no server spawn cycle, no
 // client float-up/randomizing loop and no rise animation). mysteryboxspeed_mult (1..10, default 6 when the dvar is
-// absent) divides the lid open/close animation (0.5/N) and the post-close trigger re-enable wait (3/N).
+// absent) divides the lid open/close animation (0.5/N) and the post-close trigger re-enable wait (1.5/N).
 // mysteryboxspeed_despawn (2..12 s, default 4 when mult > 1, else 12) is independent of the multiplier and drives
 // both the grab-window timeout and the sink-back of the gun (timer_til_despawn). The server pushes both dvars to
 // every client with SetClientDvars (kept for compatibility with older scripts).
@@ -1965,7 +1965,7 @@ treasure_chest_think()
 		//Chris_P
 		//magic box dissapears and moves to a new spot after a predetermined number of uses
 
-		wait( 3 / mysteryboxspeed_mult() ); // MYSTERYBOX: re-enable wait divided by the multiplier
+		wait( 1.5 / mysteryboxspeed_mult() ); // MYSTERYBOX: re-enable wait divided by the multiplier
 		if ( (is_true( level.zombie_vars["zombie_powerup_fire_sale_on"] ) && self [[level._zombiemode_check_firesale_loc_valid_func]]()) || self == level.chests[level.chest_index] )
 		{
 			self enable_trigger();
