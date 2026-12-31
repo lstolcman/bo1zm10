@@ -23,12 +23,12 @@ init()
 }
 
 // MYSTERYBOX MOD - not part of the original game. Loaded only by mods (mods/mysterybox); the base game never calls it.
-// The box reveal is sped up by mysteryboxspeed_mult (1..10, default 6 when the dvar is absent). The multiplier
-// divides the lid open/close (0.5/N), the server spawn cycle and client float-up (3.9/N), the client rise (3/N) and the
-// re-enable wait after lid close (3/N). mysteryboxspeed_despawn (2..12 s, default 4 when mult > 1, else 12) is
-// independent of the multiplier and drives both the grab-window timeout and the sink-back of the gun (timer_til_despawn).
-// The server pushes both dvars to every client with SetClientDvars; without the push a client script override reads the
-// absent dvars as 1x (retail) timing, so a stock 1x host can omit the mod and clients stay on retail timing.
+// The final weighted-selected gun is shown immediately after the lid opens (there is no server spawn cycle, no
+// client float-up/randomizing loop and no rise animation). mysteryboxspeed_mult (1..10, default 6 when the dvar is
+// absent) divides the lid open/close animation (0.5/N) and the post-close trigger re-enable wait (3/N).
+// mysteryboxspeed_despawn (2..12 s, default 4 when mult > 1, else 12) is independent of the multiplier and drives
+// both the grab-window timeout and the sink-back of the gun (timer_til_despawn). The server pushes both dvars to
+// every client with SetClientDvars (kept for compatibility with older scripts).
 mysteryboxspeed_mult()
 {
 	if ( GetDvar( #"mysteryboxspeed_mult" ) == "" )
@@ -1831,6 +1831,7 @@ treasure_chest_think()
 	}
 
 	//open the lid
+	self.chest_lid.lid_opened = false; // MYSTERYBOX: reset before the reveal waits for the lid open animation
 	self.chest_lid thread treasure_chest_lid_open();
 
 	// SRS 9/3/2008: added to help other functions know if we timed out on grabbing the item
@@ -2439,6 +2440,7 @@ treasure_chest_lid_open()
 
 	play_sound_at_pos( "open_chest", self.origin );
 	play_sound_at_pos( "music_chest", self.origin );
+	self.lid_opened = true; // MYSTERYBOX: let the immediate final-gun reveal spawn just after the lid opens
 }
 
 treasure_chest_lid_close( timedOut )
@@ -2657,55 +2659,25 @@ treasure_chest_weapon_spawn( chest, player, respin )
 	// make with the mario kart
 	self.weapon_string = undefined;
 	modelname = undefined; 
-	rand = undefined; 
-	number_cycles = 40;
-	mysterybox_mult = mysteryboxspeed_mult(); // MYSTERYBOX
-	
-	chest.chest_box setclientflag(level._ZOMBIE_SCRIPTMOVER_FLAG_BOX_RANDOM);
-	
-	for( i = 0; i < number_cycles; i++ )
-	{
-
-		if( i < 20 )
-		{
-			wait( 0.05 / mysterybox_mult ); // MYSTERYBOX: spawn cycle waits divided by the multiplier
-		}
-		else if( i < 30 )
-		{
-			wait( 0.1 / mysterybox_mult ); // MYSTERYBOX
-		}
-		else if( i < 35 )
-		{
-			wait( 0.2 / mysterybox_mult ); // MYSTERYBOX
-		}
-		else if( i < 38 )
-		{
-			wait( 0.3 / mysterybox_mult ); // MYSTERYBOX
-		}
-
-		if( i + 1 < number_cycles )
-		{
-			rand = treasure_chest_ChooseRandomWeapon( player );
-		}
-		else
-		{
-			rand = treasure_chest_ChooseWeightedRandomWeapon( player );
+	rand = treasure_chest_ChooseWeightedRandomWeapon( player ); // MYSTERYBOX: pick the final weighted gun once, no randomizing cycle
 
 /#
-			weapon = GetDvar( #"scr_force_weapon" );
-			if ( weapon != "" && IsDefined( level.zombie_weapons[ weapon ] ) )
-			{
-				rand = weapon;
-				SetDvar( "scr_force_weapon", "" );
-			}
-#/
-		}
+	weapon = GetDvar( #"scr_force_weapon" );
+	if ( weapon != "" && IsDefined( level.zombie_weapons[ weapon ] ) )
+	{
+		rand = weapon;
+		SetDvar( "scr_force_weapon", "" );
 	}
+#/
 	
 	// Here's where the org get it's weapon type for the give function
 	self.weapon_string = rand; 
 	
-	chest.chest_box clearclientflag(level._ZOMBIE_SCRIPTMOVER_FLAG_BOX_RANDOM);
+	// MYSTERYBOX: no randomizing cycle and no client float-up/rise; show the final model right after the lid opens
+	while ( !IsDefined( chest.chest_lid.lid_opened ) || !chest.chest_lid.lid_opened )
+	{
+		wait( 0.01 );
+	}
 
 	wait_network_frame();
 

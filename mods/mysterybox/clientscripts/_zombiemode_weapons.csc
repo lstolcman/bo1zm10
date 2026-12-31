@@ -67,103 +67,13 @@ get_left_hand_weapon_model_name( name )
 }
 
 // MYSTERYBOX MOD - not part of the original game. Loaded only by mods (mods/mysterybox); the base game never calls it.
-// The server (maps/_zombiemode_weapons.gsc in this mod) pushes mysteryboxspeed_mult to every client with SetClientDvars.
-// When the dvar is absent (a 1x host omits the mysterybox mod and sends nothing) the client stays at retail timing: the
-// float-up waits (3.9 s total) and the 3 s rise are not divided. Above 1 the multiplier divides every wait in the
-// 39-cycle float-up loop and the 3 s rise in the model's moveto (3 / N).
-mysteryboxspeed_mult()
-{
-	mult = GetDvarFloat( #"mysteryboxspeed_mult" ); // MYSTERYBOX
-	if ( mult < 1 )
-	{
-		return 1; // absent/0 = retail timing
-	}
-	if ( mult > 10 )
-	{
-		return 10;
-	}
-	return mult;
-}
-
+// The server (maps/_zombiemode_weapons.gsc in this mod) chooses the final weighted gun once and spawns its model
+// immediately when the box opens. The client no longer cycles random weapon models or plays a float-up rise, so the
+// final server model is visible at once to the buyer and every other client. If an older server still sets the box
+// random client flag, weapon_floats_up simply cleans up any client models and returns without hiding the server model.
 weapon_floats_up()
 {
 	self endon("end_float");
-	
-	cleanup_weapon_models();
-
-	self.weapon_models = [];
-
-	number_cycles = 39;
-	floatHeight = 64;
-	mysterybox_mult = mysteryboxspeed_mult(); // MYSTERYBOX
-
-	rand = treasure_chest_ChooseRandomWeapon();
-	modelname = GetWeaponModel( rand );
-	
-	players = getlocalplayers();
-	for( i = 0; i < players.size; i ++)
-	{
-		self.weapon_models[i] = spawn(i, self.origin, "script_model"); 
-		self.weapon_models[i].angles = self.angles+( 0, 180, 0 );
-		self.weapon_models[i].dw = spawn(i, self.weapon_models[i].origin - ( 3, 3, 3 ), "script_model");
-		self.weapon_models[i].dw.angles = self.weapon_models[i].angles;
-		self.weapon_models[i].dw Hide();
-	
-		self.weapon_models[i] SetModel( modelname ); 
-		self.weapon_models[i].dw SetModel(modelname);
-		self.weapon_models[i] useweaponhidetags( rand );
-
-		//move it up
-		self.weapon_models[i] moveto( self.origin +( 0, 0, floatHeight ), 3 / mysterybox_mult, 2, 0.9 ); // MYSTERYBOX: rise time divided by the multiplier
-		self.weapon_models[i].dw MoveTo(self.origin + (0,0,floatHeight) - ( 3, 3, 3 ), 3 / mysterybox_mult, 2, 0.9); // MYSTERYBOX
-	}
-	
-	for( i = 0; i < number_cycles; i++ )
-	{
-
-		if( i < 20 )
-		{
-			wait( 0.05 / mysterybox_mult ); // MYSTERYBOX: float-up loop waits divided by the multiplier
-		}
-		else if( i < 30 )
-		{
-			wait( 0.1 / mysterybox_mult ); // MYSTERYBOX
-		}
-		else if( i < 35 )
-		{
-			wait( 0.2 / mysterybox_mult ); // MYSTERYBOX
-		}
-		else if( i < 38 )
-		{
-			wait( 0.3 / mysterybox_mult ); // MYSTERYBOX
-		}
-
-		//debugstar(self.weapon_models[0].origin, 20, (0,1,0));
-
-		rand = treasure_chest_ChooseRandomWeapon();
-		modelname = GetWeaponModel( rand );
-		
-		players = getlocalplayers();
-		for( index = 0; index < players.size; index++)
-		{
-			if(IsDefined(self.weapon_models[index]))
-			{
-				self.weapon_models[index] SetModel( modelname ); 
-				self.weapon_models[index] useweaponhidetags( rand );
-				
-				if(weapon_is_dual_wield(rand))
-				{
-					self.weapon_models[index].dw SetModel( get_left_hand_weapon_model_name( rand ) );
-					self.weapon_models[index].dw useweaponhidetags(rand);
-					self.weapon_models[index].dw show();
-				}
-				else
-				{
-					self.weapon_models[index].dw Hide();
-				}
-			}
-		}
-	}
 
 	cleanup_weapon_models();
 }
