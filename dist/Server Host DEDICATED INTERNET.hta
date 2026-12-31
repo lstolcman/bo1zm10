@@ -105,11 +105,16 @@
     // "game",
     "assets",
     "extended",
-    "spawnrate"
+    "spawnrate",
+    "mysteryboxspeed",
+    "mysteryboxdespawn",
+    "mysteryboxteddyperround",
+    "mysteryboxallbase",
+    "mysteryboxupgraded"
   ];
 
   var MAPDIR = HERE + "\\maps";
-  var MODS = "kbcoop,task8shots,zinfo"; // base batch-launcher stack plus zinfo (Tab zombie counter); extended zombies appends ,zcap; spawn rate above 1 appends ,spawnrate
+  var MODS = "kbcoop,task8shots,zinfo"; // base batch-launcher stack plus zinfo (Tab zombie counter); extended zombies appends ,zcap; spawn rate above 1 appends ,spawnrate; mystery box speed above 1 appends ,mysterybox
   var RCON_PASSWORD = "test"; // remote console password (rcon login test)
   var BASE_W = 1540, BASE_H = 1240; // initial size; fitHeight() then shrinks to the content
   var HEIGHT_SLACK = 40; // spare bottom room (CSS px) for preview lines that grow when options change
@@ -343,6 +348,59 @@
     return n;
   }
 
+  // Mystery Box lid open/close speed and gun despawn: speed 1 = stock (no mysterybox mod), 2-10 = multiplier
+  // (default 6); despawn 2-12 s, default 4 s. Integer sliders.
+  function readMysteryboxSpeed() {
+    var n = parseInt(el("mysteryboxspeed").value, 10);
+    if (isNaN(n)) n = 6;
+    if (n < 1) n = 1;
+    if (n > 10) n = 10;
+    return n;
+  }
+
+  function readMysteryboxDespawn() {
+    var n = parseInt(el("mysteryboxdespawn").value, 10);
+    if (isNaN(n)) n = 4;
+    if (n < 2) n = 2;
+    if (n > 12) n = 12;
+    return n;
+  }
+
+  // Teddy bears per round: 1 = one per round (default), 0 = none, -1 = retail unlimited, N > 1 = max N.
+  function readMysteryboxTeddyPerRound() {
+    var n = parseInt(el("mysteryboxteddyperround").value, 10);
+    if (isNaN(n)) n = 1;
+    if (n < -1) n = -1;
+    return n;
+  }
+
+  // Mystery Box pool toggles: all loaded base guns (A, default on) and upgraded guns (B, default off,
+  // requires A). Turning A off forces B off with a warning; B=1 with A=0 is also ignored by the mod.
+  function readMysteryboxAllBase() {
+    var v = el("mysteryboxallbase");
+    return !!(v && v.checked);
+  }
+
+  function readMysteryboxUpgraded() {
+    var v = el("mysteryboxupgraded");
+    return readMysteryboxAllBase() && !!(v && v.checked);
+  }
+
+  function onMysteryboxToggle() {
+    var allBase = readMysteryboxAllBase();
+    var up = el("mysteryboxupgraded");
+    var warn = el("mysteryboxWarn");
+    if (!allBase && up && up.checked) {
+      up.checked = false;
+      if (warn) warn.innerText = "Warning: All loaded base guns is off, so Allow upgraded guns was turned off (it depends on the all-base toggle).";
+    } else if (!allBase) {
+      if (warn) warn.innerText = "Allow upgraded guns requires All loaded base guns and is ignored while all-base is off.";
+    } else {
+      if (warn) warn.innerText = "";
+    }
+    update();
+  }
+
 
   // A value typed into a box must not be able to inject another command (+ / ; / quotes).
   function cleanIp() {
@@ -422,7 +480,13 @@
     p.push("fs_cdpath \"" + ASSETS + "\"");
     var extended = el("extended").checked;
     var spawnrate = readSpawnrate();
-    p.push("fs_mods " + (extended ? MODS + ",zcap" : MODS) + (spawnrate > 1 ? ",spawnrate" : ""));
+    var boxSpeed = readMysteryboxSpeed();
+    var boxDespawn = readMysteryboxDespawn();
+    var allBase = readMysteryboxAllBase();
+    var boxUpgraded = readMysteryboxUpgraded();
+    var teddyPerRound = readMysteryboxTeddyPerRound();
+    var needBoxMod = (boxSpeed > 1 || allBase || boxUpgraded || teddyPerRound >= 0);
+    p.push("fs_mods " + MODS + (extended ? ",zcap" : "") + (spawnrate > 1 ? ",spawnrate" : "") + (needBoxMod ? ",mysterybox" : ""));
     if (extended) {
       p.push("bo1_mod_maxactors 84");
       p.push("zcap 1");
@@ -430,6 +494,17 @@
     if (spawnrate > 1) {
       p.push("spawnrate_mult " + spawnrate.toFixed(1));
     }
+    if (boxSpeed > 1) {
+      p.push("mysteryboxspeed_mult " + boxSpeed);
+      p.push("mysteryboxspeed_despawn " + boxDespawn);
+    } else if (needBoxMod) {
+      // 1x timing stays retail even when the mod loads for the all-base/upgraded box pool.
+      p.push("mysteryboxspeed_mult 1");
+      p.push("mysteryboxspeed_despawn 12");
+    }
+    p.push("mysterybox_all_base_guns " + (allBase ? 1 : 0));
+    p.push("mysterybox_upgraded_guns " + (boxUpgraded ? 1 : 0));
+    p.push("mysterybox_teddy_per_round " + teddyPerRound);
     p.push("net_ip " + ip);
     p.push("net_port " + port);
     p.push("sv_maxclients " + maxPlayers);
@@ -462,6 +537,20 @@
     var srText = (sr > 1 ? sr.toFixed(1) + "x" : "1.0x (stock)");
     el("spawnrateValue").innerText = srText;
     parts.push("spawn rate " + srText);
+    var bs = readMysteryboxSpeed();
+    var bd = readMysteryboxDespawn();
+    var bsText = (bs > 1 ? bs + "x" : "1x (stock)");
+    var bdText = (bs > 1 ? bd + " s" : "12 s (stock)");
+    el("mysteryboxSpeedValue").innerText = bsText;
+    el("mysteryboxDespawnValue").innerText = bdText;
+    el("mysteryboxdespawn").disabled = (bs <= 1);
+    parts.push("mystery box " + bsText + " / despawn " + bdText);
+    var allBase = readMysteryboxAllBase();
+    var boxUpgraded = readMysteryboxUpgraded();
+    parts.push("box guns " + (allBase ? "all loaded base" : "retail pool") + (boxUpgraded ? " + upgraded" : ""));
+    var teddyPerRound = readMysteryboxTeddyPerRound();
+    var teddyText = (teddyPerRound < 0 ? "retail" : (teddyPerRound === 0 ? "none" : teddyPerRound + " per round"));
+    parts.push("teddy " + teddyText);
     parts.push("master " + cleanMaster(el("master").value));
     parts.push("listen " + ipPortLabel());
     el("summary").innerText = "Next start: " + parts.join("  |  ") + "  -  click a map";
@@ -569,7 +658,12 @@
       extraargs: el("extraargs").value,
       latejoin: radioVal("latejoin") === "0" ? 0 : 1,
       extended: el("extended").checked,
-      spawnrate: readSpawnrate()
+      spawnrate: readSpawnrate(),
+      mysteryboxspeed: readMysteryboxSpeed(),
+      mysteryboxdespawn: readMysteryboxDespawn(),
+      mysteryboxteddyperround: readMysteryboxTeddyPerRound(),
+      mysteryboxallbase: readMysteryboxAllBase(),
+      mysteryboxupgraded: readMysteryboxUpgraded()
     };
   }
 
@@ -688,6 +782,44 @@
         el("spawnrate").value = sr;
       }
       else all = false;
+    }
+    if (st.mysteryboxspeed !== undefined) {
+      var bm = parseInt(st.mysteryboxspeed, 10);
+      if (!isNaN(bm)) {
+        if (bm < 1) bm = 1;
+        if (bm > 10) bm = 10;
+        el("mysteryboxspeed").value = bm;
+      }
+      else all = false;
+    }
+    if (st.mysteryboxdespawn !== undefined) {
+      var bd = parseInt(st.mysteryboxdespawn, 10);
+      if (!isNaN(bd)) {
+        if (bd < 2) bd = 2;
+        if (bd > 12) bd = 12;
+        el("mysteryboxdespawn").value = bd;
+      }
+      else all = false;
+    }
+    if (st.mysteryboxteddyperround !== undefined) {
+      var bt = parseInt(st.mysteryboxteddyperround, 10);
+      if (!isNaN(bt)) {
+        if (bt < -1) bt = -1;
+        el("mysteryboxteddyperround").value = bt;
+      }
+      else all = false;
+    }
+    var warn = el("mysteryboxWarn");
+    if (warn) warn.innerText = "";
+    if (st.mysteryboxallbase !== undefined) el("mysteryboxallbase").checked = !!st.mysteryboxallbase;
+    if (st.mysteryboxupgraded !== undefined) {
+      var bu = !!st.mysteryboxupgraded;
+      if (bu && !el("mysteryboxallbase").checked) {
+        el("mysteryboxupgraded").checked = false;
+        if (warn) warn.innerText = "Warning: All loaded base guns is off, so saved Allow upgraded guns was turned off (it depends on the all-base toggle).";
+        all = false;
+      }
+      else el("mysteryboxupgraded").checked = bu;
     }
     return all;
   }
@@ -1067,6 +1199,16 @@
           <label class="field" for="spawnrate">Zombie spawn rate: <span id="spawnrateValue" style="color:#4cc2ff">5.0x</span></label>
           <input type="range" id="spawnrate" value="5" min="1" max="10" step="0.5" oninput="update()" onchange="update()">
           <div class="note">1.0 = retail spawn speed (the spawnrate mod is not loaded). Above 1 the launcher loads the spawnrate mod on the server and sets spawnrate_mult to this value (0.5 steps up to 10.0): faster round spawning and shorter round pauses, and zombies sprint to their barriers (the mod's defaults). The server's value controls spawning; clients do not need the mod.</div>
+          <label class="field" for="mysteryboxspeed">Mystery Box speed: <span id="mysteryboxSpeedValue" style="color:#4cc2ff">6x</span></label>
+          <input type="range" id="mysteryboxspeed" value="6" min="1" max="10" step="1" oninput="update()" onchange="update()">
+          <label class="field" for="mysteryboxdespawn">Mystery Box gun despawn: <span id="mysteryboxDespawnValue" style="color:#4cc2ff">4 s</span></label>
+          <input type="range" id="mysteryboxdespawn" value="4" min="2" max="12" step="1" oninput="update()" onchange="update()">
+          <label class="field" for="mysteryboxteddyperround">Teddy bears per round (mysterybox_teddy_per_round: 1 = one per round, 0 = none, -1 = retail)</label>
+          <input type="number" id="mysteryboxteddyperround" value="1" min="-1" step="1" onkeyup="update()" onchange="update()">
+          <label class="opt"><input type="checkbox" id="mysteryboxallbase" checked onclick="onMysteryboxToggle()" onchange="onMysteryboxToggle()"> All loaded base guns in the Mystery Box (mysterybox_all_base_guns 1; off returns the retail box pool)</label>
+          <label class="opt"><input type="checkbox" id="mysteryboxupgraded" onclick="onMysteryboxToggle()" onchange="onMysteryboxToggle()"> Allow Pack-a-Punch upgraded guns in the Mystery Box (mysterybox_upgraded_guns 1; requires all loaded base guns)</label>
+          <div id="mysteryboxWarn" class="note" style="color:#ffb347"></div>
+          <div class="note">Mystery Box speed 1-10x (default 6x); gun despawn 2-12 s (default 4 s). Teddy bears per round (mysterybox_teddy_per_round): 1 = one per round (default), 0 = zero teddies, -1 = retail unlimited, higher = that many per round; the single mysterybox mod loads when speed is above 1x, when either box toggle needs it, or when the teddy value is 0 or more. All loaded base guns is on by default (all loaded base guns enter the final box pool; off returns the retail box pool); Allow upgraded guns is off by default and needs All loaded base guns (turning all-base off forces it off with a warning; in game upgraded=1 while all-base=0 is ignored with a warning). At speed 1x with the mod loaded the launcher passes mysteryboxspeed_mult 1 and mysteryboxspeed_despawn 12 so lid open/close timing and despawn stay retail, while the post-close F-prompt wait is 1.5 / speed = 1.5 s; the mod still shows the final gun immediately after the lid opens. With all-base off, upgraded off and teddy -1 at speed 1x the mod is omitted from fs_mods and the game uses full retail timing (including the 3 s post-close wait), pool and teddy rules (the despawn slider is ignored). Above 1x the launcher also passes mysteryboxspeed_mult and mysteryboxspeed_despawn: the lid open/close time is 0.5 / speed (0.083 s at 6x default, 0.050 s at 10x) and the post-close F-prompt wait is 1.5 / speed (0.25 s at 6x default, 0.15 s at 10x); the final chosen gun is shown immediately after the lid opens with no randomizing cycle, float-up or rise; despawn drives both the grab timeout and the sink-back. Both toggles and mysterybox_teddy_per_round are always passed. Clients load the mysterybox mod in their join launcher for the client box script override (no client-side randomizing).</div>
         </fieldset>
 
         <fieldset>

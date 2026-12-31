@@ -155,6 +155,7 @@ void GScr_IsString();
 void GScr_IsArray();
 void GScr_IsAlive();
 void GScr_GetDvar();
+void GScr_DvarExists();
 void GScr_GetDvarInt();
 void GScr_GetDvarFloat();
 void GScr_GetDvarColorRed();

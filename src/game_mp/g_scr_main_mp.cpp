@@ -1346,6 +1346,23 @@ void GScr_GetDvar()
     Scr_AddString(dvarValue, SCRIPTINSTANCE_SERVER);
 }
 
+// MYSTERYBOX (issue #65): report whether a dvar exists in the engine registry, so scripts can tell an absent
+// dvar from a present one whose value is empty (GetDvar returns "" for both).
+void GScr_DvarExists()
+{
+    const dvar_s *dvar;
+
+    if ( Scr_GetType(0, SCRIPTINSTANCE_SERVER) == 6 )
+    {
+        dvar = Dvar_FindVar(Scr_GetInt(0, SCRIPTINSTANCE_SERVER));
+    }
+    else
+    {
+        dvar = Dvar_FindVar(Scr_GetString(0, SCRIPTINSTANCE_SERVER));
+    }
+    Scr_AddInt(dvar != NULL, SCRIPTINSTANCE_SERVER);
+}
+
 void GScr_GetDvarInt()
 {
     VariableUnion v0; // eax
@@ -16437,6 +16454,7 @@ BuiltinFunctionDef functions[] =
   { "isarray", GScr_IsArray, 0 },
   { "isalive", GScr_IsAlive, 0 },
   { "getdvar", GScr_GetDvar, 0 },
+  { "dvarexists", GScr_DvarExists, 0 },
   { "getdvarint", GScr_GetDvarInt, 0 },
   { "getdvarfloat", GScr_GetDvarFloat, 0 },
   { "getdvarcolorred", GScr_GetDvarColorRed, 0 },

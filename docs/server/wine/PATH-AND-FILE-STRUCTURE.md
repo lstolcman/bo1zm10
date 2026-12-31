@@ -48,6 +48,7 @@ Default on the deployed LXC: `/opt/bo1zm-wine-server-<name>/base`, where
       task8shots/
       zinfo/
       zcap/
+      mysterybox/
       _stack/
   home/                         <- fs_homepath
     players/config.cfg
@@ -69,10 +70,14 @@ copied. `main/` is a real directory, not a symlink to the read-only mount:
 that lets each server keep its own `playlists_*.info` directly in `main/`.
 
 Mods are installed per server in `fs_basepath/mods/` and loaded through
-`+set fs_mods kbcoop,task8shots,zinfo,zcap` (comma-separated, unquoted). The engine
+`+set fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox` (comma-separated, unquoted). The engine
 resolves `fs_mods` only below `fs_basepath` (`src/universal/com_files.cpp:2536-2539`),
 so a `mods/` directory in `fs_homepath` is not searched. `_stack/` is the shared mod
-hook directory and must be copied into each server's `mods/` too.
+hook directory and must be copied into each server's `mods/` too. The `mysterybox`
+mod is one folder (`mods/mysterybox/`: several scripts in `maps/`, `clientscripts/`
+and `README.md`); it needs the rebuilt `BO1Zombies.exe` (`DvarExists` builtin) and
+reads `mysterybox_all_base_guns`, `mysterybox_upgraded_guns` and the per-map
+`bo1_<mapname>_single_gun_holders` variables.
 
 `prefix/` is the per-server 32-bit Wine `WINEPREFIX`.
 
@@ -158,12 +163,25 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +set sv_cheats 1 \
   +set sv_hostname "all maps" \
   +set logfile 2 \
+  +set g_logSync 1 \
   +set fs_basepath 'Z:\opt\bo1zm-wine-server-allmaps\base' \
   +set fs_homepath 'Z:\opt\bo1zm-wine-server-allmaps\home' \
   +set fs_cdpath 'Z:\mnt\pluto_t5_full_game' \
-  +set fs_mods kbcoop,task8shots,zinfo,zcap \
+  +set fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox \
   +set bo1_mod_maxactors 84 \
   +set zcap 1 \
+  +set mysterybox_all_base_guns 1 \
+  +set mysterybox_upgraded_guns 0 \
+  +set bo1_zombie_cod5_prototype_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_asylum_single_gun_holders "freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_sumpf_single_gun_holders "tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cod5_factory_single_gun_holders "tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_theater_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_pentagon_single_gun_holders "freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm" \
+  +set bo1_zombie_cosmodrome_single_gun_holders "thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls" \
+  +set bo1_zombie_coast_single_gun_holders "humangun_zm,sniper_explosive_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls" \
+  +set bo1_zombie_temple_single_gun_holders "crossbow_explosive_zm,knife_ballistic_zm,shrink_ray_zm" \
+  +set bo1_zombie_moon_single_gun_holders "knife_ballistic_zm,microwavegundw_zm" \
   +set net_ip 0.0.0.0 \
   +set net_port 29001 \
   +set sv_maxclients 10 \
@@ -179,11 +197,14 @@ WINEPREFIX=/opt/bo1zm-wine-server-allmaps/prefix
   +devmap zombie_cod5_prototype
 ```
 
-Deployed state on VM 114 (2026-12-29): both `allmaps` (UDP 29001) and `debug`
-(UDP 29002) run the Release `BO1Zombies.exe` from `bc384b6-release` with SHA-256
-`C534F25A7A478397263E66854DE0528A05A23D76F7C7A2B625FF0120BF5683E8`; both
-`base/mods/` copies include `zcap/` and the units pass
-`fs_mods kbcoop,task8shots,zinfo,zcap`, `bo1_mod_maxactors 84` and `zcap 1`.
+Deployed state on VM 114 (2026-12-31): both `allmaps` (UDP 29001) and `debug`
+(UDP 29002) run the rebuilt Release `BO1Zombies.exe` with SHA-256
+`FB094802153D8864F1EFC33882862E0433DD414CE8BDD6AD4E6C9DF340EBB072`; both
+`base/mods/` copies include `zcap/` and `mysterybox/` (script SHA-256
+`158D51CFEB77FADFE43982320ECFA8988984095D592365E330D2090A9CC47D6B`) and the units
+pass `fs_mods kbcoop,task8shots,zinfo,zcap,mysterybox`, `bo1_mod_maxactors 84`,
+`zcap 1`, `g_logSync 1`, `mysterybox_all_base_guns 1`, `mysterybox_upgraded_guns 0`
+and all ten single-holder map variables.
 
 Each additional instance uses its own `/opt/bo1zm-wine-server-<name>`
 directory, own `base/`, `home/`, `prefix/`, mods and `net_port`; only

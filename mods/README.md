@@ -6,8 +6,8 @@ override the retail file with the same path, and the retail install
 (`pluto_t5_full_game`) is never edited or copied. Some mods also need the
 patched exe (see "The engine half" below).
 
-Last updated: 2026-11-26 (Task 20/21 packaging plan; `mapkit` and all test mods
-are not shipped to players).
+Last updated: 2026-12-31 (`mysterybox` lid-speed/despawn + immediate final-gun reveal after lid open + all loaded guns + single-holder limits + teddy bears per round; Task 20/21
+packaging plan, `mapkit` and all test mods are not shipped to players).
 
 ## How loading works
 
@@ -49,6 +49,7 @@ just `mods\`:
 | mod | engine part |
 |---|---|
 | `noperks` | clip-brush removal, `src/qcommon/cm_noperks.cpp`, dvar `noperks` (default 0) |
+| `mysterybox` | `DvarExists` script builtin (`dvarexists`, `src/game_mp/g_scr_main_mp.cpp`) used to tell an absent dvar from a present empty one |
 | `zinfo` | Tab overlay draw (`CG_SP_DrawTabInfo`, `src/cgame/cg_sp_hud.cpp`), gated on `bo1_mod_tabinfo` |
 | `mapkit` | layout loader `src/qcommon/cm_mapkit.cpp` (dev tool, not shipped) |
 | `task10lobby` | `bo1_lobbylist`, `bo1_lobbystart`, the larger `POOLSIZE_FONT`, in `src/win32/win_main.cpp` / `src/server_mp/sv_ccmds_mp.cpp` |
@@ -82,6 +83,7 @@ Default launch line:
 | `horde` | next round when the current round's spawns are spent; live-zombie cap | optional |
 | `zcap` | live zombie cap scaled by player count (24 at 1-4, +6 per extra player) | optional |
 | `spawnrate` | faster spawns, shorter round pauses, optional rush | optional |
+| `mysterybox` | faster Mystery Box lid open/close and post-close re-open (1-10x), immediate final-gun reveal after lid open (no randomizing/float-up/rise), configurable gun despawn (2-12 s), all loaded base/upgraded guns in the box, per-map single-holder limits and teddy bears per round | optional |
 | `unlimitedpap` | Pack-a-Punch the same gun repeatedly | optional |
 | `noperks` | no perk machines | optional |
 | `nightmare` | all special enemies on Five and Kino | optional |
@@ -326,6 +328,54 @@ modules `maps\_modenemies\*` used by `horde` and `nightmare`, and the per-map
   | `spawnrate_start_delay` | 0 | seconds from round start to first spawn; -1 = retail |
   | `spawnrate_round_gap` | 3 | seconds from last kill to next round; -1 = retail, 0 = none |
   | `spawnrate_max_zombies` | -1 | live cap; -1 = retail 24, clamped to `bo1_mod_maxactors` |
+
+### `mysterybox`
+
+- One optional mod for all maps: patched copies of the retail `maps/_zombiemode_weapons.gsc` and
+  `clientscripts/_zombiemode_weapons.csc` (from `common_zombie_patch`; changed lines marked `MYSTERYBOX`), plus the
+  `DvarExists` engine builtin (`dvarexists`, `src/game_mp/g_scr_main_mp.cpp/.h`). No hooks file: the plain files
+  shadow the retail scripts. Rebuild/deploy `BO1Zombies.exe` with the mod.
+- Speeds up the lid open/close and post-close trigger re-enable wait, and sets the gun despawn time. The final
+  weighted-selected gun is shown immediately after the lid opens (no randomizing weapon-cycle, float-up or rise
+  animation on the server or client); the trigger/F prompt returns `1.5 / N` after the lid closes (0.25 s at the
+  default 6x, 1.5 s at 1x, 0.15 s at 10x; the retail 3 s wait applies only when the mod is omitted). At map start it adds every loaded base gun (up to
+  `mysterybox_all_base_guns`) and optionally every loaded Pack-a-Punch upgrade (up to `mysterybox_upgraded_guns`) to
+  the final box pool, excluding `m1911_zm`/`m1911_upgraded_zm`, `hand`, `minigun_zm`, `*lh*`, `gl_m16_upgraded_zm`,
+  `mk_aug_upgraded_zm` and the Ballistic Knife bowie/sickle duplicates; `ak47_zm` is included. It also reads the
+  per-map single-holder variable `bo1_<mapname>_single_gun_holders`.
+- Teddy movement animation/destination logic, fire sale, wall-buy timing and stock weighting/ownership/limited-weapon
+  filtering are preserved. The number of teddy bears per round is capped by `mysterybox_teddy_per_round`.
+
+  | dvar | default | effect |
+  |---|---|---|
+  | `mysteryboxspeed_mult` | 6 | reveal speed, 1-10; 1 = retail lid open/close timing and mod post-close wait of 1.5 s. Divides lid open/close (0.5/N) and the post-close trigger re-enable wait (1.5/N); the chosen gun is shown immediately after the lid opens (no spawn cycle/float-up/rise) |
+  | `mysteryboxspeed_despawn` | 4 when mult > 1, else 12 | seconds the gun stays in the box, 2-12; drives both the grab-window timeout and the sink-back `timer_til_despawn` |
+  | `mysterybox_all_base_guns` | 1 | toggle A: 1 = all loaded base guns in the final box pool; 0 = retail box pool |
+  | `mysterybox_upgraded_guns` | 0 | toggle B: 1 = loaded Pack-a-Punch upgrades can be awarded directly by the box; requires A. In game B=1 with A=0 logs `mysterybox: warning: cannot run upgraded drops while all-base toggle is off` and ignores B |
+  | `mysterybox_teddy_per_round` | 1 | max teddy bears per round: 1 = one per round (default), 0 = zero teddies, -1 (any negative) = retail unlimited, N > 1 = max N per round; counted per `level.round_number` after Moon's free-location callback |
+  | `bo1_<mapname>_single_gun_holders` | absent -> built-in stock default; present empty -> limits disabled | comma-separated gun model names capped at one holder team-wide (no counts); invalid tokens such as `10` are logged and ignored; upgrades share the base cap |
+
+- Built-in default holder lists (used when the map variable is absent): prototype `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm`;
+  asylum `freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm`; sumpf and factory
+  `tesla_gun_zm,crossbow_explosive_zm,knife_ballistic_zm`; theater `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm`;
+  pentagon `freezegun_zm,crossbow_explosive_zm,knife_ballistic_zm`; cosmodrome
+  `thundergun_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls`; coast
+  `humangun_zm,sniper_explosive_zm,crossbow_explosive_zm,knife_ballistic_zm,zombie_nesting_dolls`; temple
+  `crossbow_explosive_zm,knife_ballistic_zm,shrink_ray_zm`; moon `knife_ballistic_zm,microwavegundw_zm`. Present and
+  empty (`+set bo1_..._single_gun_holders ""`) disables all single-holder limits for that map.
+- The server pushes speed/despawn to every client with `SetClientDvars` (one `mysterybox: speed Nx despawn Ds` log
+  line when they change); the client box script no longer cycles random models or reads timing dvars, so a join
+  launcher can always load the mod and an unmodded client still sees the immediate final server model. Startup logs (`games_mp.log`) show
+  `mysterybox: box config ...`, `loaded ...`, `single-holder ...` and `box pool ...` lines.
+- Launchers: `Run game.hta` and the two dedicated host launchers have integer sliders (speed 1-10x default 6x,
+  despawn 2-12 s default 4 s). The two dedicated host launchers also have the teddy number field
+  (`mysteryboxteddyperround`, default 1 = one per round, 0 = none, -1 = retail, N = max N) and the A/B checkboxes
+  (`mysteryboxallbase` default true, `mysteryboxupgraded` default false; turning A off forces B off with a warning)
+  and always pass `mysterybox_teddy_per_round`, `mysterybox_all_base_guns` / `mysterybox_upgraded_guns`. The single
+  `mysterybox` mod loads when speed > 1, A/B needs it, or teddy is 0 or more; at 1x with the mod loaded it passes
+  `mysteryboxspeed_mult 1` and `mysteryboxspeed_despawn 12` to keep lid open/close timing and despawn retail (the mod's post-close trigger wait is 1.5 s at 1x); at 1x with A off (B forced off)
+  and teddy -1 it omits the mod and speed dvars (retail timing including the 3 s post-close wait). `Server Join via IP.hta` and `Join server DEBUG.hta` always load
+  `mysterybox` for the client box script and pass no dvars. Details in `mods/mysterybox/README.md`.
 
 ### `unlimitedpap`
 
